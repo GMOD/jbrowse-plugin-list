@@ -340,6 +340,12 @@ export const paneBase = types
       subgraphHaplotypes: types.maybe(types.frozen<string[]>()),
       // abridged walks the user asked to load in full
       expandedWalks: types.optional(types.frozen<string[]>(), []),
+      // the sites, by where their haplotypes leave and rejoin the reference,
+      // a host has opened where sites are drawn collapsed
+      openSites: types.optional(
+        types.frozen<{ leaves: number; rejoins: number }[]>(),
+        [],
+      ),
     }),
   )
   .volatile(() => ({

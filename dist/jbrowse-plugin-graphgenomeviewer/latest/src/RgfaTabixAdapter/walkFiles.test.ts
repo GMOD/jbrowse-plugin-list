@@ -550,7 +550,11 @@ function foldShown(fold: FoldedCut | { refusal: string }) {
       variation,
       nodes: named(nodeIds),
     })),
-    events: threadEvents.map(({ text, haplotypes }) => ({ text, haplotypes })),
+    events: threadEvents.map(({ kind, haplotypes, beyond }) => ({
+      kind,
+      haplotypes,
+      beyond,
+    })),
   }
 }
 
@@ -696,8 +700,8 @@ test.skipIf(!hostedPresent)(
     expect(graph?.nodes.length).toBeGreaterThan(10)
     expect(graph?.nodes.length).toBeLessThan(20_000)
     expect(
-      ('threadEvents' in fold ? (fold.threadEvents ?? []) : []).filter(event =>
-        event.text.includes('inside the window'),
+      ('threadEvents' in fold ? (fold.threadEvents ?? []) : []).filter(
+        event => !event.anchored && event.beyond === undefined,
       ),
     ).toEqual([])
   },

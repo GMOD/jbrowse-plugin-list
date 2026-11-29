@@ -62,7 +62,9 @@ import type { KeyPlacement } from '../GraphGenomeView/keyPlacement'
 import type { GraphGrammar } from '../GraphGenomeView/pane/graphViews'
 import type { LaunchGraphGenomeViewArgs } from '../LaunchGraphGenomeView'
 import type { LinksDrawn } from '../linksDrawn'
+import type { Band } from '../sitesDrawn'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
+import type { Sites } from '@jbrowse/bandage-core/types'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { ExportSvgDisplayOptions } from '@jbrowse/display-kit/types'
 import type { Instance, SnapshotOut } from '@jbrowse/mobx-state-tree'
@@ -158,6 +160,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           rows: getConf(self, 'rows'),
           hover: getConf(self, 'hover'),
           links: getConf(self, 'links'),
+          sites: getConf(self, 'sites'),
           walks: getConf(self, 'walks'),
         }
         /* eslint-enable @typescript-eslint/no-unsafe-assignment */
@@ -187,7 +190,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       get trackFit() {
         return self.heightMode
       },
-      get referenceRoom() {
+      get scaleRoom() {
         return self.heightMode === 'grow' ? self.growMaxHeight : self.height
       },
       get canRetryLoad() {
@@ -206,11 +209,11 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       get coarseAboveBpPerPx() {
         return coarseHandover(self.sourceAdapter?.coarse)
       },
-      // In grow, the height that holds the whole cut at the window's scale,
-      // and never less than the key needs
+      // In grow, the height that holds the whole cut at the scale drawn, and
+      // never less than the key needs
       get growTargetHeight() {
         const scale = self.followsWindow ? self.heldScale : undefined
-        const bounds = self.heldBounds
+        const bounds = scale === undefined ? undefined : self.heldBounds
         return scale !== undefined && bounds
           ? Math.max(
               self.canvasFloor,
@@ -396,7 +399,14 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
     }))
     .actions(self => {
-      const { setSubgraphContext, setSubgraphHaplotypes, setLinks } = self
+      const {
+        setSubgraphContext,
+        setSubgraphHaplotypes,
+        setLinks,
+        setSites,
+        setBand,
+        setLengthTicks,
+      } = self
       return {
         // a refused cut may fit under other options
         setSubgraphContext(hops: number) {
@@ -407,9 +417,33 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           setLinks(links)
           self.dense = undefined
         },
+        setSites(sites: Sites) {
+          setSites(sites)
+          self.dense = undefined
+        },
+        setBand(band: Band) {
+          setBand(band)
+          self.dense = undefined
+        },
+        setLengthTicks(on: boolean) {
+          setLengthTicks(on)
+        },
         setSubgraphHaplotypes(haplotypes: string[] | undefined) {
           setSubgraphHaplotypes(haplotypes)
           self.dense = undefined
+        },
+      }
+    })
+    .actions(self => {
+      const { resizeHeight } = self
+      return {
+        // a drag leaves grow for fit rather than for display-kit's fixed, so
+        // the drawing stays fitted in the height dragged to
+        resizeHeight(distance: number) {
+          if (self.heightMode === 'grow') {
+            self.setHeightMode('fit')
+          }
+          return resizeHeight(distance)
         },
       }
     })

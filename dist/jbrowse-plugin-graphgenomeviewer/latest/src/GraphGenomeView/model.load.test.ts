@@ -72,7 +72,7 @@ describe('restoring a stated cut', () => {
     expect(model.graphRegion).toEqual(TEST_REGION)
   })
 
-  test('passes the stated context and haplotypes to the cut, and asks for the walked links when told nothing', async () => {
+  test('passes the stated context and haplotypes to the cut, and asks for the walked links and collapsed sites when told nothing', async () => {
     rpcRespond()
     const model = restoredView({
       subgraphContext: 2,
@@ -83,7 +83,16 @@ describe('restoring a stated cut', () => {
       expect.any(String),
       'GetSubgraph',
       expect.objectContaining({
-        opts: { hops: 2, haplotypes: ['HG002#1', 'HG005#2'], links: 'walked' },
+        opts: {
+          hops: 2,
+          haplotypes: ['HG002#1', 'HG005#2'],
+          links: 'walked',
+          sites: 'collapsed',
+          site: {
+            thickness: { field: 'haplotypes' },
+            lightness: { field: 'reaching' },
+          },
+        },
       }),
     )
   })

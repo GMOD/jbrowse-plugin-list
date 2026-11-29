@@ -14,6 +14,7 @@ import {
 } from '../GraphGenomeView/keyPlacement'
 import { lenientSlotEnum } from '../GraphGenomeView/lenientEnum'
 import { DEFAULT_LINKS_DRAWN, LINKS_DRAWN_VALUES } from '../linksDrawn'
+import { DEFAULT_SITES, SITES_VALUES } from '../sitesDrawn'
 
 /**
  * #config LinearGraphDisplay
@@ -54,9 +55,13 @@ export function configSchemaFactory() {
        * `field` nodes are colored by, `depth`, `length`, `rank`, `position` or
        * `id` (`scale: { type: 'ordinal' }` or `scale: { scheme: 'rainbow' }`).
        * `scale.domainMin` and `scale.domainMax` span the position ramp. `{}`
-       * colors an anchored graph by position.
+       * colors an anchored graph by position. `site` is how a collapsed
+       * site's band is drawn, bandage-core's site encoding: `thickness` by
+       * `reaching` (the default) or `haplotypes`, `lightness` by `reaching`,
+       * and `ticks` by `lengths`.
        * ```js
        * { encoding: { color: { field: 'depth' } } }
+       * { encoding: { site: { thickness: { field: 'haplotypes' }, lightness: { field: 'reaching' } } } }
        * ```
        */
       encoding: {
@@ -153,6 +158,19 @@ export function configSchemaFactory() {
       },
       /**
        * #slot
+       * how a fold to threads draws the alleles of one site, where its
+       * haplotypes leave and rejoin the reference: `collapsed`, one band at
+       * the longest, as thick at each point as the haplotypes at least that
+       * long, with a tick at each length; or `open`, a node for each run of
+       * lengths within the fold's threshold of each other
+       */
+      sites: {
+        type: 'stringEnum',
+        model: lenientSlotEnum(SITES_VALUES, DEFAULT_SITES),
+        defaultValue: DEFAULT_SITES,
+      },
+      /**
+       * #slot
        * where the key goes: `column`, a column of its own at the track's
        * right edge, the drawing fitted beside it; `overlay`, at the track's
        * top right with no column, so a drawing that follows the view's
@@ -180,12 +198,12 @@ export function configSchemaFactory() {
         defaultValue: DEFAULT_EXTENT,
       },
       ...trackHeightConfigSchemaFields({
-        defaultHeight: 300,
+        defaultHeight: 520,
         height: 'the height of the track the graph is drawn in',
       }),
       ...heightModeConfigSchemaFields({
         heightMode:
-          "how a force drawing the view's window places meets the track's height: `fit` shrinks the whole cut to the track's height; `fixed` draws it at the window's scale, so a zoom magnifies it, lowered only as far as keeps the reference the window shows inside the track, which it holds whole, and marks where what hangs off that reference runs past the top or bottom; `grow` does the same in a track grown to hold the cut, up to `growMaxHeight`",
+          "how a force drawing the view's window places meets the track's height: `fit` shrinks the cut to the track's height, less what hangs off the reference by one end, which may run past the top or bottom with a mark where it does; `grow` does the same into `growMaxHeight` and grows the track to hold it; `fixed` shrinks only the reference the window shows to the track's height, holds it whole and marks where what hangs off it runs past the top or bottom",
         growMaxHeight: 'the tallest `grow` makes the track, in px',
         defaultHeightMode: DEFAULT_TRACK_FIT,
       }),

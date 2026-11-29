@@ -312,52 +312,32 @@ test('a reference node some walk reads against the reference says which walks do
   ).toBeTruthy()
 })
 
-// a reference node a fold holds counts the nodes folded into it, not the
-// stretches a cut did not load that ride it
-test('a folded node counts the nodes folded into it, leaving out stretches not loaded', () => {
-  const node = {
-    id: 'a~c+',
-    name: 'a~c',
-    length: 2000,
+// reference nodes either side of a folded node, so it does not touch the
+// first or last base the fold read
+const flanks = [
+  {
+    id: 'l+',
+    name: 'l',
+    length: 100,
     depth: 2,
-    members: ['a', 'b', 'c', 'q', 'HG2#1#c:10-110'],
-    stable: { refName: 'chr', start: 0, rank: 0 },
-  }
-  const model = {
-    hoveredNode: node.id,
-    hoverNodeById: new Map([[node.id, node]]),
-    hoveredEdge: null,
-    hoveredWalkRowText: undefined,
-    hoveredTubeText: undefined,
-    tooltipRightPx: 8,
-    deletions: [],
-    genePins: [],
-    graph: {
-      name: 'fold',
-      nodes: [node],
-      edges: [],
-      paths: [],
-      threadFold: { belowBp: 500, haplotypes: 2, walks: 2, stepless: 0 },
-    },
-    notLoadedNames: new Set(['HG2#1#c:10-110']),
-    walkLabel: (name: string) => name,
-  } as unknown as GraphPaneModel
-  const { container } = render(<HoverTooltip model={model} chip={undefined} />)
-  expect(container.textContent).toContain('4 nodes folded into it')
-})
+    stable: { refName: 'GRCh38#0#chr1', start: 0, rank: 0 },
+  },
+  {
+    id: 'r+',
+    name: 'r',
+    length: 100,
+    depth: 2,
+    stable: { refName: 'GRCh38#0#chr1', start: 2100, rank: 0 },
+  },
+]
 
-// runs name no node off the reference, so a fold of them holds reference
-// nodes alone and the count says so
-test('a node folded from runs counts the reference nodes folded into it', () => {
-  const node = {
-    id: 'a~c+',
-    name: 'a~c',
-    length: 2000,
-    depth: 2,
-    members: ['a', 'b', 'c'],
-    stable: { refName: 'chr', start: 0, rank: 0 },
-  }
-  const model = {
+const foldedModel = (
+  node: { id: string },
+  nodes: object[],
+  paths: object[],
+  rest: object = {},
+) =>
+  ({
     hoveredNode: node.id,
     hoverNodeById: new Map([[node.id, node]]),
     hoveredEdge: null,
@@ -368,59 +348,160 @@ test('a node folded from runs counts the reference nodes folded into it', () => 
     genePins: [],
     graph: {
       name: 'fold',
-      nodes: [node],
+      nodes,
       edges: [],
-      paths: [],
-      threadFold: { belowBp: 500, haplotypes: 2, walks: 2, stepless: 0 },
+      paths,
+      referencePath: 'GRCh38#0#chr1',
+      threadFold: { belowBp: 500, haplotypes: 6, walks: 6, stepless: 0 },
     },
     notLoadedNames: new Set(),
-    cutWalks: [{ name: 'chr', sample: 'chr', start: 0, length: 2000 }],
     walkLabel: (name: string) => name,
-  } as unknown as GraphPaneModel
-  const { container } = render(<HoverTooltip model={model} chip={undefined} />)
-  expect(container.textContent).toContain('3 reference nodes folded into it')
-})
+    ...rest,
+  }) as unknown as GraphPaneModel
 
-test("a folded node's hover gives a lone haplotype's thread its count, so it does not read as one of a wider thread's haplotypes", () => {
-  const node = { id: 'a+', name: 'a', length: 2000, depth: 5 }
-  const model = {
-    hoveredNode: node.id,
-    hoverNodeById: new Map([[node.id, node]]),
-    hoveredEdge: null,
-    hoveredWalkRowText: undefined,
-    hoveredTubeText: undefined,
-    tooltipRightPx: 8,
-    deletions: [],
-    genePins: [],
-    graph: {
-      name: 'fold',
-      nodes: [node],
-      edges: [],
-      paths: [
-        {
-          name: 'HG002#1#c',
-          nodeIds: ['a+'],
-          count: 4,
-          members: ['HG002#1#c', 'HG002#2#c', 'HG005#1#c', 'HG005#2#c'],
-          variation: '4 haplotypes on 2 distinct walks, 1 bp folded away',
-        },
-        {
-          name: 'HG00097#1#c',
-          nodeIds: ['a+'],
-          count: 1,
-          members: ['HG00097#1#c'],
-        },
-      ],
-      threadFold: { belowBp: 500, haplotypes: 5, walks: 5, stepless: 0 },
-    },
-    notLoadedNames: new Set(),
-    walkLabel: (name: string) => name.split('#').slice(0, 2).join('#'),
-  } as unknown as GraphPaneModel
-  const { container } = render(<HoverTooltip model={model} chip={undefined} />)
-  expect(container.innerHTML).toContain(
-    '4 haplotypes on 2 distinct walks, 1 bp folded away</span>',
+const tipLines = (container: HTMLElement) =>
+  [...container.querySelectorAll('div > strong, div > span')].map(
+    e => e.textContent,
   )
-  expect(container.innerHTML).toContain('<br>1 haplotype: HG00097#1</span>')
+
+test("a folded node's hover states its length and span, how many haplotypes walk it and who, and no node id, rank or folded-node count", () => {
+  const node = {
+    id: 'a~c+',
+    name: 'a~c',
+    length: 2000,
+    depth: 6,
+    members: ['a', 'b', 'c'],
+    stable: { refName: 'GRCh38#0#chr1', start: 100, rank: 0 },
+    walkedBy: [
+      'GRCh38',
+      'HG002#1',
+      'HG002#2',
+      'HG005#1',
+      'HG005#2',
+      'HG00097#1',
+    ],
+  }
+  const paths = [
+    {
+      name: 'GRCh38#0#chr1',
+      nodeIds: ['a~c+'],
+      count: 1,
+      members: ['GRCh38#0#chr1'],
+    },
+    {
+      name: 'HG002#1#c',
+      nodeIds: ['a~c+'],
+      count: 4,
+      members: ['HG002#1#c', 'HG002#2#c', 'HG005#1#c', 'HG005#2#c'],
+    },
+    {
+      name: 'HG00097#1#CM098671.1',
+      nodeIds: ['a~c+'],
+      count: 1,
+      members: ['HG00097#1#CM098671.1'],
+    },
+  ]
+  const { container } = render(
+    <HoverTooltip
+      model={foldedModel(node, [node, ...flanks], paths)}
+      chip={undefined}
+    />,
+  )
+  expect(tipLines(container)).toEqual([
+    '2,000 bp, GRCh38 chr1:101-2,100',
+    '6 haplotypes',
+    'GRCh38, HG00097#1, HG002#1, HG002#2, HG005#1, HG005#2',
+  ])
+  expect(container.textContent).not.toMatch(/a~c|rank|folded into it|depth/)
+})
+
+// a folded reference node at the first or last base the fold read stops where
+// the read stopped, so its hover states no length and only the end the read
+// did not stop at
+test('a folded node at the edge of the read states only its other end', () => {
+  const node = {
+    id: 'a~c+',
+    name: 'a~c',
+    length: 2000,
+    depth: 1,
+    stable: { refName: 'GRCh38#0#chr1', start: 0, rank: 0 },
+    walkedBy: ['GRCh38'],
+  }
+  const { container } = render(
+    <HoverTooltip
+      model={foldedModel(
+        node,
+        [node, flanks[1]!],
+        [
+          {
+            name: 'GRCh38#0#chr1',
+            nodeIds: ['a~c+'],
+            count: 1,
+            members: ['GRCh38#0#chr1'],
+          },
+        ],
+      )}
+      chip={undefined}
+    />,
+  )
+  expect(tipLines(container)).toEqual([
+    'GRCh38 chr1, up to 2,000; starts left of the view',
+    '1 haplotype',
+    'GRCh38',
+  ])
+})
+
+test('a hover lists at most eight names and counts the rest as haplotypes', () => {
+  const names = Array.from({ length: 10 }, (_, i) => `HG0${i}#1`)
+  const node = {
+    id: 'a~c+',
+    name: 'a~c',
+    length: 2000,
+    depth: 10,
+    stable: { refName: 'GRCh38#0#chr1', start: 100, rank: 0 },
+    walkedBy: names,
+  }
+  const paths = names.map(name => ({
+    name: `${name}#c`,
+    nodeIds: ['a~c+'],
+    count: 1,
+    members: [`${name}#c`],
+  }))
+  const { container } = render(
+    <HoverTooltip
+      model={foldedModel(node, [node, ...flanks], paths)}
+      chip={undefined}
+    />,
+  )
+  expect(tipLines(container).slice(1)).toEqual([
+    '10 haplotypes',
+    names.slice(0, 8).join(', '),
+    'and 2 more haplotypes',
+  ])
+})
+
+test("a fold's own sequence is hovered by its length, the range of its alleles where it holds several, and the reference it replaces", () => {
+  const node = {
+    id: 'open:9:right:74532:900+',
+    name: 'open:9:right:74532:900',
+    length: 74532,
+    depth: 2,
+    lengthSpan: { least: 74532, most: 75207 },
+    walkedBy: ['HG01960#1', 'HG00133#2'],
+    replaces: { start: 196892389, end: 196911638 },
+  }
+  const { container } = render(
+    <HoverTooltip
+      model={foldedModel(node, [node, ...flanks], [], {
+        graphRegion: region,
+      })}
+      chip={undefined}
+    />,
+  )
+  expect(tipLines(container)[0]).toBe(
+    '74.5–75.2 kb, in place of GRCh38 chr1:196,892,390-196,911,638',
+  )
+  expect(container.textContent).not.toContain('open:')
 })
 
 const fold = {
@@ -435,38 +516,7 @@ const fold = {
   edges: [],
 }
 
-test("a fold's own sequence is hovered by its length and the reference it replaces, never by the name the fold gave it", () => {
-  const node = {
-    id: 'open:9:right:8014:900+',
-    name: 'open:9:right:8014:900',
-    length: 8014,
-    depth: 11,
-  }
-  render(
-    <HoverTooltip
-      model={
-        {
-          hoveredNode: node.id,
-          hoverNodeById: new Map([[node.id, node]]),
-          graph: fold,
-          graphRegion: region,
-          hoveredSpan: { start: 196892389, end: 196911638 },
-          tooltipRightPx: 8,
-          deletions: [],
-          genePins: [],
-        } as unknown as GraphPaneModel
-      }
-      chip={undefined}
-    />,
-  )
-  const text = screen.getByText(/depth 11\.0/).textContent
-  expect(text).toBe(
-    '8,014 bp, depth 11.0in place of GRCh38 chr6:196,892,390-196,911,638',
-  )
-  expect(text).not.toContain('open:')
-})
-
-test("a link's ends name a fold's own sequence by its length", () => {
+test("a link's ends on a fold are places on the reference, and a fold's own sequence by its length", () => {
   const reference = {
     id: '8~9+',
     name: '8~9',
@@ -506,5 +556,7 @@ test("a link's ends name a fold's own sequence by its length", () => {
       chip={undefined}
     />,
   )
-  expect(screen.getByText(/^Edge/).textContent).toBe('Edge: 8~9+ → 8,014 bp')
+  expect(screen.getByText(/^Edge/).textContent).toBe(
+    'Edge: GRCh38 chr6:10 → 8,014 bp',
+  )
 })

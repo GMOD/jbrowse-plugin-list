@@ -1,6 +1,7 @@
 import { isRecord } from '../isRecord'
 
 import type { ColorScheme } from '@jbrowse/bandage-core/colorSchemes'
+import type { SiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 
 interface Span {
   start: number
@@ -25,9 +26,11 @@ export interface NodeColor {
   }
 }
 
-// What the node color sits in on a display's config: core's `encoding`
+// What the node color sits in on a display's config, core's `encoding`,
+// beside how a collapsed site's band is drawn (bandage-core siteEncoding.ts)
 export interface GraphEncoding {
   color?: NodeColor
+  site?: SiteEncoding
 }
 
 const SCHEME_OF_FIELD = {

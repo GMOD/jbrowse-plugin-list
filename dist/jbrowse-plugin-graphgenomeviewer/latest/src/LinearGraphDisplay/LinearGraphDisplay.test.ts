@@ -18,6 +18,7 @@ import {
   stripOverhang,
   stripPixels,
 } from '@jbrowse/bandage-core/referenceStrip'
+import { PLAIN_SITE, STEPPED_SITE } from '@jbrowse/bandage-core/siteEncoding'
 import { TRACK_FIT_LABELS, grownHeight } from '@jbrowse/bandage-core/trackFit'
 import { rangeText } from '@jbrowse/bandage-core/walkKey'
 import PluginManager from '@jbrowse/core/PluginManager'
@@ -65,6 +66,7 @@ import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 import GraphTrackF from '../GraphTrack/index'
 import RgfaTabixAdapterF from '../RgfaTabixAdapter/index'
+import { BANDS, SITES } from '../sitesDrawn'
 
 import type { LinearGraphDisplayModel } from './model'
 import type { SubgraphRegion, SubgraphTier } from '../GetSubgraph'
@@ -84,7 +86,7 @@ const COARSE_TIER: Record<string, unknown> = {
 }
 // the linear view's coarse blocks settle behind a debounce
 const SETTLE_MS = 700
-// where loopInside hangs its chain, the middle of the windows tests open on
+// where loopInside hangs its loop, the middle of the windows tests open on
 const LOOP_BP = 1_030_000
 
 // A backbone of `step`-long segments with a small allele bubble on every
@@ -151,8 +153,8 @@ function syntheticGraph(
       from = allele
     }
   }
-  // a chain off the reference node at LOOP_BP, which every window over it
-  // shows
+  // a loop off the reference node at LOOP_BP and back onto the next, which
+  // every window over it shows
   const loopAt = Math.floor(LOOP_BP / step)
   if (loopInside && tier === 'fine' && loopAt > first && loopAt < last - 1) {
     const id = `${tier[0]}${loopAt}`
@@ -165,6 +167,7 @@ function syntheticGraph(
       )
       from = allele
     }
+    lines.push(`L\t${from}\t+\t${tier[0]}${loopAt + 1}\t+\t0M`)
   }
   if (paths) {
     const walked =
@@ -1352,7 +1355,10 @@ test('a pan at any one width inside the level is a pure translation, and zoom th
 // width, to set the scale
 async function heldSteps(height: number | undefined) {
   const windowBp = 60_000
-  const { view, pane, layouts } = await forceGraph({ paths: 'unfoldable' })
+  const { view, pane, layouts } = await forceGraph({
+    paths: 'unfoldable',
+    display: { heightMode: 'fixed' },
+  })
   if (height) {
     pane.setHeight(height)
   }
@@ -1585,7 +1591,9 @@ test('the key takes a column by default, and over the drawing it leaves the wind
 })
 
 test('a key over the drawing sits in a band above what the pane shows where the track holds both, and over it where it does not', async () => {
-  const { pane } = await forceGraph({ display: { key: 'overlay' } })
+  const { pane } = await forceGraph({
+    display: { key: 'overlay', heightMode: 'fixed' },
+  })
   pane.setLegendSize({ width: 120, height: 40 })
   await wait(0)
   const band = 40 + 2 * LEGEND_INSET_PX + pane.referenceStripZonePx
@@ -1877,7 +1885,7 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
   view.showTrack(
     'graph',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force' },
+    { type: 'LinearGraphDisplay', layoutMode: 'force', heightMode: 'fixed' },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
@@ -1886,7 +1894,7 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
   expect(fits()).toEqual([
     {
       width: display.paneWidth,
-      height: 300 - REFERENCE_STRIP_ZONE_PX,
+      height: 520 - REFERENCE_STRIP_ZONE_PX,
     },
   ])
 
@@ -1898,26 +1906,54 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
   })
   expect(fits()[1]).toEqual({
     width: display.paneWidth - (200 + 2 * LEGEND_INSET_PX),
-    height: 400 - REFERENCE_STRIP_ZONE_PX,
+    height: 620 - REFERENCE_STRIP_ZONE_PX,
   })
   sized.mockRestore()
 })
 
-test('the drawing is the track height, and resizing the track resizes it', async () => {
+test('under grow a force layout is sized for growMaxHeight, never for the height the track grew to, and a drag leaves grow for fit', async () => {
+  const sized = vi.spyOn(forceLayouts, 'layout')
+  const { view } = createEnvironment()
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack(
+    'graph',
+    {},
+    { type: 'LinearGraphDisplay', layoutMode: 'force', heightMode: 'grow' },
+  )
+  const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  display.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  expect(display.height).toBeLessThan(display.growMaxHeight)
+  display.setLayoutEngine('stress')
+  await vi.waitFor(() => {
+    expect(sized.mock.calls.length).toBeGreaterThan(1)
+  })
+  expect(sized.mock.calls.map(c => c[3]?.height)).toEqual(
+    sized.mock.calls.map(() => display.growMaxHeight - REFERENCE_STRIP_ZONE_PX),
+  )
+  const grown = display.height
+  display.resizeHeight(50)
+  expect(display.heightMode).toBe('fit')
+  expect(display.height).toBe(grown + 50)
+  sized.mockRestore()
+})
+
+test('the drawing is the track height, 520 px unless set, and resizing the track resizes it', async () => {
   const { display } = await shownGraph()
-  expect(display.height).toBe(300)
-  expect(display.canvasHeight).toBe(300)
+  expect(display.height).toBe(520)
+  expect(display.canvasHeight).toBe(520)
   display.resizeHeight(-100)
-  expect(display.canvasHeight).toBe(200)
+  expect(display.canvasHeight).toBe(420)
 })
 
 // KIV-2 and AMY2A lost the key's last row, the strip's edge tab, to the
-// track's 300 px
+// track's height
 test('a key taller than the track grows the track to show its last row, and a shrink after stays', async () => {
   const { display } = await shownGraph()
-  expect(display.height).toBe(300)
-  display.setLegendSize({ width: 200, height: 330 })
-  expect(display.height).toBe(330 + 2 * LEGEND_INSET_PX)
+  expect(display.height).toBe(520)
+  display.setLegendSize({ width: 200, height: 550 })
+  expect(display.height).toBe(550 + 2 * LEGEND_INSET_PX)
   expect(display.canvasHeight).toBe(display.height)
   // the labels wait for the floor to be answered, which it is at once
   expect(display.answeredKeyFloor).toBe(display.canvasFloor)
@@ -1925,7 +1961,7 @@ test('a key taller than the track grows the track to show its last row, and a sh
   expect(display.answeredKeyFloor).toBe(display.canvasFloor)
 
   display.resizeHeight(-100)
-  expect(display.height).toBe(242)
+  expect(display.height).toBe(462)
 })
 
 test('a hosted drawing placed by its window lays the window beside the key, not under it', async () => {
@@ -2395,6 +2431,50 @@ test.each([
     expect(linksMenu(display)?.disabled).toBe(links === undefined)
   },
 )
+
+test('a track stating no band draws the plain one, first in the menu; it states its band in encoding.site and carries it in the cut key, so a change of band folds the cut again, and not its length ticks, which fold nothing; the menu names a collapsed site one band', () => {
+  const { display } = walkIndexedDisplay()
+  display.setLayoutMode('ordered')
+  expect(display.grammar.encoding?.site).toBeUndefined()
+  expect(display.cutOptions.site).toEqual(PLAIN_SITE)
+  expect(display.chosenBand).toBe('plain')
+  expect(BANDS[0]?.value).toBe('plain')
+  display.setBand('stepped')
+  expect(display.cutOptions.site).toEqual(STEPPED_SITE)
+  expect(display.chosenBand).toBe('stepped')
+  display.setBand('plain')
+  expect(display.cutOptions.site).toEqual(PLAIN_SITE)
+  expect(display.chosenBand).toBe('plain')
+  expect(display.grammar.encoding?.site).toEqual(PLAIN_SITE)
+  expect(SITES.find(option => option.value === 'collapsed')?.label).toBe(
+    'collapsed: one band per site',
+  )
+  const cut = display.cutOptions
+  expect(display.chosenSite.ticks).toBeUndefined()
+  display.setLengthTicks(true)
+  expect(display.grammar.encoding?.site).toEqual({
+    ...PLAIN_SITE,
+    ticks: { field: 'lengths' },
+  })
+  expect(display.cutOptions).toEqual(cut)
+  display.setBand('stepped')
+  expect(display.chosenSite).toEqual({
+    ...STEPPED_SITE,
+    ticks: { field: 'lengths' },
+  })
+})
+
+test('the band menu shows the band drawn: plain where node width does not count haplotypes, though stepped is stated', () => {
+  const { display } = walkIndexedDisplay()
+  display.setLayoutMode('ordered')
+  display.setBand('stepped')
+  expect(display.chosenBand).toBe('stepped')
+  display.setNodeWidth('uniform')
+  expect(display.cutOptions.site).toEqual(STEPPED_SITE)
+  expect(display.chosenBand).toBe('plain')
+  display.setNodeWidth('walks')
+  expect(display.chosenBand).toBe('stepped')
+})
 
 test('a track with no walk file offers no Links drawn', async () => {
   const { display } = await shownGraph()
@@ -3121,7 +3201,7 @@ test('a graph with walks folds to threads at a zoom that folds one, and core say
       .find(section => section.id === 'too-small')
       ?.entries.find(entry => entry.key === 'thread-fold')?.text,
   ).toMatch(
-    /^not drawn: sequence shorter than [\d,]+ bp that a haplotype adds to .+ or skips of it before rejoining it$/,
+    /^not drawn: sequence under [\d,]+ bp that a haplotype adds, skips or inverts before rejoining .+$/,
   )
   expect(pane.foldRefusalNote).toBeUndefined()
 })
@@ -3615,31 +3695,49 @@ function windowReferenceInk(pane: LinearGraphDisplayModel) {
   }
 }
 
-test("the track's sizing is its heightMode slot, fixed unless set, and the track menu switches it", async () => {
+test("the track's sizing is its heightMode slot, fit unless set, and the track menu switches it", async () => {
   const { pane } = await forceGraph()
-  expect(pane.heightMode).toBe('fixed')
-  expect(pane.trackFit).toBe('fixed')
+  expect(pane.heightMode).toBe('fit')
+  expect(pane.trackFit).toBe('fit')
   const sizing = pane
     .trackMenuItems()
     .find(item => 'label' in item && item.label === 'Track sizing') as
     | { subMenu: (MenuItem & { label: string; onClick: () => void })[] }
     | undefined
   expect(sizing?.subMenu.map(item => item.label)).toEqual([
-    TRACK_FIT_LABELS.fixed,
-    TRACK_FIT_LABELS.grow,
     TRACK_FIT_LABELS.fit,
+    TRACK_FIT_LABELS.grow,
+    TRACK_FIT_LABELS.fixed,
   ])
   sizing!.subMenu[2]!.onClick()
-  expect(pane.heightMode).toBe('fit')
-  expect(pane.trackFit).toBe('fit')
+  expect(pane.heightMode).toBe('fixed')
+  expect(pane.trackFit).toBe('fixed')
+})
+
+test('by default a cut taller than the track is fitted to its 520 px, and only what hangs off the reference by one end may run past an edge', async () => {
+  const { pane } = await forceGraph({ loopInside: true, paths: 'unfoldable' })
+  expect(pane.height).toBe(520)
+  expect(pane.scale).toBeCloseTo(
+    cutScale(
+      pane.heldReference!,
+      pane.graphRegion!,
+      pane.viewSpan!,
+      pane.heldBounds!,
+      pane.drawingWidth,
+      520,
+      pane.followPads,
+    )!,
+    9,
+  )
+  expect(pane.countedEdgeMarks).toEqual({ top: [], bottom: [] })
 })
 
 test("at fixed a zoom magnifies a drawing whose cut is taller than the track, which fit holds still at the track's height", async () => {
   const { view, pane } = await forceGraph({
     loopInside: true,
     paths: 'unfoldable',
+    display: { heightMode: 'fit' },
   })
-  pane.setHeightMode('fit')
   const { top, bottom } = pane.fitPads
   const usable = pane.canvasHeight - top - bottom
   expect(pane.heldBounds!.h * pane.scale).toBeCloseTo(usable, 6)
@@ -3654,8 +3752,11 @@ test("at fixed a zoom magnifies a drawing whose cut is taller than the track, wh
 })
 
 test("a drawing taller than a fixed track keeps the window's reference between the pads and marks the edges it runs past, which the key names", async () => {
-  const { pane } = await forceGraph({ loopInside: true, paths: 'unfoldable' })
-  pane.setHeightMode('fixed')
+  const { pane } = await forceGraph({
+    loopInside: true,
+    paths: 'unfoldable',
+    display: { heightMode: 'fixed' },
+  })
   const { top, bottom } = pane.fitPads
   const ink = windowReferenceInk(pane)
   expect(ink.y0).toBeGreaterThanOrEqual(top - 1e-6)
@@ -3676,8 +3777,8 @@ test("a fixed track whose reference zigzags taller than the track draws it at th
     zigzag: 4,
     loopInside: true,
     paths: 'unfoldable',
+    display: { heightMode: 'fixed' },
   })
-  pane.setHeightMode('fixed')
   const { top, bottom } = pane.fitPads
   const profile = pane.heldReference!
   const cut = pane.graphRegion!
@@ -3711,24 +3812,50 @@ test("a fixed track whose reference zigzags taller than the track draws it at th
     await wait(0)
   }
   pane.setHeightMode('grow')
-  expect(pane.height).toBe(pane.growMaxHeight)
   expect(pane.scale).toBeCloseTo(
-    referenceScale(profile, cut, span, width, pane.growMaxHeight, pads)!,
+    cutScale(
+      profile,
+      cut,
+      span,
+      pane.heldBounds!,
+      width,
+      pane.growMaxHeight,
+      pads,
+    )!,
     9,
   )
+  expect(pane.height).toBeLessThanOrEqual(pane.growMaxHeight)
+  expect(pane.edgeMarks).toEqual({ top: [], bottom: [] })
   const grown = windowReferenceInk(pane)
   expect(grown.y0).toBeGreaterThanOrEqual(top - 1e-6)
   expect(grown.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
 })
 
-test("at grow the track is as tall as the whole cut drawn at the window's scale, up to growMaxHeight, and at fixed the slot's height", async () => {
-  const { pane } = await forceGraph({ loopInside: true, paths: 'unfoldable' })
-  expect(pane.height).toBe(300)
+test("at grow the whole cut is scaled into growMaxHeight and the track is as tall as it, and at fixed the slot's height", async () => {
+  const { pane } = await forceGraph({
+    loopInside: true,
+    paths: 'unfoldable',
+    display: { heightMode: 'fixed' },
+  })
+  expect(pane.height).toBe(520)
   pane.setHeightMode('grow')
+  expect(pane.scale).toBeCloseTo(
+    cutScale(
+      pane.heldReference!,
+      pane.graphRegion!,
+      pane.viewSpan!,
+      pane.heldBounds!,
+      pane.drawingWidth,
+      pane.growMaxHeight,
+      pane.followPads,
+    )!,
+    9,
+  )
   const wanted = grownHeight(pane.heldBounds!, pane.scale, pane.followPads)
-  expect(wanted).toBeGreaterThan(pane.growMaxHeight)
-  expect(pane.height).toBe(pane.growMaxHeight)
-  expect(pane.canvasHeight).toBe(pane.growMaxHeight)
+  expect(wanted).toBeLessThanOrEqual(pane.growMaxHeight)
+  expect(pane.height).toBe(Math.max(pane.canvasFloor, wanted))
+  expect(pane.canvasHeight).toBe(pane.height)
+  expect(pane.edgeMarks).toEqual({ top: [], bottom: [] })
   const flat = await forceGraph()
   flat.pane.setHeightMode('grow')
   expect(flat.pane.height).toBe(
@@ -3737,7 +3864,7 @@ test("at grow the track is as tall as the whole cut drawn at the window's scale,
       grownHeight(flat.pane.heldBounds!, flat.pane.scale, flat.pane.followPads),
     ),
   )
-  expect(flat.pane.height).toBeLessThan(300)
+  expect(flat.pane.height).toBeLessThan(520)
 })
 
 test('while a morph slides a re-cut in, the labels wait and the key holds the frame before it', async () => {

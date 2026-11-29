@@ -5,6 +5,7 @@ import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
 import { geometryFold } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { foldedSiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import { keyedView } from '@jbrowse/bandage-core/viewport'
 import { getRpcSessionId, getSession } from '@jbrowse/core/util'
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
@@ -145,10 +146,12 @@ export const GraphPane = withLaunchActions
               panels: self.facetPanels,
               walkLabel: name => self.walkLabel(name),
               nodeWidth: self.nodeWidth,
+              encoding: { site: self.chosenSite },
               contigThickness: self.contigThickness,
               edgeWidth: self.linkWidth,
               connectorThickness: self.connectorThickness,
               drawsNodes: self.drawsNodes,
+              lengthLabels: self.layerSet.has('lengths'),
               haplotypes: askedPrefixes(
                 self.sourceAdapter,
                 self.graphHaplotypes,
@@ -268,6 +271,15 @@ export const GraphPane = withLaunchActions
         haplotypes: self.cutHaplotypes,
         ...(self.chosenLayoutMode === 'walkrows' ? { walkRows: true } : {}),
         ...(self.modeDrawsNodes ? { links: self.chosenLinks } : {}),
+        ...(self.modeDrawsNodes
+          ? {
+              sites: self.chosenSites,
+              site: foldedSiteEncoding(self.chosenSite),
+              ...(self.openSites.length > 0
+                ? { openSites: self.openSites }
+                : {}),
+            }
+          : {}),
         ...(self.cutsWholeWalks ? { snarls: 'overlapping' as const } : {}),
         ...(self.expandedWalks.length > 0
           ? { expand: self.expandedWalks }

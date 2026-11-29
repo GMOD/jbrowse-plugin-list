@@ -11,6 +11,7 @@ import {
 } from '@jbrowse/bandage-core/pathAnchoring'
 import { engineSettingsOf, loadGraph } from '@jbrowse/bandage-core/pipeline'
 import { assemblyWalk } from '@jbrowse/bandage-core/reference'
+import { foldedSiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import { bundleRoutes } from '@jbrowse/bandage-core/tubeMap/bundle'
 import { coarsenTubeMap } from '@jbrowse/bandage-core/tubeMap/coarsen'
 import {
@@ -450,6 +451,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
       ...foldedCut(anchored, withReads ? 0 : foldBelowBp, {
         region,
         threads: self.modeDrawsNodes,
+        sites: self.chosenSites,
+        openSites: self.openSites,
+        encoding: { site: foldedSiteEncoding(self.chosenSite) },
       }),
       loadedReferencePath: loaded,
     }
@@ -1094,7 +1098,14 @@ export const withLoadActions = withEngineSettings.actions(self => {
           const read =
             typeof fetched === 'string' || !('runs' in fetched)
               ? fetched
-              : foldedRuns(fetched.runs, foldBelowBp ?? 0, regionLabel(region))
+              : foldedRuns(
+                  fetched.runs,
+                  foldBelowBp ?? 0,
+                  regionLabel(region),
+                  self.chosenSites,
+                  self.openSites,
+                  { site: foldedSiteEncoding(self.chosenSite) },
+                )
           const source =
             typeof read !== 'string' && 'refusal' in read
               ? ((yield fetchCut(opts)) as string | WalkCut)

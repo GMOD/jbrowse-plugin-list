@@ -1,6 +1,7 @@
 import { foldVariants } from '@jbrowse/bandage-core/foldVariants'
 import { clipToWindow } from '@jbrowse/bandage-core/layout/trimToWindow'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
+import { PLAIN_SITE, STEPPED_SITE } from '@jbrowse/bandage-core/siteEncoding'
 import { threadLayers } from '@jbrowse/bandage-core/threadFold'
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
 import { expect, test } from 'vitest'
@@ -24,7 +25,7 @@ L\tt\t+\tc\t+\t0M`
 
 const WALKS = `W\tGRCh38\t0\tchr1\t0\t4001\t>a>s>b>c
 W\tHG1\t1\tchr1\t0\t4001\t>a>t>b>c
-W\tHG2\t1\tchr1\t0\t2001\t>a>s>c
+W\tHG2\t1\tchr1\t0\t2001\t>a>t>c
 W\tHG3\t2\tchr1\t0\t2001\t>a>t>c`
 
 const walked = (walks = WALKS) =>
@@ -56,6 +57,8 @@ test('a graph with walks folds to threads, each with its count, at the view’s 
     walks: 4,
     stepless: 0,
     departing: [],
+    sites: 'collapsed',
+    encoding: { site: PLAIN_SITE },
   })
   expect(cut.unfoldedGraph).toBe(graph)
   expect(
@@ -147,7 +150,7 @@ test('picking a haplotype lights the thread that holds it, once however many of 
   ])
   expect(lift.walks[0]!.members).toEqual(['HG2#1#chr1', 'HG3#2#chr1'])
   expect(lift.walks[0]!.variation).toBe(
-    '2 haplotypes, 1 bp folded away in each',
+    '2 haplotypes: 1 bp of smaller differences not drawn, in each',
   )
 })
 
@@ -161,17 +164,57 @@ test('a pick on a graph that was not folded is lifted as it was', () => {
 test('a haplotype in two pieces counts once, and picking it lights each thread a piece took', () => {
   const { graph, threadEvents } = foldedCut(
     walked(
-      `${WALKS}\nW\tHG4\t1\tchr1\t0\t1000\t>a\nW\tHG4\t1\tchr1\t5000\t7001\t>a>s>c`,
+      `${WALKS}\nW\tHG4\t1\tchr1\t0\t1000\t>a\nW\tHG4\t1\tchr1\t5000\t7001\t>a>t>c`,
     ),
     500,
   )
   expect(graph.threadFold).toMatchObject({ haplotypes: 5, walks: 6 })
   const skipping = graph.paths!.find(p => p.name === 'HG2#1#chr1')!
   expect(skipping.count).toBe(3)
-  expect(threadEvents!.find(e => e.kind === 'deletion')!.text).toMatch(
-    /, 3 of 5$/,
-  )
+  expect(threadEvents!.find(e => e.kind === 'deletion')!.haplotypes).toBe(3)
   expect(
     threadLayers(graph, [{ walk: 'HG4#1#chr1' }]).map(l => l.walk),
   ).toEqual(['HG2#1#chr1', 'HG4#1#chr1 piece 1'])
+})
+
+// HG4, HG5 and HG6 add 600, 700 and 1,600 bp between a and s
+const INSERTIONS = `${SEGMENTS}
+S\tx\t*\tLN:i:600
+S\ty\t*\tLN:i:700
+S\tz\t*\tLN:i:1600
+L\ta\t+\tx\t+\t0M
+L\ta\t+\ty\t+\t0M
+L\ta\t+\tz\t+\t0M
+L\tx\t+\ts\t+\t0M
+L\ty\t+\ts\t+\t0M
+L\tz\t+\ts\t+\t0M
+${WALKS}
+W\tHG4\t1\tchr1\t0\t4601\t>a>x>s>b>c
+W\tHG5\t1\tchr1\t0\t4701\t>a>y>s>b>c
+W\tHG6\t1\tchr1\t0\t5601\t>a>z>s>b>c`
+
+test('a site is one band by default, at its longest length and holding each, a node per run of similar lengths open, and a site handed back as open is open', () => {
+  const graph = loadGraph(INSERTIONS, 'sites', {
+    referencePath: 'GRCh38#0#chr1',
+  })
+  const offReference = (cut: ReturnType<typeof foldedCut>) =>
+    cut.graph.nodes
+      .filter(node => node.stable?.refName !== 'chr1')
+      .map(node => [node.length, node.alleleLengths?.map(l => l.length)])
+  const band = foldedCut(graph, 500)
+  expect(band.graph.threadFold?.sites).toBe('collapsed')
+  expect(offReference(band)).toEqual([[1600, [600, 700, 1600]]])
+  expect(offReference(foldedCut(graph, 500, { sites: 'open' }))).toEqual([
+    [600, undefined],
+    [1600, undefined],
+  ])
+  expect(
+    foldedCut(graph, 500, { encoding: { site: STEPPED_SITE } }).graph.threadFold
+      ?.encoding,
+  ).toEqual({ site: STEPPED_SITE })
+  const site = band.graph.nodes.find(node => node.alleleLengths)!.site!
+  expect(offReference(foldedCut(graph, 500, { openSites: [site] }))).toEqual([
+    [600, undefined],
+    [1600, undefined],
+  ])
 })

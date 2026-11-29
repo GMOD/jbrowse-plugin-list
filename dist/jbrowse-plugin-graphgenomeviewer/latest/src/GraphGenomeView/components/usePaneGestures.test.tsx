@@ -157,6 +157,50 @@ test('a pointer over a node or link the drawing folded finds neither, so neither
   vi.unstubAllGlobals()
 })
 
+test('a click on a collapsed site shows its details and opens nothing, since opening it lays the whole cut out again', () => {
+  const site = { leaves: 1000, rejoins: 1000 }
+  const toggleSite = vi.fn()
+  const model = fakeModel({
+    axisScale: { scaleX: 1, scaleY: 1 },
+    positionsVersion: 0,
+    nodeInk: undefined,
+    effectiveDrawPaths: false,
+    chosenSites: 'collapsed',
+    openSites: [],
+    toggleSite,
+    nodePositions: {
+      band: [
+        { x: 0, y: 100 },
+        { x: 100, y: 100 },
+      ],
+    },
+    graph: {
+      nodes: [{ id: 'band', name: 'band', length: 100 }],
+      edges: [],
+    },
+    nodeById: new Map([
+      [
+        'band',
+        {
+          id: 'band',
+          name: 'band',
+          length: 100,
+          site,
+          alleleLengths: [{ length: 100, haplotypes: 2, longest: 2 }],
+        },
+      ],
+    ]),
+    drawnFold: NO_FOLD,
+  })
+  const { result } = renderHook(() =>
+    usePaneGestures(model as unknown as GraphPaneModel),
+  )
+  result.current.handlers.onClick(at(50, 100))
+  expect(model.setSelectedNode).toHaveBeenLastCalledWith('band')
+  expect(model.showNodeDetails).toHaveBeenCalledWith('band')
+  expect(toggleSite).not.toHaveBeenCalled()
+})
+
 test('a link is hovered where the drawing draws it, joining the ends its strands name under a stranded layout', () => {
   const frames: FrameRequestCallback[] = []
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>

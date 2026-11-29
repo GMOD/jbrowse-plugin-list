@@ -33,6 +33,13 @@ import {
 import { pushLaunchItem } from '../../launchFromGraph/pushLaunchItem'
 import { launchableSyntenyTracks } from '../../launchFromGraph/syntenyTracks'
 import { LINKS_DRAWN, LINKS_DRAWN_LABEL } from '../../linksDrawn'
+import {
+  BANDS,
+  BAND_LABEL,
+  SITES,
+  SITES_LABEL,
+  TICKS_LABEL,
+} from '../../sitesDrawn'
 import { downloadText } from '../download'
 import { GENE_ADAPTER_TYPES } from '../genes/geneFeatures'
 import { HOVER_HIGHLIGHT_VALUES } from '../hoverHighlight'
@@ -587,6 +594,33 @@ export const withLaunchActions = withRenderingActions
               disabledHelpText:
                 'This layout draws each haplotype as its own path',
               subMenu: radioItems(LINKS_DRAWN, self.chosenLinks, self.setLinks),
+            },
+            {
+              label: SITES_LABEL,
+              icon: LinkIcon,
+              disabled: !self.modeDrawsNodes,
+              disabledHelpText:
+                'This layout draws each haplotype as its own path',
+              subMenu: radioItems(SITES, self.chosenSites, self.setSites),
+            },
+            {
+              label: BAND_LABEL,
+              icon: LinkIcon,
+              disabled: !self.modeDrawsNodes || self.chosenSites === 'open',
+              disabledHelpText:
+                'Only a collapsed site draws as a band, in a layout that draws nodes',
+              subMenu: radioItems(BANDS, self.chosenBand, self.setBand),
+            },
+            {
+              type: 'checkbox' as const,
+              label: TICKS_LABEL,
+              checked: !!self.chosenSite.ticks,
+              disabled: !self.modeDrawsNodes || self.chosenSites === 'open',
+              helpText:
+                'A tick across a collapsed site at each length its haplotypes have',
+              onClick: () => {
+                self.setLengthTicks(!self.chosenSite.ticks)
+              },
             },
           ]
         : []

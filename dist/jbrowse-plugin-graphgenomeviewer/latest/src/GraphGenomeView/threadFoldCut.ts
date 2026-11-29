@@ -6,8 +6,9 @@ import { foldThreads } from '@jbrowse/bandage-core/threadFold'
 import { foldThreadRuns } from '@jbrowse/bandage-core/threadFoldRuns'
 
 import type { WalkRunsTables } from '@jbrowse/bandage-core/gfa/walkRuns'
+import type { GraphEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import type { ThreadEvent } from '@jbrowse/bandage-core/threadFold'
-import type { Graph, PathOrigin } from '@jbrowse/bandage-core/types'
+import type { Graph, PathOrigin, Sites } from '@jbrowse/bandage-core/types'
 
 /**
  * The fold under which a graph with walks is drawn whole, as it was before
@@ -21,7 +22,7 @@ export interface FoldedCut {
   foldedBelowBp: number | undefined
   /** why a graph with walks was not folded at a zoom that folds one */
   foldRefusal: string | undefined
-  /** what a thread fold kept, in graph-fold's words, for the hover */
+  /** what a thread fold kept, as data: where its branches lie and who carries them */
   threadEvents: ThreadEvent[] | undefined
   /**
    * the graph a thread fold was made of, whose walks the pickers list and
@@ -54,17 +55,26 @@ export function foldedCut(
   {
     region,
     threads = true,
+    sites = 'collapsed',
+    openSites = [],
+    encoding,
   }: {
     region?: { start: number; end: number }
     /** false where the layout draws each walk itself, as a tube map does */
     threads?: boolean
+    /** how the fold draws the alleles of one site */
+    sites?: Sites
+    /** the sites drawn open where `sites` collapses the rest */
+    openSites?: readonly { leaves: number; rejoins: number }[]
+    /** how a collapsed site's band is drawn */
+    encoding?: GraphEncoding
   } = {},
 ): FoldedCut {
   const walked = !!graph.paths?.length
   const threaded =
     foldsThreads(foldBelowBp, threads) &&
     graph.paths?.some(path => path.nodeIds.length > 0)
-      ? foldThreads(graph, foldBelowBp)
+      ? foldThreads(graph, foldBelowBp, { sites, openSites, encoding })
       : undefined
   const folded = walked
     ? (threaded?.graph ?? graph)
@@ -95,8 +105,16 @@ export function foldedRuns(
   runs: WalkRunsTables,
   foldBelowBp: number,
   name: string,
+  sites: Sites = 'collapsed',
+  openSites: readonly { leaves: number; rejoins: number }[] = [],
+  encoding?: GraphEncoding,
 ): FoldedCut | { refusal: string } {
-  const threaded = foldThreadRuns(runs, foldBelowBp, { name })
+  const threaded = foldThreadRuns(runs, foldBelowBp, {
+    name,
+    sites,
+    openSites,
+    encoding,
+  })
   return threaded.folded
     ? {
         graph: threaded.graph,

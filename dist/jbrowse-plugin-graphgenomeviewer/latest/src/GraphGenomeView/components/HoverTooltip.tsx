@@ -3,6 +3,10 @@ import type { ReactNode } from 'react'
 
 import { againstHoverText } from '@jbrowse/bandage-core/againstReference'
 import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
+import {
+  foldedNodeLines,
+  foldedNodeTitle,
+} from '@jbrowse/bandage-core/foldedHover'
 import { genesOverNode } from '@jbrowse/bandage-core/genes/geneNames'
 import {
   edgeHoverText,
@@ -14,11 +18,6 @@ import {
   skipAt,
 } from '@jbrowse/bandage-core/hoverText'
 import { referenceLabel } from '@jbrowse/bandage-core/reference'
-import {
-  eventsAtLink,
-  eventsAtNode,
-  threadsThrough,
-} from '@jbrowse/bandage-core/threadFold'
 import { observer } from 'mobx-react'
 
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
@@ -26,6 +25,7 @@ import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 
 import type { chipReadoutAt } from './LabelLayer'
 import type { GraphPaneModel } from '../model'
+import type { GraphNode } from '@jbrowse/bandage-core/types'
 
 // Bottom right of the canvas, clear of the row labels on the left edge and of
 // a walk strip under the canvas. Where the legend reaches down to it, it moves
@@ -53,56 +53,27 @@ function labelled({ label, readout }: Readout) {
   )
 }
 
-// the most threads a folded node's hover lists, the widest first
-const HOVER_THREADS = 6
-
-// What a fold to threads kept there, in graph-fold's words, which the graph
-// itself never writes (bandage-core graphLabels.ts)
-function eventLines(events: readonly { text: string }[]) {
-  return events.map(event => (
-    <span key={event.text}>
-      <br />
-      {event.text}
-    </span>
-  ))
-}
-
-// A folded node's hover: the nodes it holds, the events it is drawn for and
-// the threads through it, each with its count and what its haplotypes differ
-// by under the fold. A fold of runs names only the reference nodes it holds.
-function foldedNodeLines(
+// A folded node's hover, in bandage-core's words: its length and where it
+// lies, how many haplotypes walk it and who
+function foldedNodeTip(
   model: GraphPaneModel,
-  nodeId: string,
-  held: number | undefined,
+  node: GraphNode,
+  genesLine: ReactNode,
 ) {
-  const nodes = model.cutWalks ? 'reference nodes' : 'nodes'
   const graph = model.graph
-  const threads = graph?.threadFold
-    ? threadsThrough(graph, nodeId, name => model.walkLabel(name)).sort(
-        (a, b) => b.count - a.count,
-      )
+  const [head, ...lines] = graph
+    ? [foldedNodeTitle(graph, node), ...foldedNodeLines(graph, node)]
     : []
-  return graph?.threadFold ? (
+  return graph ? (
     <>
-      {held && held > 1 ? (
-        <>
+      <strong>{head}</strong>
+      {lines.map(line => (
+        <span key={line}>
           <br />
-          {held.toLocaleString()} {nodes} folded into it
-        </>
-      ) : null}
-      {eventLines(eventsAtNode(model.threadEvents ?? [], nodeId))}
-      {threads.slice(0, HOVER_THREADS).map(thread => (
-        <span key={thread.name}>
-          <br />
-          {thread.line}
+          {line}
         </span>
       ))}
-      {threads.length > HOVER_THREADS ? (
-        <>
-          <br />
-          and {threads.length - HOVER_THREADS} more threads
-        </>
-      ) : null}
+      {genesLine}
     </>
   ) : null
 }
@@ -159,56 +130,52 @@ function hoverTip(
             </>
           ),
         }
-      : {
-          body: (
-            <>
-              {name === undefined ? (
-                <strong>{node.length.toLocaleString()} bp</strong>
-              ) : (
-                <>
-                  <strong>{name}</strong>
-                  {merged ? ` and ${merged.length - 1} more` : ''} —{' '}
-                  {node.length.toLocaleString()} bp
-                </>
-              )}
-              , depth {node.depth.toFixed(1)}
-              {/* the assembly that contributed the segment, and where on it */}
-              {own ? (
-                <>
-                  <br />
-                  {own.sample} {regionLabel(own)} (rank {node.stable?.rank})
-                </>
-              ) : null}
-              {onReference ? (
-                <>
-                  <br />
-                  {onReference}
-                </>
-              ) : null}
-              {against ? (
-                <>
-                  <br />
-                  {against}
-                </>
-              ) : null}
-              {genesLine}
-              {foldedNodeLines(
-                model,
-                node.id,
-                node.members?.filter(name => !model.notLoadedNames.has(name))
-                  .length,
-              )}
-              {/* gfa-to-tabix --max-component left its component off the
+      : model.graph?.threadFold
+        ? { body: foldedNodeTip(model, node, genesLine) }
+        : {
+            body: (
+              <>
+                {name === undefined ? (
+                  <strong>{node.length.toLocaleString()} bp</strong>
+                ) : (
+                  <>
+                    <strong>{name}</strong>
+                    {merged ? ` and ${merged.length - 1} more` : ''} —{' '}
+                    {node.length.toLocaleString()} bp
+                  </>
+                )}
+                , depth {node.depth.toFixed(1)}
+                {/* the assembly that contributed the segment, and where on it */}
+                {own ? (
+                  <>
+                    <br />
+                    {own.sample} {regionLabel(own)} (rank {node.stable?.rank})
+                  </>
+                ) : null}
+                {onReference ? (
+                  <>
+                    <br />
+                    {onReference}
+                  </>
+                ) : null}
+                {against ? (
+                  <>
+                    <br />
+                    {against}
+                  </>
+                ) : null}
+                {genesLine}
+                {/* gfa-to-tabix --max-component left its component off the
               reference, so the cut holds only its ends */}
-              {node.moved ? (
-                <>
-                  <br />
-                  End of a component too large to draw here
-                </>
-              ) : null}
-            </>
-          ),
-        }
+                {node.moved ? (
+                  <>
+                    <br />
+                    End of a component too large to draw here
+                  </>
+                ) : null}
+              </>
+            ),
+          }
   }
   const graph = model.graph
   const hovered = model.hoveredEdge
@@ -218,9 +185,9 @@ function hoverTip(
       edge,
       skipAt(graph, hovered, model.deletions, model.deletionRoutes),
       id => model.nodeById?.get(id)?.name ?? id,
-      (id, strand) => {
+      (id, strand, side) => {
         const end = model.nodeById?.get(id)
-        return end ? nodeEndLabel(graph, end, strand) : `${id}${strand}`
+        return end ? nodeEndLabel(graph, end, strand, side) : `${id}${strand}`
       },
     )
     // a link that skips reference sequence says how much, naming the
@@ -238,10 +205,7 @@ function hoverTip(
           ) : null}
         </>
       ) : (
-        <>
-          Edge: {text.ends}
-          {eventLines(eventsAtLink(model.threadEvents ?? [], edge))}
-        </>
+        <>Edge: {text.ends}</>
       ),
     }
   }

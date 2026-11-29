@@ -1,3 +1,4 @@
+import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
 import { bubbleHalos } from '@jbrowse/bandage-core/bubbles/bubbleHalos'
 import { bubbleSegmentIds } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { bubbleKey, sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
@@ -35,7 +36,7 @@ import {
   modeUsesLayoutEngine,
 } from '@jbrowse/bandage-core/layoutModes'
 import { NO_FOLD, nodesNotDrawn } from '@jbrowse/bandage-core/levelOfDetail'
-import { nodeInk } from '@jbrowse/bandage-core/nodeWidths'
+import { drawnNodeWidth, nodeInk } from '@jbrowse/bandage-core/nodeWidths'
 import { assemblyByPanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin } from '@jbrowse/bandage-core/pathAnchoring'
 import {
@@ -57,7 +58,8 @@ import {
   LIFT_BACKDROP_CSS,
   computeReferenceRamp,
 } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
-import { openBranchSpan, threadLayers } from '@jbrowse/bandage-core/threadFold'
+import { siteEncodingOf } from '@jbrowse/bandage-core/siteEncoding'
+import { threadLayers } from '@jbrowse/bandage-core/threadFold'
 import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
 import { axisScaleOf } from '@jbrowse/bandage-core/viewport'
 import { facetLifts, walkLift } from '@jbrowse/bandage-core/walkHighlight'
@@ -80,6 +82,7 @@ import {
 import { DEFAULT_LINKS_DRAWN } from '../../linksDrawn'
 import { locationIsSet } from '../../locationName.ts'
 import { trackAdapterConfig } from '../../panSNAliases/trackAdapterConfig'
+import { DEFAULT_SITES, bandOf } from '../../sitesDrawn'
 import { sheetColorOf } from '../../synteny/sheetColors.ts'
 import {
   GENE_ADAPTER_TYPES,
@@ -122,6 +125,7 @@ import {
 import type { ScreenTransform } from './keepInView'
 import type { WalkCut } from '../../RgfaTabixAdapter/walkCut.ts'
 import type { LinksDrawn } from '../../linksDrawn'
+import type { Band } from '../../sitesDrawn'
 import type { GraphLayers } from '../graphLayers'
 import type { HoverHighlight } from '../hoverHighlight'
 import type { KeyPlacement } from '../keyPlacement'
@@ -144,7 +148,7 @@ import type { SmallSites } from '@jbrowse/bandage-core/levelOfDetail'
 import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
 import type { AssemblyNames } from '@jbrowse/bandage-core/reference'
 import type { ThreadEvent } from '@jbrowse/bandage-core/threadFold'
-import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
+import type { Graph, GraphNode, Sites } from '@jbrowse/bandage-core/types'
 import type { NodeInk } from '@jbrowse/bandage-core/util/hitDetection'
 import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
 import type { WalkLift } from '@jbrowse/bandage-core/walkHighlight'
@@ -218,20 +222,22 @@ function nodeMapOf(graph: Graph) {
 }
 
 // A node's reference interval as the data gives it: its own, an allele's
-// between its two flanks, or a fold's branch that continues past the window's
-// out to its far breakpoint. A node with one flank in reach has none.
+// between its two flanks, or, on a fold (whose events are given), what every
+// carrier of a node off the reference leaves out between leaving and
+// rejoining it, out to the far breakpoint of a branch past the window. A node
+// with one flank in reach, or a fold's whose carriers differ, has none.
 export function spanIn(
   nodeId: string,
   nodeById: Map<string, GraphNode> | undefined,
   neighbors: ReturnType<typeof buildNeighbors> | undefined,
   events: readonly ThreadEvent[] | undefined,
 ) {
-  return (
-    openBranchSpan(events ?? [], nodeId) ??
-    (nodeById && neighbors
+  const node = nodeById?.get(nodeId)
+  return events !== undefined && node && !isBackbone(node)
+    ? node.replaces
+    : nodeById && neighbors
       ? statedReferenceSpan({ nodeId, nodeById, neighbors })
-      : undefined)
-  )
+      : undefined
 }
 
 // The layout, node color and hover as a host stores them: a view of its own
@@ -246,6 +252,7 @@ export interface GraphGrammar {
   rows?: GraphRows
   hover?: HoverHighlight
   links?: LinksDrawn
+  sites?: Sites
   walks?: WalkLayer[]
 }
 
@@ -341,6 +348,21 @@ export const withGraphViews = paneBase
       },
       get chosenLinks(): LinksDrawn {
         return self.grammar.links ?? DEFAULT_LINKS_DRAWN
+      },
+      get chosenSites(): Sites {
+        return self.grammar.sites ?? DEFAULT_SITES
+      },
+      // how a collapsed site's band is drawn, ticks included
+      get chosenSite() {
+        return siteEncodingOf(self.grammar.encoding?.site)
+      },
+      // the band drawn: plain where node width, as drawn, does not count
+      // haplotypes, whichever is stated
+      get chosenBand(): Band {
+        const width = self.graph
+          ? drawnNodeWidth(self.graph, this.nodeWidth)
+          : this.nodeWidth
+        return width === 'walks' ? bandOf(this.chosenSite) : 'plain'
       },
       // Node thickness by depth, Bandage's own device; see NODE_WIDTHS
       get nodeWidth(): NodeWidth {

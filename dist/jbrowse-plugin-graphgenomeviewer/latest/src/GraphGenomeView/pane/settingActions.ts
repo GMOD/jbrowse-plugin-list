@@ -20,6 +20,7 @@ import { VIEWPORT_DEBOUNCE_MS, dependOn, forceLayouts } from './paneBase'
 import { withTubeMapViews } from './tubeMapViews'
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
+import { BANDS } from '../../sitesDrawn'
 import { withLayer } from '../graphLayers'
 import { colorOfScheme } from '../nodeColor'
 import { sizeOf } from '../nodeSize'
@@ -30,6 +31,7 @@ import type { ScreenTransform } from './keepInView'
 import type { MorphEntering } from './morph'
 import type { BuildView, HoveredTube, TubeMapRoutes } from './paneBase'
 import type { LinksDrawn } from '../../linksDrawn'
+import type { Band } from '../../sitesDrawn'
 import type { GraphLayer } from '../graphLayers'
 import type { HoverHighlight } from '../hoverHighlight'
 import type { FoldedCut } from '../threadFoldCut'
@@ -43,7 +45,7 @@ import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
 import type { RenderBatch } from '@jbrowse/bandage-core/renderer/types'
-import type { LayoutResult } from '@jbrowse/bandage-core/types'
+import type { LayoutResult, Sites } from '@jbrowse/bandage-core/types'
 import type {
   WalkEncoding,
   WalkLayer,
@@ -103,7 +105,10 @@ export const withSettingActions = withTubeMapViews
           keptDomain = self.statedColorDomain
         }
         self.writeGrammar({
-          encoding: { color: colorOfScheme(scheme, keptDomain) },
+          encoding: {
+            ...self.grammar.encoding,
+            color: colorOfScheme(scheme, keptDomain),
+          },
         })
       },
     }
@@ -162,6 +167,38 @@ export const withSettingActions = withTubeMapViews
     setLinks(links: LinksDrawn) {
       self.writeGrammar({ links })
     },
+    setSites(sites: Sites) {
+      self.writeGrammar({ sites })
+    },
+    // the band menu's preset, keeping the site's ticks
+    setBand(band: Band) {
+      const preset = BANDS.find(option => option.value === band)?.site
+      const { ticks } = self.chosenSite
+      self.writeGrammar({
+        encoding: {
+          ...self.grammar.encoding,
+          site: { ...(preset ?? self.chosenSite), ...(ticks ? { ticks } : {}) },
+        },
+      })
+    },
+    // length ticks on or off, keeping the site's band
+    setLengthTicks(on: boolean) {
+      const { ticks: _ticks, ...band } = self.chosenSite
+      self.writeGrammar({
+        encoding: {
+          ...self.grammar.encoding,
+          site: on ? { ...band, ticks: { field: 'lengths' } } : band,
+        },
+      })
+    },
+    // a collapsed site opened, or an opened one collapsed again
+    toggleSite(site: { leaves: number; rejoins: number }) {
+      const same = (open: { leaves: number; rejoins: number }) =>
+        open.leaves === site.leaves && open.rejoins === site.rejoins
+      self.openSites = self.openSites.some(same)
+        ? self.openSites.filter(open => !same(open))
+        : [...self.openSites, { leaves: site.leaves, rejoins: site.rejoins }]
+    },
     setHover(hover: HoverHighlight) {
       self.writeGrammar({ hover })
       if (!self.hoverLightsEverything) {
@@ -192,7 +229,12 @@ export const withSettingActions = withTubeMapViews
         const cut = foldedCut(
           anchored,
           anchored.reads ? 0 : self.cutFoldBelowBp,
-          { region: self.graphRegion, threads: self.modeDrawsNodes },
+          {
+            region: self.graphRegion,
+            threads: self.modeDrawsNodes,
+            sites: self.chosenSites,
+            openSites: self.openSites,
+          },
         )
         if (cut.graph === anchored) {
           forceLayouts.inherit(graph, anchored)

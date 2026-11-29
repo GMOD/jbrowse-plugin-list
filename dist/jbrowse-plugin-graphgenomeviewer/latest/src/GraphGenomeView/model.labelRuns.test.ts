@@ -195,15 +195,15 @@ test('a settled view lays its labels out once on the laid-out graph', async () =
   expect(runs).toBe(1)
   // the picture the labels laid out again until nothing moved settled on
   expect(picture(model, labels)).toEqual({
-    canvasHeight: 160,
-    legendSize: { width: 220, height: 135 },
-    transform: [26.446666666666665, -26312.066666666666, 70],
+    canvasHeight: 162,
+    legendSize: { width: 220, height: 150 },
+    transform: [26.446666666666665, -26312.066666666666, 71],
     chips: [
-      ['CFH', 531.2999999999993, 56],
-      ['CFHR3', 491.2999999999993, 52],
+      ['CFH', 531.2999999999993, 57],
+      ['CFHR3', 491.2999999999993, 53],
     ],
     // the reference's nodes carry no length
-    sizes: [['10 bp', 531.2999999999993, 106]],
+    sizes: [['10 bp', 531.2999999999993, 107]],
     bubbles: [],
   })
 })
@@ -360,6 +360,9 @@ test("labels landed before the key is measured wait for the key's measure, and a
   reads.reference = () => Promise.resolve([gene('CFH', 'chr1', 1005, 1025)])
   reads.haplotype = () => Promise.resolve([gene('CFHR3', 'CM1', 5011, 5019)])
   const model = cutView()
+  // no length labels, so the key's line for them does not grow the pane past
+  // its least height once measured, which lays the labels out a second time
+  model.setLayer('lengths', false)
   const legendAtLayout: unknown[] = []
   const stopLabels = reaction(
     () => model.overlayLabels,
