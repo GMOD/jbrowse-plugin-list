@@ -4,6 +4,14 @@ import configSchema from './configSchema.ts'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 
+// `.idx` pairs the walk file's directory with it in a host's file selection.
+// Held outside the call because AdapterMetadata through 5.0.0-beta.23 has no
+// indexSuffixes, and an object literal there would not compile
+const adapterMetadata = {
+  category: 'Synteny adapters',
+  indexSuffixes: ['.idx'],
+}
+
 export default function WalkTabixSyntenyAdapterF(pluginManager: PluginManager) {
   pluginManager.addAdapterType(
     () =>
@@ -21,9 +29,7 @@ export default function WalkTabixSyntenyAdapterF(pluginManager: PluginManager) {
           'lanePairsOnAnchor',
           'lanePairBatches',
         ],
-        adapterMetadata: {
-          category: 'Synteny adapters',
-        },
+        adapterMetadata,
         getAdapterClass: () =>
           import('./WalkTabixSyntenyAdapter.ts').then(r => r.default),
       }),

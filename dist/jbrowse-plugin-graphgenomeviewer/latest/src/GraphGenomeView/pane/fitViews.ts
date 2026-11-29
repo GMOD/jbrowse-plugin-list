@@ -66,6 +66,7 @@ import {
   sameAxis,
 } from './paneBase'
 import { trackedDpr } from '../trackedDpr'
+import { inViewReference } from '../viewHalo'
 import { positionsWithout } from '../viewWindow'
 
 import type { BuildView } from './paneBase'
@@ -547,6 +548,25 @@ export const withFitViews = withHostViews
     get heldWindow() {
       const { host } = self
       return host && this.followsWindow ? hostWindow(host) : undefined
+    },
+    // The drawn reference inside the view, which a soft band behind the
+    // drawing marks as the view pans; none while a morph moves the nodes
+    get viewHalo() {
+      const { host, graphRegion } = self
+      const seen = this.heldWindow
+      const pieces = this.heldReference?.pieces
+      const view =
+        seen &&
+        host &&
+        seen.refName === graphRegion?.refName &&
+        seen.assemblyName === graphRegion.assemblyName &&
+        !self.morphing
+          ? paneWindow(host)
+          : undefined
+      return pieces && view ? inViewReference(pieces, view) : []
+    },
+    get viewHaloDrawn() {
+      return this.viewHalo.length > 0
     },
     get viewSpan() {
       return this.heldWindow?.span

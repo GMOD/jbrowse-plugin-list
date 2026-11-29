@@ -188,6 +188,26 @@ export function SvgSwatch({
           strokeLinecap="round"
         />
       )
+    case 'shade':
+      return (
+        <>
+          <defs>
+            <filter id={id} x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation={1.5} />
+            </filter>
+          </defs>
+          <rect
+            x={x + 3}
+            y={mid - 4}
+            width={12}
+            height={8}
+            rx={4}
+            fill={swatch.color}
+            opacity={0.6}
+            filter={`url(#${id})`}
+          />
+        </>
+      )
     case 'outline': {
       const inset = swatch.stroke / 2
       return (

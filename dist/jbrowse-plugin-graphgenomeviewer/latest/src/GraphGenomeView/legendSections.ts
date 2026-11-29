@@ -31,6 +31,7 @@ import { encodingStops } from '@jbrowse/bandage-core/walkEncoding'
 import { CALL_TOLERANCE } from './repeats/walkCalls'
 import { PANEL_REFERENCE_TUBE } from './tubeMapPanels'
 import { tubeMapNote } from './unloadedWalks'
+import { VIEW_HALO_COLOR, VIEW_HALO_ENTRY } from './viewHalo'
 import { COLORED_BLOCKS, blockFill, blockLetter } from './walkRowBlocks'
 import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 
@@ -82,6 +83,8 @@ export type LegendSwatch =
   // a link's stroke; `short`, a plain stroke; `arch`, a skip's arch
   | { kind: 'line'; color: string; dashed?: true; short?: true; arch?: true }
   | { kind: 'halo'; color: string }
+  // a soft-edged region of a tone, as the band behind the view's stretch
+  | { kind: 'shade'; color: string }
   | {
       kind: 'outline'
       color: string
@@ -151,6 +154,7 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'line':
       return 3
     case 'halo':
+    case 'shade':
     case 'overhang':
     case 'overrun':
       return 10
@@ -299,11 +303,18 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
   }
 }
 
+// the band behind the view's stretch, a mark of the plugin's own
+const VIEW_HALO_SWATCH: LegendSwatch = { kind: 'shade', color: VIEW_HALO_COLOR }
+
 export function keyRow(entry: GraphKeyEntry): LegendRow {
   return {
     key: entry.key,
     label: entry.text,
-    ...(entry.swatch ? { swatch: legendSwatch(entry.swatch) } : {}),
+    ...(entry.key === VIEW_HALO_ENTRY
+      ? { swatch: VIEW_HALO_SWATCH }
+      : entry.swatch
+        ? { swatch: legendSwatch(entry.swatch) }
+        : {}),
     ...(entry.strong === undefined ? {} : { strong: entry.strong }),
     ...(entry.under === undefined ? {} : { under: entry.under }),
     ...(entry.hover === undefined ? {} : { title: entry.hover }),

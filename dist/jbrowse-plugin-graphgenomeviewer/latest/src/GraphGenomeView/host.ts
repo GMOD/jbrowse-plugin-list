@@ -168,8 +168,12 @@ export function snapLevel(span: number) {
   return 2 ** (Math.ceil(Math.log2(span) * 2 - 1e-9) / 2)
 }
 
-export function snappedCut(window: HostWindow): SubgraphRegion {
-  const level = snapLevel(window.span)
+// A force track holds a cut twice the snapped cut's width, three snap levels
+// across, while the view stays inside it
+export const HOLD_TIMES = 2
+
+export function snappedCut(window: HostWindow, times = 1): SubgraphRegion {
+  const level = snapLevel(window.span) * times
   const centre = Math.round((window.start + window.end) / level) * (level / 2)
   return {
     refName: window.refName,

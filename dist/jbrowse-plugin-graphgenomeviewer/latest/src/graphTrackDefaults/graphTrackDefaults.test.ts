@@ -1,6 +1,9 @@
 import PluginManager from '@jbrowse/core/PluginManager'
 
 import GraphTrackDefaultsF, { withLaneAnchor, withWalkReference } from './index'
+import RgfaTabixAdapterF from '../RgfaTabixAdapter/index'
+import WalkFormsAdapterF from '../WalkFormsAdapter/index'
+import WalkTabixSyntenyAdapterF from '../WalkTabixSyntenyAdapter/index'
 
 const uri = (u: string) => ({ uri: u, locationType: 'UriLocation' as const })
 
@@ -157,6 +160,23 @@ test('a walk file picked in the browser needs its directory picked too', () => {
     type: 'WalkTabixSyntenyAdapter',
     walksIndex: picked('g.GRCh38.walks.gz.idx'),
   })
+})
+
+test("the walk adapters declare the walk directory's `.idx` as an index suffix, so a host's selection pairs it", () => {
+  const pm = new PluginManager()
+  RgfaTabixAdapterF(pm)
+  WalkTabixSyntenyAdapterF(pm)
+  WalkFormsAdapterF(pm)
+  pm.createPluggableElements()
+  for (const name of [
+    'RgfaTabixAdapter',
+    'WalkTabixSyntenyAdapter',
+    'WalkFormsAdapter',
+  ]) {
+    expect(pm.getAdapterType(name).adapterMetadata).toMatchObject({
+      indexSuffixes: ['.idx'],
+    })
+  }
 })
 
 test("gfa-to-tabix's bubbles file guesses a bubble feature track", () => {

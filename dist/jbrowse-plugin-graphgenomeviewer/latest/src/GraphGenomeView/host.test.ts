@@ -1,4 +1,5 @@
 import {
+  HOLD_TIMES,
   cutHolds,
   cutRuleOf,
   hostCut,
@@ -110,6 +111,25 @@ test('every window lies inside its snapped cut, which is at most 2.2 windows wid
     expect(cut.end).toBeGreaterThanOrEqual(seen.end - 1)
     expect(cut.end - cut.start).toBeLessThanOrEqual(2.2 * span + 2)
   }
+})
+
+test('the chr7 views from 102,451,360 in 25 kb steps to 102,576,360 lie inside one wide cut, 102,301,696-102,694,912, which the next step leaves', () => {
+  const chr7 = (start: number) => ({
+    ...window,
+    refName: 'chr7',
+    start,
+    end: start + 100_000,
+    bpPerPx: 100,
+    span: 100_000,
+    regionEnd: 159_345_973,
+  })
+  const cut = snappedCut(chr7(102_451_360), HOLD_TIMES)
+  expect(cut).toMatchObject({ start: 102_301_696, end: 102_694_912 })
+  for (let start = 102_451_360; start <= 102_576_360; start += 25_000) {
+    expect(cutHolds(cut, chr7(start))).toBe(true)
+  }
+  expect(cutHolds(cut, chr7(102_601_360))).toBe(false)
+  expect(cut.end - cut.start).toBe(3 * snapLevel(100_000))
 })
 
 test('snap levels are a square root of two apart, the smallest holding the span', () => {
