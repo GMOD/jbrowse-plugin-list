@@ -14,7 +14,7 @@
  * - color channel: msaview's one categorical color object over `accession`,
  *   whose scale maps each `domain` entry to the `range` color at its index
  * - guide: the header legend, one group per layer, and the overview's rows,
- *   each named from the color object's `labels`
+ *   each named from the color object's `names`
  *
  * Within a layer, draw order puts the smaller entry on top, so a residue two
  * domains cover shows the smaller. A site never hides its domain, since the
@@ -59,26 +59,18 @@ export interface ConnectedDomain {
 }
 
 /**
- * msaview's categorical color over `accession`, flattened: `labels` holds what
- * its channel spells `scale.names`
+ * msaview's ordinal color over `accession` as the view's alignmentDomain
+ * preset reads it: each accession, its color and its name
  */
 export interface DomainColor {
-  field: 'accession'
   domain: readonly string[]
   range: readonly string[]
-  labels: readonly string[]
+  names: readonly string[]
 }
 
 export interface ConnectedDomains {
   features: readonly ConnectedDomain[]
   color: DomainColor
-}
-
-export const EMPTY_DOMAIN_COLOR: DomainColor = {
-  field: 'accession',
-  domain: [],
-  range: [],
-  labels: [],
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -151,10 +143,9 @@ export function readConnectedDomains(
       ? {
           features,
           color: {
-            field: 'accession',
             domain: [...fills.keys()],
             range: [...fills.values()].map(f => f.fill),
-            labels: [...fills.values()].map(f => f.label),
+            names: [...fills.values()].map(f => f.label),
           },
         }
       : undefined
@@ -174,10 +165,9 @@ export function readConnectedDomains(
   return {
     features,
     color: {
-      field: 'accession',
       domain: drawn,
       range,
-      labels: strings(scale.names) ?? strings(scale.labels) ?? drawn,
+      names: strings(scale.names) ?? strings(scale.labels) ?? drawn,
     },
   }
 }
@@ -410,7 +400,7 @@ export function domainRows({
         ? [
             {
               accession: feature.accession,
-              label: color.labels[index] ?? feature.name,
+              label: color.names[index] ?? feature.name,
               color: color.range[index]!,
               kind: feature.kind,
               bars,
@@ -426,21 +416,23 @@ export interface DomainLegendGroup {
 }
 
 /**
- * The legend for the color object, one group per layer in the domain's
- * order: domains drawn as cartoon, then sites drawn as side chains
+ * The legend of the alignment domains, one group per layer in the domain's
+ * order: domains drawn as cartoon, then sites drawn as side chains, each in
+ * the color the view paints it
  */
-export function domainLegend({
-  features,
-  color,
-}: ConnectedDomains): DomainLegendGroup[] {
+export function domainLegend(
+  { features, color }: ConnectedDomains,
+  colorOf: (accession: string) => string | undefined,
+): DomainLegendGroup[] {
   const kindOf = new Map(features.map(f => [f.accession, f.kind]))
   const group = (kind: DomainKind, title: string) => ({
     title,
-    entries: color.domain.flatMap((accession, i) =>
-      kindOf.get(accession) === kind && color.range[i]
-        ? [{ label: color.labels[i] ?? accession, color: color.range[i] }]
-        : [],
-    ),
+    entries: color.domain.flatMap((accession, i) => {
+      const painted = colorOf(accession)
+      return kindOf.get(accession) === kind && painted
+        ? [{ label: color.names[i] ?? accession, color: painted }]
+        : []
+    }),
   })
   return [
     group('domain', 'Domains (cartoon)'),

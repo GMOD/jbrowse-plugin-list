@@ -342,7 +342,7 @@ test('a view setting of the wrong type is dropped by name', () => {
 test("a figure's layers and camera reach the view from the launch", () => {
   const figure = {
     camera: { position: [0, 0, 50], target: [0, 0, 0], up: [0, 1, 0] },
-    surface: { opacity: 0.3 },
+    surface: { encoding: { opacity: { value: 0.3 } } },
     marks: [{ site: 'A:248', mark: 'spheres' }],
     distances: [{ a: 'A:248@NH2', b: 'B:12' }],
     silhouettes: true,
@@ -351,6 +351,26 @@ test("a figure's layers and camera reach the view from the launch", () => {
   const { settings, warnings } = accepted({ gene: 'TP53', ...figure })
   expect(warnings).toEqual([])
   expect(settings).toMatchObject(figure)
+})
+
+test('a 1.x surface opacity lifts to the channel', () => {
+  const { settings, warnings } = accepted({
+    gene: 'TP53',
+    surface: { opacity: 0.3 },
+  })
+  expect(warnings).toEqual([])
+  expect(settings.surface).toEqual({ encoding: { opacity: { value: 0.3 } } })
+})
+
+test('a 1.x surface opacity out of range is dropped under the path the launch wrote', () => {
+  const { settings, warnings } = accepted({
+    gene: 'TP53',
+    surface: { opacity: 2 },
+  })
+  expect(settings.surface).toBeUndefined()
+  expect(warnings).toEqual([
+    '`surface` was ignored: surface.opacity is a number from 0 to 1, not 2',
+  ])
 })
 
 test('a figure layer of the wrong shape is dropped by name', () => {
@@ -378,13 +398,13 @@ test('a camera or surface the view would refuse is dropped with its reason', () 
       up: [0, 1, 0],
       radius: 0,
     },
-    surface: { opacity: 1.5 },
+    surface: { encoding: { opacity: { value: 1.5 } } },
   })
   expect(settings.camera).toBeUndefined()
   expect(settings.surface).toBeUndefined()
   expect(warnings).toEqual([
     '`camera` was ignored: camera.radius is a positive number, not 0',
-    '`surface` was ignored: surface.opacity is a number from 0 to 1, not 1.5',
+    '`surface` was ignored: surface.encoding.opacity.value is a number from 0 to 1, not 1.5',
   ])
 })
 

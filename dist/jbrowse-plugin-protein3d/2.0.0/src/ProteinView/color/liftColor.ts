@@ -1,0 +1,154 @@
+import { isRecord } from '../../LaunchProteinView/utils/isRecord'
+import { numberOf } from './paint'
+import {
+  DEFAULT_COLOR_SETTING,
+  DEFAULT_VALUES_COLUMN,
+  LOOKUP_OPS,
+  checkedColorSetting,
+  settingRefusals,
+} from './setting'
+
+import type { LookupAggregate } from './setting'
+
+/** The `colorScheme` names 1.35 and earlier wrote, by the field each colors. */
+const COLOR_SCHEME_FIELDS: Record<string, string | undefined> = {
+  'plddt-confidence': 'plddt',
+  'chain-id': 'chain',
+  'secondary-structure': 'secondaryStructure',
+  hydrophobicity: 'hydrophobicity',
+  'residue-name': 'residueName',
+  uncertainty: 'bFactor',
+  'molecule-type': 'moleculeType',
+  'mapped-chain': 'mappedChain',
+  alphamissense: 'alphaMissense',
+  clinvar: 'clinvarPathogenicCount',
+  'alignment-domains': 'alignmentDomain',
+}
+
+const SETTING_KEYS = ['color', 'colorScheme', 'encoding', 'transform']
+
+function definedEntries(record: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(record).filter(([, value]) => value !== undefined),
+  )
+}
+
+function nonEmpty(record: Record<string, unknown>) {
+  const defined = definedEntries(record)
+  return Object.keys(defined).length > 0 ? defined : undefined
+}
+
+function flatScale(color: Record<string, unknown>) {
+  const min = numberOf(color.domainMin)
+  const max = numberOf(color.domainMax)
+  const reversed = min !== undefined && max !== undefined && min > max
+  return nonEmpty({
+    type: color.scale,
+    domain: Array.isArray(color.domain) ? color.domain.map(String) : undefined,
+    range: color.range,
+    names: color.labels,
+    domainMin: reversed ? max : min,
+    domainMax: reversed ? min : max,
+    domainMid: color.domainMid,
+    reverse: reversed ? true : undefined,
+  })
+}
+
+function trackLookup(color: Record<string, unknown>) {
+  const op = LOOKUP_OPS.find(stat => stat === color.stat) ?? 'mean'
+  const aggregate: LookupAggregate =
+    op === 'count'
+      ? { op, as: DEFAULT_VALUES_COLUMN }
+      : {
+          op,
+          field:
+            typeof color.scoreField === 'string' ? color.scoreField : 'score',
+          as: DEFAULT_VALUES_COLUMN,
+        }
+  return {
+    column: DEFAULT_VALUES_COLUMN,
+    step: {
+      type: 'lookup',
+      from: definedEntries({ trackId: color.trackId, filter: color.filter }),
+      ops: [aggregate],
+    },
+  }
+}
+
+function valuesLookup(values: unknown) {
+  const byPosition = Array.isArray(values)
+    ? Object.fromEntries(
+        values.flatMap((value, i) =>
+          value === null ? [] : [[`${i + 1}`, value]],
+        ),
+      )
+    : values
+  return {
+    column: DEFAULT_VALUES_COLUMN,
+    step: { type: 'lookup', from: { values: byPosition } },
+  }
+}
+
+function liftFlat(input: unknown) {
+  const flat = isRecord(input) ? input : {}
+  const joined =
+    flat.field === 'track'
+      ? trackLookup(flat)
+      : flat.field === 'values'
+        ? valuesLookup(flat.values)
+        : undefined
+  const field =
+    joined?.column ?? (flat.field === 'domain' ? 'alignmentDomain' : flat.field)
+  const color = nonEmpty({
+    field,
+    scale: flatScale(flat),
+    legend: typeof flat.title === 'string' ? { title: flat.title } : undefined,
+  })
+  return {
+    encoding: color ? { color } : {},
+    transform: joined ? [joined.step] : [],
+  }
+}
+
+/**
+ * The one reader of the 1.36 spelling. Takes the settings, `{ encoding,
+ * transform }` or a flat `color` or `colorScheme`, or a color alone: a bare
+ * channel, which holds a `value` or a `scale` object, or a flat color.
+ */
+export function liftColor(input: unknown): {
+  encoding?: unknown
+  transform?: unknown
+} {
+  const settings =
+    isRecord(input) && SETTING_KEYS.some(key => Object.hasOwn(input, key))
+      ? input
+      : { color: input }
+  const { color, colorScheme, encoding, transform } = settings
+  return encoding !== undefined || transform !== undefined
+    ? { encoding, transform }
+    : isRecord(color) && (color.value !== undefined || isRecord(color.scale))
+      ? { encoding: { color }, transform: [] }
+      : color !== undefined
+        ? liftFlat(color)
+        : typeof colorScheme === 'string'
+          ? liftFlat({
+              field: Object.hasOwn(COLOR_SCHEME_FIELDS, colorScheme)
+                ? COLOR_SCHEME_FIELDS[colorScheme]
+                : undefined,
+            })
+          : {}
+}
+
+/**
+ * None where refused, so a session saved with an unpaintable color opens. Its
+ * lookup steps stay when they read on their own, since a structure's filter
+ * may test their columns.
+ */
+export function storedColorSetting(snapshot: unknown) {
+  const lifted = liftColor(snapshot)
+  return settingRefusals(lifted).length === 0
+    ? checkedColorSetting(lifted)
+    : settingRefusals({ transform: lifted.transform }).length === 0
+      ? checkedColorSetting({ transform: lifted.transform })
+      : DEFAULT_COLOR_SETTING
+}

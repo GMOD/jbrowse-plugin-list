@@ -4,7 +4,8 @@ import { Checkbox, Link, Tooltip, Typography } from '@mui/material'
 import { observer } from 'mobx-react'
 import { makeStyles } from 'tss-react/mui'
 
-import { RESIDUE_COLORS } from '../../ProteinView/residueColors'
+import { cssPainterOf, thresholdPaint } from '../../ProteinView/color/paint'
+import { PROTEIN_FIELD_PRESETS } from '../../ProteinView/color/presets'
 
 import type { StructureRow, StructureTag } from '../utils/structureList'
 
@@ -115,10 +116,9 @@ const useStyles = makeStyles()(theme => {
   }
 })
 
-function plddtColor(value: number) {
-  const { domain, range } = RESIDUE_COLORS.plddt
-  return range[domain.filter(cut => value > cut).length]
-}
+const plddtColor = cssPainterOf(
+  thresholdPaint(PROTEIN_FIELD_PRESETS.plddt.scale),
+)
 
 const Plddt = observer(function Plddt({ value }: { value?: number }) {
   const { classes } = useStyles()

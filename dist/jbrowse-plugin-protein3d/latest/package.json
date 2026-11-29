@@ -1,5 +1,5 @@
 {
-  "version": "1.36.2",
+  "version": "2.0.0",
   "name": "jbrowse-plugin-protein3d",
   "repository": {
     "type": "git",
@@ -65,6 +65,8 @@
   "scripts": {
     "test": "vitest run",
     "test:docs": "node scripts/test-docs.mjs",
+    "sync-host-color": "node scripts/sync-host-color.mjs ${JBROWSE_COMPONENTS:-$HOME/src/jbrowse-components}",
+    "sync-host-color:check": "node scripts/sync-host-color.mjs ${JBROWSE_COMPONENTS:-$HOME/src/jbrowse-components} --check",
     "readme-figure": "node scripts/readme-figure.mjs",
     "host-compat": "node scripts/host-compat-probe.mjs",
     "host-compat:candidate": "node scripts/host-compat-probe.mjs --bundle dist/jbrowse-plugin-protein3d.esm.js --json host-compat.json",

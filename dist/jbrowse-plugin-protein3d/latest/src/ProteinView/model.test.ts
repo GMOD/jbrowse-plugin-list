@@ -1,7 +1,8 @@
-import { getSnapshot, recordPatches } from '@jbrowse/mobx-state-tree'
+import { getSnapshot, recordPatches, types } from '@jbrowse/mobx-state-tree'
 import { expect, test, vi } from 'vitest'
 
 import { parseStructure } from '../test_data/molstarStructure'
+import { resolvedColor } from './color/resolve'
 import { COMPACT_TRACK_HEIGHT, NORMAL_TRACK_HEIGHT } from './constants'
 import stateModelFactory from './model'
 import { removeMolstarStructure } from './removeStructure'
@@ -15,9 +16,19 @@ import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 vi.mock('./removeStructure', () => ({ removeMolstarStructure: vi.fn() }))
 const mockRemove = vi.mocked(removeMolstarStructure)
 
+const notifyError = vi.hoisted(() => vi.fn())
+
 vi.mock('@jbrowse/core/util', async importActual => {
   const actual = await importActual<typeof JBrowseCoreUtil>()
-  return { ...actual, getSession: () => ({ hovered: undefined, views: [] }) }
+  return {
+    ...actual,
+    getSession: () => ({
+      hovered: undefined,
+      views: [],
+      getTrackById: () => undefined,
+      notifyError,
+    }),
+  }
 })
 
 const ProteinView = stateModelFactory()
@@ -609,29 +620,51 @@ test('the canvas height has a floor', () => {
 })
 
 // Sessions and urls written before `color` carry a `colorScheme` name
-test('a session that saved a colorScheme loads its color object', () => {
+test('a session that saved a colorScheme loads its color channel', () => {
   const view = ProteinView.create({
     type: 'ProteinView',
     structures: [],
     // @ts-expect-error the key `color` replaced, which the model no longer declares
     colorScheme: 'clinvar',
   })
-  expect(view.color).toEqual({ field: 'clinvarPathogenicCount' })
+  expect(view.colorSetting).toEqual({
+    encoding: { color: { field: 'clinvarPathogenicCount' } },
+    transform: [],
+  })
 })
 
 test('the hydrophobicity row follows a range the view color sets', () => {
   const view = ProteinView.create({
     type: 'ProteinView',
     structures: [{ url: 'a.cif' }],
-    color: { field: 'hydrophobicity', range: ['#000000', '#ffffff'] },
+    encoding: {
+      color: {
+        field: 'hydrophobicity',
+        scale: { range: ['#000000', '#ffffff'] },
+      },
+    },
   })
   const [structure] = view.structures
-  expect(structure!.hydrophobicityScale.paint(4.5)).toBe('rgb(255, 255, 255)')
-  view.setColor({ field: 'chain' })
-  expect(structure!.hydrophobicityScale.paint(4.5)).toBe('rgb(230, 140, 40)')
+  expect(structure!.hydrophobicityScale?.paint(4.5)).toBe('#ffffff')
+  view.setColor({ encoding: { color: { field: 'chain' } } })
+  expect(structure!.hydrophobicityScale?.paint(4.5)).toBe('#e68c28')
   expect(() => {
-    view.setColor({ field: 'chain', range: ['red'] })
-  }).toThrow('color.range is refused')
+    view.setColor({ encoding: { color: { field: 'chain', scale: 'red' } } })
+  }).toThrow('encoding.color.scale is an object')
+})
+
+test('what the grammar only questions is a notice, not a refusal', () => {
+  const view = makeView()
+  view.setColor({
+    encoding: { color: { field: 'chain', scale: { unknown: '#888888' } } },
+  })
+  expect(view.shownNotices).toEqual([
+    expect.stringMatching(
+      /^encoding\.color\.scale\.unknown: unknown paints every value domain leaves out/,
+    ),
+  ])
+  view.dismissNotice(view.shownNotices[0])
+  expect(view.shownNotices).toEqual([])
 })
 
 test('a snapshot whose marks use the 1.24 spelling loads in the encoding spelling', () => {
@@ -658,6 +691,88 @@ test('a structure keeps the filter its snapshot names', () => {
     ],
   })
   expect(view.structures[0]!.filter).toEqual([{ field: 'residue', lte: 184 }])
+})
+
+const AF_LOOKUP = {
+  type: 'lookup',
+  from: { trackId: 'af' },
+  ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }],
+} as const
+
+test('a structure filters on a lookup column of the view’s color setting', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    encoding: { color: { field: 'chain' } },
+    transform: [AF_LOOKUP],
+  })
+  expect(view.structures[0]!.filter).toEqual([{ field: 'af', gte: 0.01 }])
+  expect(() =>
+    ProteinView.create({
+      type: 'ProteinView',
+      structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    }),
+  ).toThrow('structures[0].filter[0].field is residue or chain, not "af"')
+})
+
+test('a menu choice the view refuses goes to the session’s notifications, and leaves the color alone', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    encoding: { color: { field: 'af' } },
+    transform: [AF_LOOKUP],
+  })
+  view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
+  expect(notifyError).toHaveBeenCalledWith(
+    'structures[0].filter[0].field is residue or chain, not "af"',
+    expect.any(Error),
+  )
+  expect(view.encoding.color?.field).toBe('af')
+  view.chooseColor({
+    transform: [AF_LOOKUP],
+    encoding: { color: { field: 'chain' } },
+  })
+  expect(view.encoding.color?.field).toBe('chain')
+})
+
+test('a saved color that is refused opens with no color, and the filter on a lookup column still reads', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    encoding: { color: { field: 'af', scale: { type: 'nonsense' } } },
+    transform: [AF_LOOKUP],
+  })
+  expect(view.encoding).toEqual({})
+  expect(view.transform).toEqual([AF_LOOKUP])
+  expect(view.structures[0]!.filter).toEqual([{ field: 'af', gte: 0.01 }])
+})
+
+test('a saved session whose lookups do not read still opens, its filter named for the column it tests', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    transform: [AF_LOOKUP, { ...AF_LOOKUP, ops: [{ op: 'min', as: 'af' }] }],
+  })
+  expect(view.transform).toEqual([])
+  expect(view.structures[0]!.statusMessage).toBe(
+    'The filter tests af, which no lookup gives, so it draws nothing',
+  )
+})
+
+test('a color that drops a column a structure’s filter tests is refused', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
+    transform: [AF_LOOKUP],
+  })
+  expect(() => {
+    view.setColor({ encoding: { color: { field: 'chain' } } })
+  }).toThrow('structures[0].filter[0].field is residue or chain, not "af"')
+  view.setColor({
+    transform: [AF_LOOKUP],
+    encoding: { color: { field: 'af' } },
+  })
+  expect(view.encoding.color?.field).toBe('af')
 })
 
 test('a snapshot whose filter does not read is refused with the reason', () => {
@@ -696,36 +811,21 @@ test('a saved session keeps the marks on its structures and drops one past them'
   expect(view.distances).toEqual([])
 })
 
-test('a saved session with a see-through or unknown range color still opens', () => {
-  const seeThrough = ProteinView.create({
-    type: 'ProteinView',
-    structures: [],
-    color: { field: 'alphaMissense', range: ['#ff000080', '#0000ff'] },
-  })
-  expect(seeThrough.color).toEqual({
-    field: 'alphaMissense',
-    range: ['#ff0000', '#0000ff'],
-  })
+test('a saved session whose color cannot be painted still opens, uncolored', () => {
   const unknown = ProteinView.create({
     type: 'ProteinView',
     structures: [],
+    // @ts-expect-error a color no CSS names
     color: { field: 'alphaMissense', range: ['bleu', '#0000ff'] },
   })
-  expect(unknown.color).toEqual({ field: 'alphaMissense' })
+  expect(unknown.colorSetting).toEqual({ encoding: {}, transform: [] })
   const unknownField = ProteinView.create({
     type: 'ProteinView',
     structures: [],
-    // @ts-expect-error a field no release has offered
-    color: { field: 'nonesuch' },
+    encoding: { color: { field: 'nonesuch' } },
   })
-  expect(unknownField.color).toEqual({})
-})
-
-test('setColor still refuses a see-through range color', () => {
-  const view = makeView()
-  expect(() => {
-    view.setColor({ field: 'alphaMissense', range: ['#ff000080', '#0000ff'] })
-  }).toThrow('is see-through')
+  expect(unknownField.encoding).toEqual({ color: { field: 'nonesuch' } })
+  expect(unknownField.shownNotices[0]).toMatch(/"nonesuch" is none of/)
 })
 
 test('applyFigure refuses a mark on a structure the view lacks', () => {
@@ -745,7 +845,7 @@ const FIGURE: ProteinFigure = {
     radius: 12,
     mode: 'orthographic',
   },
-  surface: { opacity: 0.4 },
+  surface: { encoding: { opacity: { value: 0.4 } } },
   marks: [{ site: 'A:248', mark: 'spheres' }],
   distances: [{ a: 'A:46@NZ', b: 'A:80@NZ' }],
   silhouettes: true,
@@ -758,6 +858,28 @@ test('applyFigure sets each figure property and the snapshot carries it', () => 
   const snapshot = getSnapshot(view)
   expect(snapshot).toMatchObject(FIGURE)
   expect(ProteinView.create(snapshot)).toMatchObject(FIGURE)
+})
+
+test('a 1.x surface opacity lifts to the channel when a session loads', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [],
+    // @ts-expect-error the 1.x spelling, which the model no longer declares
+    surface: { opacity: 0.3 },
+  })
+  expect(view.surface).toEqual({ encoding: { opacity: { value: 0.3 } } })
+})
+
+test('a surface member the view does not read is refused by name', () => {
+  const view = makeView()
+  expect(() => {
+    view.applyFigure({
+      // @ts-expect-error a surface reads an encoding, which is the refusal
+      surface: { colour: 'red', encoding: { fill: {}, opacity: { alpha: 1 } } },
+    })
+  }).toThrow(
+    'surface.colour is not a member of a surface, which takes an encoding; surface.encoding.fill is not a channel of a surface, which reads opacity; surface.encoding.opacity.alpha is not a member of an opacity, which takes a value; surface.encoding.opacity.value is a number from 0 to 1, not undefined',
+  )
 })
 
 test('applyFigure leaves the properties it does not name, and clears an undefined one', () => {
@@ -818,13 +940,13 @@ test('applyFigure refuses the whole change when any of it does not read', () => 
   expect(() => {
     view.applyFigure({
       marks: [{ site: 'A:1' }],
-      surface: { opacity: 2 },
+      surface: { encoding: { opacity: { value: 2 } } },
       // @ts-expect-error a flag is a boolean, which is the refusal
       silhouettes: 'yes',
       distances: [{ a: 'A:1', b: '??' }],
     })
   }).toThrow(
-    'distances[0].b is a site such as A:248, A:248@NH2, MOV or G:*, not ??; surface.opacity is a number from 0 to 1, not 2; silhouettes is true or false, not "yes"',
+    'distances[0].b is a site such as A:248, A:248@NH2, MOV or G:*, not ??; surface.encoding.opacity.value is a number from 0 to 1, not 2; silhouettes is true or false, not "yes"',
   )
   expect(view.marks).toBeUndefined()
   expect(view.silhouettes).toBe(false)
@@ -871,19 +993,109 @@ test('reading the camera before Mol* has a canvas says so', () => {
   )
 })
 
-test('a hidden structure raises no No value swatch', async () => {
+test('the key is of what the structures were last painted by', () => {
   const view = makeView()
-  view.setColor({ field: 'alphaMissense' })
-  const [first, second] = view.structures
-  const molstarStructures = [
-    await parseStructure([{ asym: 'A', entity: '1', residues: ['MET'] }]),
-  ]
-  first!.setStructureData({
-    molstarStructures,
-    drawnResidueIds: new Map([['2', new Set([0])]]),
+  expect(view.colorKey).toBeUndefined()
+  view.setPaintedColor({
+    kind: 'field',
+    field: 'plddt',
+    title: 'pLDDT',
+    paint: {
+      type: 'threshold',
+      cuts: [70],
+      colors: ['#ff7d45', '#0053d6'],
+      names: ['low', 'high'],
+    },
   })
-  second!.setStructureData({ molstarStructures, drawnResidueIds: new Map() })
-  expect(view.colorLegendNoValue?.label).toBe('No value')
-  first!.setHidden(true)
-  expect(view.colorLegendNoValue).toBeUndefined()
+  expect(view.colorKey).toEqual({
+    kind: 'table',
+    title: 'pLDDT',
+    entries: [
+      { label: 'low', color: '#ff7d45' },
+      { label: 'high', color: '#0053d6' },
+    ],
+  })
+})
+
+test('a structure that draws a residue its field gives no value puts the (no value) row in the key', async () => {
+  const view = makeView()
+  const molstarStructure = await parseStructure([
+    { asym: 'A', entity: '1', residues: ['MET', 'UNK'] },
+  ])
+  view.structures[0]!.setStructureData({
+    molstarStructures: [molstarStructure],
+  })
+  const painted = {
+    kind: 'field',
+    field: 'hydrophobicity',
+    title: 'Hydrophobicity',
+    paint: { type: 'linear', domainMin: -4.5, domainMax: 4.5 },
+  } as const
+  view.setPaintedColor(painted)
+  expect(view.colorKey).toMatchObject({ kind: 'ramp', noValue: undefined })
+  view.setPaintedColor({ ...painted, unvalued: new Set([molstarStructure]) })
+  expect(view.colorKey).toMatchObject({
+    kind: 'ramp',
+    noValue: { label: '(no value)', color: '#cccccc' },
+  })
+})
+
+test('each structure has an id of its own, and the structure color deals them first seen first, keeping one that leaves', () => {
+  const view = makeView()
+  const ids = view.structures.map(s => s.structureId)
+  expect(new Set(ids)).toHaveProperty('size', 2)
+  view.dealStructureIds([ids[1]!])
+  view.dealStructureIds(ids)
+  expect(view.dealtStructureIds).toEqual([ids[1], ids[0]])
+  expect(view.colorPresets.structure?.scale).toMatchObject({
+    type: 'ordinal',
+    domain: [ids[1], ids[0]],
+    names: ['b.cif', 'a.cif'],
+  })
+  view.removeStructure(view.structures[1]!)
+  expect(view.colorPresets.structure?.scale).toMatchObject({
+    domain: [ids[1], ids[0]],
+    names: ['', 'a.cif'],
+  })
+})
+
+test('the structure color keeps each structure’s color as another is added and one is removed', () => {
+  const Session = types.model({ views: types.array(ProteinView) })
+  const [view] = Session.create({
+    views: [
+      {
+        type: 'ProteinView',
+        structures: [{ url: 'a.cif' }, { url: 'b.cif' }],
+      },
+    ],
+  }).views
+  view!.setColor({ encoding: { color: { field: 'structure' } } })
+  const colors = () => {
+    const resolved = resolvedColor(view!.colorSetting, view!.colorPresets, {
+      observed: view!.structures.map(s => s.structureId),
+    })
+    return resolved?.kind === 'field' && resolved.paint.type === 'ordinal'
+      ? resolved.paint.colors
+      : {}
+  }
+  const [first, second] = view!.structures.map(s => s.structureId)
+  const before = colors()
+  expect(before[first!]).not.toBe(before[second!])
+  view!.addStructure({ url: 'c.cif' })
+  const third = view!.structures[2]!.structureId
+  expect(colors()).toEqual({ ...before, [third]: colors()[third] })
+  view!.removeStructure(view!.structures[0]!)
+  expect(colors()[second!]).toBe(before[second!])
+  view!.addStructure({ url: 'd.cif' })
+  expect(colors()[second!]).toBe(before[second!])
+  expect(colors()[third]).not.toBe(colors()[view!.structures[2]!.structureId])
+})
+
+test('removing the last structure clears what the key shows', () => {
+  const view = makeView()
+  view.setPaintedColor({ kind: 'value', color: '#ff0000' })
+  for (const structure of [...view.structures]) {
+    view.removeStructure(structure)
+  }
+  expect(view.paintedColor).toBeUndefined()
 })

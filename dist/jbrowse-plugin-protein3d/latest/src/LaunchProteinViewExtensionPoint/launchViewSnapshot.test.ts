@@ -30,26 +30,39 @@ test('every view setting a launch names reaches the view', () => {
   })
 })
 
-test('an old colorScheme name lifts to a color object, an unknown one to the default', () => {
-  expect(launchViewSettings({ colorScheme: 'alphamissense' }).color).toEqual({
-    field: 'alphaMissense',
+test('an old colorScheme name or flat color lifts to the channel, an unknown name to the default', () => {
+  expect(launchViewSettings({ colorScheme: 'alphamissense' })).toMatchObject({
+    encoding: { color: { field: 'alphaMissense' } },
+    transform: [],
   })
-  expect(launchViewSettings({ colorScheme: 'no-such-scheme' }).color).toEqual(
-    {},
-  )
+  expect(launchViewSettings({ colorScheme: 'no-such-scheme' })).toMatchObject({
+    encoding: {},
+    transform: [],
+  })
   expect(
     launchViewSettings({ color: { field: 'domain' }, colorScheme: 'clinvar' })
-      .color,
-  ).toEqual({ field: 'domain' })
+      .encoding,
+  ).toEqual({ color: { field: 'alignmentDomain' } })
   const bare = launchViewSettings({})
-  expect(bare.color).toBeUndefined()
+  expect(bare.encoding).toBeUndefined()
   expect(bare.alignmentAlgorithm).toBeUndefined()
 })
 
-test('a color object with a member its field cannot take is refused', () => {
+test('the channel spelling reaches the view as written', () => {
+  const encoding = {
+    color: { field: 'chain', scale: { unknown: '#cccccc' } },
+  }
+  expect(launchViewSettings({ encoding })).toEqual({
+    alignmentAlgorithm: undefined,
+    encoding,
+    transform: [],
+  })
+})
+
+test('a malformed color is refused', () => {
   expect(() =>
-    launchViewSettings({ color: { field: 'chain', range: ['red'] } }),
-  ).toThrow("color.range is refused: chain paints in Mol*'s palette")
+    launchViewSettings({ encoding: { color: { field: 'chain', scale: 3 } } }),
+  ).toThrow('encoding.color.scale is an object')
 })
 
 const isoformModel = {

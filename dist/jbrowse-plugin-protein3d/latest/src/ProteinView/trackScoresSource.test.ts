@@ -100,7 +100,7 @@ test('a track whose features carry no score says so and how to read them', () =>
     })
   expect(read).toThrow(VariantEffectRefusal)
   expect(read).toThrow(
-    'Track "dog10k"\'s 1 features under this transcript carry no number in score; name the field to read with scoreField, such as INFO.AF, or count the features with stat "count"',
+    'Track "dog10k"\'s 1 features under this transcript carry no number in score; name the field to read in ops, such as { op: "max", field: "INFO.AF", as: "af" }, or count the features with op "count"',
   )
 })
 

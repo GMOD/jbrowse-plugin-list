@@ -1,10 +1,10 @@
 import { types } from '@jbrowse/mobx-state-tree'
 import { expect, test, vi } from 'vitest'
 
+import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import Structure from './structureModel'
 
-import type { ProteinColor } from './proteinColor'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
 // hg19 spells chr11 as 11
@@ -35,7 +35,7 @@ const LOADED_STRUCTURES = [
 
 const TestParent = types
   .model({ structures: types.array(Structure) })
-  .volatile((): { color: ProteinColor } => ({ color: {} }))
+  .volatile(() => colorParentOf({}))
   .views(() => ({
     get alignmentAlgorithm() {
       return 'needleman_wunsch' as const
@@ -48,8 +48,8 @@ const TestParent = types
     addNotice(e: unknown) {
       throw e
     },
-    setColor(color: ProteinColor) {
-      self.color = color
+    setColor(color: unknown) {
+      Object.assign(self, colorParentOf(color))
     },
   }))
 
@@ -137,7 +137,6 @@ test('colored by exon, each mapped residue takes its exon number', () => {
       [6, 2],
     ]),
   )
-  expect(structure.exonStatus?.color?.title).toBe('Coding exon')
   expect(structure.placedValues).toEqual(structure.exonStatus?.placed)
   expect(structure.statusMessage).toBeUndefined()
   structure.setHoveredPosition({ structureSeqPos: 3 })

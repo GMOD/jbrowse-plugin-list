@@ -1,10 +1,9 @@
 import { myfetch, uniprotGffUrl } from 'p2s_mapper'
 
-import { colorChannel } from '../../ProteinView/colorScale'
-import { RESIDUE_COLORS } from '../../ProteinView/residueColors'
+import { PROTEIN_FIELD_PRESETS } from '../../ProteinView/color/presets'
 import { UNIPROT_FEATURE_COLOR } from '../../ProteinView/uniprotFeatureTypes'
 
-import type { LinearColor, ThresholdColor } from '../../ProteinView/colorScale'
+import type { FieldPreset } from '../../vendor/jbrowse-color/colorScale'
 
 export interface ProteinTrackConf {
   [key: string]: unknown
@@ -15,12 +14,16 @@ export interface ProteinTrackConf {
 
 // A quantitative display's color reads only `score`, and a linear one ramps
 // across the plot's y domain, so it takes the ramp's stops, middle and title
-function wiggleColor(color: LinearColor | ThresholdColor) {
-  if (color.scale === 'threshold') {
-    return colorChannel({ ...color, field: 'score' })
+function wiggleColor({ scale, legend }: FieldPreset) {
+  const { type, range, domainMid, domain, names } = scale
+  return {
+    field: 'score',
+    scale:
+      type === 'threshold'
+        ? { type, domain, range, names }
+        : { type, range, domainMid },
+    legend,
   }
-  const { scale, range, domainMid, title } = color
-  return colorChannel({ field: 'score', scale, range, domainMid, title })
 }
 
 export async function fetchUniProtFeatureTypes(
@@ -68,8 +71,8 @@ function uniProtFeatureTrackConf({
       {
         displayId: `${trackId}-LinearBasicDisplay`,
         type: 'LinearBasicDisplay',
-        encoding: { color: colorChannel(UNIPROT_FEATURE_COLOR) },
-        facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.domain },
+        encoding: { color: UNIPROT_FEATURE_COLOR },
+        facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.scale.domain },
         height: Math.min(450, 60 + 26 * featureTypes.length),
       },
     ],
@@ -118,7 +121,7 @@ function alphaFoldConfidenceTrackConf({
       {
         type: 'LinearWiggleDisplay',
         displayId: `${idPrefix}-AlphaFold-confidence-LinearWiggleDisplay`,
-        encoding: { color: wiggleColor(RESIDUE_COLORS.plddt) },
+        encoding: { color: wiggleColor(PROTEIN_FIELD_PRESETS.plddt) },
       },
     ],
   }
@@ -144,7 +147,7 @@ function alphaMissenseTrackConf(
         type: 'LinearWiggleDisplay',
         displayId: `${idPrefix}-AlphaMissense-scores-LinearWiggleDisplay`,
         defaultRendering: 'density',
-        encoding: { color: wiggleColor(RESIDUE_COLORS.alphaMissense) },
+        encoding: { color: wiggleColor(PROTEIN_FIELD_PRESETS.alphaMissense) },
       },
     ],
   }

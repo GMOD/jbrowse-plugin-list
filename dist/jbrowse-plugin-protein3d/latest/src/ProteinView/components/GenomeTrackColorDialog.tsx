@@ -15,14 +15,15 @@ import {
 import { observer } from 'mobx-react'
 
 import { trackConfigNode } from '../../trackConfigNode'
+import { trackColorSetting } from '../color/genomeTrackColor'
+import { LOOKUP_OPS, colorColumn } from '../color/setting'
 import { isFeatureFieldName } from '../featureFields'
-import { TRACK_STATS } from '../proteinColor'
-import { parseCuts, thresholdRange } from '../thresholdPalette'
+import { parseCuts } from '../parseCuts'
 
+import type { LookupOp } from '../color/setting'
 import type { JBrowsePluginProteinViewModel } from '../model'
-import type { TrackStat } from '../proteinColor'
 
-const STAT_LABELS: Record<TrackStat, string> = {
+const STAT_LABELS: Record<LookupOp, string> = {
   mean: 'Mean of the three bases',
   max: 'Highest of the three bases',
   min: 'Lowest of the three bases',
@@ -70,25 +71,25 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
       name: getTrackName(entry, session),
     }))
     .toSorted((a, b) => a.name.localeCompare(b.name))
-  const { color } = model
-  const [trackId, setTrackId] = useState(
-    color.field === 'track' ? (color.trackId ?? '') : '',
-  )
-  const [stat, setStat] = useState<TrackStat>(
-    color.field === 'track' ? (color.stat ?? 'mean') : 'mean',
-  )
+  const { colorSetting } = model
+  const column = colorColumn(colorSetting)
+  const current = column?.kind === 'track' ? column : undefined
+  const written = current ? colorSetting.encoding.color?.scale : undefined
+  const [trackId, setTrackId] = useState(current?.step.from.trackId ?? '')
+  const [stat, setStat] = useState<LookupOp>(current?.aggregate.op ?? 'mean')
   const [scale, setScale] = useState<'linear' | 'threshold'>(
-    color.field === 'track' && color.scale === 'threshold'
-      ? 'threshold'
-      : 'linear',
+    written?.type === 'threshold' ? 'threshold' : 'linear',
   )
   const [cutsText, setCutsText] = useState(
-    color.field === 'track' && color.domain ? color.domain.join(', ') : '',
+    written?.type === 'threshold' ? (written.domain ?? []).join(', ') : '',
   )
-  const storedScoreField = (picked: string) =>
-    color.field === 'track' && color.trackId === picked
-      ? (color.scoreField ?? '')
-      : ''
+  const storedScoreField = (picked: string) => {
+    const field =
+      current?.step.from.trackId === picked
+        ? current.aggregate.field
+        : undefined
+    return field === undefined || field === 'score' ? '' : field
+  }
   const [scoreFieldText, setScoreFieldText] = useState(
     storedScoreField(trackId),
   )
@@ -147,13 +148,13 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
           label="Score per residue"
           value={stat}
           onChange={e => {
-            const chosen = TRACK_STATS.find(s => s === e.target.value)
+            const chosen = LOOKUP_OPS.find(s => s === e.target.value)
             if (chosen) {
               setStat(chosen)
             }
           }}
         >
-          {TRACK_STATS.map(s => (
+          {LOOKUP_OPS.map(s => (
             <MenuItem key={s} value={s}>
               {STAT_LABELS[s]}
             </MenuItem>
@@ -200,7 +201,7 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
             helperText={
               cutsInvalid
                 ? 'Numbers, each above the last'
-                : 'Red below the first cut, blue above the last'
+                : 'Each interval takes a color of its own, lowest first'
             }
             onChange={e => {
               setCutsText(e.target.value)
@@ -215,48 +216,13 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
           variant="contained"
           disabled={!trackId || cutsInvalid || scoreFieldInvalid}
           onClick={() => {
-            // the same track on the same scale keeps what a session wrote
-            // beside it: its palette, labels, title and domain, and the same
-            // track its filter, and its scoreField, which a count does not read,
-            // unless the dialog asked for one
-            const sameTrack =
-              color.field === 'track' && color.trackId === trackId
-            const kept =
-              sameTrack &&
-              (color.scale === 'threshold') === (scale === 'threshold')
-                ? color
-                : undefined
-            const scoreField = asksScoreField
-              ? scoreFieldText.trim()
-              : sameTrack && stat !== 'count'
-                ? color.scoreField
-                : undefined
-            const filter = sameTrack ? color.filter : undefined
-            const sameBands = kept?.range?.length === (cuts?.length ?? 0) + 1
-            model.setColor(
-              scale === 'threshold' && cuts
-                ? {
-                    ...kept,
-                    field: 'track',
-                    trackId,
-                    stat,
-                    scoreField,
-                    filter,
-                    scale,
-                    domain: cuts,
-                    range: sameBands
-                      ? kept.range
-                      : thresholdRange(cuts.length + 1),
-                    labels: sameBands ? kept.labels : undefined,
-                  }
-                : {
-                    ...kept,
-                    field: 'track',
-                    trackId,
-                    stat,
-                    scoreField,
-                    filter,
-                  },
+            model.chooseColor(
+              trackColorSetting(colorSetting, {
+                trackId,
+                stat,
+                scoreField: asksScoreField ? scoreFieldText.trim() : undefined,
+                cuts: scale === 'threshold' ? cuts : undefined,
+              }),
             )
             handleClose()
           }}

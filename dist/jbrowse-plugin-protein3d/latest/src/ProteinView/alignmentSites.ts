@@ -10,13 +10,15 @@
  * skips them and a structure's removal takes them with it. The cells come
  * from the live state tree, as color and removal read them.
  */
+import { proteinColorThemeParams } from './applyColorTheme'
+import { PROTEIN_COLOR_THEME } from './color/themeNames'
 import loadMolstar from './loadMolstar'
 import { drawnTests } from './residueFilter'
 import { serialPerPlugin } from './serialPerPlugin'
 import { SITES_TAG, drawnUnder, structureRootCell } from './structureCells'
 
-import type { DomainColor } from './alignmentDomains'
-import type { StructureFilter } from './residueFilter'
+import type { ResolvedColor } from './color/resolve'
+import type { ColumnResidues, StructureFilter } from './residueFilter'
 import type { PlacedValues } from './variantEffects'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
@@ -41,11 +43,15 @@ async function drawSiteSticks({
   structures: readonly {
     molstarStructure: Structure
     sites?: PlacedValues
-    color?: DomainColor
+    /** the color the view paints the alignment domains through */
+    color?: ResolvedColor
+    /** the accessions the sites' placed indices name */
+    levels?: readonly string[]
     /** the author chains drawn, when the structure draws only some */
     chains?: readonly string[]
     /** which of those residues are drawn, when it draws part of a chain */
     filter?: StructureFilter
+    columns?: ColumnResidues
   }[]
 }) {
   const molstar = await loadMolstar()
@@ -61,7 +67,15 @@ async function drawSiteSticks({
   revision++
   const update = plugin.state.data.build()
   let changed = false
-  for (const { molstarStructure, sites, color, chains, filter } of structures) {
+  for (const {
+    molstarStructure,
+    sites,
+    color,
+    levels,
+    chains,
+    filter,
+    columns,
+  } of structures) {
     const root = structureRootCell(plugin, molstar, molstarStructure)
     if (!root) {
       continue
@@ -83,7 +97,11 @@ async function drawSiteSticks({
     }
     const atom = (name: string) =>
       MS.core.rel.eq([MS.ammp('label_atom_id'), name])
-    const { chainTest, residueTest } = drawnTests(MS, { chains, filter })
+    const { chainTest, residueTest } = drawnTests(MS, {
+      chains,
+      filter,
+      columns,
+    })
     const isSite = MS.core.set.has([
       MS.set(...labelSeqIds),
       MS.ammp('label_seq_id'),
@@ -127,8 +145,12 @@ async function drawSiteSticks({
         plugin,
         molstarStructure,
         'ball-and-stick',
-        'alignment-domains',
-        { revision, color, mark: 'atoms' },
+        PROTEIN_COLOR_THEME,
+        proteinColorThemeParams(color, {
+          revision,
+          levels,
+          representationType: 'ball-and-stick',
+        }),
       ),
     }
     const [cell] = existing

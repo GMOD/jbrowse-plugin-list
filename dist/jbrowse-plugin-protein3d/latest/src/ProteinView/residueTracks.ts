@@ -1,10 +1,10 @@
 import { looksLikePlddt, stripStopCodon, structurePos } from 'p2s_mapper'
 
-import { cssScaleOf, rampKeyOf } from './colorScale'
-import { resolvedColor } from './proteinColor'
-import { RESIDUE_COLORS } from './residueColors'
+import { cssPainterOf } from './color/paint'
+import { colorKeyOf, resolvedColor } from './color/resolve'
 
-import type { ProteinColor } from './proteinColor'
+import type { FieldPresets } from '../vendor/jbrowse-color/colorScale'
+import type { ColorSetting } from './color/setting'
 import type { CoordinateMapper, Entity, EntityConfidence } from 'p2s_mapper'
 
 type StructureToAlignment = CoordinateMapper['structureToAlignment'] | undefined
@@ -97,16 +97,23 @@ export function hydrophobicityCells(
     : []
 }
 
-/** The hydrophobicity row's color: the view's color object while the view
- * colors by hydrophobicity, so a member it sets reaches the row too */
-export function hydrophobicityScale(color: ProteinColor) {
-  const resolved =
-    color.field === 'hydrophobicity' ? resolvedColor(color) : undefined
-  const scale =
-    resolved?.scale === 'linear' ? resolved : RESIDUE_COLORS.hydrophobicity
-  return {
-    title: scale.title ?? '',
-    paint: cssScaleOf(scale),
-    key: rampKeyOf(scale),
-  }
+/**
+ * A residue row's color and key: the view's color while the view colors by
+ * the row's field, so a scale it sets reaches the row too, else the field's
+ * preset
+ */
+export function rowScale(
+  setting: ColorSetting,
+  presets: FieldPresets,
+  field: 'hydrophobicity' | 'plddt',
+) {
+  const resolved = resolvedColor(
+    setting.encoding.color?.field === field
+      ? setting
+      : { encoding: { color: { field } }, transform: [] },
+    presets,
+  )
+  return resolved?.kind === 'field'
+    ? { paint: cssPainterOf(resolved.paint), key: colorKeyOf(resolved) }
+    : undefined
 }

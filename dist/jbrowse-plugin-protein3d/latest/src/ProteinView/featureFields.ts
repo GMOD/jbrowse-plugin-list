@@ -73,14 +73,13 @@ function entryEquals(entry: unknown, expected: string | number) {
 }
 
 /**
- * Whether a feature passes one predicate. A list, such as the failed filters
- * a VCF record's FILTER names, passes `equal` and `oneOf` when any entry
- * does; the bounds test the field's number as `scoreField` reads it, a list's
- * highest. A field the feature lacks passes no test.
+ * Whether a field's value passes one predicate. A list, such as the failed
+ * filters a VCF record's FILTER names, passes `equal` and `oneOf` when any
+ * entry does; the bounds test the value as `scoreField` reads it, a list's
+ * highest. A value that is not there passes no test.
  */
-function passes(feature: Feature, predicate: FieldPredicate) {
-  const { field, equal, lt, lte, gt, gte, range, oneOf } = predicate
-  const value = readFeatureField(feature, field)
+export function passesPredicate(value: unknown, predicate: FieldPredicate) {
+  const { equal, lt, lte, gt, gte, range, oneOf } = predicate
   const entries: unknown[] = Array.isArray(value) ? value : [value]
   const n = numberOfField(value)
   return (
@@ -96,7 +95,9 @@ function passes(feature: Feature, predicate: FieldPredicate) {
 }
 
 export function passesFeatureFilter(feature: Feature, filter: FeatureFilter) {
-  return filter.every(predicate => passes(feature, predicate))
+  return filter.every(predicate =>
+    passesPredicate(readFeatureField(feature, predicate.field), predicate),
+  )
 }
 
 function predicateLabel({

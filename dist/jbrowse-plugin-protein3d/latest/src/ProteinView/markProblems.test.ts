@@ -4,7 +4,9 @@ import {
   checkedFigure,
   checkedStoredFigure,
   distanceProblems,
+  liftSurface,
   markProblems,
+  surfaceProblems,
 } from './markProblems'
 
 test('a partner chain drawn as its own cartoon passes', () => {
@@ -161,5 +163,46 @@ test('a label is text to write', () => {
   expect(markProblems([{ site: 'A:*', label: 'VHL' }], [{}])).toEqual([])
   expect(markProblems([{ site: 'A:*', label: ' ' }], [{}])).toEqual([
     'marks[0].label is the text to write, not " "',
+  ])
+})
+
+test('a 1.x surface opacity lifts, keeping the members beside it for the check to refuse', () => {
+  expect(liftSurface({ opacity: 0.5 })).toEqual({
+    encoding: { opacity: { value: 0.5 } },
+  })
+  expect(checkedFigure({ surface: { opacity: 0.5 } }, [])).toEqual({
+    surface: { encoding: { opacity: { value: 0.5 } } },
+  })
+  expect(() =>
+    checkedFigure({ surface: { opacity: 0.5, bogus: 1 } }, []),
+  ).toThrow('surface.bogus is not a member of a surface')
+})
+
+test('a surface that writes an encoding is not lifted, and its opacity is refused beside it', () => {
+  const surface = { opacity: 0.5, encoding: { opacity: { value: 0.2 } } }
+  expect(liftSurface(surface)).toBe(surface)
+  expect(surfaceProblems(surface)).toEqual([
+    'surface.opacity is not a member of a surface, which takes an encoding',
+  ])
+})
+
+test('a 1.x opacity out of range is reported under the path the user wrote', () => {
+  expect(surfaceProblems({ opacity: 2 })).toEqual([
+    'surface.opacity is a number from 0 to 1, not 2',
+  ])
+  expect(() => checkedFigure({ surface: { opacity: '0.5' } }, [])).toThrow(
+    'surface.opacity is a number from 0 to 1, not "0.5"',
+  )
+})
+
+test('a surface, its encoding and its opacity are objects, not lists', () => {
+  expect(surfaceProblems([])).toEqual([
+    'surface is an object such as { encoding: { opacity: { value: 0.5 } } }',
+  ])
+  expect(surfaceProblems({ encoding: [] })).toEqual([
+    'surface.encoding is an object such as { opacity: { value: 0.5 } }',
+  ])
+  expect(surfaceProblems({ encoding: { opacity: [] } })).toEqual([
+    'surface.encoding.opacity is an object such as { value: 0.5 }',
   ])
 })

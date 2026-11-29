@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { checkedStructureFilters, filterProblems } from './residueFilter'
+import {
+  checkedStructureFilters,
+  columnPredicates,
+  filterProblems,
+  residuesPassingColumns,
+} from './residueFilter'
 
 test('a filter that reads has no problems', () => {
   expect(filterProblems(undefined)).toEqual([])
@@ -94,4 +99,87 @@ test('structures with no filter pass through', () => {
   ]
   expect(checkedStructureFilters(structures)).toBe(structures)
   expect(checkedStructureFilters(undefined)).toEqual([])
+})
+
+test('a filter reads a lookup column of the color setting as it reads a field', () => {
+  expect(
+    filterProblems(
+      [
+        { field: 'af', gte: 0.01 },
+        { field: 'class', oneOf: ['benign', 'likely benign'] },
+        { field: 'residue', lte: 184 },
+      ],
+      'filter',
+      ['af', 'class'],
+    ),
+  ).toEqual([])
+  expect(
+    filterProblems([{ field: 'afs', gte: 0.01 }], 'filter', ['af', 'class']),
+  ).toEqual([
+    'filter[0].field is residue, chain or a lookup column (af, class), not "afs"',
+  ])
+  expect(filterProblems([{ field: 'af', gte: 0.01 }])).toEqual([
+    'filter[0].field is residue or chain, not "af"',
+  ])
+})
+
+test('every structure of a view is checked against the same columns', () => {
+  const structures = [{ filter: [{ field: 'af', gte: 0.01 }] }]
+  expect(checkedStructureFilters(structures, ['af'])).toBe(structures)
+  expect(() => checkedStructureFilters(structures)).toThrow(
+    'structures[0].filter[0].field is residue or chain, not "af"',
+  )
+})
+
+test('the predicates over columns are the ones that name none of Mol*’s fields', () => {
+  expect(
+    columnPredicates([
+      { field: 'residue', lte: 184 },
+      { field: 'af', gte: 0.01 },
+      { field: 'chain', equal: 'A' },
+    ]),
+  ).toEqual([{ field: 'af', gte: 0.01 }])
+  expect(columnPredicates(undefined)).toEqual([])
+})
+
+test('a residue passes the column filter where every column has a value that passes', () => {
+  const placed = {
+    af: {
+      entityId: '1',
+      byLabelSeqId: new Map([
+        [1, 0.02],
+        [2, 0.001],
+        [3, 0.5],
+        [4, 0.3],
+      ]),
+    },
+    class: {
+      entityId: '1',
+      byLabelSeqId: new Map([
+        [1, 'benign'],
+        [3, 'pathogenic'],
+        [4, 'benign'],
+      ]),
+    },
+  }
+  expect(
+    residuesPassingColumns([{ field: 'af', gte: 0.01 }], '1', placed),
+  ).toEqual({ entityId: '1', labelSeqIds: new Set([1, 3, 4]) })
+  expect(
+    residuesPassingColumns(
+      [
+        { field: 'af', gte: 0.01 },
+        { field: 'class', equal: 'benign' },
+        { field: 'residue', lte: 2 },
+      ],
+      '1',
+      placed,
+    ),
+  ).toEqual({ entityId: '1', labelSeqIds: new Set([1, 4]) })
+})
+
+test('no residue passes a column that has no values', () => {
+  expect(residuesPassingColumns([{ field: 'af', gte: 0.01 }], '1', {})).toEqual(
+    { entityId: '1', labelSeqIds: new Set() },
+  )
 })

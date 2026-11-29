@@ -216,20 +216,113 @@ export function cameraProblems(camera: unknown): string[] {
       : ['camera is an object such as { position, target, up }']
 }
 
-/** `surface`: an object whose `opacity`, if given, is 0 to 1. */
+function splitOpacity({ opacity, ...others }: Record<string, unknown>) {
+  return { opacity, others }
+}
+
+function legacyOpacity(surface: unknown) {
+  return isRecord(surface) &&
+    Object.hasOwn(surface, 'opacity') &&
+    !Object.hasOwn(surface, 'encoding')
+    ? splitOpacity(surface)
+    : undefined
+}
+
+/**
+ * The 1.x spelling of a surface's opacity, `surface: { opacity }`, as the
+ * channel it is written as now. A surface that also writes an `encoding`
+ * is not lifted, so the check refuses `opacity` beside it.
+ */
+export function liftSurface(surface: unknown) {
+  const legacy = legacyOpacity(surface)
+  return legacy
+    ? { ...legacy.others, encoding: { opacity: { value: legacy.opacity } } }
+    : surface
+}
+
+function unreadMembers(
+  object: Record<string, unknown>,
+  read: readonly string[],
+  where: string,
+  what: string,
+) {
+  return Object.keys(object)
+    .filter(key => !read.includes(key))
+    .map(key => `${where}.${key} is not ${what}`)
+}
+
+function opacityValueProblems(value: unknown, where: string) {
+  return isFiniteNumber(value) && value >= 0 && value <= 1
+    ? []
+    : [`${where} is a number from 0 to 1, not ${JSON.stringify(value)}`]
+}
+
+function opacityProblems(opacity: unknown) {
+  return !isRecord(opacity)
+    ? ['surface.encoding.opacity is an object such as { value: 0.5 }']
+    : [
+        ...unreadMembers(
+          opacity,
+          ['value'],
+          'surface.encoding.opacity',
+          'a member of an opacity, which takes a value',
+        ),
+        ...opacityValueProblems(
+          opacity.value,
+          'surface.encoding.opacity.value',
+        ),
+      ]
+}
+
+function surfaceEncodingProblems(encoding: unknown) {
+  return !isRecord(encoding)
+    ? ['surface.encoding is an object such as { opacity: { value: 0.5 } }']
+    : [
+        ...unreadMembers(
+          encoding,
+          ['opacity'],
+          'surface.encoding',
+          'a channel of a surface, which reads opacity',
+        ),
+        ...(encoding.opacity === undefined
+          ? []
+          : opacityProblems(encoding.opacity)),
+      ]
+}
+
+function liftedSurfaceProblems(surface: Record<string, unknown>) {
+  return [
+    ...unreadMembers(
+      surface,
+      ['encoding'],
+      'surface',
+      'a member of a surface, which takes an encoding',
+    ),
+    ...(surface.encoding === undefined
+      ? []
+      : surfaceEncodingProblems(surface.encoding)),
+  ]
+}
+
+/**
+ * `surface`: an object whose `encoding.opacity.value`, if given, is 0 to 1,
+ * as the view stores it or in the 1.x spelling `liftSurface` reads, where
+ * `opacity` is the path a problem names.
+ */
 export function surfaceProblems(surface: unknown): string[] {
+  const legacy = legacyOpacity(surface)
   return surface === undefined
     ? []
-    : isRecord(surface)
-      ? surface.opacity === undefined ||
-        (isFiniteNumber(surface.opacity) &&
-          surface.opacity >= 0 &&
-          surface.opacity <= 1)
-        ? []
-        : [
-            `surface.opacity is a number from 0 to 1, not ${JSON.stringify(surface.opacity)}`,
+    : !isRecord(surface)
+      ? [
+          'surface is an object such as { encoding: { opacity: { value: 0.5 } } }',
+        ]
+      : legacy
+        ? [
+            ...opacityValueProblems(legacy.opacity, 'surface.opacity'),
+            ...liftedSurfaceProblems(legacy.others),
           ]
-      : ['surface is an object such as { opacity: 0.5 }']
+        : liftedSurfaceProblems(surface)
 }
 
 function flagProblems(figure: Record<string, unknown>) {
@@ -265,6 +358,9 @@ export function checkedFigure<T extends Record<string, unknown>>(
 ): T {
   const migrated = {
     ...snapshot,
+    ...(snapshot.surface === undefined
+      ? {}
+      : { surface: liftSurface(snapshot.surface) }),
     ...(snapshot.marks === undefined
       ? {}
       : { marks: migratedList(snapshot.marks) }),
@@ -276,7 +372,7 @@ export function checkedFigure<T extends Record<string, unknown>>(
     ...markProblems(migrated.marks, structures),
     ...distanceProblems(migrated.distances, structures),
     ...cameraProblems(migrated.camera),
-    ...surfaceProblems(migrated.surface),
+    ...surfaceProblems(snapshot.surface),
     ...flagProblems(migrated),
   ]
   if (problems.length > 0) {

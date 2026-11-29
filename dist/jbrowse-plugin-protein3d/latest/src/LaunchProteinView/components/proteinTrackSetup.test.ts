@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { colorChannel, cssScaleOf } from '../../ProteinView/colorScale'
+import { cssPainterOf, ordinalPaint } from '../../ProteinView/color/paint'
 import { UNIPROT_FEATURE_COLOR } from '../../ProteinView/uniprotFeatureTypes'
 import { proteinTrackConfs } from './proteinTrackSetup'
 
@@ -61,8 +61,8 @@ function featureTrack(height: number) {
       {
         displayId: 'P04637-UniProt-features-LinearBasicDisplay',
         type: 'LinearBasicDisplay',
-        encoding: { color: colorChannel(UNIPROT_FEATURE_COLOR) },
-        facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.domain },
+        encoding: { color: UNIPROT_FEATURE_COLOR },
+        facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.scale.domain },
         height,
       },
     ],
@@ -98,13 +98,13 @@ test('prefixed by the accession, the configs are the ones the session used to ho
               field: 'score',
               scale: {
                 type: 'threshold',
-                domain: [50, 70, 90],
+                domain: ['50', '70', '90'],
                 range: ['#ff7d45', '#ffdb13', '#65cbf3', '#0053d6'],
                 names: [
-                  'very low <50',
-                  'low 50-70',
-                  'confident 70-90',
-                  'very high >90',
+                  'Very low (< 50)',
+                  'Low (50–70)',
+                  'Confident (70–90)',
+                  'Very high (≥ 90)',
                 ],
               },
               legend: { title: 'AlphaFold per-residue confidence (pLDDT)' },
@@ -157,11 +157,9 @@ test("the 1D track paints a type the 3D bar's color, and an unlisted one grey", 
     }[]
   )[0]!.encoding.color
   expect(scale.type).toBe('ordinal')
-  const paint = cssScaleOf({
-    ...UNIPROT_FEATURE_COLOR,
-    domain: scale.domain,
-    range: scale.range,
-  })
+  const paint = cssPainterOf(
+    ordinalPaint([], { ...UNIPROT_FEATURE_COLOR.scale, ...scale }),
+  )
   expect(paint('Zinc finger')).toBe('#d62728')
   expect(paint('Region')).toBe('#2ca02c')
   expect(paint('Novel type')).toBe('#999999')

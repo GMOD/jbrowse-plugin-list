@@ -12,8 +12,8 @@ import {
 import { countByResidue, scoreByBase, scoreByResidue } from './trackScores'
 import { VariantEffectRefusal } from './variantEffects'
 
+import type { LookupOp as TrackStat } from './color/setting'
 import type { FeatureFilter } from './featureFields'
-import type { TrackStat } from './proteinColor'
 import type { AbstractSessionModel, Feature } from '@jbrowse/core/util'
 
 export const DEFAULT_SCORE_FIELD = 'score'
@@ -104,7 +104,7 @@ export function trackValuesByResidue({
     throw new VariantEffectRefusal(
       `Track "${trackId}"'s ${kept.length} ${filter.length > 0 ? 'filtered ' : ''}features under this transcript carry no number in ${scoreField}${
         scoreField === DEFAULT_SCORE_FIELD
-          ? '; name the field to read with scoreField, such as INFO.AF, or count the features with stat "count"'
+          ? '; name the field to read in ops, such as { op: "max", field: "INFO.AF", as: "af" }, or count the features with op "count"'
           : ''
       }`,
     )

@@ -10,8 +10,8 @@ import {
 } from './variantEffects'
 
 import type { ClinVarBuild } from './clinVar'
+import type { LookupOp as TrackStat } from './color/setting'
 import type { FeatureFilter } from './featureFields'
-import type { TrackStat } from './proteinColor'
 import type { VariantEffectAsk } from './variantEffectLoader'
 import type { VariantEffectValues } from './variantEffects'
 import type {

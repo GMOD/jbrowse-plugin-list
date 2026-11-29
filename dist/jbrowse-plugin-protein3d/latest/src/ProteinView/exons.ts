@@ -1,9 +1,7 @@
 import { transcriptPos } from 'p2s_mapper'
 
-import { RESIDUE_COLORS } from './residueColors'
 import { placeValues } from './variantEffects'
 
-import type { CategoricalColor } from './colorScale'
 import type { PlacedValues } from './variantEffects'
 import type { CoordinateMapper, ResidueLocation } from 'p2s_mapper'
 
@@ -29,10 +27,6 @@ export interface TranscriptExons {
   blocks: Block[]
   numbering: ExonNumbering
 }
-
-export type ExonColor = CategoricalColor & { title: string }
-
-export const EMPTY_EXON_COLOR: ExonColor = { ...RESIDUE_COLORS.exon }
 
 /** A residue's exon, and when an intron splits its codon, each exon it spans */
 export interface ResidueExon {
@@ -132,40 +126,14 @@ export function exonsByTranscriptPosition(
 }
 
 /** What an exon is called under its numbering, in the legend and the hover. */
-function exonTitle(numbering: ExonNumbering) {
+export function exonTitle(numbering: ExonNumbering) {
   return numbering === 'coding' ? 'Coding exon' : 'Exon'
 }
 
-/**
- * The color object of a transcript's exons: one domain value per exon number,
- * the palette cycled over them.
- */
-export function exonColor({ blocks, numbering }: TranscriptExons): ExonColor {
-  const { range } = RESIDUE_COLORS.exon
-  return {
-    ...RESIDUE_COLORS.exon,
-    domain: blocks.map((_, i) => `${i + 1}`),
-    range: blocks.map((_, i) => range[i % range.length]!),
-    title: exonTitle(numbering),
-  }
-}
-
-/**
- * The key of an exon color: one row per color, naming every exon it paints,
- * so a 50-exon gene takes as many rows as the palette has colors.
- */
-export function exonKeyEntries(color: ExonColor) {
-  const exonsByColor = new Map<string, string[]>()
-  color.domain.forEach((exon, i) => {
-    const c = color.range[i]
-    if (c !== undefined) {
-      exonsByColor.set(c, [...(exonsByColor.get(c) ?? []), exon])
-    }
-  })
-  return [...exonsByColor].map(([c, exons]) => ({
-    label: `${color.title}${exons.length > 1 ? 's' : ''} ${exons.join(', ')}`,
-    color: c,
-  }))
+/** A key row naming every exon one color paints, as `Exons 1, 10`. */
+export function exonGroupLabel(title: string) {
+  return (exons: readonly string[]) =>
+    `${title}${exons.length > 1 ? 's' : ''} ${exons.join(', ')}`
 }
 
 /** A residue's exon as the hover names it, numbered as the legend is. */
@@ -200,7 +168,6 @@ export function withExon(
 
 export interface ExonStatus {
   placed?: PlacedValues
-  color?: ExonColor
   message?: string
 }
 
@@ -220,27 +187,24 @@ export function exonStatus({
   entity: { entityId: string; seqIds: readonly number[] } | undefined
   transcriptToStructure: CoordinateMapper['transcriptToStructure'] | undefined
 }): ExonStatus {
-  const color =
-    exons && exons.blocks.length > 0 && byPosition.size > 0
-      ? exonColor(exons)
-      : undefined
+  const numbered = !!exons && exons.blocks.length > 0 && byPosition.size > 0
   const placed =
-    color && entity && transcriptToStructure
+    numbered && entity && transcriptToStructure
       ? placeValues(
           new Map([...byPosition].map(([pos, { exon }]) => [pos, exon])),
           pos => transcriptToStructure(transcriptPos(pos)),
           entity,
         )
       : undefined
-  return !color
+  return !numbered
     ? {
         message: exons
           ? 'The transcript names no coding exons to color by'
           : 'There is no transcript, so no exons to color by',
       }
     : !placed
-      ? { color }
+      ? {}
       : placed.byLabelSeqId.size > 0
-        ? { placed, color }
-        : { color, message: "No exon reaches this structure's residues" }
+        ? { placed }
+        : { message: "No exon reaches this structure's residues" }
 }

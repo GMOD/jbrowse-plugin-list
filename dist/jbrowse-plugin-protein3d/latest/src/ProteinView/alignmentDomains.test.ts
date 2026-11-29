@@ -78,10 +78,9 @@ const domains: ConnectedDomains = {
     },
   ],
   color: {
-    field: 'accession',
     domain: ['cd08925', 'cd08925:tetramer', 'cd08925:heme', 'x'],
     range: ['#F8766D', '#7CAE00', 'rgb(0, 191, 196)', 'blue'],
-    labels: ['Hb beta-like', 'tetramer interface', 'heme binding site', 'x'],
+    names: ['Hb beta-like', 'tetramer interface', 'heme binding site', 'x'],
   },
 }
 
@@ -135,18 +134,24 @@ describe('two layers, one per kind', () => {
 })
 
 describe('readConnectedDomains', () => {
-  test('reads the flat color object as it stands', () => {
-    expect(readConnectedDomains(domains)).toEqual(domains)
+  test("reads msaview 5.6.0's flat color object, its labels as the names", () => {
+    const { domain, range, names } = domains.color
+    expect(
+      readConnectedDomains({
+        features: domains.features,
+        color: { field: 'accession', domain, range, labels: names },
+      }),
+    ).toEqual(domains)
   })
 
-  test('reads a color channel, its scale.names as the labels', () => {
-    const { field, domain, range, labels } = domains.color
+  test('reads a color channel', () => {
+    const { domain, range, names } = domains.color
     expect(
       readConnectedDomains({
         features: domains.features,
         color: {
-          field,
-          scale: { domain, range, names: labels },
+          field: 'accession',
+          scale: { domain, range, names },
           legend: { title: 'Domains' },
         },
       }),
@@ -184,22 +189,21 @@ describe('readConnectedDomains', () => {
         },
       ],
       color: {
-        field: 'accession',
         domain: ['cd08925', 'cd08925:heme'],
         range: ['#F8766D', '#00BFC4'],
-        labels: ['Hb beta-like', 'heme binding site'],
+        names: ['Hb beta-like', 'heme binding site'],
       },
     })
   })
 
-  test('a domain with no color is left out of the fallback labels', () => {
-    const { labels: _labels, ...color } = domains.color
+  test('a domain with no color is left out of the fallback names', () => {
+    const { names: _names, ...color } = domains.color
     const read = readConnectedDomains({
       ...domains,
       color: { ...color, range: color.range.slice(0, 2) },
     })
     expect(read!.color.domain).toEqual(['cd08925', 'cd08925:tetramer'])
-    expect(read!.color.labels).toEqual(['cd08925', 'cd08925:tetramer'])
+    expect(read!.color.names).toEqual(['cd08925', 'cd08925:tetramer'])
   })
 
   test('a kind it does not know reads as a domain', () => {
@@ -363,10 +367,9 @@ describe('the overview rows', () => {
       },
     ],
     color: {
-      field: 'accession',
       domain: ['s', 'd'],
       range: ['#619CFF', '#F8766D'],
-      labels: ['heme binding site', 'Hb beta-like'],
+      names: ['heme binding site', 'Hb beta-like'],
     },
   }
   // the structure lacks residue 0; an insertion in the structure puts
@@ -445,8 +448,11 @@ describe('the overview rows', () => {
   })
 })
 
-test('the legend is one group per layer, in the color domain order', () => {
-  expect(domainLegend(domains)).toEqual([
+test('the legend is one group per layer, in the color domain order, in the painted colors', () => {
+  const { domain, range } = domains.color
+  expect(
+    domainLegend(domains, accession => range[domain.indexOf(accession)]),
+  ).toEqual([
     {
       title: 'Domains (cartoon)',
       entries: [

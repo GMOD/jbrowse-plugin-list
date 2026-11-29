@@ -1,4 +1,4 @@
-import type { TrackStat } from './proteinColor'
+import type { LookupOp as TrackStat } from './color/setting'
 
 export interface Interval {
   start: number

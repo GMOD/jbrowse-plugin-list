@@ -4,10 +4,10 @@ import { createElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { colorSettingOf } from '../../test_data/colorSetting'
 import stateModelFactory from '../model'
 import GenomeTrackColorDialog from './GenomeTrackColorDialog'
 
-import type { ProteinColor } from '../proteinColor'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
 const TRACKS = [
@@ -39,11 +39,11 @@ afterEach(() => {
   cleanup()
 })
 
-function renderDialog(color: ProteinColor) {
+function renderDialog(color: object) {
   const view = ProteinView.create({
     type: 'ProteinView',
     structures: [{ url: 'a.cif' }],
-    color,
+    ...colorSettingOf(color),
   })
   render(
     createElement(GenomeTrackColorDialog, {
@@ -68,11 +68,15 @@ test('a variant track asks for the field its score is read from', () => {
 
   fireEvent.change(input, { target: { value: ' INFO.AF ' } })
   fireEvent.click(colorButton())
-  expect(view.color).toMatchObject({
-    field: 'track',
-    trackId: 'vcf',
-    stat: 'max',
-    scoreField: 'INFO.AF',
+  expect(view.colorSetting).toEqual({
+    encoding: { color: { field: 'max_INFO_AF' } },
+    transform: [
+      {
+        type: 'lookup',
+        from: { trackId: 'vcf' },
+        ops: [{ op: 'max', field: 'INFO.AF', as: 'max_INFO_AF' }],
+      },
+    ],
   })
 })
 

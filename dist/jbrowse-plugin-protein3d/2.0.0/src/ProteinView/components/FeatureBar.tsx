@@ -1,0 +1,105 @@
+import React from 'react'
+
+import { observer } from 'mobx-react'
+
+import { cssPainterOf, ordinalPaint } from '../color/paint'
+import { UNIPROT_FEATURE_COLOR } from '../uniprotFeatureTypes'
+import RangeBar, { rangeText } from './RangeBar'
+
+import type { FeatureLayout } from '../hooks/useProteinFeatureTrackData'
+import type { UniProtFeature } from '../hooks/useUniProtFeatures'
+import type { JBrowsePluginProteinStructureModel } from '../model'
+
+const featureTypeColor = cssPainterOf(
+  ordinalPaint([], UNIPROT_FEATURE_COLOR.scale),
+)
+
+// UniProt numbers a feature on the full-length protein. For a crystal fragment
+// the ruler under the bar counts the authors' way, so name both when they
+// differ rather than leave the reader to reconcile two numberings.
+const FeatureTooltipContent = observer(function FeatureTooltipContent({
+  feature,
+  layout,
+  model,
+}: {
+  feature: UniProtFeature
+  layout: FeatureLayout
+  model: JBrowsePluginProteinStructureModel
+}) {
+  const first = model.residueNumber(layout.structureStart)
+  const last = model.residueNumber(layout.structureEnd - 1)
+  const differs = first !== feature.start || last !== feature.end
+  return (
+    <div>
+      <div>
+        <strong>{feature.type}</strong>
+      </div>
+      <div>UniProt position: {rangeText(feature.start, feature.end)}</div>
+      {differs ? (
+        <div>
+          Structure residue: {rangeText(first, last)}
+          {layout.clipped ? ' (the structure lacks the rest)' : ''}
+        </div>
+      ) : null}
+      {feature.description ? <div>{feature.description}</div> : null}
+    </div>
+  )
+})
+
+// `selected` comes from the track rather than each bar reading the model's
+// selection itself, so a click re-renders the two bars it changes instead of
+// every bar of every track (p53 has 1,363 natural variants).
+const FeatureBar = observer(function FeatureBar({
+  layout,
+  top,
+  height,
+  selected,
+  tabStop,
+  model,
+}: {
+  layout: FeatureLayout
+  top: string
+  height: string
+  selected: boolean
+  tabStop: boolean
+  model: JBrowsePluginProteinStructureModel
+}) {
+  const { feature } = layout
+  return (
+    <RangeBar
+      alignmentStart={layout.alignmentStart}
+      alignmentEnd={layout.alignmentEnd}
+      top={top}
+      height={height}
+      color={featureTypeColor(feature.type)}
+      selected={selected}
+      tabStop={tabStop}
+      tooltip={
+        <FeatureTooltipContent
+          feature={feature}
+          layout={layout}
+          model={model}
+        />
+      }
+      ariaLabel={`${feature.type} ${rangeText(feature.start, feature.end)}`}
+      dataAttributes={{
+        'data-testid': `protein-feature-${feature.type}`,
+        'data-feature-id': feature.uniqueId,
+        'data-feature-start': feature.start,
+        'data-feature-end': feature.end,
+      }}
+      onClick={() => {
+        if (selected) {
+          model.setSelectedFeatureId(undefined)
+          model.setClickedStructureRanges([])
+        } else {
+          model.selectResidues(layout.structureStart, layout.structureEnd)
+          model.setSelectedFeatureId(feature.uniqueId)
+        }
+      }}
+      model={model}
+    />
+  )
+})
+
+export default FeatureBar

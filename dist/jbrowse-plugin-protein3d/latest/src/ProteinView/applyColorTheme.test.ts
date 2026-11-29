@@ -1,25 +1,30 @@
 // @vitest-environment jsdom
+import {
+  StructureElement,
+  StructureProperties as SP,
+} from 'molstar/lib/mol-model/structure'
 import { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms'
 import { StateSelection } from 'molstar/lib/mol-state'
 import { Color } from 'molstar/lib/mol-util/color'
 import { expect, test } from 'vitest'
 
+import { colorSettingOf } from '../test_data/colorSetting'
 import { loadCaOnly } from '../test_data/molstarPlugin'
-import {
-  applyColorTheme,
-  colorLegendOf,
-  rampNoValueEntry,
-} from './applyColorTheme'
+import { parseStructure } from '../test_data/molstarStructure'
+import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
+import { cssPainterOf } from './color/paint'
+import { PROTEIN_COLOR_THEME_PROVIDERS } from './color/proteinColorTheme'
+import { resolvedColor, viewPresets } from './color/resolve'
 import { registerColorThemes } from './colorThemes'
 import {
-  LIGAND_COLOR,
-  MAPPED_CHAIN_COLOR,
-  OTHER_CHAIN_COLOR,
-} from './mappedChainColorTheme'
-import { NO_VALUE_COLOR } from './placedValueRegistry'
+  registerConfidence,
+  registerPlacedValues,
+  registerStructureId,
+} from './placedValueRegistry'
 import { withTemporaryMolstarPlugin } from './withTemporaryMolstarPlugin'
 
-import type { ProteinColor } from './proteinColor'
+import type { ResolvedColor } from './color/resolve'
+import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 
 const chain = { asym: 'A', entity: '1', residues: ['MET', 'LYS', 'ALA'] }
@@ -35,73 +40,60 @@ function themes(plugin: PluginContext) {
     .map(cell => cell.transform.params?.colorTheme)
 }
 
-test('applies the chosen theme to every loaded structure', async () => {
-  await withTemporaryMolstarPlugin(async plugin => {
-    const a = await loadCaOnly(plugin, [chain])
-    const b = await loadCaOnly(plugin, [chain])
-    await applyColorTheme({
-      plugin,
-      color: { field: 'secondaryStructure' },
-      structures: [...a.structures, ...b.structures].map(molstarStructure => ({
-        molstarStructure,
-      })),
-    })
-    const names = themes(plugin).map(t => t?.name)
-    expect(names).toHaveLength(2)
-    expect(new Set(names)).toEqual(new Set(['secondary-structure']))
+function recolor(
+  plugin: PluginContext,
+  color: unknown,
+  structures: Parameters<typeof applyColorTheme>[0]['structures'],
+) {
+  const setting = colorSettingOf(color)
+  return applyColorTheme({
+    plugin,
+    setting,
+    presets: viewPresets(setting),
+    structures,
   })
-})
+}
 
-test("colors each structure's own mapped chain", async () => {
+test('paints every loaded structure through the one theme, its own where Mol* computes a property', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
     registerColorThemes(plugin)
     const a = await loadCaOnly(plugin, [chain])
     const b = await loadCaOnly(plugin, [chain])
-    await applyColorTheme({
-      plugin,
-      color: { field: 'mappedChain' },
-      structures: [
-        { molstarStructure: a.structures[0]!, entityId: '1' },
-        { molstarStructure: b.structures[0]!, entityId: '3' },
-      ],
-    })
-    expect(themes(plugin)).toEqual([
-      { name: 'mapped-chain', params: { entityId: '1' } },
-      { name: 'mapped-chain', params: { entityId: '3' } },
+    const loaded = [...a.structures, ...b.structures].map(molstarStructure => ({
+      molstarStructure,
+    }))
+    await recolor(plugin, { field: 'secondaryStructure' }, loaded)
+    expect(new Set(themes(plugin).map(t => t?.name))).toEqual(
+      new Set(['protein-color-secondary-structure']),
+    )
+    await recolor(plugin, { field: 'hydrophobicity' }, loaded)
+    expect(new Set(themes(plugin).map(t => t?.name))).toEqual(
+      new Set(['protein-color']),
+    )
+  })
+})
+
+test('gives each structure its own mapped chain', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const a = await loadCaOnly(plugin, [chain])
+    const b = await loadCaOnly(plugin, [chain])
+    await recolor(plugin, { field: 'mappedChain' }, [
+      { molstarStructure: a.structures[0]!, entityId: '1' },
+      { molstarStructure: b.structures[0]!, entityId: '3' },
     ])
-  })
-})
-
-// Mol*'s own `hydrophobicity` theme is Wimley-White, while the menu and the
-// alignment strip say Kyte-Doolittle.
-test('hydrophobicity draws with the Kyte-Doolittle theme', async () => {
-  await withTemporaryMolstarPlugin(async plugin => {
-    registerColorThemes(plugin)
-    const { structures } = await loadCaOnly(plugin, [chain])
-    await applyColorTheme({
-      plugin,
-      color: { field: 'hydrophobicity' },
-      structures: structures.map(molstarStructure => ({ molstarStructure })),
-    })
-    expect(themes(plugin).map(t => t?.name)).toEqual(['kyte-doolittle'])
+    expect(themes(plugin).map(t => t?.params?.entityId)).toEqual(['1', '3'])
   })
 })
 
 test("no field puts each representation's own default theme back", async () => {
   await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
     const { structures } = await loadCaOnly(plugin, [chain])
     const loaded = structures.map(molstarStructure => ({ molstarStructure }))
     const [original] = themes(plugin)
-    await applyColorTheme({
-      plugin,
-      color: { field: 'secondaryStructure' },
-      structures: loaded,
-    })
-    await applyColorTheme({
-      plugin,
-      color: {},
-      structures: loaded,
-    })
+    await recolor(plugin, { field: 'secondaryStructure' }, loaded)
+    await recolor(plugin, {}, loaded)
     expect(themes(plugin)).toEqual([original])
   })
 })
@@ -111,15 +103,16 @@ test("no field puts each representation's own default theme back", async () => {
 // 20-model entry a chosen scheme looked as if it had not applied.
 test('recolors every model of an ensemble', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
     const { structures } = await loadCaOnly(plugin, [chain], { models: 4 })
-    await applyColorTheme({
+    await recolor(
       plugin,
-      color: { field: 'secondaryStructure' },
-      structures: structures.map(molstarStructure => ({ molstarStructure })),
-    })
+      { field: 'chain' },
+      structures.map(molstarStructure => ({ molstarStructure })),
+    )
     const names = themes(plugin).map(t => t?.name)
     expect(names).toHaveLength(4)
-    expect(new Set(names)).toEqual(new Set(['secondary-structure']))
+    expect(new Set(names)).toEqual(new Set(['protein-color']))
   })
 })
 
@@ -128,100 +121,323 @@ test('recolors every model of an ensemble', async () => {
 // structure loaded meanwhile was skipped and kept its old colors.
 test('recolors a structure the published hierarchy has not caught up with', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
     await plugin.dataTransaction(async () => {
       const { structures } = await loadCaOnly(plugin, [chain])
-      await applyColorTheme({
+      await recolor(
         plugin,
-        color: { field: 'secondaryStructure' },
-        structures: structures.map(molstarStructure => ({ molstarStructure })),
-      })
+        { field: 'chain' },
+        structures.map(molstarStructure => ({ molstarStructure })),
+      )
     })
-    expect(themes(plugin).map(t => t?.name)).toEqual(['secondary-structure'])
+    expect(themes(plugin).map(t => t?.name)).toEqual(['protein-color'])
   })
 })
 
 test('skips a structure molstar no longer holds', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
     const gone = await loadCaOnly(plugin, [chain])
     await plugin.clear()
     const kept = await loadCaOnly(plugin, [chain])
-    await applyColorTheme({
+    await recolor(
       plugin,
-      color: { field: 'secondaryStructure' },
-      structures: [...gone.structures, ...kept.structures].map(
-        molstarStructure => ({ molstarStructure }),
-      ),
-    })
-    expect(themes(plugin).map(t => t?.name)).toEqual(['secondary-structure'])
+      { field: 'chain' },
+      [...gone.structures, ...kept.structures].map(molstarStructure => ({
+        molstarStructure,
+      })),
+    )
+    expect(themes(plugin).map(t => t?.name)).toEqual(['protein-color'])
   })
 })
 
-test("each field's legend is the key of the theme that draws it", async () => {
+test('answers what it painted, the chains dealt over every structure first seen first', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
     registerColorThemes(plugin)
-    const [structure] = (await loadCaOnly(plugin, [chain])).structures
-    if (!structure) {
-      throw new Error('no structure loaded')
-    }
-    const legend = (color: ProteinColor) =>
-      colorLegendOf({ plugin, color, structure, entityId: '1' })
-    expect(legend({})).toBeUndefined()
-    expect(legend({ field: 'hydrophobicity' })).toMatchObject({
-      kind: 'scale-legend',
-      minLabel: 'Hydrophilic',
-      maxLabel: 'Hydrophobic',
-    })
-    expect(legend({ field: 'mappedChain' })).toEqual({
-      kind: 'table-legend',
-      table: [
-        ['Mapped chain', MAPPED_CHAIN_COLOR],
-        ['Ligand', LIGAND_COLOR],
-        ['Other', OTHER_CHAIN_COLOR],
-      ],
+    const a = await loadCaOnly(plugin, [{ ...chain, asym: 'B' }])
+    const b = await loadCaOnly(plugin, [chain])
+    const painted = await recolor(
+      plugin,
+      { field: 'chain' },
+      [...a.structures, ...b.structures].map(molstarStructure => ({
+        molstarStructure,
+      })),
+    )
+    expect(painted).toMatchObject({
+      kind: 'field',
+      field: 'chain',
+      paint: { keyed: ['B', 'A'], colors: { B: '#4e79a7', A: '#f28e2c' } },
     })
   })
 })
 
-test('a ramp of placed values keys its grey while a drawn residue has no value', () => {
+test('names the structures that draw a residue the field defines but gives no value', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const known = await loadCaOnly(plugin, [chain])
+    const unknown = await loadCaOnly(plugin, [
+      { asym: 'A', entity: '1', residues: ['MET', 'UNK'] },
+    ])
+    const loaded = [...known.structures, ...unknown.structures].map(
+      molstarStructure => ({ molstarStructure }),
+    )
+    const hydrophobicity = await recolor(
+      plugin,
+      { field: 'hydrophobicity' },
+      loaded,
+    )
+    expect(hydrophobicity?.unvalued).toEqual(new Set(unknown.structures))
+    const chained = await recolor(plugin, { field: 'chain' }, loaded)
+    expect(chained?.unvalued).toEqual(new Set())
+  })
+})
+
+test('leaves it to the key of a field with a color of its own for a residue with no value', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const { structures } = await loadCaOnly(plugin, [
+      { asym: 'A', entity: '1', residues: ['MET', 'UNK'] },
+    ])
+    const painted = await recolor(
+      plugin,
+      {
+        encoding: {
+          color: {
+            field: 'hydrophobicity',
+            scale: { invalid: '#d9dde3' },
+          },
+        },
+      },
+      structures.map(molstarStructure => ({ molstarStructure })),
+    )
+    expect(painted?.unvalued).toEqual(new Set())
+  })
+})
+
+test('the structure field gives each structure the color of its id, whatever the order', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const a = await loadCaOnly(plugin, [chain])
+    const b = await loadCaOnly(plugin, [chain])
+    const setting = colorSettingOf({ field: 'structure' })
+    const presets = viewPresets(setting, {
+      structures: [
+        { id: 'one', label: '1TUP' },
+        { id: 'two', label: 'AF-P04637' },
+      ],
+    })
+    const loaded = [
+      { molstarStructure: a.structures[0]!, structureId: 'one' },
+      { molstarStructure: b.structures[0]!, structureId: 'two' },
+    ]
+    const paint = async (structures: typeof loaded) => {
+      const painted = await applyColorTheme({
+        plugin,
+        setting,
+        presets,
+        structures,
+      })
+      return painted?.kind === 'field' && painted.paint.type === 'ordinal'
+        ? painted.paint
+        : undefined
+    }
+    const inOrder = await paint(loaded)
+    const reordered = await paint(loaded.toReversed())
+    expect(inOrder?.keyed).toEqual(['one', 'two'])
+    expect(inOrder?.names).toEqual({ one: '1TUP', two: 'AF-P04637' })
+    expect(inOrder?.colors.one).not.toBe(inOrder?.colors.two)
+    expect(reordered?.colors).toEqual(inOrder?.colors)
+    const removed = await paint(loaded.slice(1))
+    expect(removed?.keyed).toEqual(['two'])
+    expect(removed?.colors.two).toBe(inOrder?.colors.two)
+  })
+})
+
+test('paints each residue the color of the structure it belongs to', async () => {
+  const first = await parseStructure(chains)
+  const second = await parseStructure(chains)
+  const unregistered = await parseStructure(chains)
+  registerStructureId(first, 'one')
+  registerStructureId(second, 'two')
+  const resolved = resolvedOf(
+    { field: 'structure' },
+    { observed: ['one', 'two'] },
+  )!
+  const colors = (structure: Structure) =>
+    new Set(Object.values(colorByResidue(structure, resolved)))
+  expect(colors(first)).toHaveProperty('size', 1)
+  expect(colors(second)).toHaveProperty('size', 1)
+  expect(colors(first)).not.toEqual(colors(second))
+  expect(colors(unregistered)).toEqual(new Set(['#cccccc']))
+})
+
+const chains = [
+  { asym: 'A', entity: '1', residues: ['MET', 'LYS', 'VAL', 'ALA'] },
+  { asym: 'B', entity: '2', residues: ['GLY', 'GLY'] },
+]
+
+// `${asym}${label_seq_id}` → the color the theme gives that residue
+function colorByResidue(structure: Structure, resolved: ResolvedColor) {
+  const provider = PROTEIN_COLOR_THEME_PROVIDERS[0]!
+  const theme = provider.factory(
+    { structure },
+    {
+      ...provider.defaultValues,
+      ...(resolved.kind === 'field'
+        ? { field: resolved.field, paint: resolved.paint }
+        : {}),
+      entityId: '1',
+    },
+  )
+  if (!('color' in theme)) {
+    throw new Error(`expected a location theme, got ${theme.granularity}`)
+  }
+  const byResidue: Record<string, string> = {}
+  const l = StructureElement.Location.create(structure)
+  for (const unit of structure.units) {
+    l.unit = unit
+    for (const element of Array.from(unit.elements)) {
+      l.element = element
+      byResidue[`${SP.chain.label_asym_id(l)}${SP.residue.label_seq_id(l)}`] =
+        Color.toHexStyle(theme.color(l, false))
+    }
+  }
+  return byResidue
+}
+
+function resolvedOf(color: unknown, values = {}) {
+  const setting = colorSettingOf(color)
+  return resolvedColor(setting, viewPresets(setting), values)
+}
+
+test('invalid paints a mapped residue with no value; another chain keeps its fixed grey', async () => {
+  const structure = await parseStructure(chains)
+  registerPlacedValues('color', structure, {
+    entityId: '1',
+    byLabelSeqId: new Map([
+      [1, 'Residue 12'],
+      [3, 'Switch II'],
+    ]),
+  })
+  const resolved = resolvedOf(
+    {
+      encoding: {
+        color: {
+          field: 'value',
+          scale: {
+            type: 'ordinal',
+            domain: ['Residue 12', 'Switch II'],
+            range: ['#d1007a', '#3f8fa6'],
+            invalid: '#d9dde3',
+          },
+        },
+      },
+      transform: [
+        {
+          type: 'lookup',
+          from: { values: { 12: 'Residue 12', 60: 'Switch II' } },
+        },
+      ],
+    },
+    { observed: ['Residue 12', 'Switch II'] },
+  )
+  expect(colorByResidue(structure, resolved!)).toEqual({
+    A1: '#d1007a',
+    A2: '#d9dde3',
+    A3: '#3f8fa6',
+    A4: '#d9dde3',
+    B1: '#cccccc',
+    B2: '#cccccc',
+  })
+})
+
+test('hydrophobicity paints amino acids by Kyte-Doolittle and the mapped chain its three levels', async () => {
+  const structure = await parseStructure(chains)
+  const resolved = resolvedOf({ field: 'hydrophobicity' })!
+  const kd = resolved.kind === 'field' ? cssPainterOf(resolved.paint) : String
+  expect(colorByResidue(structure, resolved)).toEqual({
+    A1: kd(1.9),
+    A2: kd(-3.9),
+    A3: kd(4.2),
+    A4: kd(1.8),
+    B1: kd(-0.4),
+    B2: kd(-0.4),
+  })
+  expect(
+    colorByResidue(structure, resolvedOf({ field: 'mappedChain' })!),
+  ).toEqual({
+    A1: '#377eb8',
+    A2: '#377eb8',
+    A3: '#377eb8',
+    A4: '#377eb8',
+    B1: '#cccccc',
+    B2: '#cccccc',
+  })
+})
+
+test('a ramp of placed values keys its grey while a drawn residue of the mapped entity has none', () => {
   const placedValues = {
     entityId: '1',
     byLabelSeqId: new Map([1, 2, 3].map(id => [id, 0.5])),
   }
   const drawn = (byEntity: Record<string, number[]>) =>
     new Map(Object.entries(byEntity).map(([id, ids]) => [id, new Set(ids)]))
-  const noValue = { label: 'No value', color: Color.toHexStyle(NO_VALUE_COLOR) }
-  const gap = [{ placedValues, drawn: drawn({ '1': [1, 2, 3, 4] }) }]
-  for (const color of [
-    { field: 'alphaMissense' },
-    { field: 'track', trackId: 't' },
-    { field: 'values', values: [1] },
-  ] satisfies ProteinColor[]) {
-    expect(rampNoValueEntry(color, gap)).toEqual(noValue)
-  }
-  const alphaMissense = { field: 'alphaMissense' } satisfies ProteinColor
   expect(
-    rampNoValueEntry(alphaMissense, [
-      { placedValues, drawn: drawn({ '1': [1, 3] }) },
+    drawsUnvaluedResidue([
+      { placedValues, drawn: drawn({ '1': [1, 2, 3, 4] }) },
     ]),
-  ).toBeUndefined()
+  ).toBe(true)
   expect(
-    rampNoValueEntry(alphaMissense, [{ drawn: drawn({ '1': [1, 2, 3] }) }]),
-  ).toEqual(noValue)
-  expect(
-    rampNoValueEntry(alphaMissense, [
+    drawsUnvaluedResidue([
       { placedValues, drawn: drawn({ '1': [1, 2, 3], '2': [1] }) },
     ]),
-  ).toEqual(noValue)
-  expect(
-    rampNoValueEntry(alphaMissense, [
-      { placedValues, drawn: drawn({ '1': [1, 2], '3': [0] }) },
-    ]),
-  ).toEqual(noValue)
-  expect(rampNoValueEntry(alphaMissense, [])).toBeUndefined()
-  for (const field of ['plddt', 'hydrophobicity', 'domain', 'exon'] as const) {
-    expect(rampNoValueEntry({ field }, gap)).toBeUndefined()
-  }
-  expect(
-    rampNoValueEntry({ field: 'clinvarPathogenicCount' }, gap),
-  ).toBeUndefined()
+  ).toBe(false)
+})
+
+test('numbers a field places paint through an ordinal scale, each its own color', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const { structures } = await loadCaOnly(plugin, [chain])
+    const painted = await recolor(
+      plugin,
+      {
+        encoding: { color: { field: 'cluster', scale: { type: 'ordinal' } } },
+        transform: [
+          {
+            type: 'lookup',
+            from: { values: { 1: 1, 2: 2 } },
+            as: 'cluster',
+          },
+        ],
+      },
+      structures.map(molstarStructure => ({
+        molstarStructure,
+        placedValues: {
+          entityId: '1',
+          byLabelSeqId: new Map([
+            [1, 1],
+            [2, 2],
+          ]),
+        },
+      })),
+    )
+    expect(painted).toMatchObject({
+      paint: { keyed: ['1', '2'], colors: { 1: '#4e79a7', 2: '#f28e2c' } },
+    })
+  })
+})
+
+test('pLDDT reads nothing on a structure whose B-factors are no confidence', async () => {
+  const structure = await parseStructure(chains)
+  const resolved = resolvedOf({
+    encoding: { color: { field: 'plddt', scale: { invalid: '#000000' } } },
+  })!
+  registerConfidence(structure, false)
+  expect(new Set(Object.values(colorByResidue(structure, resolved)))).toEqual(
+    new Set(['#cccccc']),
+  )
+  registerConfidence(structure, true)
+  expect(new Set(Object.values(colorByResidue(structure, resolved)))).toEqual(
+    new Set(['#000000']),
+  )
 })

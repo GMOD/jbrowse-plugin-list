@@ -38,9 +38,9 @@ export type VariantEffectValues =
 export class VariantEffectRefusal extends Error {}
 
 /** Values of one entity's residues, keyed by label_seq_id */
-export interface PlacedValues {
+export interface PlacedValues<V = number> {
   entityId: string
-  byLabelSeqId: ReadonlyMap<number, number>
+  byLabelSeqId: ReadonlyMap<number, V>
 }
 
 /**
@@ -80,12 +80,12 @@ export function meanScoreByPosition(
  * `toStructurePosition`, which places only what it can: a residue the map
  * does not reach gets no value rather than a neighbour's.
  */
-export function placeValues(
-  byPosition: ReadonlyMap<number, number>,
+export function placeValues<V>(
+  byPosition: ReadonlyMap<number, V>,
   toStructurePosition: (position: number) => number | undefined,
   entity: { entityId: string; seqIds: readonly number[] },
-): PlacedValues {
-  const byLabelSeqId = new Map<number, number>()
+): PlacedValues<V> {
+  const byLabelSeqId = new Map<number, V>()
   for (const [position, value] of byPosition) {
     const labelSeqId = labelSeqIdAt(entity, toStructurePosition(position))
     if (labelSeqId !== undefined) {

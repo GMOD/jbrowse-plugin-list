@@ -9,14 +9,19 @@ import loadMolstar from './loadMolstar'
 import { removeWithGhosts } from './removeStructure'
 import { drawnTests } from './residueFilter'
 import { serialPerPlugin } from './serialPerPlugin'
+import { structureRootCell } from './structureCells'
 
-import type { StructureFilter } from './residueFilter'
+import type { ColumnResidues, StructureFilter } from './residueFilter'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { BuiltInTrajectoryFormat } from 'molstar/lib/mol-plugin-state/formats/trajectory'
 import type { RootStructureDefinition } from 'molstar/lib/mol-plugin-state/helpers/root-structure'
 import type { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
-import type { StateBuilder, StateObjectSelector } from 'molstar/lib/mol-state'
+import type {
+  StateBuilder,
+  StateObjectCell,
+  StateObjectSelector,
+} from 'molstar/lib/mol-state'
 
 type RawStructure = StateObjectSelector<
   PluginStateObject.Data.String | PluginStateObject.Data.Binary
@@ -128,6 +133,26 @@ export const DRAWN_CHAINS_POLYMER = 'Polymer, drawn chains'
 export interface DrawnResidues {
   chains?: readonly string[]
   filter?: StructureFilter
+  columns?: ColumnResidues
+}
+
+const DRAWN_KIND_TAGS = {
+  polymer: 'jbrowse-drawn-polymer',
+  all: 'jbrowse-drawn-all',
+  ligand: 'jbrowse-drawn-ligand',
+} as const
+
+function drawnKind(cell: StateObjectCell) {
+  const { type } = cell.transform.params ?? {}
+  return type?.name === 'static'
+    ? type.params === 'polymer'
+      ? 'polymer'
+      : type.params === 'all'
+        ? 'all'
+        : 'ligand'
+    : (['polymer', 'all', 'ligand'] as const).find(kind =>
+        cell.transform.tags?.includes(DRAWN_KIND_TAGS[kind]),
+      )
 }
 
 function drawsPart({ chains, filter }: DrawnResidues) {
@@ -265,10 +290,10 @@ async function drawOnlyPart(
       ]),
     ]),
   ])
-  const entityTest = (component: unknown) =>
-    component === 'polymer'
+  const entityTest = (kind: keyof typeof DRAWN_KIND_TAGS) =>
+    kind === 'polymer'
       ? polymerTest
-      : component === 'all'
+      : kind === 'all'
         ? MS.core.logic.or([polymerTest, ligandTest])
         : ligandTest
   const update = plugin.state.data.build()
@@ -278,18 +303,18 @@ async function drawOnlyPart(
         .subtree()
         .withTransformer(StateTransforms.Model.StructureComponent),
     )) {
-      const { type } = cell.transform.params ?? {}
-      if (type?.name === 'static') {
-        const polymer = type.params === 'polymer'
+      const kind = drawnKind(cell)
+      if (kind) {
+        update.to(cell).tag(DRAWN_KIND_TAGS[kind])
         update.to(cell).update(prev => ({
           ...prev,
-          ...(polymer ? { label: DRAWN_CHAINS_POLYMER } : {}),
+          ...(kind === 'polymer' ? { label: DRAWN_CHAINS_POLYMER } : {}),
           type: {
             name: 'expression',
             params: MS.struct.generator.atomGroups({
               ...(chainTest ? { 'chain-test': chainTest } : {}),
               ...(residueTest ? { 'residue-test': residueTest } : {}),
-              'entity-test': entityTest(type.params),
+              'entity-test': entityTest(kind),
             }),
           },
         }))
@@ -318,6 +343,24 @@ async function drawOnlyPart(
     }
   }
   await update.commit()
+}
+
+export function drawOnlyColumnResidues({
+  plugin,
+  structures,
+}: {
+  plugin: PluginContext
+  structures: readonly ({ molstarStructure: Structure } & DrawnResidues)[]
+}) {
+  return serialPerPlugin(plugin, async () => {
+    const molstar = await loadMolstar()
+    for (const { molstarStructure, ...drawn } of structures) {
+      const root = structureRootCell(plugin, molstar, molstarStructure)
+      if (root) {
+        await drawOnlyPart(plugin, [{ ref: root.transform.ref }], drawn)
+      }
+    }
+  })
 }
 
 async function collectPreset(

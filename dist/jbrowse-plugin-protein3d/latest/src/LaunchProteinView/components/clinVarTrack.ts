@@ -1,12 +1,11 @@
 import { CLINVAR_CATEGORIES, clinVarCategory } from '../../ProteinView/clinVar'
-import { colorChannel } from '../../ProteinView/colorScale'
 
 import type {
   ClinVarCategory,
   ClinVarMissense,
   PlacedMissense,
 } from '../../ProteinView/clinVar'
-import type { CategoricalColor } from '../../ProteinView/colorScale'
+import type { ColorSlots } from '../../vendor/jbrowse-color/colorScale'
 import type { ProteinTrackConf } from './proteinTrackSetup'
 
 // The structure's ClinVar coloring counts pathogenic calls in reds; the track
@@ -14,28 +13,30 @@ import type { ProteinTrackConf } from './proteinTrackSetup'
 // greens for the benign end, and greys for what ClinVar cannot decide.
 export const CLINVAR_CATEGORY_COLOR = {
   field: 'category',
-  scale: 'categorical',
-  domain: CLINVAR_CATEGORIES,
-  range: [
-    '#a50f15',
-    '#de2d26',
-    '#fd8d3c',
-    '#969696',
-    '#74c476',
-    '#238b45',
-    '#bdbdbd',
-  ],
-  labels: [
-    'Pathogenic',
-    'Likely pathogenic',
-    'Conflicting',
-    'Uncertain significance',
-    'Likely benign',
-    'Benign',
-    'Other',
-  ],
-  title: 'ClinVar classification',
-} as const satisfies CategoricalColor
+  scale: {
+    type: 'ordinal',
+    domain: CLINVAR_CATEGORIES,
+    range: [
+      '#a50f15',
+      '#de2d26',
+      '#fd8d3c',
+      '#969696',
+      '#74c476',
+      '#238b45',
+      '#bdbdbd',
+    ],
+    names: [
+      'Pathogenic',
+      'Likely pathogenic',
+      'Conflicting',
+      'Uncertain significance',
+      'Likely benign',
+      'Benign',
+      'Other',
+    ],
+  },
+  legend: { title: 'ClinVar classification' },
+} as const satisfies ColorSlots
 
 export interface ClinVarTrackFeature {
   uniqueId: string
@@ -118,7 +119,7 @@ export function clinVarTrackConf({
       {
         type: 'LinearBasicDisplay',
         displayId: `${trackId}-LinearBasicDisplay`,
-        encoding: { color: colorChannel(CLINVAR_CATEGORY_COLOR) },
+        encoding: { color: CLINVAR_CATEGORY_COLOR },
       },
     ],
   }

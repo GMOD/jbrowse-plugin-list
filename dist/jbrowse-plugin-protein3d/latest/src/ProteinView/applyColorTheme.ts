@@ -1,145 +1,168 @@
-import { EMPTY_DOMAIN_COLOR, domainMarkOf } from './alignmentDomains'
-import { NO_VALUE_CSS } from './colorScale'
-import { EMPTY_EXON_COLOR } from './exons'
+import { domainMarkOf } from './alignmentDomains'
+import { constantPaint } from './color/paint'
+import { resolvedColor } from './color/resolve'
+import { proteinColorThemeOf } from './color/themeNames'
 import loadMolstar from './loadMolstar'
-import { molstarThemeOf, resolvedColor } from './proteinColor'
 import { serialPerPlugin } from './serialPerPlugin'
 import { structureRepresentations, structureRootCell } from './structureCells'
-import { VARIANT_EFFECT_SCHEMES } from './variantEffects'
 
-import type { DomainColor } from './alignmentDomains'
+import type { FieldPresets } from '../vendor/jbrowse-color/colorScale'
+import type { FieldValues, ResolvedColor } from './color/resolve'
+import type { ColorSetting } from './color/setting'
 import type { ResidueIdsByEntity } from './drawnResidueIds'
-import type { ExonColor } from './exons'
-import type { ProteinColor } from './proteinColor'
 import type { PlacedValues } from './variantEffects'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
-import type { Legend } from 'molstar/lib/mol-util/legend'
 
-/**
- * The themes that color by values placed on each structure's residues, which
- * they read from a registry (see placedValueRegistry)
- */
-export const PLACED_VALUE_SCHEMES = [
-  ...VARIANT_EFFECT_SCHEMES,
-  'alignment-domains',
-  'residue-values',
-  'exon',
-] as const
-
-export type PlacedValueScheme = (typeof PLACED_VALUE_SCHEMES)[number]
-
-function isPlacedValueScheme(
-  theme: string | undefined,
-): theme is PlacedValueScheme {
-  return PLACED_VALUE_SCHEMES.some(s => s === theme)
+export interface ColoredStructure {
+  molstarStructure: Structure
+  entityId?: string
+  structureId?: string
+  placedValues?: PlacedValues<number | string>
+  placedSites?: PlacedValues
+  /** whether its B-factors are model confidence */
+  confidence?: boolean
 }
 
-function themeParams(
-  color: ProteinColor,
+function placedValues(structures: readonly ColoredStructure[]) {
+  return structures.flatMap(s => [
+    ...(s.placedValues?.byLabelSeqId.values() ?? []),
+  ])
+}
+
+async function fieldValues(
+  field: string | undefined,
+  structures: readonly ColoredStructure[],
+  exons: readonly string[],
+): Promise<FieldValues> {
+  const values = placedValues(structures)
+  const numbers = values.filter(v => typeof v === 'number')
+  return field === 'chain' || field === 'residueName' || field === 'bFactor'
+    ? (await loadMolstar()).structureFieldValues(
+        field,
+        structures.map(s => s.molstarStructure),
+      )
+    : field === 'exon'
+      ? { observed: exons }
+      : field === 'structure'
+        ? {
+            observed: [
+              ...new Set(structures.flatMap(s => s.structureId ?? [])),
+            ],
+          }
+        : { numbers, observed: [...new Set(values.map(String))] }
+}
+
+export type PaintedColor = ResolvedColor & {
+  unvalued?: ReadonlySet<Structure>
+}
+
+export function proteinColorThemeParams(
+  resolved: ResolvedColor,
   {
-    entityId,
-    domainColor,
-    exonColor,
     revision,
+    entityId = '',
+    levels = [],
     representationType = '',
   }: {
+    revision: number
     entityId?: string
-    domainColor?: DomainColor
-    exonColor?: ExonColor
-    revision?: number
+    levels?: readonly string[]
     representationType?: string
   },
 ) {
-  const scale = resolvedColor(color)
-  return color.field === 'mappedChain'
-    ? { entityId: entityId ?? '' }
-    : color.field === 'domain'
-      ? {
-          revision,
-          color: domainColor ?? EMPTY_DOMAIN_COLOR,
-          mark: domainMarkOf(representationType),
-        }
-      : color.field === 'exon'
-        ? { revision, color: exonColor ?? EMPTY_EXON_COLOR }
-        : scale && isPlacedValueScheme(molstarThemeOf(color))
-          ? { revision, color: scale }
-          : scale && { color: scale }
+  return {
+    revision,
+    entityId,
+    levels,
+    mark: domainMarkOf(representationType),
+    ...(resolved.kind === 'field'
+      ? { field: resolved.field, paint: resolved.paint }
+      : { field: '', paint: constantPaint(resolved.color) }),
+  }
 }
 
 let revision = 0
 
-/**
- * Recolor every representation of every structure in one Mol* state update.
- * The representations are found in the live state tree rather than through
- * `updateRepresentationsTheme`, whose components come from the hierarchy
- * snapshot (see structureRootCell). The non-ghost ones are what that call
- * reached: each component's, the focus representation's included. The
- * alignment sites' sticks keep their own theme (see alignmentSites).
- *
- * A placed-value theme's values reach it through the registry it reads (see
- * placedValueRegistry), registered for each structure before the update; a
- * structure without values is drawn grey.
- */
+// The representations come from the live state tree, not the hierarchy
+// snapshot `updateRepresentationsTheme` reads (see structureRootCell).
 async function recolor({
   plugin,
-  color,
+  setting,
+  presets,
+  levels,
+  exons = [],
   structures,
 }: {
   plugin: PluginContext
-  color: ProteinColor
-  structures: readonly {
-    molstarStructure: Structure
-    entityId?: string
-    placedValues?: PlacedValues
-    /** the alignment sites, which an atom mark draws over the domains */
-    placedSites?: PlacedValues
-    domainColor?: DomainColor
-    /** the transcript's exons, while the view colors by them */
-    exonColor?: ExonColor
-  }[]
+  setting: ColorSetting
+  presets: FieldPresets
+  /** the alignment domains' accessions, which placed indices name */
+  levels?: readonly string[]
+  /** the transcript's exon numbers, dealt in order */
+  exons?: readonly string[]
+  structures: readonly ColoredStructure[]
 }) {
   const molstar = await loadMolstar()
-  const { createStructureColorThemeParams, registerPlacedValues } = molstar
-  const theme = molstarThemeOf(color)
-  const placed = isPlacedValueScheme(theme)
-  if (placed) {
-    revision++
-  }
+  const {
+    createStructureColorThemeParams,
+    drawsNoValue,
+    registerConfidence,
+    registerPlacedValues,
+    registerStructureId,
+  } = molstar
+  const field = setting.encoding.color?.field
+  const resolved = resolvedColor(
+    setting,
+    presets,
+    await fieldValues(field, structures, exons),
+  )
+  revision++
   const update = plugin.state.data.build()
   let recolored = 0
+  const unvalued = new Set<Structure>()
   for (const {
     molstarStructure,
     entityId,
+    structureId,
     placedValues,
     placedSites,
-    domainColor,
-    exonColor,
+    confidence = false,
   } of structures) {
-    if (placed) {
-      registerPlacedValues(theme, molstarStructure, placedValues)
-    }
-    if (color.field === 'domain') {
+    registerConfidence(molstarStructure, confidence)
+    registerPlacedValues('color', molstarStructure, placedValues)
+    registerStructureId(molstarStructure, structureId)
+    if (field === 'alignmentDomain') {
       registerPlacedValues('alignment-sites', molstarStructure, placedSites)
     }
     const cell = structureRootCell(plugin, molstar, molstarStructure)
     const representations = cell
       ? structureRepresentations(plugin, molstar, cell)
       : []
+    if (
+      resolved?.kind === 'field' &&
+      drawsNoValue(resolved.field, resolved.paint, [
+        ...new Set(
+          representations.flatMap(r => (r.obj ? [r.obj.data.sourceData] : [])),
+        ),
+      ])
+    ) {
+      unvalued.add(molstarStructure)
+    }
     for (const representation of representations) {
       update.to(representation).update(prev => {
         prev.colorTheme = createStructureColorThemeParams(
           plugin,
           molstarStructure,
           prev.type.name,
-          theme,
-          themeParams(color, {
-            entityId,
-            domainColor,
-            exonColor,
-            revision,
-            representationType: prev.type.name,
-          }),
+          resolved ? proteinColorThemeOf(field ?? '') : undefined,
+          resolved &&
+            proteinColorThemeParams(resolved, {
+              revision,
+              entityId,
+              levels,
+              representationType: prev.type.name,
+            }),
         )
       })
       recolored++
@@ -148,6 +171,7 @@ async function recolor({
   if (recolored > 0) {
     await update.commit()
   }
+  return resolved && { ...resolved, unvalued }
 }
 
 export function applyColorTheme(args: Parameters<typeof recolor>[0]) {
@@ -158,59 +182,18 @@ function hasUnvaluedResidue({
   placedValues,
   drawn,
 }: {
-  placedValues?: PlacedValues
+  placedValues?: PlacedValues<number | string>
   drawn: ResidueIdsByEntity
 }) {
   return [...drawn].some(
     ([entityId, labelSeqIds]) =>
-      placedValues?.entityId !== entityId ||
+      placedValues?.entityId === entityId &&
       [...labelSeqIds].some(id => !placedValues.byLabelSeqId.has(id)),
   )
 }
 
-/**
- * The grey a ramp's key needs beside it, which Mol*'s scale legend has no slot
- * for: a linear placed-value theme paints it on every drawn residue it has no
- * value for, a ligand and another chain included, so the entry is there while
- * some structure draws one.
- */
-export function rampNoValueEntry(
-  color: ProteinColor,
+export function drawsUnvaluedResidue(
   structures: readonly Parameters<typeof hasUnvaluedResidue>[0][],
 ) {
-  return isPlacedValueScheme(molstarThemeOf(color)) &&
-    resolvedColor(color)?.scale === 'linear' &&
-    structures.some(hasUnvaluedResidue)
-    ? { label: 'No value', color: NO_VALUE_CSS }
-    : undefined
-}
-
-/**
- * The key Mol* itself would show for a color, which its viewport never draws
- * and its hidden-by-default controls panel buries. Built on one structure, so a
- * data-dependent table (chain ids) names that structure's entries.
- */
-export function colorLegendOf({
-  plugin,
-  color,
-  structure,
-  entityId,
-  domainColor,
-  exonColor,
-}: {
-  plugin: PluginContext
-  color: ProteinColor
-  structure: Structure
-  entityId?: string
-  domainColor?: DomainColor
-  exonColor?: ExonColor
-}): Legend | undefined {
-  const theme = molstarThemeOf(color)
-  return theme === undefined
-    ? undefined
-    : plugin.representation.structure.themes.colorThemeRegistry.create(
-        theme,
-        { structure },
-        themeParams(color, { entityId, domainColor, exonColor }) ?? {},
-      ).legend
+  return structures.some(hasUnvaluedResidue)
 }

@@ -3,7 +3,8 @@ import { coerceAlignmentAlgorithm } from 'p2s_mapper'
 import { describeMissingStructure } from '../LaunchProteinView/resolveGeneLaunch'
 import { maybeLaunchSideBySide } from '../LaunchProteinView/utils/sideBySide'
 import { addProteinView } from '../ProteinView/addProteinView'
-import { checkedColor, colorOfScheme } from '../ProteinView/proteinColor'
+import { liftColor } from '../ProteinView/color/liftColor'
+import { checkedColorSetting } from '../ProteinView/color/setting'
 import { proteinViewSnapshot } from '../ProteinView/proteinViewSpec'
 import { resolveDatasetStructures } from './datasetLaunch'
 import { resolveLaunchVariant } from './launchVariant'
@@ -24,27 +25,27 @@ import type { AbstractSessionModel } from '@jbrowse/core/util'
 
 /**
  * The settings as the view takes them: the algorithm coerced to the model's
- * enumeration, and the color object checked or lifted from an older
- * `colorScheme` name. Throws on a color object it refuses.
+ * enumeration, and the color checked, lifted where an older spec writes a
+ * flat `color` or a `colorScheme` name. Throws on a color it refuses.
  */
 export function launchViewSettings({
   alignmentAlgorithm,
   color,
   colorScheme,
+  encoding,
+  transform,
   ...settings
 }: LaunchViewSettings) {
+  const lifted = liftColor({ color, colorScheme, encoding, transform })
   return {
     ...settings,
     alignmentAlgorithm:
       alignmentAlgorithm === undefined
         ? undefined
         : coerceAlignmentAlgorithm(alignmentAlgorithm),
-    color:
-      color !== undefined
-        ? checkedColor(color)
-        : colorScheme === undefined
-          ? undefined
-          : colorOfScheme(colorScheme),
+    ...(lifted.encoding === undefined && lifted.transform === undefined
+      ? {}
+      : checkedColorSetting(lifted)),
   }
 }
 

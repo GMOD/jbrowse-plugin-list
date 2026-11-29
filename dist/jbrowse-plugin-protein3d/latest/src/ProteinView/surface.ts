@@ -14,7 +14,7 @@ export const SURFACE_TAG = 'jbrowse-surface'
  * takes the view's color like the cartoon does.
  */
 export interface ProteinSurface {
-  opacity?: number
+  encoding?: { opacity?: { value: number } }
 }
 
 export const DEFAULT_SURFACE_OPACITY = 0.45
@@ -34,7 +34,7 @@ async function drawSurfaces({
     StateTransforms,
     createStructureRepresentationParams,
   } = molstar
-  const alpha = surface?.opacity ?? DEFAULT_SURFACE_OPACITY
+  const alpha = surface?.encoding?.opacity?.value ?? DEFAULT_SURFACE_OPACITY
   const update = plugin.state.data.build()
   let changed = false
   for (const structure of structures) {

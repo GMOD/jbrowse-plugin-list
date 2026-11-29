@@ -12,30 +12,29 @@ import {
 
 import { domainLegend } from './alignmentDomains'
 import { syncSiteSticks } from './alignmentSites'
+import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
+import { liftColor, storedColorSetting } from './color/liftColor'
+import { colorKeyOf, viewPresets } from './color/resolve'
 import {
-  applyColorTheme,
-  colorLegendOf,
-  rampNoValueEntry,
-} from './applyColorTheme'
+  checkedColorSetting,
+  colorNotices,
+  columnNamesOf,
+  lookupColumns,
+} from './color/setting'
 import {
   MAX_TRACK_HEIGHT,
   MIN_TRACK_HEIGHT,
   NORMAL_TRACK_HEIGHT,
   trackHeightOf,
 } from './constants'
+import { drawnResidueIds } from './drawnResidueIds'
+import { exonGroupLabel, exonTitle } from './exons'
 import { applyFigureStyle } from './figureStyle'
 import { makeSelectionFramer, structuresSettled } from './frameSelection'
 import loadMolstar from './loadMolstar'
 import { makeLociChannel } from './lociChannel'
 import { checkedFigureChange, checkedStoredFigure } from './markProblems'
 import { measurementNotices, syncMeasurements } from './measurements'
-import {
-  checkedColor,
-  checkedStoredColor,
-  colorOfScheme,
-  resolvedColor,
-  trackStatLabel,
-} from './proteinColor'
 import { defaultDisplayName } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import {
@@ -43,7 +42,7 @@ import {
   reportFigureNotices,
   reportPluginFailure,
 } from './reportPluginFailure'
-import { checkedStructureFilters } from './residueFilter'
+import { checkedStructureFilters, filterProblems } from './residueFilter'
 import { syncResidueMarks, unmatchedMarkNotices } from './residueMarks'
 import { applySavedCamera, keepSavedCamera, liveCamera } from './savedCamera'
 import {
@@ -60,15 +59,17 @@ import {
 } from './storedSettings'
 import { makeStructureLoader } from './structureLoader'
 import Structure from './structureModel'
+import { drawOnlyColumnResidues } from './structurePipeline'
 import { makeStructureSuperposer } from './structureSuperposer'
 import { setStructuresHidden } from './structureVisibility'
 import { syncSurfaces } from './surface'
 import { errorMessage } from './util'
-import { isValueField, paintedColor, valueDomain } from './valueScale'
 import { attachViewInteractions } from './viewInteractions'
 
+import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
+import type { PaintedColor } from './applyColorTheme'
+import type { ColorSetting, LookupStep } from './color/setting'
 import type { DistanceMeasurement } from './measurements'
-import type { ProteinColor } from './proteinColor'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
 import type { FigureNoticeKind } from './reportPluginFailure'
 import type { ResidueMark } from './residueMarks'
@@ -84,6 +85,12 @@ const MIN_HEIGHT = 100
 
 // the entries a removal leaves, addressing the same structures in the shorter
 // list; an entry with no `structure` addresses the first
+const NO_STRUCTURE_IDS: readonly string[] = []
+
+function noPaintedColor(): PaintedColor | undefined {
+  return undefined
+}
+
 function withoutStructure<T extends { structure?: number }>(
   entries: readonly T[],
   removed: number,
@@ -229,11 +236,17 @@ function stateModelFactory() {
         autoScrollAlignment: false,
         /**
          * #property
-         * the color object every loaded structure is colored by: a `field`
-         * (see COLOR_FIELDS), and for a field whose scale is the plugin's the
-         * scale's members; `{}` is Mol*'s default
+         * the channels every loaded structure is drawn by: `color`, the
+         * host's color channel over a protein field (see PROTEIN_FIELDS) or
+         * a lookup column; no color is Mol*'s default
          */
-        color: types.optional(types.frozen<ProteinColor>(), {}),
+        encoding: types.optional(types.frozen<{ color?: ColorSlots }>(), {}),
+        /**
+         * #property
+         * the lookup steps that join a genome track's features or a
+         * session's values to each residue, as columns a channel reads
+         */
+        transform: types.optional(types.frozen<readonly LookupStep[]>(), []),
         /**
          * #property
          * a fixed camera (see SavedCamera) that load and Reset Zoom both
@@ -317,27 +330,35 @@ function stateModelFactory() {
     )
     .preProcessSnapshot(
       ({
+        color,
         colorScheme,
+        encoding,
+        transform,
         ...snapshot
       }: PersistedSettings & {
         displayName?: string
         structures?: ProteinStructureSpec[]
         color?: unknown
-        colorScheme?: string
+        colorScheme?: unknown
+        encoding?: unknown
+        transform?: unknown
       } & Record<string, unknown>) =>
         withStoredSettings(
           {
             ...checkedStoredFigure(
               snapshot,
-              checkedStructureFilters(snapshot.structures),
+              checkedStructureFilters(
+                snapshot.structures,
+                columnNamesOf(
+                  liftColor({ color, colorScheme, encoding, transform })
+                    .transform,
+                ),
+              ),
             ),
             displayName:
               snapshot.displayName ??
               defaultDisplayName(snapshot.structures ?? []),
-            color: checkedStoredColor(
-              snapshot.color ??
-                (colorScheme === undefined ? {} : colorOfScheme(colorScheme)),
-            ),
+            ...storedColorSetting({ color, colorScheme, encoding, transform }),
           },
           readStoredSettings(),
         ),
@@ -355,6 +376,11 @@ function stateModelFactory() {
        * the ready marker does not wait on them
        */
       notices: [] as unknown[],
+      /**
+       * #volatile
+       * what the last recolor painted, which the key shows
+       */
+      paintedColor: noPaintedColor(),
       /**
        * #volatile
        * the marks and distances that draw nothing on their loaded structure,
@@ -387,6 +413,13 @@ function stateModelFactory() {
        * for zero (see showLoading.ts)
        */
       paintsPending: 0,
+      /**
+       * #volatile
+       * the ids of the structures the `structure` color has dealt a color,
+       * first seen first and kept after a structure leaves, so neither a
+       * reorder nor a removal recolors the rest
+       */
+      dealtStructureIds: NO_STRUCTURE_IDS,
     }))
 
     .actions(self => ({
@@ -434,13 +467,9 @@ function stateModelFactory() {
        * #action
        */
       dismissNotice(notice: unknown) {
+        const added = self.notices.includes(notice)
         self.notices = self.notices.filter(n => n !== notice)
-        if (
-          typeof notice === 'string' &&
-          Object.values(self.figureNotices).some(lines =>
-            lines.includes(notice),
-          )
-        ) {
+        if (typeof notice === 'string' && !added) {
           self.dismissedFigureNotices = [...self.dismissedFigureNotices, notice]
         }
       },
@@ -450,12 +479,38 @@ function stateModelFactory() {
       setFigureNotices(kind: FigureNoticeKind, notices: readonly string[]) {
         self.figureNotices = { ...self.figureNotices, [kind]: notices }
       },
-
       /**
        * #action
        */
-      setColor(color: ProteinColor) {
-        self.color = checkedColor(color)
+      dealStructureIds(ids: readonly string[]) {
+        self.dealtStructureIds = [
+          ...self.dealtStructureIds,
+          ...ids.filter(id => !self.dealtStructureIds.includes(id)),
+        ]
+      },
+      /**
+       * #action
+       */
+      setPaintedColor(color: PaintedColor | undefined) {
+        self.paintedColor = color
+      },
+
+      /**
+       * #action
+       * The view's color as `{ encoding: { color }, transform }`; a 1.36 flat
+       * color object lifts. Throws on a setting it cannot paint.
+       */
+      setColor(color: unknown) {
+        const { encoding, transform } = checkedColorSetting(liftColor(color))
+        const columns = lookupColumns(transform).map(column => column.name)
+        const problems = self.structures.flatMap((structure, i) =>
+          filterProblems(structure.filter, `structures[${i}].filter`, columns),
+        )
+        if (problems.length > 0) {
+          throw new Error(problems.join('; '))
+        }
+        self.encoding = encoding
+        self.transform = transform
       },
       /**
        * #action
@@ -524,6 +579,9 @@ function stateModelFactory() {
         self.distances =
           self.distances && withoutStructure(self.distances, removed)
         self.structures.remove(structure)
+        if (self.structures.length === 0) {
+          self.paintedColor = undefined
+        }
         self.setSuperposedKeys([])
         if (plugin) {
           removeMolstarStructure({ plugin, molstarStructure }).catch(
@@ -576,36 +634,39 @@ function stateModelFactory() {
       },
       /**
        * #getter
-       * The color object the themes paint with: the session's, and for a
-       * field scaled by its data, the ends of the domain it leaves out filled
-       * from the scores of every structure, and a title naming the track
+       * The view's color setting, its channel and the lookups it reads
        */
-      get paintColor() {
-        const { color, structures } = self
-        if (!isValueField(color)) {
-          return color
-        }
+      get colorSetting(): ColorSetting {
+        return { encoding: self.encoding, transform: self.transform }
+      },
+      /**
+       * #getter
+       * The presets the color reads under: each protein field's, the
+       * connected alignment's domains, the exons' numbering, and each lookup
+       * column's, titled by the track it reads
+       */
+      get colorPresets() {
         const session = getSession(self)
-        const conf = color.trackId
-          ? session.getTrackById(color.trackId)
-          : undefined
-        const trackName = conf ? getTrackName(conf, session) : color.trackId
-        const needsDomain =
-          color.scale !== 'threshold' &&
-          (color.domainMin === undefined || color.domainMax === undefined)
-        return paintedColor(color, {
-          domain: needsDomain
-            ? valueDomain(
-                structures.flatMap(s => [
-                  ...(s.placedValues?.byLabelSeqId.values() ?? []),
-                ]),
-              )
-            : undefined,
-          label:
-            color.field === 'track'
-              ? `${trackName} (${trackStatLabel(color)})`
-              : undefined,
-        })
+        const exons = self.structures.find(
+          s => s.transcriptExons,
+        )?.transcriptExons
+        return viewPresets(
+          { encoding: self.encoding, transform: self.transform },
+          {
+            alignmentDomains: self.structures.find(s => s.alignmentDomains)
+              ?.alignmentDomains?.color,
+            exonTitle: exons ? exonTitle(exons.numbering) : undefined,
+            structures: self.dealtStructureIds.map(id => ({
+              id,
+              label:
+                self.structures.find(s => s.structureId === id)?.label ?? '',
+            })),
+            trackName: trackId => {
+              const conf = session.getTrackById(trackId)
+              return conf ? getTrackName(conf, session) : trackId
+            },
+          },
+        )
       },
     }))
     .actions(self => ({
@@ -630,6 +691,18 @@ function stateModelFactory() {
       toggleBehavior(key: BehaviorSetting) {
         self[key] = !self[key]
       },
+      /**
+       * #action
+       * What a menu or dialog sets the color through: a setting the view
+       * refuses goes to the session's notifications, naming the reason.
+       */
+      chooseColor(color: unknown) {
+        try {
+          self.setColor(color)
+        } catch (e) {
+          getSession(self).notifyError(errorMessage(e), e)
+        }
+      },
     }))
     .actions(self => ({
       afterAttach() {
@@ -640,38 +713,106 @@ function stateModelFactory() {
         // surface is built first so it takes the same theme.
         // runs queue so two surface builds never overlap, and only the
         // latest run paints, since an earlier one can finish last
+        addDisposer(
+          self,
+          autorun(() => {
+            const unseen = self.structures
+              .map(s => s.structureId)
+              .filter(id => !self.dealtStructureIds.includes(id))
+            if (unseen.length > 0) {
+              self.dealStructureIds(unseen)
+            }
+          }),
+        )
         let colorRun = 0
         let colorQueue: Promise<unknown> = Promise.resolve()
         addDisposer(
           self,
           autorun(() => {
-            const { molstarPluginContext, paintColor: color, surface } = self
+            const {
+              molstarPluginContext,
+              colorSetting: setting,
+              colorPresets: presets,
+              surface,
+            } = self
+            const levels = self.structures.find(s => s.alignmentDomains)
+              ?.alignmentDomains?.color.domain
+            const exonCount =
+              self.structures.find(s => s.transcriptExons)?.transcriptExons
+                ?.blocks.length ?? 0
+            const exons = Array.from(
+              { length: exonCount },
+              (_, i) => `${i + 1}`,
+            )
             const structures = self.structures.flatMap(s =>
               s.molstarStructures.map(molstarStructure => ({
                 molstarStructure,
                 entityId: s.mappedEntity?.entityId,
+                structureId: s.structureId,
                 placedValues: s.placedValues,
                 placedSites: s.alignmentDomainStatus?.placedSites,
-                domainColor: s.alignmentDomainStatus?.domains?.color,
-                exonColor: s.exonStatus?.color,
+                confidence: !!s.structureConfidence,
               })),
+            )
+            const narrowing = self.structures.flatMap(structure =>
+              structure.filterColumnResidues
+                ? [
+                    {
+                      structure,
+                      molstarStructures: structure.molstarStructures,
+                      chains: structure.chains,
+                      filter: structure.filter,
+                      columns: structure.filterColumnResidues,
+                    },
+                  ]
+                : [],
             )
             if (molstarPluginContext && structures.length > 0) {
               const run = ++colorRun
               self.countPaint(1)
               colorQueue = colorQueue
                 .then(async () => {
+                  await drawOnlyColumnResidues({
+                    plugin: molstarPluginContext,
+                    structures: narrowing.flatMap(
+                      ({ molstarStructures, chains, filter, columns }) =>
+                        molstarStructures.map(molstarStructure => ({
+                          molstarStructure,
+                          chains,
+                          filter,
+                          columns,
+                        })),
+                    ),
+                  })
+                  const molstar = await loadMolstar()
+                  for (const { structure, molstarStructures } of narrowing) {
+                    if (isAlive(structure)) {
+                      structure.setDrawnResidueIds(
+                        drawnResidueIds(
+                          molstarPluginContext,
+                          molstar,
+                          molstarStructures,
+                        ),
+                      )
+                    }
+                  }
                   await syncSurfaces({
                     plugin: molstarPluginContext,
                     structures: structures.map(s => s.molstarStructure),
                     surface,
                   })
                   if (run === colorRun) {
-                    await applyColorTheme({
+                    const painted = await applyColorTheme({
                       plugin: molstarPluginContext,
-                      color,
+                      setting,
+                      presets,
+                      levels,
+                      exons,
                       structures,
                     })
+                    if (run === colorRun && isAlive(self)) {
+                      self.setPaintedColor(painted)
+                    }
                   }
                 })
                 .catch(reportPluginFailure(self, molstarPluginContext))
@@ -690,13 +831,20 @@ function stateModelFactory() {
           self,
           autorun(() => {
             const plugin = self.molstarPluginContext
+            const color =
+              self.paintedColor?.kind === 'field' &&
+              self.paintedColor.field === 'alignmentDomain'
+                ? self.paintedColor
+                : undefined
             const structures = self.structures.flatMap(s =>
               s.molstarStructures.map(molstarStructure => ({
                 molstarStructure,
                 sites: s.alignmentDomainStatus?.placedSites,
-                color: s.alignmentDomainStatus?.domains?.color,
+                color,
+                levels: s.alignmentDomainStatus?.domains?.color.domain,
                 chains: s.chains,
                 filter: s.filter,
+                columns: s.filterColumnResidues,
               })),
             )
             if (plugin && structures.length > 0) {
@@ -721,6 +869,7 @@ function stateModelFactory() {
                 marks: s.sessionHighlightMarks,
                 chains: s.chains,
                 filter: s.filter,
+                columns: s.filterColumnResidues,
               })),
             )
             const seeded = self.structures.some(s => s.seededSelection)
@@ -925,6 +1074,7 @@ function stateModelFactory() {
         return [
           ...self.notices,
           ...[
+            ...colorNotices(self.colorSetting, self.colorPresets),
             ...self.figureNotices.marks,
             ...self.figureNotices.distances,
           ].filter(n => !self.dismissedFigureNotices.includes(n)),
@@ -1029,63 +1179,58 @@ function stateModelFactory() {
       },
       /**
        * #getter
-       * What the legend of the structure colors is titled
+       * The key of what the structures were last painted by, with its
+       * no-value row while a shown structure draws a residue of the mapped
+       * entity the field placed no value on; undefined for Mol*'s default
+       * and a constant
        */
-      get colorLegendTitle() {
-        const exonTitle = self.structures.find(s => s.exonStatus?.color)
-          ?.exonStatus?.color?.title
-        return (
-          resolvedColor(self.paintColor)?.title ??
-          exonTitle ??
-          'Structure colors'
+      get colorKey() {
+        const painted = self.paintedColor
+        const exons = self.structures.find(
+          s => s.transcriptExons,
+        )?.transcriptExons
+        const shown = self.structures.filter(
+          s => s.loadedToMolstar && !s.hidden,
         )
-      },
-      /**
-       * #getter
-       * The color object's key, from the first structure that has loaded.
-       */
-      get colorLegend() {
-        const plugin = self.molstarPluginContext
-        const loaded = self.structures.find(s => s.loadedToMolstar)
-        const structure = loaded?.molstarStructures[0]
-        return plugin && structure
-          ? colorLegendOf({
-              plugin,
-              color: self.paintColor,
-              structure,
-              entityId: loaded.mappedEntity?.entityId,
-              domainColor: loaded.alignmentDomainStatus?.domains?.color,
-              exonColor: loaded.exonStatus?.color,
+        return painted?.kind === 'field'
+          ? colorKeyOf(painted, {
+              noValue:
+                shown.some(s =>
+                  s.molstarStructures.some(m => painted.unvalued?.has(m)),
+                ) ||
+                drawsUnvaluedResidue(
+                  shown.map(s => ({
+                    placedValues: s.placedValues,
+                    drawn: s.drawnResidueIds,
+                  })),
+                ),
+              groupLabel:
+                painted.field === 'exon'
+                  ? exonGroupLabel(exonTitle(exons?.numbering ?? 'transcript'))
+                  : undefined,
             })
           : undefined
       },
       /**
        * #getter
-       * The grey entry a ramp legend shows beside its gradient while a shown
-       * structure draws a residue the theme paints grey
-       */
-      get colorLegendNoValue() {
-        return rampNoValueEntry(
-          self.paintColor,
-          self.structures
-            .filter(s => s.loadedToMolstar && !s.hidden)
-            .map(s => ({
-              placedValues: s.placedValues,
-              drawn: s.drawnResidueIds,
-            })),
-        )
-      },
-      /**
-       * #getter
-       * The alignment domains' legend, one group per layer, while the view
+       * The alignment domains' key, one group per layer, while the view
        * colors by them
        */
       get domainLegend() {
-        const domains =
-          self.color.field === 'domain'
-            ? self.structures.find(s => s.alignmentDomains)?.alignmentDomains
-            : undefined
-        return domains ? domainLegend(domains) : undefined
+        const painted = self.paintedColor
+        const domains = self.structures.find(
+          s => s.alignmentDomains,
+        )?.alignmentDomains
+        return painted?.kind === 'field' &&
+          painted.field === 'alignmentDomain' &&
+          painted.paint.type === 'ordinal' &&
+          domains
+          ? domainLegend(domains, accession =>
+              painted.paint.type === 'ordinal'
+                ? painted.paint.colors[accession]
+                : undefined,
+            )
+          : undefined
       },
       /**
        * #getter

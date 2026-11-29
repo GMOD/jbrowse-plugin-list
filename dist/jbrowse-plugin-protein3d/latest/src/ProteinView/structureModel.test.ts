@@ -4,6 +4,7 @@ import { observable, reaction } from 'mobx'
 import { alignmentLength, structureAlignedSeq, structurePos } from 'p2s_mapper'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import { rulerTicks } from './components/AlignmentRuler'
 import { structuresSettled } from './frameSelection'
@@ -12,7 +13,6 @@ import Structure from './structureModel'
 import { superpositionKeys } from './structureSuperposer'
 
 import type { StructureAssembly } from './loadStructureData'
-import type { ProteinColor } from './proteinColor'
 import type { SuperpositionKey } from './structureSuperposer'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 import type { AlignmentAlgorithm, PairwiseAlignment } from 'p2s_mapper'
@@ -65,8 +65,11 @@ const TestParent = types
     get alignmentAlgorithm(): AlignmentAlgorithm {
       return 'needleman_wunsch'
     },
-    get color(): ProteinColor {
-      return {}
+    get colorSetting() {
+      return colorParentOf({}).colorSetting
+    },
+    get colorPresets() {
+      return colorParentOf({}).colorPresets
     },
     get molstarPluginContext() {
       return undefined
@@ -1574,8 +1577,8 @@ test('an assembly that is the whole model leaves no choice', async () => {
 // does not read, so the theme painted the crystal's B-factors as bands
 test('a pLDDT color on an experimental structure says it shows no confidence', () => {
   const ColoredParent = TestParent.views(() => ({
-    get color() {
-      return { field: 'plddt' as const }
+    get colorSetting() {
+      return colorParentOf({ field: 'plddt' }).colorSetting
     },
   }))
   const entities = [

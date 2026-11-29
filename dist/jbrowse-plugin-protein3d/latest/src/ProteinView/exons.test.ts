@@ -8,15 +8,13 @@ import { toStructure } from '../test_data/positionLookups'
 import {
   MAX_ALIGNMENT_GAP_BP,
   codonExon,
-  exonColor,
-  exonKeyEntries,
+  exonGroupLabel,
   exonLabel,
   exonStatus,
   exonsByTranscriptPosition,
   transcriptExons,
   withExon,
 } from './exons'
-import { RESIDUE_COLORS } from './residueColors'
 
 const row = (type: string, start: number, end: number) => ({
   refName: 'chr1',
@@ -201,32 +199,11 @@ test('counts coding exons when the transcript names CDS alone', () => {
     ],
     numbering: 'coding',
   })
-  expect(exonColor(exons).title).toBe('Coding exon')
 })
 
-test('cycles the palette over the exons, and keys each color with every exon it paints', () => {
-  const blocks = Array.from({ length: 20 }, (_, i) => ({
-    start: i * 10,
-    end: i * 10 + 5,
-  }))
-  const color = exonColor({ blocks, numbering: 'transcript' })
-  const palette = RESIDUE_COLORS.exon.range
-  expect(color.domain).toHaveLength(20)
-  expect(color.range[0]).toBe(palette[0])
-  expect(color.range[9]).toBe(palette[0])
-  expect(color.range[19]).toBe(palette[1])
-  const key = exonKeyEntries(color)
-  expect(key).toHaveLength(palette.length)
-  expect(key[0]).toEqual({ label: 'Exons 1, 10, 19', color: palette[0] })
-  expect(key[8]).toEqual({ label: 'Exons 9, 18', color: palette[8] })
-  expect(
-    exonKeyEntries(
-      exonColor({ blocks: blocks.slice(0, 2), numbering: 'coding' }),
-    ),
-  ).toEqual([
-    { label: 'Coding exon 1', color: palette[0] },
-    { label: 'Coding exon 2', color: palette[1] },
-  ])
+test('a key row names every exon one color paints', () => {
+  expect(exonGroupLabel('Exon')(['1', '10', '19'])).toBe('Exons 1, 10, 19')
+  expect(exonGroupLabel('Coding exon')(['2'])).toBe('Coding exon 2')
 })
 
 test("places exon numbers on the structure's residues through the alignment", () => {
@@ -251,11 +228,10 @@ test("places exon numbers on the structure's residues through the alignment", ()
       [3, 3],
     ]),
   })
-  expect(status.color?.domain).toEqual(['1', '2', '3'])
   expect(status.message).toBeUndefined()
   expect(
     exonStatus({ exons, byPosition, entity, transcriptToStructure: undefined }),
-  ).toEqual({ color: status.color })
+  ).toEqual({})
   expect(
     exonStatus({
       exons: undefined,

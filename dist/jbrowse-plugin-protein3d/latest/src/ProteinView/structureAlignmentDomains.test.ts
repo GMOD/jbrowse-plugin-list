@@ -2,11 +2,11 @@ import { types } from '@jbrowse/mobx-state-tree'
 import { autorun, observable, runInAction } from 'mobx'
 import { expect, test, vi } from 'vitest'
 
+import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import Structure from './structureModel'
 
 import type { ConnectedDomain } from './alignmentDomains'
-import type { ProteinColor } from './proteinColor'
 import type { PlacedValues } from './variantEffects'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
@@ -40,9 +40,7 @@ const LOADED_STRUCTURES = [
 
 const TestParent = types
   .model({ structures: types.array(Structure) })
-  .volatile((): { color: ProteinColor } => ({
-    color: { field: 'domain' },
-  }))
+  .volatile(() => colorParentOf({ field: 'domain' }))
   .views(() => ({
     get alignmentAlgorithm() {
       return 'needleman_wunsch' as const
@@ -52,8 +50,8 @@ const TestParent = types
     },
   }))
   .actions(self => ({
-    setColor(color: ProteinColor) {
-      self.color = color
+    setColor(color: unknown) {
+      Object.assign(self, colorParentOf(color))
     },
     addNotice(e: unknown) {
       throw e
@@ -143,14 +141,18 @@ function setup() {
 
 test("a structure takes the connected alignment's domains, one layer per kind, and follows them as they change", () => {
   const { structure, msa } = setup()
-  const seen: (PlacedValues | undefined)[] = []
+  const seen: (PlacedValues<number | string> | undefined)[] = []
   const seenSites: (PlacedValues | undefined)[] = []
   const dispose = autorun(() => {
     seen.push(structure.placedValues)
     seenSites.push(structure.alignmentDomainStatus?.placedSites)
   })
   expect(structure.statusMessage).toBeUndefined()
-  expect(structure.alignmentDomainStatus?.domains?.color).toEqual(color)
+  expect(structure.alignmentDomainStatus?.domains?.color).toEqual({
+    domain: color.domain,
+    range: color.range,
+    names: color.labels,
+  })
   // the site is layer 2's, so the cartoon keeps the domain under it
   expect(seen.at(-1)).toEqual({
     entityId: '1',

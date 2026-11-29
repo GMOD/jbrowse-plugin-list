@@ -3,8 +3,6 @@ import React from 'react'
 import Typography from '@mui/material/Typography'
 import { observer } from 'mobx-react'
 
-import type { Legend } from 'molstar/lib/mol-util/legend'
-
 export interface ColorKeyEntry {
   label: string
   color: string
@@ -110,54 +108,5 @@ export const GradientKey = observer(function GradientKey({
       {maxLabel}
       {noValue ? <KeyEntry {...noValue} /> : null}
     </KeyRow>
-  )
-})
-
-// Mol*'s Color is a 0xRRGGBB number; formatted here so the header does not
-// pull Mol* into the bundle every host evaluates on boot.
-function cssColor(color: number) {
-  return `#${color.toString(16).padStart(6, '0')}`
-}
-
-// Mol* names secondary structure in camelCase (alphaHelix); chain ids and
-// residue names are case-sensitive and stay as given
-export function words(name: string) {
-  return name.replaceAll(
-    /([a-z])([A-Z])(?=[a-z])/g,
-    (_, a: string, b: string) => `${a} ${b.toLowerCase()}`,
-  )
-}
-
-export const MolstarLegendKey = observer(function MolstarLegendKey({
-  title,
-  legend,
-  noValue,
-}: {
-  title: string
-  legend: Legend
-  noValue?: ColorKeyEntry
-}) {
-  return legend.kind === 'table-legend' ? (
-    <ColorKey
-      title={title}
-      testId="structure-legend"
-      entries={legend.table.map(([name, color]) => ({
-        label: words(name),
-        color: cssColor(color),
-      }))}
-    />
-  ) : (
-    <GradientKey
-      title={title}
-      testId="structure-legend"
-      minLabel={legend.minLabel}
-      maxLabel={legend.maxLabel}
-      noValue={noValue}
-      colors={legend.colors.map(entry =>
-        Array.isArray(entry)
-          ? `${cssColor(entry[0])} ${100 * entry[1]}%`
-          : cssColor(entry),
-      )}
-    />
   )
 })

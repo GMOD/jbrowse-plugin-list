@@ -8,9 +8,11 @@ import { StateSelection } from 'molstar/lib/mol-state'
 import { Color } from 'molstar/lib/mol-util/color'
 import { expect, test } from 'vitest'
 
+import { colorSettingOf } from '../test_data/colorSetting'
 import { loadCaOnly } from '../test_data/molstarPlugin'
 import { SITES_TAG, SITE_STICKS, syncSiteSticks } from './alignmentSites'
 import { applyColorTheme } from './applyColorTheme'
+import { resolvedColor, viewPresets } from './color/resolve'
 import { registerColorThemes } from './colorThemes'
 import { removeMolstarStructure } from './removeStructure'
 import { withTemporaryMolstarPlugin } from './withTemporaryMolstarPlugin'
@@ -23,12 +25,19 @@ const chains = [
   { asym: 'B', entity: '2', residues: ['GLY', 'GLY'] },
 ]
 
-const color = {
-  field: 'accession' as const,
-  domain: ['cd:tetramer', 'cd:heme'],
-  range: ['#7cae00', '#00bfc4'],
-  labels: ['tetramer interface', 'heme binding site'],
-}
+const levels = ['cd:tetramer', 'cd:heme']
+
+const setting = colorSettingOf({ field: 'alignmentDomain' })
+
+const presets = viewPresets(setting, {
+  alignmentDomains: {
+    domain: levels,
+    range: ['#7cae00', '#00bfc4'],
+    names: ['tetramer interface', 'heme binding site'],
+  },
+})
+
+const color = resolvedColor(setting, presets)
 
 const heme = Color.toStyle(Color(0x00bfc4))
 const tetramer = Color.toStyle(Color(0x7cae00))
@@ -89,6 +98,7 @@ test("a site's residues get sticks in the site's color, which a recolor leaves a
             molstarStructure: structure,
             sites: byLabelSeqId && { entityId: '1', byLabelSeqId },
             color,
+            levels,
           },
         ],
       })
@@ -107,9 +117,11 @@ test("a site's residues get sticks in the site's color, which a recolor leaves a
       siteCells(plugin).representation[0]!.transform.params!.type.params,
     ).toMatchObject(SITE_STICKS)
 
+    const chainSetting = colorSettingOf({ field: 'chain' })
     await applyColorTheme({
       plugin,
-      color: { field: 'chain' },
+      setting: chainSetting,
+      presets: viewPresets(chainSetting),
       structures: [{ molstarStructure: structure }],
     })
     expect(stickColors(plugin).byResidue).toEqual({
@@ -159,6 +171,7 @@ test('a structure that draws one chain of a homodimer gets sticks on that chain 
           molstarStructure: structure,
           sites: { entityId: '1', byLabelSeqId: new Map([[2, 1]]) },
           color,
+          levels,
           chains: ['C'],
         },
       ],

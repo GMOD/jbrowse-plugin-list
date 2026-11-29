@@ -2,9 +2,10 @@ import { resolveStructureUrl, structureDisplayLabel } from 'p2s_mapper'
 
 import { checkedFigure } from './markProblems'
 
+import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
+import type { LookupStep } from './color/setting'
 import type { FIGURE_KEYS } from './markProblems'
 import type { DistanceMeasurement } from './measurements'
-import type { ProteinColor } from './proteinColor'
 import type { StructureFilter } from './residueFilter'
 import type { ResidueMark } from './residueMarks'
 import type { SavedCamera } from './savedCamera'
@@ -87,7 +88,8 @@ export interface ProteinViewSpec {
   showAllFeatureTracks?: boolean
   zoomToBaseLevel?: boolean
   autoScrollAlignment?: boolean
-  color?: ProteinColor
+  encoding?: { color?: ColorSlots }
+  transform?: readonly LookupStep[]
   alignmentAlgorithm?: AlignmentAlgorithm
   camera?: SavedCamera
   surface?: ProteinSurface

@@ -2,7 +2,7 @@ import React from 'react'
 
 import { observer } from 'mobx-react'
 
-import { cssScaleOf } from '../colorScale'
+import { cssPainterOf, ordinalPaint } from '../color/paint'
 import { UNIPROT_FEATURE_COLOR } from '../uniprotFeatureTypes'
 import RangeBar, { rangeText } from './RangeBar'
 
@@ -10,7 +10,9 @@ import type { FeatureLayout } from '../hooks/useProteinFeatureTrackData'
 import type { UniProtFeature } from '../hooks/useUniProtFeatures'
 import type { JBrowsePluginProteinStructureModel } from '../model'
 
-const featureTypeColor = cssScaleOf(UNIPROT_FEATURE_COLOR)
+const featureTypeColor = cssPainterOf(
+  ordinalPaint([], UNIPROT_FEATURE_COLOR.scale),
+)
 
 // UniProt numbers a feature on the full-length protein. For a crystal fragment
 // the ruler under the bar counts the authors' way, so name both when they

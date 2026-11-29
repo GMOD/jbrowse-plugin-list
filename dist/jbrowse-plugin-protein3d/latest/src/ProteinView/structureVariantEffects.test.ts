@@ -1,10 +1,11 @@
 import { types } from '@jbrowse/mobx-state-tree'
 import { beforeEach, expect, test, vi } from 'vitest'
 
+import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import Structure from './structureModel'
 
-import type { ProteinColor } from './proteinColor'
+import type { StructureFilter } from './residueFilter'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 import type { SimpleFeatureSerialized } from '@jbrowse/core/util'
 import type { AlignmentAlgorithm, PairwiseAlignment } from 'p2s_mapper'
@@ -27,6 +28,7 @@ vi.mock('@jbrowse/core/util', async importActual => {
         get: (name: string) =>
           name === 'hg38' ? { name, aliases: ['GRCh38'] } : undefined,
       },
+      getTrackById: () => undefined,
     }),
   }
 })
@@ -43,6 +45,30 @@ vi.mock('./clinVarSource', () => ({
         [4, 0],
       ]),
   ),
+}))
+
+vi.mock('./trackScoresSource', () => ({
+  fetchTrackScores: vi.fn(async ({ trackId }: { trackId: string }) => {
+    if (trackId === 'broken') {
+      throw new Error('HTTP 500')
+    }
+    return new Map(
+      trackId === 'empty'
+        ? []
+        : trackId === 'af'
+          ? [
+              [0, 0.5],
+              [1, 0.001],
+              [2, 0.2],
+              [4, 0.9],
+            ]
+          : [
+              [0, 1],
+              [2, 7],
+              [3, 4],
+            ],
+    )
+  }),
 }))
 
 const responses: Record<string, string> = {
@@ -88,9 +114,7 @@ beforeEach(() => {
 
 const TestParent = types
   .model({ structures: types.array(Structure) })
-  .volatile((): { color: ProteinColor } => ({
-    color: {},
-  }))
+  .volatile(() => colorParentOf({}))
   .views(() => ({
     get alignmentAlgorithm(): AlignmentAlgorithm {
       return 'needleman_wunsch'
@@ -100,8 +124,8 @@ const TestParent = types
     },
   }))
   .actions(self => ({
-    setColor(color: ProteinColor) {
-      self.color = color
+    setColor(color: unknown) {
+      Object.assign(self, colorParentOf(color))
     },
     addNotice(e: unknown) {
       throw e
@@ -121,7 +145,7 @@ function loaded(
     feature?: SimpleFeatureSerialized
     pairwiseAlignment?: PairwiseAlignment
   },
-  color: ProteinColor,
+  color: unknown,
   entity: { entityId: string; seq: string },
 ) {
   const parent = TestParent.create({ structures: [snapshot] })
@@ -341,4 +365,291 @@ test('ClinVar on a structure with no transcript says why', () => {
     'No transcript to place ClinVar variants on',
   )
   expect(fetch).not.toHaveBeenCalled()
+})
+
+const GENOME = [
+  { id: 'lgv', type: 'LinearGenomeView', assemblyNames: ['hg38'] },
+]
+
+const ALIGNED: PairwiseAlignment = {
+  consensus: ' || ||',
+  alns: [
+    { id: 'transcript', seq: '-MKVAL' },
+    { id: 'structure', seq: 'GMK-AL' },
+  ],
+}
+
+const lookups = [
+  {
+    type: 'lookup',
+    from: { trackId: 'af' },
+    ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }],
+  },
+  {
+    type: 'lookup',
+    from: { trackId: 'phyloP' },
+    ops: [{ op: 'max', as: 'conservation' }],
+  },
+]
+
+function filtered(
+  filter: StructureFilter,
+  color: object,
+  transform: readonly object[] = lookups,
+  alignment: Partial<{
+    pairwiseAlignment: PairwiseAlignment
+    userProvidedTranscriptSequence: string
+  }> = { pairwiseAlignment: ALIGNED },
+) {
+  testSession.views = GENOME
+  const parent = TestParent.create({
+    structures: [
+      {
+        pdbId: '9XYZ',
+        connectedViewId: 'lgv',
+        feature: transcript,
+        ...alignment,
+        filter,
+      },
+    ],
+  })
+  parent.setColor({ ...color, transform })
+  const structure = parent.structures[0]!
+  structure.setStructureData({
+    entities: [
+      { entityId: '2', seq: 'GMKAL', seqIds: [1, 2, 3, 4, 5], chains: ['A'] },
+    ],
+    molstarStructures: LOADED_STRUCTURES,
+  })
+  return structure
+}
+
+test('a filter on a lookup column asks for that column, whatever the color reads, and draws the residues that pass once it answers', async () => {
+  const structure = filtered([{ field: 'af', gte: 0.1 }], {
+    encoding: { color: { field: 'chain' } },
+  })
+  expect(Object.keys(structure.variantEffectAsks)).toEqual(['af'])
+  expect(structure.filterColumnResidues).toBeUndefined()
+  expect(structure.variantEffectsPending).toBe(true)
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  expect(structure.filterColumnResidues).toEqual({
+    entityId: '2',
+    labelSeqIds: new Set([2, 5]),
+  })
+  expect(structure.statusMessage).toBeUndefined()
+})
+
+test('several lookups in one view each give a column, and one structure reads the ones its color and filter name', async () => {
+  const structure = filtered([{ field: 'af', gte: 0.1 }], {
+    encoding: { color: { field: 'conservation' } },
+  })
+  expect(Object.keys(structure.variantEffectAsks)).toEqual([
+    'conservation',
+    'af',
+  ])
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  expect(structure.placedVariantEffects).toEqual({
+    entityId: '2',
+    byLabelSeqId: new Map([
+      [2, 1],
+      [4, 4],
+    ]),
+  })
+  expect(structure.filterColumnResidues?.labelSeqIds).toEqual(new Set([2, 5]))
+})
+
+test('a filter over two columns keeps the residues both pass', async () => {
+  const structure = filtered(
+    [
+      { field: 'af', gte: 0.1 },
+      { field: 'conservation', gt: 0.5 },
+    ],
+    { encoding: { color: { field: 'af' } } },
+  )
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  expect(structure.filterColumnResidues?.labelSeqIds).toEqual(new Set([2]))
+})
+
+test('a filter on a session’s values waits for the alignment and passes the residues whose value does', () => {
+  const structure = filtered(
+    [{ field: 'dms', lt: 0 }],
+    { encoding: { color: { field: 'chain' } } },
+    [
+      {
+        type: 'lookup',
+        from: { values: { 1: -1, 2: 0.4, 4: -2.5 } },
+        as: 'dms',
+      },
+    ],
+  )
+  expect(structure.filterColumnResidues).toEqual({
+    entityId: '2',
+    labelSeqIds: new Set([2, 4]),
+  })
+})
+
+test('a default gives every residue of the entity the session leaves out a value the filter tests', () => {
+  const structure = filtered(
+    [{ field: 'dms', lt: 0 }],
+    { encoding: { color: { field: 'chain' } } },
+    [
+      {
+        type: 'lookup',
+        from: { values: { 1: -1, 2: 0.4, 4: -2.5 } },
+        as: 'dms',
+        default: -9,
+      },
+    ],
+  )
+  expect(structure.filterColumnResidues).toEqual({
+    entityId: '2',
+    labelSeqIds: new Set([1, 2, 4, 5]),
+  })
+})
+
+test('a filter that tests a column no lookup gives says so and draws none of the residues', () => {
+  const structure = filtered(
+    [{ field: 'af', gte: 0.1 }],
+    {
+      encoding: { color: { field: 'chain' } },
+    },
+    [],
+  )
+  expect(structure.statusMessage).toBe(
+    'The filter tests af, which no lookup gives, so it draws nothing',
+  )
+  expect(structure.filterColumnResidues).toEqual({
+    entityId: '2',
+    labelSeqIds: new Set(),
+  })
+})
+
+test.each([
+  [
+    'a track that fails',
+    'broken',
+    'The filter on bad draws nothing: Could not fetch Genome track scores for broken: HTTP 500',
+    'error',
+  ],
+  [
+    'a track that places nothing',
+    'empty',
+    'The filter on bad draws nothing: no residue has a value',
+    'info',
+  ],
+])(
+  'a filter on %s draws nothing and names the column and the reason',
+  async (_, trackId, message, severity) => {
+    const structure = filtered(
+      [{ field: 'bad', gte: 0 }],
+      { encoding: { color: { field: 'chain' } } },
+      [
+        {
+          type: 'lookup',
+          from: { trackId },
+          ops: [{ op: 'max', as: 'bad' }],
+        },
+      ],
+    )
+    await vi.waitFor(() => {
+      expect(structure.variantEffectsPending).toBe(false)
+    })
+    expect(structure.filterColumnResidues).toEqual({
+      entityId: '2',
+      labelSeqIds: new Set(),
+    })
+    expect(structure.status).toEqual({ message, severity })
+  },
+)
+
+const dmsFilter = [{ field: 'dms', lt: 0 }]
+const dmsLookups = [
+  { type: 'lookup', from: { values: { 1: -1, 4: -2.5 } }, as: 'dms' },
+]
+const unalignedMessage = (reason: string) =>
+  `The filter on dms draws nothing: ${reason}`
+
+test('a filter on a session’s values draws nothing once the alignment is ruled out, and names the column and the reason', () => {
+  const structure = filtered(
+    dmsFilter,
+    { encoding: { color: { field: 'chain' } } },
+    dmsLookups,
+    { userProvidedTranscriptSequence: 'MKVAL' },
+  )
+  expect(structure.filterColumnResidues).toBeUndefined()
+  expect(structure.filterColumnStatuses.dms?.pending).toBe(true)
+  structure.setAlignmentSkipped('This structure has no chain to align')
+  expect(structure.filterColumnStatuses.dms?.pending).toBe(false)
+  expect(structure.filterColumnResidues).toEqual({
+    entityId: '2',
+    labelSeqIds: new Set(),
+  })
+  expect(structure.status).toEqual({
+    message: unalignedMessage('This structure has no chain to align'),
+    severity: 'info',
+  })
+})
+
+test('a filter on a session’s values draws nothing on a structure that failed, whose error the status keeps', () => {
+  const structure = filtered(
+    dmsFilter,
+    { encoding: { color: { field: 'chain' } } },
+    dmsLookups,
+    { userProvidedTranscriptSequence: 'MKVAL' },
+  )
+  structure.setError(new Error('Could not parse the file'))
+  expect(structure.filterColumnResidues?.labelSeqIds).toEqual(new Set())
+  expect(structure.status).toEqual({
+    message: 'Could not parse the file',
+    severity: 'error',
+  })
+})
+
+test('a filter on a session’s values draws nothing where the structure has no transcript sequence to align', () => {
+  const structure = filtered(
+    dmsFilter,
+    { encoding: { color: { field: 'chain' } } },
+    dmsLookups,
+    {},
+  )
+  expect(structure.filterColumnResidues?.labelSeqIds).toEqual(new Set())
+  expect(structure.status).toEqual({
+    message: unalignedMessage(
+      'there is no transcript sequence to align this structure to',
+    ),
+    severity: 'info',
+  })
+})
+
+test('coloring by a session’s values on a structure whose alignment will not come says why', () => {
+  const noSequence = filtered(
+    [],
+    { encoding: { color: { field: 'dms' } } },
+    dmsLookups,
+    {},
+  )
+  expect(noSequence.residueValuesStatus?.message).toBe(
+    'there is no transcript sequence to align this structure to',
+  )
+  expect(noSequence.status).toEqual({
+    message: 'there is no transcript sequence to align this structure to',
+    severity: 'info',
+  })
+  const skipped = filtered(
+    [],
+    { encoding: { color: { field: 'dms' } } },
+    dmsLookups,
+    { userProvidedTranscriptSequence: 'MKVAL' },
+  )
+  expect(skipped.residueValuesStatus?.message).toBeUndefined()
+  skipped.setAlignmentSkipped('This structure has no chain to align')
+  expect(skipped.residueValuesStatus?.message).toBe(
+    'This structure has no chain to align',
+  )
 })

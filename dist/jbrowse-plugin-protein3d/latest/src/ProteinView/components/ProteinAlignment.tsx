@@ -12,10 +12,8 @@ import {
 import { makeStyles } from 'tss-react/mui'
 
 import { followHover, offScreenCenterTarget } from '../autoScroll'
-import { cssScaleOf, keyEntriesOf } from '../colorScale'
 import { LABEL_ELLIPSIS, LABEL_WIDTH, ROW_HEIGHT } from '../constants'
 import useProteinFeatureTrackData from '../hooks/useProteinFeatureTrackData'
-import { RESIDUE_COLORS } from '../residueColors'
 import { errorMessage } from '../util'
 import AlignmentRuler from './AlignmentRuler'
 import { ColorKey, GradientKey } from './ColorKey'
@@ -27,10 +25,27 @@ import ProteinFeatureTrack from './ProteinFeatureTrack'
 import ResidueValueTrack from './ResidueValueTrack'
 import SplitString from './SplitString'
 
+import type { ColorKey as ColorKeyOf } from '../color/resolve'
 import type { JBrowsePluginProteinStructureModel } from '../model'
 
-const plddtColor = cssScaleOf(RESIDUE_COLORS.plddt)
-const plddtKey = keyEntriesOf(RESIDUE_COLORS.plddt)
+const RowKey = observer(function RowKey({
+  colorKey,
+  testId,
+}: {
+  colorKey: ColorKeyOf
+  testId?: string
+}) {
+  return colorKey.kind === 'ramp' ? (
+    <GradientKey {...colorKey} testId={testId} color="inherit" />
+  ) : (
+    <ColorKey
+      title={colorKey.title}
+      entries={colorKey.entries}
+      testId={testId}
+      color="inherit"
+    />
+  )
+})
 
 // The alignment is drawn on its own panel rather than the page background, so
 // it needs the theme's paper color explicitly — hardcoding white left the
@@ -318,46 +333,39 @@ const ProteinAlignment = observer(function ProteinAlignment({
         <ProteinFeatureTrack group={group} model={model} />,
       )
     }
-    if (confidenceCells.length > 0) {
+    const { plddtScale, hydrophobicityScale } = model
+    if (confidenceCells.length > 0 && plddtScale) {
       trackRow(
         'plddt',
         1,
         <GutterLabel
           label="pLDDT"
-          title={
-            <ColorKey
-              title={RESIDUE_COLORS.plddt.title}
-              entries={plddtKey}
-              color="inherit"
-            />
-          }
+          title={<RowKey colorKey={plddtScale.key} />}
         />,
         <ResidueValueTrack
           cells={confidenceCells}
-          colorFor={plddtColor}
+          colorFor={plddtScale.paint}
           formatValue={v => `pLDDT ${v.toFixed(0)}`}
           model={model}
         />,
       )
     }
-    if (hydrophobicityCells.length > 0) {
+    if (hydrophobicityCells.length > 0 && hydrophobicityScale) {
       trackRow(
         'hydrophobicity',
         1,
         <GutterLabel
           label="hydro"
           title={
-            <GradientKey
-              title={model.hydrophobicityScale.title}
+            <RowKey
+              colorKey={hydrophobicityScale.key}
               testId="hydrophobicity-legend"
-              {...model.hydrophobicityScale.key}
-              color="inherit"
             />
           }
         />,
         <ResidueValueTrack
           cells={hydrophobicityCells}
-          colorFor={model.hydrophobicityScale.paint}
+          colorFor={hydrophobicityScale.paint}
           formatValue={v => `Kyte-Doolittle ${v.toFixed(1)}`}
           model={model}
         />,

@@ -15,31 +15,33 @@ import MenuItem from '@mui/material/MenuItem'
 import Tooltip from '@mui/material/Tooltip'
 import { observer } from 'mobx-react'
 
-import {
-  COLOR_FIELDS,
-  DEFAULT_COLOR_LABEL,
-  colorLabelOf,
-} from '../proteinColor'
-import { ColorKey, MolstarLegendKey } from './ColorKey'
+import { PROTEIN_FIELDS, isProteinField } from '../color/presets'
+import { colorColumn } from '../color/setting'
+import { ColorKey, GradientKey } from './ColorKey'
 import HeaderStructureRows from './HeaderStructureRow'
 import ProteinAlignment from './ProteinAlignment'
 import ProteinAlignmentHelpButton from './ProteinAlignmentHelpButton'
 
+import type { ProteinField } from '../color/presets'
 import type { JBrowsePluginProteinViewModel } from '../model'
-import type { ColorField } from '../proteinColor'
 
 const GenomeTrackColorDialog = lazy(() => import('./GenomeTrackColorDialog'))
 
-// `values` takes numbers, which only a session can give
-const COLOR_CHOICES: { field?: ColorField; label: string }[] = [
-  { label: DEFAULT_COLOR_LABEL },
-  ...Object.entries(COLOR_FIELDS)
-    .filter(([field]) => field !== 'values')
-    .map(([field, { label }]) => ({
-      field: field as ColorField,
-      label: field === 'track' ? `${label}...` : label,
-    })),
-]
+const DEFAULT_COLOR_LABEL = 'Default (element/chain)'
+
+const GENOME_TRACK_LABEL = 'Genome track'
+
+// a session's own values have no menu entry, since only a session can give them
+const FIELD_CHOICES = Object.keys(PROTEIN_FIELDS).filter(isProteinField)
+
+function colorLabelOf(model: JBrowsePluginProteinViewModel) {
+  const field = model.encoding.color?.field
+  return colorColumn(model.colorSetting)?.kind === 'track'
+    ? GENOME_TRACK_LABEL
+    : isProteinField(field)
+      ? PROTEIN_FIELDS[field]
+      : (field ?? DEFAULT_COLOR_LABEL)
+}
 
 // An icon rather than a select showing the field's name, which took the
 // width of a structure's coverage line on every row beside it
@@ -49,7 +51,17 @@ const ColorMenu = observer(function ColorMenu({
   model: JBrowsePluginProteinViewModel
 }) {
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
-  const title = `Color by: ${colorLabelOf(model.color)}`
+  const label = colorLabelOf(model)
+  const title = `Color by: ${label}`
+  const choose = (field?: ProteinField) => {
+    if (field !== model.encoding.color?.field) {
+      model.chooseColor({
+        encoding: field ? { color: { field } } : {},
+        transform: [],
+      })
+    }
+    setAnchorEl(null)
+  }
   return (
     <>
       <Tooltip title={title}>
@@ -70,26 +82,40 @@ const ColorMenu = observer(function ColorMenu({
           setAnchorEl(null)
         }}
       >
-        {COLOR_CHOICES.map(({ field, label }) => (
+        <MenuItem
+          dense
+          selected={label === DEFAULT_COLOR_LABEL}
+          onClick={() => {
+            choose()
+          }}
+        >
+          {DEFAULT_COLOR_LABEL}
+        </MenuItem>
+        {FIELD_CHOICES.map(field => (
           <MenuItem
-            key={label}
+            key={field}
             dense
-            selected={field === model.color.field}
+            selected={label === PROTEIN_FIELDS[field]}
             onClick={() => {
-              if (field === 'track') {
-                getSession(model).queueDialog(handleClose => [
-                  GenomeTrackColorDialog,
-                  { model, handleClose },
-                ])
-              } else if (field !== model.color.field) {
-                model.setColor(field ? { field } : {})
-              }
-              setAnchorEl(null)
+              choose(field)
             }}
           >
-            {label}
+            {PROTEIN_FIELDS[field]}
           </MenuItem>
         ))}
+        <MenuItem
+          dense
+          selected={label === GENOME_TRACK_LABEL}
+          onClick={() => {
+            getSession(model).queueDialog(handleClose => [
+              GenomeTrackColorDialog,
+              { model, handleClose },
+            ])
+            setAnchorEl(null)
+          }}
+        >
+          {GENOME_TRACK_LABEL}...
+        </MenuItem>
       </Menu>
     </>
   )
@@ -183,14 +209,7 @@ const ProteinViewHeader = observer(function ProteinViewHeader({
 }: {
   model: JBrowsePluginProteinViewModel
 }) {
-  const {
-    alignmentStructure,
-    showAlignment,
-    colorLegend,
-    colorLegendTitle,
-    colorLegendNoValue,
-    domainLegend,
-  } = model
+  const { alignmentStructure, showAlignment, colorKey, domainLegend } = model
   return (
     <div>
       {/* The view's controls share the first structure row's line rather than
@@ -221,11 +240,13 @@ const ProteinViewHeader = observer(function ProteinViewHeader({
             testId="structure-legend"
           />
         ))
-      ) : colorLegend ? (
-        <MolstarLegendKey
-          title={colorLegendTitle}
-          legend={colorLegend}
-          noValue={colorLegendNoValue}
+      ) : colorKey?.kind === 'ramp' ? (
+        <GradientKey {...colorKey} testId="structure-legend" />
+      ) : colorKey ? (
+        <ColorKey
+          title={colorKey.title}
+          entries={colorKey.entries}
+          testId="structure-legend"
         />
       ) : null}
       {showAlignment && alignmentStructure?.panelAlignment ? (
