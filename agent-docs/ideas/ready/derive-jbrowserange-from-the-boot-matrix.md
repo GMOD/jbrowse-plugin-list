@@ -1,6 +1,9 @@
 ---
 name: derive-jbrowserange-from-the-boot-matrix
-description: Derive jbrowseRange from the boot matrix check-plugins.ts already runs instead of a hand-written declaration, so a plugin that drops v4.0.0 stops jamming the pipeline.
+description:
+  Derive jbrowseRange from the boot matrix check-plugins.ts already runs instead
+  of a hand-written declaration, so a plugin that drops v4.0.0 stops jamming the
+  pipeline.
 ---
 
 # Derive jbrowseRange from the boot matrix

@@ -5,10 +5,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { Readable } from 'stream'
-import { pipeline } from 'stream/promises'
-
-import * as tar from 'tar'
+import { extract } from 'tar'
 
 export interface NpmPackageMetadata {
   'dist-tags': { latest: string }
@@ -42,11 +39,7 @@ export async function downloadAndExtractTarball(
   }
   fs.mkdirSync(destDir, { recursive: true })
   // tar auto-detects the gzip; strip:1 drops npm's leading `package/` segment.
-  // response.body is ReadableStream<Uint8Array> (Web API) — cast needed for Node/DOM boundary.
-  await pipeline(
-    Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0]),
-    tar.x({ cwd: destDir, strip: 1 }),
-  )
+  await extract({ input: response.body, cwd: destDir, strip: 1 })
 }
 
 // Extract a tarball into versionDir atomically: files land in a `.partial`
