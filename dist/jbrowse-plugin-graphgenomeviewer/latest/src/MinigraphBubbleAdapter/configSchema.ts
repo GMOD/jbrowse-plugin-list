@@ -10,7 +10,7 @@ import type { Instance } from '@jbrowse/mobx-state-tree'
  * #fileFormat graph | Minigraph bubble BED | `gfatools bubble` output; HPRC publishes one ready-made, so no preprocessing at all
  * the tabix-indexed BED `gfatools bubble` writes for a minigraph graph: one row
  * per bubble, on the reference's own coordinates. Unlike
- * [RgfaTabixAdapter](/docs/config/rgfatabixadapter) this needs no index build of
+ * [GfaTabixAdapter](/docs/config/gfatabixadapter) this needs no index build of
  * your own, because HPRC publishes this file beside its minigraph graph.
  *
  * It shows *where* the graph varies and by how much, not the graph itself.

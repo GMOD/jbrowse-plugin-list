@@ -16,7 +16,7 @@ import type { ComparativeOptions } from '@jbrowse/synteny-core'
  * `hasDataForRefName` is true unconditionally because deciding it properly is a
  * `getFeatures`, and it has to be true, or BaseFeatureDataAdapter filters the
  * track out and `getFeatures` is never called at all. The two feature
- * adapters, RgfaTabixAdapter and MinigraphBubbleAdapter, answer it the same
+ * adapters, GfaTabixAdapter and MinigraphBubbleAdapter, answer it the same
  * way on their own.
  *
  * Only the answers that do not depend on config live here. Anything reading a

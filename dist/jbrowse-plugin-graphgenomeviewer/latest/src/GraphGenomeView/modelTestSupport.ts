@@ -109,7 +109,7 @@ export const TEST_REGION = {
 
 export const TEST_TRACK = {
   trackId: 'rgfa-track',
-  adapter: { type: 'RgfaTabixAdapter' },
+  adapter: { type: 'GfaTabixAdapter' },
 }
 
 export function restoredView(snapshot: Record<string, unknown> = {}) {

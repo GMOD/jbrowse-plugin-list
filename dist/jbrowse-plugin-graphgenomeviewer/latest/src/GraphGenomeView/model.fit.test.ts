@@ -630,7 +630,7 @@ describe('layoutBounds on a reference axis', () => {
 
   test('x is the cut region, not how far the drawing reaches', async () => {
     const model = createAnchoredModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, FAR_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, FAR_REGION)
 
     // the drawing does reach the far anchor -- this is not a fetch change
     const drawnX = Object.values(model.nodePositions!)
@@ -649,7 +649,7 @@ describe('layoutBounds on a reference axis', () => {
   // of it.
   test('rows are spaced against the region, not the stretched backbone', async () => {
     const model = createAnchoredModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, FAR_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, FAR_REGION)
     const rowYs = [...new Set(model.drawnRowLabels.map(r => r.y))].sort(
       (a, b) => a - b,
     )
@@ -663,7 +663,7 @@ describe('layoutBounds on a reference axis', () => {
 
   test('y still comes from the rows, which are not on the reference', async () => {
     const model = createAnchoredModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, FAR_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, FAR_REGION)
     const drawnY = Object.values(model.nodePositions!)
       .flat()
       .map(s => s.y)
@@ -680,7 +680,7 @@ describe('layoutBounds on a reference axis', () => {
     )
     const model = createModel()
     model.setLayoutMode('force')
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, FAR_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, FAR_REGION)
     // MOCK_LAYOUT's own units, which no region bounds
     const drawnX = Object.values(model.nodePositions!)
       .flat()

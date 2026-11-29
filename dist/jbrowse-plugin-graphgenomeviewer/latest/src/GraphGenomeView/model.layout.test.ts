@@ -51,7 +51,7 @@ describe('performance instrumentation', () => {
   test('captures fetch and layout timing on a tabix subgraph load', async () => {
     rpcRespond()
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     // GetSubgraph round-trip is timed with performance.now() — a resolved
     // promise still takes a measurable, non-negative amount of time.
     expect(typeof model.lastFetchMs).toBe('number')
@@ -282,7 +282,7 @@ describe('performance instrumentation', () => {
         : Promise.resolve({ result: MOCK_LAYOUT, duration: 5 }),
     )
     const model = createModel()
-    const load = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const load = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     model.clearGraph()
     respond(SIMPLE_GFA)
     await load
@@ -320,12 +320,12 @@ describe('performance instrumentation', () => {
   test('a layout of the graph on screen leaves a fetch its spinner', async () => {
     const { answers } = heldCuts()
     const model = createModel()
-    const first = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const first = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[0]!(SIMPLE_GFA)
     await first
     expect(model.isLoading).toBe(false)
 
-    const second = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const second = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     await model.recomputeLayout()
     expect(model.isLoading).toBe(true)
 
@@ -338,7 +338,7 @@ describe('performance instrumentation', () => {
     const { answers, layouts, holdLayouts } = heldCuts()
     holdLayouts()
     const model = createModel()
-    const load = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const load = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[0]!(SIMPLE_GFA)
     await vi.waitFor(() => {
       expect(layouts).toHaveLength(1)
@@ -363,12 +363,12 @@ describe('performance instrumentation', () => {
     const { answers, layouts, holdLayouts } = heldCuts()
     holdLayouts()
     const model = createModel()
-    const first = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const first = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[0]!(SIMPLE_GFA)
     await vi.waitFor(() => {
       expect(layouts).toHaveLength(1)
     })
-    const second = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const second = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[1]!('')
     await second
     expect(String(model.error)).toMatch(/no GFA/)
@@ -382,13 +382,13 @@ describe('performance instrumentation', () => {
   test('a stop before a new graph is laid out draws nothing of the last one, and stops loading', async () => {
     const { answers, layouts, holdLayouts } = heldCuts()
     const model = createModel()
-    const first = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const first = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[0]!(SIMPLE_GFA)
     await first
     expect(model.layoutResult).toBeDefined()
 
     holdLayouts()
-    const second = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const second = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     answers[1]!(SIMPLE_GFA)
     await vi.waitFor(() => {
       expect(layouts).toHaveLength(1)

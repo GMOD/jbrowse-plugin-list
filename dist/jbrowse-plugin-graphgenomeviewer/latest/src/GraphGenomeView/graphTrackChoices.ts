@@ -1,5 +1,6 @@
 import { toTrackConfigEntry } from '@jbrowse/core/util/tracks'
 
+import { adapterTypeName } from '../adapterNames'
 import { GRAPH_ADAPTERS } from '../graphTrackConfig'
 import { graphTrackReach, hasCoarseTier } from '../graphTrackReach'
 import { isArray, isRecord } from '../isRecord'
@@ -27,7 +28,7 @@ function choiceOf(track: AnyTrackConfig): GraphTrackChoice[] {
   return typeof trackId === 'string' &&
     isRecord(adapter) &&
     typeof adapter.type === 'string' &&
-    GRAPH_ADAPTERS.has(adapter.type) &&
+    GRAPH_ADAPTERS.has(adapterTypeName(adapter.type)) &&
     typeof assembly === 'string'
     ? [
         {

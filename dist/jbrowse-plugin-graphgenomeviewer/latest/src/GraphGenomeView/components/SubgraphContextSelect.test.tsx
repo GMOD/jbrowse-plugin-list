@@ -16,9 +16,9 @@ const shown = (adapterConfig: Record<string, unknown>) => {
 }
 
 test('graph context shows for an rGFA cut from segment rows only', () => {
-  expect(shown({ type: 'RgfaTabixAdapter', uri: 'graph' })).toBe(true)
+  expect(shown({ type: 'GfaTabixAdapter', uri: 'graph' })).toBe(true)
 })
 
 test('a walk-indexed rGFA cut follows its walks, so graph context is hidden', () => {
-  expect(shown({ type: 'RgfaTabixAdapter', walksUri: 'chr22' })).toBe(false)
+  expect(shown({ type: 'GfaTabixAdapter', walksUri: 'chr22' })).toBe(false)
 })

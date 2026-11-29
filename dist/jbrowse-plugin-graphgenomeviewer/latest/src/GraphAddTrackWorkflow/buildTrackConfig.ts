@@ -14,19 +14,19 @@ import {
 import type { GraphManifest } from './graphManifest'
 import type { FileLocation } from '@jbrowse/core/util'
 
-// 'RgfaTabixWalks' is an RgfaTabixAdapter read from a walk file, which draws
+// 'GfaTabixWalks' is a GfaTabixAdapter read from a walk file, which draws
 // the graph without haplotype lanes
 export type GraphFileChoice =
-  | 'RgfaTabixAdapter'
-  | 'RgfaTabixWalks'
-  | 'WalkTabixSyntenyAdapter'
+  | 'GfaTabixAdapter'
+  | 'GfaTabixWalks'
+  | 'GfaWalksSyntenyAdapter'
   | 'GbzBaseSyntenyAdapter'
   | 'MinigraphBubbleAdapter'
 
 export const GRAPH_FILE_LABELS: Record<GraphFileChoice, string> = {
-  RgfaTabixAdapter: 'Indexed GFA (gfa-to-tabix .segs.bed.gz or .graph.bed.gz)',
-  RgfaTabixWalks: 'Haplotype walks without lanes (.walks.gz)',
-  WalkTabixSyntenyAdapter: 'Haplotype walks (.walks.gz)',
+  GfaTabixAdapter: 'Indexed GFA (gfa-to-tabix .segs.bed.gz or .graph.bed.gz)',
+  GfaTabixWalks: 'Haplotype walks without lanes (.walks.gz)',
+  GfaWalksSyntenyAdapter: 'Haplotype walks (.walks.gz)',
   GbzBaseSyntenyAdapter: 'GBZ database (.gbz.db)',
   MinigraphBubbleAdapter: 'Minigraph bubbles (tabix BED)',
 }
@@ -35,10 +35,10 @@ const WALKS_FIELD =
   'Path to a walk file (<prefix>.<sample>.walks.gz from gfa-to-tabix --walks, for the sample this assembly is)'
 
 export const GRAPH_FILE_FIELDS: Record<GraphFileChoice, string> = {
-  RgfaTabixAdapter:
+  GfaTabixAdapter:
     "Path to segments BED (.segs.bed.gz from gfa-to-tabix; the .links.bed.gz, its index and any .graph.json are read beside it), or format 2's .graph.bed.gz",
-  RgfaTabixWalks: WALKS_FIELD,
-  WalkTabixSyntenyAdapter: WALKS_FIELD,
+  GfaTabixWalks: WALKS_FIELD,
+  GfaWalksSyntenyAdapter: WALKS_FIELD,
   GbzBaseSyntenyAdapter: 'Path to the .gbz.db written by gbz-base construct',
   MinigraphBubbleAdapter: 'Path to bubbles BED (.bed.gz from gfatools bubble)',
 }
@@ -50,9 +50,9 @@ const WALKS_INDEX_FIELD =
   "Path to the walk file's directory (optional; the sibling .idx is assumed)"
 
 export const GRAPH_INDEX_FIELDS: Record<GraphFileChoice, string> = {
-  RgfaTabixAdapter: TABIX_INDEX_FIELD,
-  RgfaTabixWalks: WALKS_INDEX_FIELD,
-  WalkTabixSyntenyAdapter: WALKS_INDEX_FIELD,
+  GfaTabixAdapter: TABIX_INDEX_FIELD,
+  GfaTabixWalks: WALKS_INDEX_FIELD,
+  GfaWalksSyntenyAdapter: WALKS_INDEX_FIELD,
   GbzBaseSyntenyAdapter:
     'Path to the haplotype index (optional; graph.haplotype-index.db beside the database is assumed)',
   MinigraphBubbleAdapter: TABIX_INDEX_FIELD,
@@ -175,14 +175,14 @@ export function buildAdapterConfig({
   // the reference sample a walk file's header names
   walkReference?: string
 }) {
-  if (choice === 'RgfaTabixWalks' || choice === 'WalkTabixSyntenyAdapter') {
+  if (choice === 'GfaTabixWalks' || choice === 'GfaWalksSyntenyAdapter') {
     if (!locationName(loc).endsWith(WALKS_SUFFIX)) {
       throw new Error(
         `Expected a walk file ending in ${WALKS_SUFFIX}, got ${locationName(loc)}`,
       )
     }
     return {
-      type: choice === 'RgfaTabixWalks' ? 'RgfaTabixAdapter' : choice,
+      type: choice === 'GfaTabixWalks' ? 'GfaTabixAdapter' : choice,
       walksLocation: loc,
       walksIndex: indexLoc ?? sibling(loc, '.idx'),
       ...referencePanSN(
@@ -212,7 +212,7 @@ export function buildAdapterConfig({
   }
   if (locationName(loc).endsWith(GRAPH_SUFFIX)) {
     return {
-      type: 'RgfaTabixAdapter',
+      type: 'GfaTabixAdapter',
       graphLocation: loc,
       graphIndex: tabixIndex(loc, indexLoc),
       ...referencePanSN(assembly, sample, manifest?.reference),
@@ -221,7 +221,7 @@ export function buildAdapterConfig({
   }
   const links = linksLocation(loc)
   return {
-    type: 'RgfaTabixAdapter',
+    type: 'GfaTabixAdapter',
     segmentsLocation: loc,
     segmentsIndex: tabixIndex(loc, indexLoc),
     linksLocation: links,
@@ -251,7 +251,7 @@ export function buildTrackConfig(args: {
     name,
     assemblyNames: [assembly],
     adapter: buildAdapterConfig(args),
-    ...(choice === 'RgfaTabixAdapter' || choice === 'RgfaTabixWalks'
+    ...(choice === 'GfaTabixAdapter' || choice === 'GfaTabixWalks'
       ? {
           displayDefaults: {
             labels: { name: { show: false }, description: { show: false } },

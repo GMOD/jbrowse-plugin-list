@@ -19,8 +19,8 @@ import type {
 import type { FileLocation, Region } from '@jbrowse/core/util/types'
 
 // What a tabix-indexed graph track answers about its own reference names, for
-// the adapters that read one: `RgfaTabixAdapter` over segments and links or a
-// walk file, `WalkTabixSyntenyAdapter` over a walk file, and
+// the adapters that read one: `GfaTabixAdapter` over segments and links or a
+// walk file, `GfaWalksSyntenyAdapter` over a walk file, and
 // `MinigraphBubbleAdapter` over bubbles. @gmod/gfa-tabix builds the name
 // lookup.
 //

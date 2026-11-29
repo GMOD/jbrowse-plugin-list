@@ -3,7 +3,7 @@ import { launchableSyntenyTracks } from './syntenyTracks'
 const CATEGORIES: Record<string, string> = {
   PAFAdapter: 'Synteny adapters',
   GbzBaseSyntenyAdapter: 'Synteny adapters',
-  RgfaTabixAdapter: 'Graph adapters',
+  GfaTabixAdapter: 'Graph adapters',
 }
 
 const adapters = {
@@ -27,7 +27,7 @@ test('offers a SyntenyTrack and a gbz-base GraphTrack, not an rGFA one', () => {
       tracks: [
         track('paf', 'SyntenyTrack', 'PAFAdapter'),
         track('gbz', 'GraphTrack', 'GbzBaseSyntenyAdapter'),
-        track('rgfa', 'GraphTrack', 'RgfaTabixAdapter'),
+        track('rgfa', 'GraphTrack', 'GfaTabixAdapter'),
       ],
       assemblies: [],
     },

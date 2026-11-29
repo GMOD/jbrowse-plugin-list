@@ -48,14 +48,14 @@ describe('graphRegion', () => {
   test('is the region the graph on screen was cut for', async () => {
     rpcRespond()
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     expect(model.graphRegion).toEqual(TEST_REGION)
   })
 
   test('a whole file states none, replacing the cut before it', async () => {
     rpcRespond()
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     await model.loadGFA(SIMPLE_GFA, 'imported')
     expect(model.graphRegion).toBeUndefined()
   })
@@ -70,7 +70,7 @@ describe('rampDomain', () => {
     rpcRespond()
     mockSession.tracks = [TEST_TRACK]
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     expect(model.rampDomain).toEqual(TEST_REGION)
   })
 
@@ -146,7 +146,7 @@ describe('hoverHighlight', () => {
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     return model
   }
 
@@ -364,7 +364,7 @@ describe('opening a bubble', () => {
     )
     const model = createAnchoredModel()
     await model.loadGFA(RGFA, 'rgfa')
-    const cut = model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    const cut = model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     model.toggleBubble(bubble)
 
     respond(SIMPLE_GFA)

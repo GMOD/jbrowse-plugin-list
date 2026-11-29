@@ -3,11 +3,12 @@ import {
   formatSpanBp,
 } from './GraphGenomeView/pane/paneBase'
 import { coarseHandover } from './LinearGraphDisplay/model'
+import { adapterTypeName } from './adapterNames'
 import { cutsByHaplotype } from './graphTrackConfig'
 
 export function hasCoarseTier(adapter: Record<string, unknown>) {
   return (
-    adapter.type === 'RgfaTabixAdapter' &&
+    adapterTypeName(adapter.type) === 'GfaTabixAdapter' &&
     coarseHandover(adapter.coarse) !== undefined
   )
 }

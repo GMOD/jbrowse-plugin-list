@@ -1,9 +1,9 @@
 import PluginManager from '@jbrowse/core/PluginManager'
 
 import GraphTrackDefaultsF, { withLaneAnchor, withWalkReference } from './index'
-import RgfaTabixAdapterF from '../RgfaTabixAdapter/index'
-import WalkFormsAdapterF from '../WalkFormsAdapter/index'
-import WalkTabixSyntenyAdapterF from '../WalkTabixSyntenyAdapter/index'
+import GfaTabixAdapterF from '../GfaTabixAdapter/index'
+import GfaWalksFormsAdapterF from '../GfaWalksFormsAdapter/index'
+import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
 
 const uri = (u: string) => ({ uri: u, locationType: 'UriLocation' as const })
 
@@ -21,11 +21,11 @@ function guessers() {
   }
 }
 
-test('a segments BED guesses the rGFA adapter', () => {
+test('a segments BED guesses the GFA tabix adapter', () => {
   expect(
     guessers().adapter(uri('https://example.com/hprc.segs.bed.gz')),
   ).toMatchObject({
-    type: 'RgfaTabixAdapter',
+    type: 'GfaTabixAdapter',
     linksLocation: { uri: 'https://example.com/hprc.links.bed.gz' },
   })
 })
@@ -49,7 +49,7 @@ test("a url's query string keeps both graph files recognised, and rides on the s
   expect(
     adapter(uri('https://example.com/hprc.segs.bed.gz?token=t#frag')),
   ).toMatchObject({
-    type: 'RgfaTabixAdapter',
+    type: 'GfaTabixAdapter',
     segmentsIndex: {
       location: {
         uri: 'https://example.com/hprc.segs.bed.gz.tbi?token=t#frag',
@@ -88,7 +88,7 @@ test('a segments BED picked in the browser defers', () => {
 
 test('both graph adapters guess a GraphTrack', () => {
   const { trackType } = guessers()
-  expect(trackType('RgfaTabixAdapter')).toBe('GraphTrack')
+  expect(trackType('GfaTabixAdapter')).toBe('GraphTrack')
   expect(trackType('GbzBaseSyntenyAdapter')).toBe('GraphTrack')
   expect(trackType('BedAdapter')).toBe('FeatureTrack')
 })
@@ -114,10 +114,10 @@ test("a walk lanes adapter naming no assemblies takes the track's", () => {
   const track = {
     type: 'GraphTrack',
     assemblyNames: ['hg38', 'HG002.1'],
-    adapter: { type: 'WalkTabixSyntenyAdapter' },
+    adapter: { type: 'GfaWalksSyntenyAdapter' },
   }
   expect(withLaneAnchor(track).adapter).toEqual({
-    type: 'WalkTabixSyntenyAdapter',
+    type: 'GfaWalksSyntenyAdapter',
     assemblyNames: ['hg38', 'HG002.1'],
   })
 })
@@ -130,18 +130,18 @@ test('a walk file guesses the lanes adapter, so the track has graph and lanes', 
   }
   const { adapter, trackType } = guessers()
   expect(adapter(walks)).toEqual({
-    type: 'WalkTabixSyntenyAdapter',
+    type: 'GfaWalksSyntenyAdapter',
     ...expected,
   })
-  expect(adapter(walks, undefined, 'WalkTabixSyntenyAdapter')).toEqual({
-    type: 'WalkTabixSyntenyAdapter',
+  expect(adapter(walks, undefined, 'GfaWalksSyntenyAdapter')).toEqual({
+    type: 'GfaWalksSyntenyAdapter',
     ...expected,
   })
-  expect(adapter(walks, undefined, 'RgfaTabixAdapter')).toEqual({
-    type: 'RgfaTabixAdapter',
+  expect(adapter(walks, undefined, 'GfaTabixAdapter')).toEqual({
+    type: 'GfaTabixAdapter',
     ...expected,
   })
-  expect(trackType('WalkTabixSyntenyAdapter')).toBe('GraphTrack')
+  expect(trackType('GfaWalksSyntenyAdapter')).toBe('GraphTrack')
 })
 
 test('a walk file picked in the browser needs its directory picked too', () => {
@@ -157,21 +157,21 @@ test('a walk file picked in the browser needs its directory picked too', () => {
   expect(
     adapter(picked('g.GRCh38.walks.gz'), picked('g.GRCh38.walks.gz.idx')),
   ).toMatchObject({
-    type: 'WalkTabixSyntenyAdapter',
+    type: 'GfaWalksSyntenyAdapter',
     walksIndex: picked('g.GRCh38.walks.gz.idx'),
   })
 })
 
 test("the walk adapters declare the walk directory's `.idx` as an index suffix, so a host's selection pairs it", () => {
   const pm = new PluginManager()
-  RgfaTabixAdapterF(pm)
-  WalkTabixSyntenyAdapterF(pm)
-  WalkFormsAdapterF(pm)
+  GfaTabixAdapterF(pm)
+  GfaWalksSyntenyAdapterF(pm)
+  GfaWalksFormsAdapterF(pm)
   pm.createPluggableElements()
   for (const name of [
-    'RgfaTabixAdapter',
-    'WalkTabixSyntenyAdapter',
-    'WalkFormsAdapter',
+    'GfaTabixAdapter',
+    'GfaWalksSyntenyAdapter',
+    'GfaWalksFormsAdapter',
   ]) {
     expect(pm.getAdapterType(name).adapterMetadata).toMatchObject({
       indexSuffixes: ['.idx'],
@@ -223,7 +223,7 @@ test("a walk file with no PanSN map reads as its name's sample on the track's as
     type: 'GraphTrack',
     assemblyNames: ['hg38'],
     adapter: {
-      type: 'RgfaTabixAdapter',
+      type: 'GfaTabixAdapter',
       walksLocation: uri('https://example.com/chr22.GRCh38.walks.gz'),
     },
   }
@@ -239,7 +239,7 @@ test("a walk file with no PanSN map reads as its name's sample on the track's as
   expect(withWalkReference(same)).toBe(same)
   const lanes = {
     ...track,
-    adapter: { ...track.adapter, type: 'WalkTabixSyntenyAdapter' },
+    adapter: { ...track.adapter, type: 'GfaWalksSyntenyAdapter' },
   }
   expect(withWalkReference(lanes).adapter).toMatchObject({
     assemblyNameToPanSN: { hg38: 'GRCh38' },
@@ -251,7 +251,7 @@ test('a walk file named by the walksUri shorthand reads as its sample too', () =
     type: 'GraphTrack',
     assemblyNames: ['hg38'],
     adapter: {
-      type: 'RgfaTabixAdapter',
+      type: 'GfaTabixAdapter',
       walksUri: 'https://example.com/hprc-v2.1-mc-grch38-f5s.GRCh38',
     },
   }
@@ -270,7 +270,7 @@ test('a walk file named after a dotted accession gets no guessed map', () => {
     type: 'GraphTrack',
     assemblyNames: ['ecoli'],
     adapter: {
-      type: 'WalkTabixSyntenyAdapter',
+      type: 'GfaWalksSyntenyAdapter',
       walksLocation: uri('https://example.com/pg.GCA_000005845.2.walks.gz'),
     },
   }

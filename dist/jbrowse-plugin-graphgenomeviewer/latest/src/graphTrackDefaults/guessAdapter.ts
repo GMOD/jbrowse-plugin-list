@@ -1,5 +1,6 @@
 import { buildAdapterConfig } from '../GraphAddTrackWorkflow/buildTrackConfig'
 import { isGraphIndexLocation } from '../GraphAddTrackWorkflow/graphManifest'
+import { adapterTypeName } from '../adapterNames'
 import { WALKS_SUFFIX, locationName, readsSiblings } from '../locationName'
 
 import type { GraphFileChoice } from '../GraphAddTrackWorkflow/buildTrackConfig'
@@ -14,8 +15,9 @@ function isGbzLocation(loc: FileLocation) {
 function guessChoice(
   file: FileLocation,
   index: FileLocation | undefined,
-  adapterHint: string | undefined,
+  formerHint: string | undefined,
 ): GraphFileChoice | undefined {
+  const adapterHint = adapterTypeName(formerHint)
   const name = locationName(file)
   const allows = (type: GraphFileChoice) => !adapterHint || adapterHint === type
   // a file picked in the browser has no index beside it to assume
@@ -25,18 +27,18 @@ function guessChoice(
       ? 'GbzBaseSyntenyAdapter'
       : undefined
     : isGraphIndexLocation(file)
-      ? allows('RgfaTabixAdapter')
-        ? 'RgfaTabixAdapter'
+      ? allows('GfaTabixAdapter')
+        ? 'GfaTabixAdapter'
         : undefined
       : !indexReachable
         ? undefined
         : name.endsWith(WALKS_SUFFIX)
-          ? // lanes beside the graph, unless the hint asks for the rGFA
+          ? // lanes beside the graph, unless the hint asks for the GFA tabix
             // adapter, which reads the file without them
-            adapterHint === 'RgfaTabixAdapter'
-            ? 'RgfaTabixWalks'
-            : allows('WalkTabixSyntenyAdapter')
-              ? 'WalkTabixSyntenyAdapter'
+            adapterHint === 'GfaTabixAdapter'
+            ? 'GfaTabixWalks'
+            : allows('GfaWalksSyntenyAdapter')
+              ? 'GfaWalksSyntenyAdapter'
               : undefined
           : allows('MinigraphBubbleAdapter') &&
               (name.endsWith(BUBBLES_SUFFIX) || adapterHint !== undefined)

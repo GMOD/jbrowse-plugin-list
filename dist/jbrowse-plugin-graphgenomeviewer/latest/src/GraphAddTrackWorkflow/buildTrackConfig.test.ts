@@ -11,7 +11,7 @@ const segs = {
 describe('buildTrackConfig', () => {
   it('derives the links BED and both indexes beside the segments BED', () => {
     const conf = buildTrackConfig({
-      choice: 'RgfaTabixAdapter',
+      choice: 'GfaTabixAdapter',
       loc: segs,
       indexLoc: undefined,
       assembly: 'hg38',
@@ -25,7 +25,7 @@ describe('buildTrackConfig', () => {
       name: 'HPRC graph',
       assemblyNames: ['hg38'],
       adapter: {
-        type: 'RgfaTabixAdapter',
+        type: 'GfaTabixAdapter',
         segmentsLocation: segs,
         segmentsIndex: {
           indexType: 'TBI',
@@ -55,7 +55,7 @@ describe('buildTrackConfig', () => {
 
   it('works on a local path and leaves the PanSN map off when blank', () => {
     const conf = buildTrackConfig({
-      choice: 'RgfaTabixAdapter',
+      choice: 'GfaTabixAdapter',
       loc: {
         localPath: '/data/g.segs.bed.gz',
         locationType: 'LocalPathLocation',
@@ -75,7 +75,7 @@ describe('buildTrackConfig', () => {
 
   it('a CSI beside the segments implies one beside the links', () => {
     const conf = buildTrackConfig({
-      choice: 'RgfaTabixAdapter',
+      choice: 'GfaTabixAdapter',
       loc: segs,
       indexLoc: {
         uri: 'https://example.com/hprc.segs.bed.gz.csi',
@@ -97,7 +97,7 @@ describe('buildTrackConfig', () => {
 
   it('a .CSI index of either case implies one beside the links', () => {
     const conf = buildTrackConfig({
-      choice: 'RgfaTabixAdapter',
+      choice: 'GfaTabixAdapter',
       loc: segs,
       indexLoc: {
         uri: 'https://example.com/hprc.segs.bed.gz.CSI',
@@ -132,7 +132,7 @@ describe('buildTrackConfig', () => {
     expect(() =>
       buildTrackConfig({
         ...args,
-        choice: 'RgfaTabixAdapter',
+        choice: 'GfaTabixAdapter',
         loc: picked('g.segs.bed.gz'),
       }),
     ).toThrow('open it by URL')
@@ -158,7 +158,7 @@ describe('buildTrackConfig', () => {
   it('refuses a segments file without the .segs.bed.gz suffix', () => {
     expect(() =>
       buildTrackConfig({
-        choice: 'RgfaTabixAdapter',
+        choice: 'GfaTabixAdapter',
         loc: {
           uri: 'https://example.com/g.bed.gz',
           locationType: 'UriLocation',
@@ -239,7 +239,7 @@ describe('buildTrackConfig', () => {
 
   describe('a walk file with no sample typed', () => {
     const walks = (name: string) => ({
-      choice: 'WalkTabixSyntenyAdapter' as const,
+      choice: 'GfaWalksSyntenyAdapter' as const,
       loc: {
         uri: `https://example.com/${name}.walks.gz`,
         locationType: 'UriLocation' as const,
@@ -280,7 +280,7 @@ describe('buildTrackConfig', () => {
   describe('with a .graph.json beside the segments', () => {
     const tier = { prefix: 'hprc.fold10000', foldBelowBp: 10000 }
     const args = {
-      choice: 'RgfaTabixAdapter' as const,
+      choice: 'GfaTabixAdapter' as const,
       loc: { ...segs, uri: `${segs.uri}?sig=1` },
       indexLoc: undefined,
       assembly: 'hg38',

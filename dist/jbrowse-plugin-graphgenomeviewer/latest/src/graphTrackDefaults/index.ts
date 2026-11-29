@@ -1,3 +1,4 @@
+import { adapterTypeName } from '../adapterNames'
 import { guessGraphAdapter } from './guessAdapter'
 import { GRAPH_ADAPTERS, walkIndexed } from '../graphTrackConfig'
 import { isRecord } from '../isRecord'
@@ -18,7 +19,7 @@ export function withLaneAnchor(snap: TrackConfigSnapshot) {
   const adapter = snap.adapter as
     { type?: string; assemblyNames?: unknown[] } | undefined
   return adapter?.type !== undefined &&
-    LANE_ADAPTERS.has(adapter.type) &&
+    LANE_ADAPTERS.has(adapterTypeName(adapter.type)) &&
     !adapter.assemblyNames?.length &&
     Array.isArray(snap.assemblyNames) &&
     snap.assemblyNames.length > 0
@@ -83,7 +84,7 @@ export default function GraphTrackDefaultsF(pluginManager: PluginManager) {
     'Core-guessTrackTypeForLocation',
     (next: TrackTypeGuesser): TrackTypeGuesser =>
       (adapterName, file) =>
-        GRAPH_ADAPTERS.has(adapterName)
+        GRAPH_ADAPTERS.has(adapterTypeName(adapterName))
           ? 'GraphTrack'
           : adapterName === 'MinigraphBubbleAdapter'
             ? 'FeatureTrack'

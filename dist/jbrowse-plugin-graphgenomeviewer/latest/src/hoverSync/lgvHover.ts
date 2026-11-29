@@ -142,7 +142,7 @@ export function hoverInRegion(hover: LgvHover, region: SubgraphRegion) {
 // The graph node a linear-view hover points at.
 //
 // The feature under the cursor is the exact answer when the graph's own segments
-// track is what's hovered: an RgfaTabixAdapter feature's name is the segment id,
+// track is what's hovered: a GfaTabixAdapter feature's name is the segment id,
 // which is `GraphNode.name` (`GraphNode.id` carries a strand suffix, so the
 // match has to be on name). Any other track — genes, bubbles — supplies only a
 // coordinate, which still identifies the backbone segment covering it: the

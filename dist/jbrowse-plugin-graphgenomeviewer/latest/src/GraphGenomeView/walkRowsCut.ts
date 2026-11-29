@@ -1,7 +1,7 @@
 import { tablePath } from '@jbrowse/bandage-core/gfa/graphTables'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
 
-import type { WalkCut } from '../RgfaTabixAdapter/walkCut.ts'
+import type { WalkCut } from '../GfaTabixAdapter/walkCut.ts'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { Graph } from '@jbrowse/bandage-core/types'
 

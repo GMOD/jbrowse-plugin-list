@@ -3,15 +3,16 @@ import {
   toTrackConfigEntry,
 } from '@jbrowse/core/util/tracks'
 
+import { adapterTypeName } from './adapterNames.ts'
 import { snapshotNamesFile } from './locationName.ts'
 
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 
 // the adapters a graph is cut from
 export const GRAPH_ADAPTERS = new Set([
-  'RgfaTabixAdapter',
+  'GfaTabixAdapter',
   'GbzBaseSyntenyAdapter',
-  'WalkTabixSyntenyAdapter',
+  'GfaWalksSyntenyAdapter',
 ])
 
 function isStringArray(value: unknown): value is string[] {
@@ -27,11 +28,11 @@ export function trackLanes(track: AnyTrackConfig) {
 
 // Whether a track names a walk file, by the `walksUri` shorthand as written
 // or the location it expands to: an rGFA track may, and a
-// WalkTabixSyntenyAdapter one does
+// GfaWalksSyntenyAdapter one does
 export function walkIndexed(adapterConfig: Record<string, unknown>) {
   return (
-    adapterConfig.type === 'WalkTabixSyntenyAdapter' ||
-    (adapterConfig.type === 'RgfaTabixAdapter' &&
+    adapterTypeName(adapterConfig.type) === 'GfaWalksSyntenyAdapter' ||
+    (adapterTypeName(adapterConfig.type) === 'GfaTabixAdapter' &&
       ((typeof adapterConfig.walksUri === 'string' &&
         adapterConfig.walksUri !== '') ||
         snapshotNamesFile(adapterConfig.walksLocation)))

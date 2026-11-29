@@ -99,7 +99,7 @@ describe('launching out of the graph', () => {
       type: 'GraphGenomeView',
       loadedTrackId: 'rgfa-track',
     })
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, region)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, region)
     return model
   }
 
@@ -184,7 +184,7 @@ describe('launching out of the graph', () => {
       {
         trackId: 'rgfa-track',
         adapter: {
-          type: 'RgfaTabixAdapter',
+          type: 'GfaTabixAdapter',
           assemblyNameToPanSN: { hg38: 'GRCh38', 'HG02717.1': 'HG02717#1' },
         },
       },
@@ -398,7 +398,7 @@ describe('launching out of the graph', () => {
       adapter: { type },
     })
     mockSession.tracks = [
-      feature('rgfa-track', 'graph', 'RgfaTabixAdapter'),
+      feature('rgfa-track', 'graph', 'GfaTabixAdapter'),
       feature('clinvar', 'ClinVar', 'BigBedAdapter'),
       feature('ncbi', 'NCBI RefSeq genes', 'Gff3TabixAdapter'),
       feature('gwas', 'GWAS catalog', 'BedTabixAdapter'),

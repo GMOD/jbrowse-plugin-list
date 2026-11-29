@@ -54,8 +54,8 @@ const useStyles = makeStyles()(theme => ({
 }))
 
 const CHOICES: GraphFileChoice[] = [
-  'RgfaTabixAdapter',
-  'WalkTabixSyntenyAdapter',
+  'GfaTabixAdapter',
+  'GfaWalksSyntenyAdapter',
   'GbzBaseSyntenyAdapter',
   'MinigraphBubbleAdapter',
 ]
@@ -68,12 +68,12 @@ const GraphAddTrackWidget = observer(function GraphAddTrackWidget({
   const { classes } = useStyles()
   const session = getSession(model)
   const rootModel = getRoot<AbstractRootModel>(model)
-  const [choice, setChoice] = useState<GraphFileChoice>('RgfaTabixAdapter')
+  const [choice, setChoice] = useState<GraphFileChoice>('GfaTabixAdapter')
   const [loc, setLoc] = useState<FileLocation>()
   const [indexLoc, setIndexLoc] = useState<FileLocation>()
   const [readsLoc, setReadsLoc] = useState<FileLocation>()
   const gbz = choice === 'GbzBaseSyntenyAdapter'
-  const walks = choice === 'WalkTabixSyntenyAdapter'
+  const walks = choice === 'GfaWalksSyntenyAdapter'
   const [sample, setSample] = useState('')
   const [haplotypes, setHaplotypes] = useState('')
   const [trackName, setTrackName] = useState('Pangenome graph')
@@ -88,7 +88,7 @@ const GraphAddTrackWidget = observer(function GraphAddTrackWidget({
     setSubmitting(true)
     const { pluginManager } = getEnv(model)
     const [manifest, walkReference] = await Promise.all([
-      choice === 'RgfaTabixAdapter'
+      choice === 'GfaTabixAdapter'
         ? readGraphManifest(loc, pluginManager)
         : undefined,
       walks && !sample.trim()

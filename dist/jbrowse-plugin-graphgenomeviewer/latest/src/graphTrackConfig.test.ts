@@ -28,28 +28,28 @@ test('a GBZ cut and a walk-indexed rGFA cut read the haplotype set', () => {
   expect(cutsByHaplotype({ type: 'GbzBaseSyntenyAdapter' })).toBe(true)
   expect(
     cutsByHaplotype({
-      type: 'RgfaTabixAdapter',
+      type: 'GfaTabixAdapter',
       walksLocation: { uri: 'chr22.walks.gz' },
     }),
   ).toBe(true)
   expect(
-    cutsByHaplotype({ type: 'RgfaTabixAdapter', walksLocation: { uri: '' } }),
+    cutsByHaplotype({ type: 'GfaTabixAdapter', walksLocation: { uri: '' } }),
   ).toBe(false)
-  expect(cutsByHaplotype({ type: 'RgfaTabixAdapter' })).toBe(false)
-  expect(cutsByHaplotype({ type: 'RgfaTabixAdapter', walksUri: 'chr22' })).toBe(
+  expect(cutsByHaplotype({ type: 'GfaTabixAdapter' })).toBe(false)
+  expect(cutsByHaplotype({ type: 'GfaTabixAdapter', walksUri: 'chr22' })).toBe(
     true,
   )
 })
 
 test('only a walk-indexed track names a default haplotype set', () => {
-  const walks = { type: 'RgfaTabixAdapter', walksUri: 'chr22' }
+  const walks = { type: 'GfaTabixAdapter', walksUri: 'chr22' }
   expect(
     configHaplotypes({ ...walks, defaultHaplotypes: ['HG002', 'NA19240#1'] }),
   ).toEqual(['HG002', 'NA19240#1'])
   expect(configHaplotypes({ ...walks, defaultHaplotypes: [] })).toBeUndefined()
   expect(
     configHaplotypes({
-      type: 'RgfaTabixAdapter',
+      type: 'GfaTabixAdapter',
       defaultHaplotypes: ['HG002'],
     }),
   ).toBeUndefined()

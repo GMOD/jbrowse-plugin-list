@@ -2,6 +2,7 @@ import { readConfObject } from '@jbrowse/core/configuration'
 import { getSession } from '@jbrowse/core/util'
 import { getConfAssemblyNamesOrNone } from '@jbrowse/core/util/tracks'
 
+import { adapterTypeName } from '../adapterNames'
 import { trackAdapterSnapshot, walkIndexed } from '../graphTrackConfig'
 
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
@@ -125,7 +126,7 @@ export function withCanonicalAssemblyNames(
 // The adapters that declare `headerLanes`, whose lanes are PanSN haplotypes
 export const LANE_ADAPTERS = new Set([
   'GbzBaseSyntenyAdapter',
-  'WalkTabixSyntenyAdapter',
+  'GfaWalksSyntenyAdapter',
 ])
 
 /**
@@ -139,7 +140,7 @@ export function trackAdapterConfig(
 ) {
   const adapterConfig = trackAdapterSnapshot(track)
   if (
-    !LANE_ADAPTERS.has(adapterConfig.type as string) &&
+    !LANE_ADAPTERS.has(adapterTypeName(adapterConfig.type as string)) &&
     !walkIndexed(adapterConfig)
   ) {
     return adapterConfig

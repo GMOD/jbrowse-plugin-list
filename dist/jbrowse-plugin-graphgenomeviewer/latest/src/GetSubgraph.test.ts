@@ -34,7 +34,7 @@ const region = {
 
 function makeArgs(sessionId = 'graph') {
   return {
-    adapterConfig: { type: 'RgfaTabixAdapter' },
+    adapterConfig: { type: 'GfaTabixAdapter' },
     region,
     sessionId,
   }
@@ -199,7 +199,7 @@ test('renames the region onto the adapter spelling before the call', async () =>
   } as unknown as AbstractRootModel
 
   const serialized = await method.serializeArguments({
-    adapterConfig: { type: 'RgfaTabixAdapter' },
+    adapterConfig: { type: 'GfaTabixAdapter' },
     region: { refName: '6', assemblyName: 'hg38', start: 0, end: 100 },
     sessionId: 'graph',
   })
@@ -221,7 +221,7 @@ test('returns empty for an adapter that cannot cut subgraphs', async () => {
 
 // The GFA an rGFA-backed adapter returns: no sequence, spans as LN, and the
 // SN/SO/SR tags that let the view lay the subgraph out from the file rather
-// than from a force simulation. Byte-for-byte what RgfaTabixAdapter emits for
+// than from a force simulation. Byte-for-byte what GfaTabixAdapter emits for
 // the region above (see its test).
 const SUBGRAPH_GFA = [
   'H\tVN:Z:1.0',

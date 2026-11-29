@@ -64,11 +64,11 @@ function graphTrack(
 }
 
 const OVERVIEW = graphTrack('overview', {
-  type: 'RgfaTabixAdapter',
+  type: 'GfaTabixAdapter',
   uri: 'g',
   coarse: { uri: 'g.fold10000', foldBelowBp: 10_000 },
 })
-const WALKS = graphTrack('walks', { type: 'WalkTabixSyntenyAdapter', uri: 'w' })
+const WALKS = graphTrack('walks', { type: 'GfaWalksSyntenyAdapter', uri: 'w' })
 
 function renderPicker(tracks: AnyTrackConfig[], views: unknown[] = []) {
   const model = {

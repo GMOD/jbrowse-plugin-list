@@ -69,7 +69,7 @@ test('switching the file type forgets the index chosen for the last one', async 
       }
     />,
   )
-  fireEvent.click(screen.getByText(GRAPH_INDEX_FIELDS.RgfaTabixAdapter))
+  fireEvent.click(screen.getByText(GRAPH_INDEX_FIELDS.GfaTabixAdapter))
   fireEvent.click(
     screen.getByLabelText(GRAPH_FILE_LABELS.GbzBaseSyntenyAdapter),
   )
@@ -85,7 +85,7 @@ test('switching the file type forgets the index chosen for the last one', async 
 test('a walk file adds a track with lanes, cut for the haplotypes typed', async () => {
   added.length = 0
   picks.set(
-    GRAPH_FILE_FIELDS.WalkTabixSyntenyAdapter,
+    GRAPH_FILE_FIELDS.GfaWalksSyntenyAdapter,
     'https://example.com/chr22.GRCh38.walks.gz',
   )
   render(
@@ -99,9 +99,9 @@ test('a walk file adds a track with lanes, cut for the haplotypes typed', async 
     />,
   )
   fireEvent.click(
-    screen.getByLabelText(GRAPH_FILE_LABELS.WalkTabixSyntenyAdapter),
+    screen.getByLabelText(GRAPH_FILE_LABELS.GfaWalksSyntenyAdapter),
   )
-  fireEvent.click(screen.getByText(GRAPH_FILE_FIELDS.WalkTabixSyntenyAdapter))
+  fireEvent.click(screen.getByText(GRAPH_FILE_FIELDS.GfaWalksSyntenyAdapter))
   fireEvent.change(screen.getByTestId('graph-haplotypes-input'), {
     target: { value: 'HG002, HG00733#1' },
   })
@@ -110,7 +110,7 @@ test('a walk file adds a track with lanes, cut for the haplotypes typed', async 
     expect(added).toHaveLength(1)
   })
   expect(added[0]!.adapter).toEqual({
-    type: 'WalkTabixSyntenyAdapter',
+    type: 'GfaWalksSyntenyAdapter',
     walksLocation: {
       uri: 'https://example.com/chr22.GRCh38.walks.gz',
       locationType: 'UriLocation',
@@ -128,7 +128,7 @@ test("a walk file's header names the reference its file name leaves unclear", as
   added.length = 0
   headerReference.value = 'GCA_000005845.2'
   picks.set(
-    GRAPH_FILE_FIELDS.WalkTabixSyntenyAdapter,
+    GRAPH_FILE_FIELDS.GfaWalksSyntenyAdapter,
     'https://example.com/pg.GCA_000005845.2.walks.gz',
   )
   render(
@@ -142,9 +142,9 @@ test("a walk file's header names the reference its file name leaves unclear", as
     />,
   )
   fireEvent.click(
-    screen.getByLabelText(GRAPH_FILE_LABELS.WalkTabixSyntenyAdapter),
+    screen.getByLabelText(GRAPH_FILE_LABELS.GfaWalksSyntenyAdapter),
   )
-  fireEvent.click(screen.getByText(GRAPH_FILE_FIELDS.WalkTabixSyntenyAdapter))
+  fireEvent.click(screen.getByText(GRAPH_FILE_FIELDS.GfaWalksSyntenyAdapter))
   fireEvent.click(screen.getByText('Submit'))
   await waitFor(() => {
     expect(added).toHaveLength(1)

@@ -6,6 +6,12 @@ import GbzBaseSyntenyAdapterF from './GbzBaseSyntenyAdapter/index'
 import GetGraphHaplotypes from './GetGraphHaplotypes'
 import GetGraphReads from './GetGraphReads'
 import GetSubgraph from './GetSubgraph'
+import GfaTabixAdapterF from './GfaTabixAdapter/index'
+import GfaWalksFormsMenuF, {
+  warnIfNoFormsDisplay,
+} from './GfaWalksFormsAdapter/formsMenu'
+import GfaWalksFormsAdapterF from './GfaWalksFormsAdapter/index'
+import GfaWalksSyntenyAdapterF from './GfaWalksSyntenyAdapter/index'
 import GraphAddTrackWorkflowF from './GraphAddTrackWorkflow/index'
 import GraphComputeLayout from './GraphComputeLayout'
 import GraphGenomeViewF from './GraphGenomeView/index'
@@ -13,12 +19,6 @@ import GraphTrackF from './GraphTrack/index'
 import LaunchGraphGenomeViewF from './LaunchGraphGenomeView'
 import LinearGraphDisplayF from './LinearGraphDisplay/index'
 import MinigraphBubbleAdapterF from './MinigraphBubbleAdapter/index'
-import RgfaTabixAdapterF from './RgfaTabixAdapter/index'
-import WalkFormsMenuF, {
-  warnIfNoFormsDisplay,
-} from './WalkFormsAdapter/formsMenu'
-import WalkFormsAdapterF from './WalkFormsAdapter/index'
-import WalkTabixSyntenyAdapterF from './WalkTabixSyntenyAdapter/index'
 import GraphTrackDefaultsF from './graphTrackDefaults/index'
 import contributeGraphHoverSync from './hoverSync/index'
 import PanSNAliasesF from './panSNAliases/index'
@@ -38,12 +38,12 @@ export default class GraphGenomeViewPlugin extends Plugin {
     GraphTrackF(pluginManager)
     LaunchGraphGenomeViewF(pluginManager)
     contributeGraphHoverSync(pluginManager)
-    RgfaTabixAdapterF(pluginManager)
+    GfaTabixAdapterF(pluginManager)
     MinigraphBubbleAdapterF(pluginManager)
     GbzBaseSyntenyAdapterF(pluginManager)
-    WalkTabixSyntenyAdapterF(pluginManager)
-    WalkFormsAdapterF(pluginManager)
-    WalkFormsMenuF(pluginManager)
+    GfaWalksSyntenyAdapterF(pluginManager)
+    GfaWalksFormsAdapterF(pluginManager)
+    GfaWalksFormsMenuF(pluginManager)
     GraphAddTrackWorkflowF(pluginManager)
     GraphTrackDefaultsF(pluginManager)
     PanSNAliasesF(pluginManager)

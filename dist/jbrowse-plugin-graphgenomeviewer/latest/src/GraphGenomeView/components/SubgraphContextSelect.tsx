@@ -3,6 +3,7 @@ import { observer } from 'mobx-react'
 import { makeStyles } from 'tss-react/mui'
 
 import LabelledSelect from './LabelledSelect'
+import { adapterTypeName } from '../../adapterNames'
 import { walkIndexed } from '../../graphTrackConfig'
 
 import type { GraphPaneModel } from '../model'
@@ -38,7 +39,9 @@ const SubgraphContextSelect = observer(function SubgraphContextSelect({
 }) {
   const { classes } = useStyles()
   const adapter = model.sourceAdapter
-  return adapter?.type === 'RgfaTabixAdapter' && !walkIndexed(adapter) ? (
+  return adapter !== undefined &&
+    adapterTypeName(adapter.type) === 'GfaTabixAdapter' &&
+    !walkIndexed(adapter) ? (
     <div className={classes.section}>
       <LabelledSelect
         label="Graph context"

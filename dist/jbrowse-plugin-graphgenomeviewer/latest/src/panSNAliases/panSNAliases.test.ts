@@ -20,10 +20,10 @@ import {
 import Adapter from '../GbzBaseSyntenyAdapter/GbzBaseSyntenyAdapter'
 import configSchema from '../GbzBaseSyntenyAdapter/configSchema'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
+import WalkAdapter from '../GfaWalksSyntenyAdapter/GfaWalksSyntenyAdapter'
+import walkConfigSchema from '../GfaWalksSyntenyAdapter/configSchema'
+import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
 import GraphTrackF from '../GraphTrack/index'
-import WalkAdapter from '../WalkTabixSyntenyAdapter/WalkTabixSyntenyAdapter'
-import walkConfigSchema from '../WalkTabixSyntenyAdapter/configSchema'
-import WalkTabixSyntenyAdapterF from '../WalkTabixSyntenyAdapter/index'
 
 import type { AssemblyAliases } from './trackAdapterConfig'
 import type { SyntenyMate } from '@jbrowse/synteny-core'
@@ -142,12 +142,12 @@ describe("a lanes track anchored on an alias of the window's assembly", () => {
       walkConfigSchema.create(
         withCanonicalAssemblyNames(
           {
-            type: 'WalkTabixSyntenyAdapter',
+            type: 'GfaWalksSyntenyAdapter',
             walksLocation: local(
-              '../RgfaTabixAdapter/test_data/walks8/header.GRCh38.walks.gz',
+              '../GfaTabixAdapter/test_data/walks8/header.GRCh38.walks.gz',
             ),
             walksIndex: local(
-              '../RgfaTabixAdapter/test_data/walks8/header.GRCh38.walks.gz.idx',
+              '../GfaTabixAdapter/test_data/walks8/header.GRCh38.walks.gz.idx',
             ),
             assemblyNames: ['GRCh38'],
           },
@@ -296,12 +296,12 @@ describe('the lanes the adapter reads with that map', () => {
 
 // Core's display stood in for by BaseDisplay, which is where its
 // `adapterConfig` comes from
-test.each(['GbzBaseSyntenyAdapter', 'WalkTabixSyntenyAdapter'])(
+test.each(['GbzBaseSyntenyAdapter', 'GfaWalksSyntenyAdapter'])(
   "a core synteny display under a %s lanes track hands its requests the session's names and aliases",
   type => {
     const pluginManager = new PluginManager()
     GbzBaseSyntenyAdapterF(pluginManager)
-    WalkTabixSyntenyAdapterF(pluginManager)
+    GfaWalksSyntenyAdapterF(pluginManager)
     pluginManager.addDisplayType(() => {
       const displaySchema = ConfigurationSchema(
         'MultiWaySyntenyDisplay',

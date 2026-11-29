@@ -6,8 +6,8 @@ import { types } from '@jbrowse/mobx-state-tree'
 
 import GraphTrackF, { SYNTENY_DISPLAYS } from './index'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
-import RgfaTabixAdapterF from '../RgfaTabixAdapter/index'
-import WalkTabixSyntenyAdapterF from '../WalkTabixSyntenyAdapter/index'
+import GfaTabixAdapterF from '../GfaTabixAdapter/index'
+import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
 
 function displayStub(name: string) {
   const configSchema = ConfigurationSchema(
@@ -40,9 +40,9 @@ function displaysFor() {
   ]) {
     pluginManager.addDisplayType(() => displayStub(name))
   }
-  RgfaTabixAdapterF(pluginManager)
+  GfaTabixAdapterF(pluginManager)
   GbzBaseSyntenyAdapterF(pluginManager)
-  WalkTabixSyntenyAdapterF(pluginManager)
+  GfaWalksSyntenyAdapterF(pluginManager)
   GraphTrackF(pluginManager)
   pluginManager.createPluggableElements()
   const track = pluginManager.getTrackType('GraphTrack')
@@ -58,11 +58,11 @@ function displaysFor() {
 
 test('the segments lane is offered only where getFeatures gives reference segments', () => {
   const offered = displaysFor()
-  expect(offered('RgfaTabixAdapter')).toEqual([
+  expect(offered('GfaTabixAdapter')).toEqual([
     'LinearGraphDisplay',
     'LinearBasicDisplay',
   ])
-  for (const lanes of ['WalkTabixSyntenyAdapter', 'GbzBaseSyntenyAdapter']) {
+  for (const lanes of ['GfaWalksSyntenyAdapter', 'GbzBaseSyntenyAdapter']) {
     expect(offered(lanes)).toEqual(['LinearGraphDisplay', ...SYNTENY_DISPLAYS])
   }
 })

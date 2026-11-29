@@ -5,7 +5,7 @@ import SubgraphHaplotypesField from './SubgraphHaplotypesField'
 
 function model(haplotypeNames?: string[]) {
   return {
-    sourceAdapter: { type: 'RgfaTabixAdapter', walksUri: 'chr22' },
+    sourceAdapter: { type: 'GfaTabixAdapter', walksUri: 'chr22' },
     cutHaplotypes: ['HG002'],
     haplotypeNames,
     setSubgraphHaplotypes: vi.fn(),
@@ -59,7 +59,7 @@ test('without names the field takes typed ones', () => {
 // A model whose set re-renders the field, as the display's does
 function liveModel(haplotypeNames?: string[]) {
   const m = observable({
-    sourceAdapter: { type: 'RgfaTabixAdapter', walksUri: 'chr22' },
+    sourceAdapter: { type: 'GfaTabixAdapter', walksUri: 'chr22' },
     cutHaplotypes: ['HG002'],
     haplotypeNames,
     setSubgraphHaplotypes(haplotypes: string[] | undefined) {

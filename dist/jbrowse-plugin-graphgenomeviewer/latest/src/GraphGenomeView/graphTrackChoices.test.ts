@@ -17,11 +17,11 @@ function track(
 }
 
 const overview = track('overview', {
-  type: 'RgfaTabixAdapter',
+  type: 'GfaTabixAdapter',
   uri: 'g',
   coarse: { uri: 'g.fold10000', foldBelowBp: 10_000 },
 })
-const walks = track('walks', { type: 'WalkTabixSyntenyAdapter', uri: 'w' })
+const walks = track('walks', { type: 'GfaWalksSyntenyAdapter', uri: 'w' })
 const genes = track('genes', { type: 'Gff3TabixAdapter', uri: 'genes' })
 
 test('graph tracks are offered, those drawing at any zoom first, and other tracks are not', () => {
@@ -32,12 +32,12 @@ test('graph tracks are offered, those drawing at any zoom first, and other track
 })
 
 test('a tier with no handover is no coarse tier', () => {
-  const bare = track('bare', { type: 'RgfaTabixAdapter', uri: 'g', coarse: {} })
+  const bare = track('bare', { type: 'GfaTabixAdapter', uri: 'g', coarse: {} })
   expect(graphTrackChoices([bare])[0]!.anyZoom).toBe(false)
 })
 
 test('a graph track names the assembly it is cut on, its first', () => {
-  const lanes = track('lanes', { type: 'WalkTabixSyntenyAdapter', uri: 'w' }, [
+  const lanes = track('lanes', { type: 'GfaWalksSyntenyAdapter', uri: 'w' }, [
     'hg38',
     'HG002.1',
   ])

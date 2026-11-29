@@ -141,7 +141,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         // session cuts it again
         cutRegion: types.maybe(types.frozen<SubgraphRegion>()),
         // whether that cut came from the track's coarse pair
-        // (RgfaTabixAdapter), on which no bp cap applies
+        // (GfaTabixAdapter), on which no bp cap applies
         coarseCut: types.optional(types.boolean, false),
         // the fold that cut was asked for, which settings that cut it again
         // keep, and which cut of the ladder cutFor took: the wide snapped

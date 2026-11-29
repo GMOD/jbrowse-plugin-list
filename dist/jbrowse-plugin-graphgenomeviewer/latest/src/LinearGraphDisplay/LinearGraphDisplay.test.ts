@@ -58,6 +58,7 @@ import { configSchemaFactory } from './configSchema'
 import LinearGraphDisplayF from './index'
 import { FOLD_PX, coarseHandover } from './model'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
+import GfaTabixAdapterF from '../GfaTabixAdapter/index'
 import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
 import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
 import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
@@ -79,7 +80,6 @@ import { VIEW_HALO_COLOR } from '../GraphGenomeView/viewHalo'
 import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 import GraphTrackF from '../GraphTrack/index'
-import RgfaTabixAdapterF from '../RgfaTabixAdapter/index'
 import { BANDS, SITES } from '../sitesDrawn'
 
 import type { LinearGraphDisplayModel } from './model'
@@ -329,7 +329,7 @@ function createEnvironment({
   // reduced motion, so a re-cut lands without a morph's frames
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   const pluginManager = new PluginManager()
-  RgfaTabixAdapterF(pluginManager)
+  GfaTabixAdapterF(pluginManager)
   GbzBaseSyntenyAdapterF(pluginManager)
   addGeneLaneTypes(pluginManager)
   for (const name of ['GeneLaneTrack']) {
@@ -376,7 +376,7 @@ function createEnvironment({
       name: 'graph',
       assemblyNames: [ASM],
       adapter: {
-        type: 'RgfaTabixAdapter',
+        type: 'GfaTabixAdapter',
         uri: 'graph',
         ...(tiered ? { coarse } : {}),
       },
@@ -418,7 +418,7 @@ function createEnvironment({
       name: 'walk-indexed',
       assemblyNames: [ASM],
       adapter: {
-        type: 'RgfaTabixAdapter',
+        type: 'GfaTabixAdapter',
         walksUri: 'chr22',
         defaultHaplotypes: ['HG1', 'HG2#1'],
       },
@@ -437,7 +437,7 @@ function createEnvironment({
       trackId: 'graph-bare',
       name: 'graph whose display states nothing',
       assemblyNames: [ASM],
-      adapter: { type: 'RgfaTabixAdapter', uri: 'graph' },
+      adapter: { type: 'GfaTabixAdapter', uri: 'graph' },
       displays: [
         {
           type: 'LinearGraphDisplay',
@@ -453,7 +453,7 @@ function createEnvironment({
       trackId: 'graph-on-alias',
       name: 'graph on an alias of its reference',
       assemblyNames: ['GRCh38'],
-      adapter: { type: 'RgfaTabixAdapter', uri: 'graph' },
+      adapter: { type: 'GfaTabixAdapter', uri: 'graph' },
       displays: [
         {
           type: 'LinearGraphDisplay',
@@ -3852,7 +3852,7 @@ test("a cut kept from the track's other adapter is fetched again, not shown from
   const { session, pane, cuts, panTo } = await forceGraph()
   await panTo(2_000_000)
   session.tracks[0]!.setSubschema('adapter', {
-    type: 'RgfaTabixAdapter',
+    type: 'GfaTabixAdapter',
     uri: 'other',
   })
   expect(pane.sourceAdapter?.segmentsLocation).toMatchObject({

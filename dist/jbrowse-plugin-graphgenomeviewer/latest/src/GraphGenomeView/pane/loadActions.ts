@@ -34,6 +34,7 @@ import {
 } from './paneBase'
 import { withSettingActions } from './settingActions'
 import { namesReads } from '../../GetGraphReads'
+import { adapterTypeName } from '../../adapterNames'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
 import { DrawLimitError } from '../../nodeLimitError'
 import { geneModelsFrom } from '../genes/geneFeatures'
@@ -49,7 +50,7 @@ import { tubeMapWalksToLoad } from '../unloadedWalks'
 import { walkRowsGraph } from '../walkRowsCut.ts'
 
 import type { SubgraphCutOptions, SubgraphRegion } from '../../GetSubgraph'
-import type { RunsCut, WalkCut } from '../../RgfaTabixAdapter/walkCut.ts'
+import type { RunsCut, WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GafReads } from '../../gaf/gafFile'
 import type { FoldedCut } from '../threadFoldCut'
 import type { PaneLayout } from '../tubeMapPanels'
@@ -707,7 +708,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     const prefix = bubblePrefix(adapterConfig)
     const uri = `${prefix}.bubbles.bed.gz`
     if (
-      adapterConfig.type !== 'RgfaTabixAdapter' ||
+      adapterTypeName(adapterConfig.type) !== 'GfaTabixAdapter' ||
       prefix === undefined ||
       missingBubbleIndexes.has(uri)
     ) {

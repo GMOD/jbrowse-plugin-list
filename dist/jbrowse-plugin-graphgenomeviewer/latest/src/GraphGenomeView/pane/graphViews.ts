@@ -123,7 +123,7 @@ import {
 } from '../walkRowGroups'
 
 import type { ScreenTransform } from './keepInView'
-import type { WalkCut } from '../../RgfaTabixAdapter/walkCut.ts'
+import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { LinksDrawn } from '../../linksDrawn'
 import type { Band } from '../../sitesDrawn'
 import type { GraphLayers } from '../graphLayers'

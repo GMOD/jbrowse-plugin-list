@@ -5,7 +5,7 @@ import { reaction } from 'mobx'
 
 import { fakeRenderer } from './modelTestSupport'
 import stateModelFactory from './viewModel'
-import { walkCutFor } from '../RgfaTabixAdapter/walkCut.ts'
+import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
 import { hoverInRegion } from '../hoverSync/lgvHover'
 
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
@@ -70,7 +70,7 @@ vi.mock('@jbrowse/core/util/io', () => ({
 const TRACK = {
   trackId: 'segments',
   assemblyNames: ['hg38', 'NA20809.2'],
-  adapter: { type: 'RgfaTabixAdapter' },
+  adapter: { type: 'GfaTabixAdapter' },
 }
 
 // A GRCh38 backbone s1, s3 and one NA20809#2 allele between them, which is what
@@ -1103,7 +1103,7 @@ describe("a lifted walk's samples sheet colour", () => {
     trackId: 'walks',
     assemblyNames: ['hg38'],
     adapter: {
-      type: 'WalkTabixSyntenyAdapter',
+      type: 'GfaWalksSyntenyAdapter',
       assemblyNames: ['hg38'],
       assemblyNameToPanSN: { hg38: 'GRCh38' },
       samplesTsvLocation: { uri: 'samples.tsv', locationType: 'UriLocation' },

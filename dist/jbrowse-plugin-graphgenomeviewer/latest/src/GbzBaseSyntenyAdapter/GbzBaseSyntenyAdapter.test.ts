@@ -30,7 +30,7 @@ import configSchema from './configSchema.ts'
 import GbzBaseSyntenyAdapterF from './index.ts'
 import { laneAssemblyName } from '../synteny/lanePairs.ts'
 
-import type { WalkCut } from '../RgfaTabixAdapter/walkCut.ts'
+import type { WalkCut } from '../GfaTabixAdapter/walkCut.ts'
 import type { GBZBase } from '@gmod/gbz-base'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { SyntenyMate } from '@jbrowse/synteny-core'

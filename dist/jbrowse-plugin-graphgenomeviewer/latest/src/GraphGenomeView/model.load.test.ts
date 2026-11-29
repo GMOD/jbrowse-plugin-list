@@ -21,7 +21,7 @@ import {
   rpcRespond,
 } from './modelTestSupport'
 import stateModelFactory from './viewModel'
-import { walkCutFor } from '../RgfaTabixAdapter/walkCut.ts'
+import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
@@ -64,7 +64,7 @@ describe('restoring a stated cut', () => {
       expect.any(String),
       'GetSubgraph',
       expect.objectContaining({
-        adapterConfig: { type: 'RgfaTabixAdapter' },
+        adapterConfig: { type: 'GfaTabixAdapter' },
         region: TEST_REGION,
       }),
     )
@@ -119,7 +119,7 @@ describe('restoring a stated cut', () => {
   // Only a GBZ cut follows snarls past the window; a walk file cuts the same
   // graph either way, so the strip's toggle has nothing to fetch.
   test.each([
-    ['RgfaTabixAdapter', 0],
+    ['GfaTabixAdapter', 0],
     ['GbzBaseSyntenyAdapter', 1],
   ])('the walk strip on a %s track cuts again %i times', async (type, n) => {
     rpcRespond()
@@ -251,7 +251,7 @@ describe('empty subgraph handling', () => {
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createModel()
-    await model.cutSubgraph({ type: 'RgfaTabixAdapter' }, TEST_REGION)
+    await model.cutSubgraph({ type: 'GfaTabixAdapter' }, TEST_REGION)
     expect(model.graph).toBeUndefined()
     expect(model.error).toBeInstanceOf(Error)
     expect(String(model.error)).toMatch(/no GFA/i)
@@ -556,7 +556,7 @@ describe('annotation reads beside a cut', () => {
     reads = []
     vi.mocked(readConfObject).mockImplementation(bySlot)
     mockSession.tracks = [
-      track('rgfa-track', 'graph', 'RgfaTabixAdapter'),
+      track('rgfa-track', 'graph', 'GfaTabixAdapter'),
       track('genes-a', 'Genes A', 'Gff3TabixAdapter'),
       track('genes-b', 'Genes B', 'Gff3TabixAdapter'),
       track('trgt', 'TRGT repeats', 'BedTabixAdapter'),
@@ -585,7 +585,7 @@ describe('annotation reads beside a cut', () => {
 
   function cut(model: ReturnType<typeof createModel>) {
     return model.cutSubgraph(
-      { type: 'RgfaTabixAdapter', uri: 'https://example.com/graph' },
+      { type: 'GfaTabixAdapter', uri: 'https://example.com/graph' },
       TEST_REGION,
     )
   }
@@ -824,7 +824,7 @@ describe('a walk-file cut', () => {
       {
         ...TEST_TRACK,
         adapter: {
-          type: 'WalkTabixSyntenyAdapter',
+          type: 'GfaWalksSyntenyAdapter',
           assemblyNameToPanSN: { hg38: 'GRCh38' },
         },
       },

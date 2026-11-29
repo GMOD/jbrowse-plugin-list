@@ -1,8 +1,8 @@
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 
 import stateModelFactory from './viewModel'
-import Adapter from '../RgfaTabixAdapter/RgfaTabixAdapter.ts'
-import configSchema from '../RgfaTabixAdapter/configSchema.ts'
+import Adapter from '../GfaTabixAdapter/GfaTabixAdapter.ts'
+import configSchema from '../GfaTabixAdapter/configSchema.ts'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
@@ -30,7 +30,7 @@ vi.mock('@jbrowse/core/util', async importOriginal => ({
 //   W HG002   2 chr1 >1>2>3>4>5>6>7>8>9>10>11>12
 //   W HG003   1 chr1 >1>2>3>22                 the contig ends on 22, 300 bp
 const prefix = require
-  .resolve('../RgfaTabixAdapter/test_data/walks8/rejoin.GRCh38.walks.gz')
+  .resolve('../GfaTabixAdapter/test_data/walks8/rejoin.GRCh38.walks.gz')
   .replace(/\.walks\.gz$/, '')
 const local = (path: string) => ({
   localPath: path,
@@ -43,7 +43,7 @@ const adapter = new Adapter(
     assemblyNameToPanSN: { hg38: 'GRCh38' },
   }),
 )
-const TRACK = { trackId: 'walks', adapter: { type: 'RgfaTabixAdapter' } }
+const TRACK = { trackId: 'walks', adapter: { type: 'GfaTabixAdapter' } }
 const region = { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 6000 }
 
 // GetSubgraph as the worker answers it: runs where the cut is for a fold to
