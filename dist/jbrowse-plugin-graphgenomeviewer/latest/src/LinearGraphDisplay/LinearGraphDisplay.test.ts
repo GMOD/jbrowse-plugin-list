@@ -1,6 +1,5 @@
 import { createElement } from 'react'
 
-import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
@@ -16,7 +15,6 @@ import {
 } from '@jbrowse/bandage-core/pipeline'
 import {
   REFERENCE_STRIP_ZONE_PX,
-  stripOverhang,
   stripPixels,
 } from '@jbrowse/bandage-core/referenceStrip'
 import { PLAIN_SITE, STEPPED_SITE } from '@jbrowse/bandage-core/siteEncoding'
@@ -69,14 +67,13 @@ import {
   snappedCut,
 } from '../GraphGenomeView/host'
 import { HOVER_HIGHLIGHT_VALUES } from '../GraphGenomeView/hoverHighlight'
-import { drawnLegendSections } from '../GraphGenomeView/legendSections'
+import { legendSections } from '../GraphGenomeView/legendSections'
 import {
   MIN_CANVAS_HEIGHT,
   forceLayouts,
   paneBase,
 } from '../GraphGenomeView/pane/paneBase'
 import { THREAD_FOLD_MIN_BP, foldedCut } from '../GraphGenomeView/threadFoldCut'
-import { VIEW_HALO_COLOR } from '../GraphGenomeView/viewHalo'
 import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 import GraphTrackF from '../GraphTrack/index'
@@ -1261,122 +1258,55 @@ test('quarter-window pans from chr7:102,451,360 to 102,576,360 hold one wide cut
   )
 })
 
-test('a soft band behind the drawn reference covers the stretch the view shows, moves with every pan frame along a held drawing laid out once, and is keyed and exported', async () => {
-  const { view, pane, layouts } = await forceGraph({ paths: 'unfoldable' })
-  const laid = layouts()
-  const layout = pane.layoutResult
-  for (const start of [1_000_000, 1_015_000, 1_030_000, 1_045_000]) {
-    view.scrollTo(start / view.bpPerPx)
-    const halo = pane.viewHalo
-    const lo = halo.reduce((m, p) => Math.min(m, p.bp0), Infinity)
-    const hi = halo.reduce((m, p) => Math.max(m, p.bp1), -Infinity)
-    expect(lo).toBeCloseTo(start, 6)
-    expect(hi).toBeCloseTo(start + 60_000, 6)
-    const first = halo.find(p => p.bp0 === lo)!
-    const last = halo.find(p => p.bp1 === hi)!
-    expect(pane.toScreen({ x: first.x0, y: first.y0 }).x).toBeCloseTo(
-      screenXOf(pane, start)!,
-      3,
-    )
-    expect(pane.toScreen({ x: last.x1, y: last.y1 }).x).toBeCloseTo(
-      screenXOf(pane, start + 60_000, true)!,
-      3,
-    )
-    await wait(SETTLE_MS)
-  }
-  expect(layouts()).toBe(laid)
-  expect(pane.layoutResult).toBe(layout)
-  expect(pane.graphKey.flatMap(s => s.entries.map(e => e.text))).toContain(
-    'shaded: in view',
-  )
-  const onTrack = renderToStaticMarkup(
-    createElement(GraphCanvas, {
-      model: pane,
-      handle: { canvasRef: () => {}, canvas: null },
-    }),
-  )
-  expect(onTrack.indexOf('graph-view-halo')).toBeGreaterThan(-1)
-  expect(onTrack.indexOf('graph-view-halo')).toBeLessThan(
-    onTrack.indexOf('graph-genome-canvas'),
-  )
-  expect(renderToStaticMarkup(await pane.renderSvg())).toContain(
-    'graph-view-halo',
-  )
-}, 30_000)
-
-test('the band marks the view only on the sequence the drawing is of: a view of the same name on another assembly gets none', async () => {
-  const { session, view, pane } = await forceGraph({ paths: 'unfoldable' })
-  expect(pane.viewHalo.length).toBeGreaterThan(0)
-  const assemblies = session.assemblyManager
-  const { get, has } = assemblies
-  const hg38 = get(ASM)
-  assemblies.get = name =>
-    name === 'HG1.1' && hg38 ? { ...hg38, name, aliases: [] } : get(name)
-  assemblies.has = name => name === 'HG1.1' || has(name)
-  runInAction(() => {
-    view.setDisplayedRegions([
-      { refName: REF, start: 0, end: CONTIG, assemblyName: ASM },
-      { refName: REF, start: 0, end: CONTIG, assemblyName: 'HG1.1' },
-    ])
-    view.scrollTo((CONTIG + 1_000_000) / view.bpPerPx)
-  })
-  expect(hostWindow(pane.host!)).toMatchObject({
-    refName: REF,
-    assemblyName: 'HG1.1',
-  })
-  expect(pane.graphRegion).toMatchObject({ refName: REF, assemblyName: ASM })
-  expect(pane.viewHalo).toEqual([])
-})
-
-test('the key says what the band is only while the band is drawn: not while a morph moves the nodes, nor while the view is on another sequence', async () => {
-  const { view, pane } = await forceGraph({ paths: 'unfoldable' })
-  const keyed = () =>
-    pane.graphKey
-      .flatMap(s => s.entries.map(e => e.text))
-      .includes('shaded: in view')
-  expect(keyed()).toBe(true)
-  pane.setMorphing(true)
-  expect(pane.viewHalo).toEqual([])
-  expect(keyed()).toBe(false)
-  pane.setMorphing(false)
-  expect(keyed()).toBe(true)
-  runInAction(() => {
-    view.setDisplayedRegions([
-      { refName: REF, start: 0, end: CONTIG, assemblyName: ASM },
-      { refName: 'chr2', start: 0, end: CONTIG, assemblyName: ASM },
-    ])
-    view.scrollTo((CONTIG + 1_000_000) / view.bpPerPx)
-  })
-  expect(pane.graphRegion).toMatchObject({ refName: REF })
-  expect(pane.viewHalo).toEqual([])
-  expect(keyed()).toBe(false)
-})
-
-test("the band is a soft-edged region in a grey of no hue, unlike a bubble's crisp slate halo, and keys with a swatch of its own", async () => {
+test('a held cut asked for a fold of 19.6 bp, which it holds as 20, serves a zoom out by one square root of two and is folded anew at the second, not a step later', async () => {
   const { pane } = await forceGraph({ paths: 'unfoldable' })
-  const rows = drawnLegendSections(pane).flatMap(section => section.rows)
-  expect(rows.find(row => row.label === 'shaded: in view')?.swatch).toEqual({
-    kind: 'shade',
-    color: VIEW_HALO_COLOR,
+  const span = 65_536
+  await pane.recutAt({
+    refName: REF,
+    assemblyName: ASM,
+    start: 1_000_000,
+    end: 1_000_000 + span,
+    bpPerPx: 1.96,
+    span,
+    regionStart: 0,
+    regionEnd: CONTIG,
   })
-  const [r, g, b] = [1, 3, 5].map(i =>
-    parseInt(VIEW_HALO_COLOR.slice(i, i + 2), 16),
-  )
-  expect([g, b]).toEqual([r, r])
-  expect(VIEW_HALO_COLOR).not.toBe(BUBBLE_HALO_COLOR)
-  const markup = renderToStaticMarkup(
-    createElement(GraphCanvas, {
-      model: pane,
-      handle: { canvasRef: () => {}, canvas: null },
-    }),
-  )
-  const band = markup.slice(
-    markup.indexOf('graph-view-halo'),
-    markup.indexOf('graph-genome-canvas'),
-  )
-  expect(band).toContain('feGaussianBlur')
-  expect(band).toContain(`stroke="${VIEW_HALO_COLOR}"`)
+  expect(pane.cutFoldBp).toBe(20)
+  const asked = pane.wantedFoldBp(pane.cutRung, {
+    refName: REF,
+    assemblyName: ASM,
+    start: 1_000_000,
+    end: 1_000_000 + span,
+    bpPerPx: 1.96,
+    span,
+    regionStart: 0,
+    regionEnd: CONTIG,
+  })
+  expect(asked).toBeCloseTo(19.6, 9)
+  expect(pane.foldHolds(asked * Math.SQRT2)).toBe(true)
+  expect(pane.foldHolds(asked * 2)).toBe(false)
+  expect(pane.foldHolds(asked / 2)).toBe(false)
+  await wait(SETTLE_MS)
 })
+
+test("a zoom while a cut is in flight is judged by that cut's fold, not by the last cut's graph drawn whole, so a zoom in by four cuts again at once", async () => {
+  const { view, pane, cuts, holdCuts } = await forceGraph({
+    paths: 'unfoldable',
+  })
+  expect(pane.foldRefusal).toBeDefined()
+  const answers = holdCuts()
+  view.scrollTo(3_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  const inFlight = cuts.length
+  expect(answers.length).toBeGreaterThan(0)
+  view.zoomTo(view.bpPerPx / 4, view.width / 2)
+  await wait(SETTLE_MS)
+  expect(cuts.length).toBeGreaterThan(inFlight)
+  for (const answer of answers) {
+    answer()
+  }
+  await wait(SETTLE_MS)
+}, 30_000)
 
 test("the reference at the window's centre is drawn at the track's centre at every step of a pan inside the cut, the window's stretch its share of the widest stretch as wide as the view", async () => {
   const { view, pane, cuts } = await forceGraph()
@@ -1686,7 +1616,7 @@ test('a snapped cut panned back to is drawn again without a fetch or a layout, f
   expect(pane.graph).not.toBe(first.graph)
 })
 
-test('a pan inside the held cut keeps the reference strip whole and true to the linear view, with edge marks where the graph runs on', async () => {
+test('a pan inside the held cut keeps the reference strip whole and true to the linear view, running on past both edges with no mark or key line there, and the key names no shade for the part in view', async () => {
   const { view, pane, holdCuts } = await forceGraph()
   holdCuts()
   view.horizontalScroll(50)
@@ -1703,13 +1633,23 @@ test('a pan inside the held cut keeps the reference strip whole and true to the 
   const pixels = stripPixels(blocks, frame, pane.paneWidth, 1)
   expect(pixels[0]!.x0).toBeLessThanOrEqual(0)
   expect(pixels.at(-1)!.x1).toBeGreaterThanOrEqual(pane.paneWidth)
-  const over = stripOverhang(blocks, frame, pane.paneWidth)
-  expect(over.left).toBeGreaterThan(0)
-  expect(over.right).toBeGreaterThan(0)
-  expect(pane.referenceStripOverhangs).toBe(true)
-  expect(pane.graphKey.flatMap(s => s.entries.map(e => e.text))).toContain(
-    "graph's reference continues past the pane edge",
+  const xs = blocks
+    .flatMap(b => [b.bp0, b.bp1])
+    .map(bp => bp * frame.scale + frame.translateX)
+  expect(xs.reduce((m, x) => Math.min(m, x), Infinity)).toBeLessThan(0)
+  expect(xs.reduce((m, x) => Math.max(m, x), -Infinity)).toBeGreaterThan(
+    pane.paneWidth,
   )
+  const entries = pane.graphKey.flatMap(s => s.entries)
+  expect(entries.map(e => e.text)).not.toContainEqual(
+    expect.stringMatching(/pane edge|in view/),
+  )
+  expect(entries.filter(e => e.swatch?.kind === 'overhang')).toEqual([])
+  expect(
+    legendSections(pane).flatMap(section =>
+      section.rows.filter(row => row.swatch?.kind === 'overhang'),
+    ),
+  ).toEqual([])
 })
 
 test('the graph outlines the selected node the strip outlines, unless the drawing folds it', async () => {
@@ -1868,7 +1808,8 @@ test('a key over the drawing names the range its colours ramp over: the cut by d
   const fetched = await rampRange({})
   const cut = fetched.pane.graphRegion!
   expect(fetched.under).toBe(rangeText(undefined, cut.start, cut.end))
-  expect(fetched.pane.referenceStripOverhangs).toBe(true)
+  const shown = hostWindow(fetched.pane.host!)!
+  expect(cut.end - cut.start).toBeGreaterThan(shown.end - shown.start)
 
   const view = await rampRange({ extent: 'view' })
   const seen = hostWindow(view.pane.host!)!
@@ -3996,6 +3937,27 @@ function windowReferenceInk(pane: LinearGraphDisplayModel) {
   }
 }
 
+// Whether a node's line crosses the pane's top, under the reference strip, or
+// its bottom inside the drawing's width; given `only`, that node's
+function crossesEdge(
+  pane: LinearGraphDisplayModel,
+  only: (id: string) => boolean = () => true,
+) {
+  const edges = [pane.referenceStripZonePx, pane.canvasHeight]
+  return Object.entries(pane.nodePositions ?? {}).some(
+    ([id, points]) =>
+      only(id) &&
+      points.slice(1).some((point, i) => {
+        const a = pane.toScreen(points[i]!)
+        const b = pane.toScreen(point)
+        return edges.some(y => {
+          const x = a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y)
+          return (a.y - y) * (b.y - y) < 0 && x >= 0 && x <= pane.drawingWidth
+        })
+      }),
+  )
+}
+
 test("the track's sizing is its heightMode slot, fit unless set, and the track menu switches it", async () => {
   const { pane } = await forceGraph()
   expect(pane.heightMode).toBe('fit')
@@ -4030,7 +3992,9 @@ test('by default a cut taller than the track is fitted to its 520 px, and only w
     )!,
     9,
   )
-  expect(pane.countedEdgeMarks).toEqual({ top: [], bottom: [] })
+  const { counted } = pane.heldLayout!
+  expect(counted.size).toBeGreaterThan(0)
+  expect(crossesEdge(pane, id => counted.has(id))).toBe(false)
 })
 
 test("at fixed a zoom magnifies a drawing whose cut is taller than the track, which fit holds still at the track's height", async () => {
@@ -4052,7 +4016,7 @@ test("at fixed a zoom magnifies a drawing whose cut is taller than the track, wh
   expect(pane.scale).toBeGreaterThan(fixed)
 })
 
-test("a drawing taller than a fixed track keeps the window's reference between the pads and marks the edges it runs past, which the key names", async () => {
+test("a drawing taller than a fixed track keeps the window's reference between the pads and runs past the pane's edges with no mark there and no line in the key", async () => {
   const { pane } = await forceGraph({
     loopInside: true,
     paths: 'unfoldable',
@@ -4062,15 +4026,14 @@ test("a drawing taller than a fixed track keeps the window's reference between t
   const ink = windowReferenceInk(pane)
   expect(ink.y0).toBeGreaterThanOrEqual(top - 1e-6)
   expect(ink.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
-  const marks = pane.edgeMarks!
-  expect(marks.top.length + marks.bottom.length).toBeGreaterThan(0)
-  expect(pane.runsPastEdge).toBe(true)
-  const runsPast = pane.graphKey
-    .flatMap(s => s.entries)
-    .find(e => e.text === 'drawing continues above or below the pane')
-  expect(runsPast?.swatch).toEqual({ kind: 'overrun' })
+  expect(crossesEdge(pane)).toBe(true)
+  const entries = pane.graphKey.flatMap(s => s.entries)
+  expect(entries.map(e => e.key)).not.toContain('runs-past')
+  expect(entries.map(e => e.text)).not.toContainEqual(
+    expect.stringMatching(/above or below the pane/),
+  )
   pane.setHeightMode('fit')
-  expect(pane.edgeMarks).toEqual({ top: [], bottom: [] })
+  expect(crossesEdge(pane)).toBe(false)
 })
 
 test("a fixed track whose reference zigzags taller than the track draws it at the largest scale that keeps the reference any view-width window shows inside, and holds the window's own whole at every pan", async () => {
@@ -4126,7 +4089,7 @@ test("a fixed track whose reference zigzags taller than the track draws it at th
     9,
   )
   expect(pane.height).toBeLessThanOrEqual(pane.growMaxHeight)
-  expect(pane.edgeMarks).toEqual({ top: [], bottom: [] })
+  expect(crossesEdge(pane)).toBe(false)
   const grown = windowReferenceInk(pane)
   expect(grown.y0).toBeGreaterThanOrEqual(top - 1e-6)
   expect(grown.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
@@ -4156,7 +4119,7 @@ test("at grow the whole cut is scaled into growMaxHeight and the track is as tal
   expect(wanted).toBeLessThanOrEqual(pane.growMaxHeight)
   expect(pane.height).toBe(Math.max(pane.canvasFloor, wanted))
   expect(pane.canvasHeight).toBe(pane.height)
-  expect(pane.edgeMarks).toEqual({ top: [], bottom: [] })
+  expect(crossesEdge(pane)).toBe(false)
   const flat = await forceGraph()
   flat.pane.setHeightMode('grow')
   expect(flat.pane.height).toBe(

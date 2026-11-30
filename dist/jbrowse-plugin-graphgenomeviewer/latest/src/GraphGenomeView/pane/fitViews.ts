@@ -36,7 +36,6 @@ import { layoutGeometryInputs } from '@jbrowse/bandage-core/renderer/geometryInp
 import {
   clipsToReference,
   drawnSegments,
-  edgeOverruns,
   reachOver,
   referenceSegments,
   trackScale,
@@ -66,7 +65,6 @@ import {
   sameAxis,
 } from './paneBase'
 import { trackedDpr } from '../trackedDpr'
-import { inViewReference } from '../viewHalo'
 import { positionsWithout } from '../viewWindow'
 
 import type { BuildView } from './paneBase'
@@ -93,7 +91,6 @@ function heldLayoutOf(
     bounds: region && shownBounds(graph, layout, region),
     segments: drawnSegments(graph, layout),
     counted,
-    countedSegments: drawnSegments(graph, layout, counted),
     reference: referenceSegments(profile),
   }
 }
@@ -115,8 +112,6 @@ export function holdReference(
 
 export const TOOLTIP_INSET_PX = 8
 export const FACET_KEY_ROW_PX = 19
-// the facet key line and the grid gap above it
-export const FACET_KEY_PX = FACET_GAP_PX + FACET_KEY_ROW_PX
 // a two-line tooltip and its inset
 const TOOLTIP_ROOM_PX = 48
 
@@ -415,24 +410,31 @@ export const withFitViews = withHostViews
           })
         : undefined
     },
+    // the key line under the facet grid and the gap above it, as many rows
+    // as it wraps to
+    get facetKeyPx() {
+      return FACET_GAP_PX + Math.max(FACET_KEY_ROW_PX, self.facetKeyHeight)
+    },
     // the facet grid's room leaves the key line under it
     get facetGrid() {
-      return this.facetGridIn(this.fitRoom - FACET_KEY_PX)
+      return this.facetGridIn(this.fitRoom - this.facetKeyPx)
     },
     // The pane is as tall as the drawing, rather than a fixed box the drawing
     // floats in. A row layout's rows are px, so its height is a sum; an
     // isotropic layout has no height of its own and takes its aspect ratio
     // at the width's fit. Neither reads `scale`, so the fit reads this
     // without feeding back into it.
+    // never shorter than the key, whatever ceiling `paneHeight` sets, so no
+    // entry is cut off at the pane's foot
     get canvasHeight(): number {
       const bounds = this.layoutBounds
-      const ceiling = this.paneCeiling
+      const ceiling = Math.max(this.paneCeiling, this.canvasFloor)
       if (!bounds) {
         return ceiling
       }
       const grid = this.facetGrid
       if (grid) {
-        return Math.max(MIN_CANVAS_HEIGHT, grid.total + FACET_KEY_PX)
+        return Math.max(MIN_CANVAS_HEIGHT, grid.total + this.facetKeyPx)
       }
       const floor = this.canvasFloor
       const pads = this.fitPads
@@ -549,25 +551,6 @@ export const withFitViews = withHostViews
       const { host } = self
       return host && this.followsWindow ? hostWindow(host) : undefined
     },
-    // The drawn reference inside the view, which a soft band behind the
-    // drawing marks as the view pans; none while a morph moves the nodes
-    get viewHalo() {
-      const { host, graphRegion } = self
-      const seen = this.heldWindow
-      const pieces = this.heldReference?.pieces
-      const view =
-        seen &&
-        host &&
-        seen.refName === graphRegion?.refName &&
-        seen.assemblyName === graphRegion.assemblyName &&
-        !self.morphing
-          ? paneWindow(host)
-          : undefined
-      return pieces && view ? inViewReference(pieces, view) : []
-    },
-    get viewHaloDrawn() {
-      return this.viewHalo.length > 0
-    },
     get viewSpan() {
       return this.heldWindow?.span
     },
@@ -681,44 +664,6 @@ export const withFitViews = withHostViews
           }
         : placed
     },
-    // Where the drawing runs past the pane's top, under the reference
-    // strip, or its bottom, for a drawing the window places
-    get edgeMarks() {
-      const held = this.followsWindow ? this.heldLayout : undefined
-      return held
-        ? edgeOverruns(
-            held.segments,
-            {
-              scale: self.scale,
-              translateX: self.translateX,
-              translateY: self.translateY,
-            },
-            this.drawingWidth,
-            { top: self.referenceStripZonePx, bottom: this.canvasHeight },
-          )
-        : undefined
-    },
-    // Where the nodes the scale counts (core's countedNodes) run past the
-    // pane's top or bottom, which a fitted drawing never does
-    get countedEdgeMarks() {
-      const held = this.followsWindow ? this.heldLayout : undefined
-      return held
-        ? edgeOverruns(
-            held.countedSegments,
-            {
-              scale: self.scale,
-              translateX: self.translateX,
-              translateY: self.translateY,
-            },
-            this.drawingWidth,
-            { top: self.referenceStripZonePx, bottom: this.canvasHeight },
-          )
-        : undefined
-    },
-    get runsPastEdge() {
-      const marks = this.edgeMarks
-      return !!marks && marks.top.length + marks.bottom.length > 0
-    },
     get drawingClip() {
       return this.followsWindow
         ? `inset(0px ${self.paneWidth - this.drawingWidth}px 0px 0px)`
@@ -781,6 +726,15 @@ export const withFitViews = withHostViews
     },
   }))
   .views(self => ({
+    // every node's extent, in layout units, while there are nodes laid out
+    get nodeExtent() {
+      const extent = self.layoutResult
+        ? layoutExtent(self.layoutResult.nodePositions)
+        : undefined
+      return extent && Number.isFinite(extent.minX) ? extent : undefined
+    },
+  }))
+  .views(self => ({
     // The zoom and the window the transform shows plus a pane of overscan
     // all round, which a pan inside needs no rebuild for
     get liveBuildView(): BuildView {
@@ -790,14 +744,17 @@ export const withFitViews = withHostViews
       }
     },
     // Whether the window settled on this layout still holds the zoom and
-    // the window the pane shows
+    // the window the pane shows, or the whole drawing, which serves any window
+    // at that zoom: a pane grown to hold its key builds nothing again
     get buildViewSettled() {
       const settled = self.settledBuildView
+      const drawing = self.nodeExtent
       return (
         settled !== undefined &&
         settled.layout === self.layoutResult &&
         sameAxis(settled.view.axis, self.axisScale) &&
-        contains(settled.view.bounds, paneViewportOf(self))
+        (contains(settled.view.bounds, paneViewportOf(self)) ||
+          (drawing !== undefined && contains(settled.view.bounds, drawing)))
       )
     },
   }))

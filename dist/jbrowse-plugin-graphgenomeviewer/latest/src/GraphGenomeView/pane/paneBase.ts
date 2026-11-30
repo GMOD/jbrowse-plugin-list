@@ -372,6 +372,8 @@ export const paneBase = types
     // what the legends in the pane's corner measure, so no label
     // is placed under them
     legendSize: { width: 0, height: 0 },
+    // the facet key line's measured height, rows and all, once it wraps
+    facetKeyHeight: 0,
     // The key's size the pane is framed by: its height floors the pane and
     // its width is the column the fit leaves it. It follows the key a layout
     // or a setting leaves, and is held while a pan or zoom changes what the

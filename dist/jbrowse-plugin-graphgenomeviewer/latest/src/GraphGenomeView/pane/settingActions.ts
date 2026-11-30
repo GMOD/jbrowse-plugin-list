@@ -443,6 +443,11 @@ export const withSettingActions = withTubeMapViews
     setKeyShapeOf(shapeOf: () => string) {
       self.keyShapeOf = shapeOf
     },
+    setFacetKeyHeight(height: number) {
+      if (height !== self.facetKeyHeight) {
+        self.facetKeyHeight = height
+      }
+    },
     setLegendSize(size: { width: number; height: number }, shape?: string) {
       if (shape !== undefined) {
         self.measuredKeyShape = shape

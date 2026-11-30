@@ -364,6 +364,23 @@ describe('canvas height follows the drawing', () => {
     expect(extent(model).h * model.scale).toBeLessThanOrEqual(420 - 80 + 1e-6)
   })
 
+  test('an ordered pane under paneHeight grows to hold a key one line taller than its drawing needs', async () => {
+    rpcRespond()
+    const model = createModel()
+    await model.loadGFA(RGFA_FOUR_RANKS, 'four ranks')
+    await model.switchLayout('ordered')
+    applyPatch(model, { op: 'replace', path: '/paneHeight', value: 280 })
+    model.setLegendSize({ width: 150, height: 100 })
+    expect(model.canvasHeight).toBeLessThanOrEqual(280)
+    const line = 15
+    model.setLegendSize({
+      width: 150,
+      height: 280 - 2 * LEGEND_INSET_PX - model.referenceStripZonePx + line,
+    })
+    expect(model.canvasFloor).toBe(280 + line)
+    expect(model.canvasHeight).toBe(280 + line)
+  })
+
   // More rows than the pane's ceiling holds is the case a row layout is
   // expected to reach — it fits on x alone, and rowSpacing.ts says the rest are
   // reached by panning. Centring the overflow split the loss across both ends,

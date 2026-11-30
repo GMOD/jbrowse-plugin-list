@@ -4,9 +4,6 @@ import { expect, test } from 'vitest'
 
 import GraphGenomeViewPlugin from './index'
 
-import type DisplayType from '@jbrowse/core/pluggableElementTypes/DisplayType'
-import type ViewType from '@jbrowse/core/pluggableElementTypes/ViewType'
-
 // jb.waitReady, the app's ready marker, screenshot tools and the session
 // thumbnail read an absent displayPhase or showLoading as finished, so a type
 // without one reads ready while it loads. The same check for jbrowse-components'
@@ -20,10 +17,8 @@ async function setup() {
   ])
   pluginManager.createPluggableElements()
   pluginManager.configure()
-  const displays = pluginManager.getElementTypesInGroup(
-    'display',
-  ) as DisplayType[]
-  const views = pluginManager.getElementTypesInGroup('view') as ViewType[]
+  const displays = pluginManager.getDisplayElements()
+  const views = pluginManager.getViewElements()
   await Promise.all([...displays, ...views].map(t => t.loadStateModel()))
   return { pluginManager, displays, views }
 }

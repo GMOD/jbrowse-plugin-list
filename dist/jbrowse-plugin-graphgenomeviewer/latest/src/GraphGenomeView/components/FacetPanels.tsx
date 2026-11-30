@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import { FACET_GAP_PX, FACET_TITLE_PX } from '@jbrowse/bandage-core/facetGrid'
@@ -47,16 +47,29 @@ const titleStyle = {
 
 const panelStyle = { position: 'relative' as const }
 
-const keyStyle = {
+// The key line wraps to as many rows as its entries need and is measured for
+// the pane's height, so no entry is ever squeezed or cut: each keeps its own
+// width, up to the line's
+export const facetKeyStyle = {
   gridColumn: '1 / -1',
-  height: FACET_KEY_ROW_PX,
+  minHeight: FACET_KEY_ROW_PX,
   padding: '2px 6px',
   boxSizing: 'border-box' as const,
+  alignSelf: 'start',
   display: 'flex',
+  flexWrap: 'wrap' as const,
+  alignContent: 'flex-start',
   alignItems: 'center',
-  gap: 14,
+  columnGap: 14,
+  rowGap: 2,
   fontSize: 11,
   lineHeight: '15px',
+}
+
+export const facetKeyEntryStyle = {
+  flexGrow: 0,
+  flexShrink: 0,
+  maxWidth: '100%',
 }
 
 const controlsStyle = { display: 'flex', gap: 14, marginLeft: 'auto' }
@@ -174,6 +187,22 @@ const FacetPanels = observer(function FacetPanels({
   const panels = model.facetPanels
   const grid = model.facetGrid
   const place = model.facetPlacement
+  const keyRef = useRef<HTMLDivElement>(null)
+  const faceted = !!panels && !!grid && !!place
+  useEffect(() => {
+    const el = keyRef.current
+    if (!el) {
+      return
+    }
+    const resizes = new ResizeObserver(() => {
+      model.setFacetKeyHeight(el.offsetHeight)
+    })
+    resizes.observe(el)
+    model.setFacetKeyHeight(el.offsetHeight)
+    return () => {
+      resizes.disconnect()
+    }
+  }, [model, faceted])
   if (!panels || !grid || !place) {
     return null
   }
@@ -206,8 +235,9 @@ const FacetPanels = observer(function FacetPanels({
         />
       ))}
       <div
+        ref={keyRef}
         style={{
-          ...keyStyle,
+          ...facetKeyStyle,
           gridRow:
             Math.floor(
               place.cells.reduce((a, b) => Math.max(a, b), -Infinity) / columns,
@@ -216,7 +246,9 @@ const FacetPanels = observer(function FacetPanels({
         data-testid="graph-facet-key"
       >
         {facetKeyRows(model).map(row => (
-          <LegendRowView key={row.key} row={row} />
+          <div key={row.key} style={facetKeyEntryStyle}>
+            <LegendRowView row={row} />
+          </div>
         ))}
         {controls ? <span style={controlsStyle}>{controls}</span> : null}
       </div>

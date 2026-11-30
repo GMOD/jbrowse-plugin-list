@@ -21,9 +21,7 @@ export const SYNTENY_DISPLAYS = [
 ]
 
 function displaysInOrder(pluginManager: PluginManager): DisplayType[] {
-  const displays = pluginManager.getElementTypesInGroup(
-    'display',
-  ) as DisplayType[]
+  const displays = pluginManager.getDisplayElements()
   const named = (name: string) => displays.find(d => d.name === name)
   const needs = (capability: string, display: DisplayType | undefined) =>
     display &&

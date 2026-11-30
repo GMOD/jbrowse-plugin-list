@@ -8,7 +8,6 @@ import { useRenderingBackend } from '@jbrowse/render-core/useRenderingBackend'
 import { observer } from 'mobx-react'
 
 import BubbleHalos from './BubbleHalos'
-import EdgeMarksOverlay from './EdgeMarksOverlay'
 import FacetPanels from './FacetPanels'
 import GenePins from './GenePins'
 import GraphToolbar from './GraphToolbar'
@@ -23,7 +22,6 @@ import PaneContextMenu from './PaneContextMenu'
 import PassBars from './PassBars'
 import ReferenceStripOverlay from './ReferenceStripOverlay'
 import TubeMapOverlay from './TubeMapOverlay'
-import ViewHalo from './ViewHalo'
 import WalkRowsOverlay from './WalkRowsOverlay'
 import WalkStrip from './WalkStrip'
 import WalkStripLocator from './WalkStripLocator'
@@ -311,7 +309,6 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             }}
           />
         ) : null}
-        <ViewHalo model={model} />
         <canvas
           ref={canvasRef}
           data-testid="graph-genome-canvas"
@@ -346,7 +343,6 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             <TubeMapOverlay model={model} />
             <HoverLayer model={model} />
             <ReferenceStripOverlay model={model} />
-            <EdgeMarksOverlay model={model} />
             <RowLabels model={model} />
             <GraphSizeLabels model={model} />
             <BubbleHalos model={model} />

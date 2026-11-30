@@ -6,8 +6,6 @@ import { expect, test, vi } from 'vitest'
 import GraphGenomeViewPlugin from '../index'
 import { takesFormsMenu } from './formsMenu.ts'
 
-import type DisplayType from '@jbrowse/core/pluggableElementTypes/DisplayType'
-
 // The host's own variant displays, not a fake: the mixin reads members of the
 // multi-sample display by name, and a host that renames one drops the menu
 // without an error.
@@ -24,9 +22,7 @@ function setup(plugins: { install: unknown }[]) {
 
 test("the host's multi-sample variant display carries the forms menu", async () => {
   const pluginManager = setup([new VariantsPlugin()])
-  const displays = (
-    pluginManager.getElementTypesInGroup('display') as DisplayType[]
-  ).filter(takesFormsMenu)
+  const displays = pluginManager.getDisplayElements().filter(takesFormsMenu)
   await Promise.all(displays.map(d => d.loadStateModel()))
   const withRows = displays.flatMap(t => {
     const configuration: unknown = t.configSchema.create({

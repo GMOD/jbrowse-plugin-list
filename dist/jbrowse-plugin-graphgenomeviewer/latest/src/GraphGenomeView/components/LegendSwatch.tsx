@@ -188,26 +188,6 @@ export function SvgSwatch({
           strokeLinecap="round"
         />
       )
-    case 'shade':
-      return (
-        <>
-          <defs>
-            <filter id={id} x="-50%" y="-50%" width="200%" height="200%">
-              <feGaussianBlur stdDeviation={1.5} />
-            </filter>
-          </defs>
-          <rect
-            x={x + 3}
-            y={mid - 4}
-            width={12}
-            height={8}
-            rx={4}
-            fill={swatch.color}
-            opacity={0.6}
-            filter={`url(#${id})`}
-          />
-        </>
-      )
     case 'outline': {
       const inset = swatch.stroke / 2
       return (
@@ -228,14 +208,6 @@ export function SvgSwatch({
         <path
           transform={`translate(${x} ${mid - 5})`}
           d="M0,5 L8,0 L8,10 Z M18,5 L10,0 L10,10 Z"
-          fill="#18181c"
-        />
-      )
-    case 'overrun':
-      return (
-        <path
-          transform={`translate(${x} ${mid - 5})`}
-          d="M4,0 L0,9 L8,9 Z M14,10 L10,1 L18,1 Z"
           fill="#18181c"
         />
       )

@@ -657,6 +657,25 @@ describe('walk rows', () => {
     ).toMatchObject({ field: 'progress', scheme: 'red' })
   })
 
+  test('a key line that wraps to a second row grows the faceted pane by that row', async () => {
+    rpcRespond()
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      layoutMode: 'auto',
+    })
+    await model.loadGFA(WALKS_GFA, 'walks')
+    model.startRenderingBackend(fakeRenderer())
+    model.liftWalks(['GRCh38#0#chr1', 'B#1#ctg'])
+    model.setFacet('walk')
+    const oneRow = model.canvasHeight
+    model.setFacetKeyHeight(19 + 17)
+    expect(model.facetKeyPx).toBe(8 + 36)
+    expect(model.canvasHeight).toBe(
+      Math.max(160, model.facetGrid!.total + 8 + 36),
+    )
+    expect(model.canvasHeight).toBeGreaterThanOrEqual(oneRow)
+  })
+
   test('by sample, a sample takes a row and its haplotypes the columns', async () => {
     rpcRespond()
     const model = stateModelFactory().create({

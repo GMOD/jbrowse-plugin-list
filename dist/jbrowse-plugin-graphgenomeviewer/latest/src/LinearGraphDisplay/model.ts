@@ -34,6 +34,7 @@ import {
   isUnzoomableNodeLimitError,
 } from '../nodeLimitError'
 import { denseCovers } from './denseWindow'
+import { foldServes, unknownWant } from './foldHold'
 import { haplotypeColorsOf } from './haplotypeColors'
 import {
   HOLD_TIMES,
@@ -46,7 +47,6 @@ import {
   snappedCut,
 } from '../GraphGenomeView/host'
 import { GraphPane, formatSpanBp } from '../GraphGenomeView/model'
-import { FACET_KEY_PX } from '../GraphGenomeView/pane/fitViews'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
 import { THREAD_FOLD_MIN_BP } from '../GraphGenomeView/threadFoldCut'
 import {
@@ -112,10 +112,6 @@ export function coarseHandover(coarse: unknown) {
 
 const OVER_LIMIT_KEPT = 64
 
-// A held cut is folded anew once the view wants twice its fold or half it
-const FOLD_RELEASE = 2
-const FOLD_SLACK = 0.01
-
 const CutRungs = types.enumeration('CutRung', ['wide', 'snapped', 'window'])
 type CutRung = Instance<typeof CutRungs>
 
@@ -158,6 +154,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       // where a cut came back over its node limit (denseCovers)
       dense: undefined as SubgraphRegion | undefined,
       overLimit: new Set<string>(),
+      // the fold cutFoldBp rounds, as the view asked for it
+      cutWantBp: unknownWant(),
     }))
     .views(self => ({
       get grammar(): GraphGrammar {
@@ -246,11 +244,23 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       capFor(tier: SubgraphTier) {
         return tier === 'coarse' ? Infinity : self.maxRegionBp
       },
+      // Whether the graph on screen is the one the cut asked for, not the
+      // last cut's while this one is in flight
+      get graphIsCut() {
+        const cut = self.cutRegion
+        return (
+          cut === undefined ||
+          (sameCut(self.graphRegion, cut) &&
+            self.cutFoldBelowBp === (self.cutFoldBp ?? 0))
+        )
+      },
       // Whether a graph with walks drawn whole stays whole at a fold of
       // `wantBp`: under the size walks fold to threads from, where graph-fold
-      // refused the cut, or on a layout that draws each walk itself
+      // refused the cut, or on a layout that draws each walk itself. Nothing
+      // is known of a cut in flight, so its own fold decides
       walksStayWhole(wantBp: number) {
         return (
+          this.graphIsCut &&
           !!self.graph?.paths?.length &&
           self.foldedBelowBp === undefined &&
           (wantBp < THREAD_FOLD_MIN_BP ||
@@ -289,15 +299,10 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         )
       },
       // Whether the fold a cut holds still serves a view that wants
-      // `wantBp`: under twice it and over half, either side of the rounding
-      // of the fold held. A fold rounded to 0 bp counts as 1 bp.
+      // `wantBp`, against the want it was cut for where known, else the fold
+      // a restored session saved
       foldHolds(wantBp: number) {
-        const had = self.cutFoldBp
-        return (
-          had !== undefined &&
-          wantBp < FOLD_RELEASE * Math.max(had, 1) * (1 - FOLD_SLACK) &&
-          wantBp > (had / FOLD_RELEASE) * (1 + FOLD_SLACK)
-        )
+        return foldServes(self.cutWantBp ?? self.cutFoldBp, wantBp)
       },
     }))
     .views(self => ({
@@ -541,7 +546,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         const { region, rung } = self.cutFor(seen)
         self.cutRegion = region
         self.cutRung = rung
-        self.cutFoldBp = self.foldFor(rung, seen)
+        self.cutWantBp = self.wantedFoldBp(rung, seen)
+        self.cutFoldBp = Math.round(self.cutWantBp)
         self.recuts++
         return self.cut()
       },
@@ -659,7 +665,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             this.release(seen)
           } else {
             if (seen && self.cutFoldBp === undefined) {
-              self.cutFoldBp = self.foldFor(self.cutRung, seen)
+              self.cutWantBp = self.wantedFoldBp(self.cutRung, seen)
+              self.cutFoldBp = Math.round(self.cutWantBp)
             }
             this.reload()
           }
@@ -780,16 +787,18 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         )
         // A track clips what runs past its height, so side-by-side panels
         // grow it to what they need as a pane of their own. Only a change in
-        // the panels does this, so a track shrunk afterwards stays shrunk.
+        // the panels or in the rows their key line wraps to does this, so a
+        // track shrunk afterwards stays shrunk.
         addDisposer(
           self,
           reaction(
-            () => `${self.facetSetting.field} ${self.facetPlacement?.count}`,
+            () =>
+              `${self.facetSetting.field} ${self.facetPlacement?.count} ${self.facetKeyPx}`,
             () => {
+              const key = self.facetKeyPx
               const needs =
-                (self.facetGridIn(self.paneCeiling - FACET_KEY_PX)?.total ??
-                  0) + FACET_KEY_PX
-              if ((self.facetGrid?.total ?? 0) + FACET_KEY_PX > self.height) {
+                (self.facetGridIn(self.paneCeiling - key)?.total ?? 0) + key
+              if ((self.facetGrid?.total ?? 0) + key > self.height) {
                 self.setHeight(Math.max(self.height, Math.ceil(needs)))
               }
             },

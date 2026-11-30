@@ -4,7 +4,6 @@ import {
   referenceStripBlocks,
   stripBlockAt,
   stripFadedShown,
-  stripOverhang,
 } from '@jbrowse/bandage-core/referenceStrip'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { referenceBoxes } from '@jbrowse/bandage-core/tubeMap/axis'
@@ -135,21 +134,6 @@ export const withHostViews = withWalkRowViews
       return (
         self.referenceStripBlocks.length > 0 && self.hostBpFrame !== undefined
       )
-    },
-    // Whether the graph draws reference past the window's edges. A boolean
-    // rather than the bp, which moves on every frame of a pan and would
-    // resize the legend with it.
-    get referenceStripOverhangs() {
-      const frame = self.hostBpFrame
-      if (!frame || self.referenceStripBlocks.length === 0) {
-        return false
-      }
-      const { left, right } = stripOverhang(
-        self.referenceStripBlocks,
-        frame,
-        self.paneWidth,
-      )
-      return left > 0 || right > 0
     },
     // Whether grey shows in the window, so the key names it only then
     get referenceStripFaded() {

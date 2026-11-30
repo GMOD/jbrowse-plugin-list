@@ -6,14 +6,12 @@ import { svgCanvas } from '@jbrowse/bandage-core/renderer/svgCanvas'
 import { PaintLayer } from '@jbrowse/core/util/paintLayer'
 
 import BubbleHalos from './BubbleHalos'
-import { paintEdgeMarks } from './EdgeMarksOverlay'
 import GenePins from './GenePins'
 import { DIMMED_OPACITY } from './LabelChip'
 import LabelLayer from './LabelLayer'
 import { SvgSwatch } from './LegendSwatch'
 import { paintReferenceStrip } from './ReferenceStripOverlay'
 import { paintTubeMap } from './TubeMapOverlay'
-import ViewHalo from './ViewHalo'
 import WalkRowsOverlay from './WalkRowsOverlay'
 import { HEADING_GAP_PX, HEADING_INK } from './legendStyles'
 import {
@@ -321,6 +319,23 @@ function RowLabels({ model }: { model: GraphPaneModel }) {
   )
 }
 
+// Each entry of a key line at its x on its line: whole, in order, and on to a
+// new line where the next would pass `width`
+export function wrappedKeyLine(rows: readonly KeyRow[], width: number) {
+  const placed: { row: KeyRow; x: number; line: number }[] = []
+  let x = 6
+  let line = 0
+  for (const row of rows) {
+    if (x > 6 && x + row.width > width - 6) {
+      x = 6
+      line += 1
+    }
+    placed.push({ row, x, line })
+    x += row.width + 14
+  }
+  return placed
+}
+
 // Each lifted walk in a panel of its own, its key as the panel's title
 // eslint-disable-next-line no-restricted-syntax -- drawn inside a frozen SVG figure
 function Facets({
@@ -340,16 +355,20 @@ function Facets({
   }
   const { columns, width, height } = grid
   const keyY = grid.total + FACET_GAP_PX + 14
-  const key = facetKeyRows(model).map((row, i) =>
-    svgRow(row, `${idPrefix}-facet-key-${i}`),
-  )
-  const keyX = key.map((_, i) =>
-    key.slice(0, i).reduce((x, row) => x + row.width + 14, 6),
+  const key = wrappedKeyLine(
+    facetKeyRows(model).map((row, i) =>
+      svgRow(row, `${idPrefix}-facet-key-${i}`),
+    ),
+    model.paneWidth,
   )
   return (
     <>
       <g transform={`translate(0 ${keyY})`}>
-        {key.map((row, i) => row.draw(keyX[i]!))}
+        {key.map(({ row, x, line }) => (
+          <g key={row.key} transform={`translate(0 ${line * ROW_PX})`}>
+            {row.draw(x)}
+          </g>
+        ))}
       </g>
       {panels.map((lift, i) => {
         const cell = place.cells[i]!
@@ -406,7 +425,6 @@ export default function PaneSvg({
         </defs>
       ) : null}
       <g clipPath={clipped ? `url(#${clipId})` : undefined}>
-        {model.facetPanels || tubeMap ? null : <ViewHalo model={model} />}
         {model.facetPanels ? (
           <Facets model={model} rasterize={rasterize} idPrefix={idPrefix} />
         ) : tubeMap ? (
@@ -450,16 +468,6 @@ export default function PaneSvg({
               lit: undefined,
               dpr: 1,
             })
-          }}
-        />
-      ) : null}
-      {model.runsPastEdge ? (
-        <PaintLayer
-          width={width}
-          height={height}
-          opts={opts}
-          paint={ctx => {
-            paintEdgeMarks(asCanvasCtx(ctx), model)
           }}
         />
       ) : null}
