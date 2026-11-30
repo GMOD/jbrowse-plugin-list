@@ -166,6 +166,15 @@ test('a label is text to write', () => {
   ])
 })
 
+test('a legend is text for the key', () => {
+  expect(markProblems([{ site: 'A:57', legend: 'active site' }], [{}])).toEqual(
+    [],
+  )
+  expect(markProblems([{ site: 'A:57', legend: '' }], [{}])).toEqual([
+    'marks[0].legend is the text for the key, not ""',
+  ])
+})
+
 test('a 1.x surface opacity lifts, keeping the members beside it for the check to refuse', () => {
   expect(liftSurface({ opacity: 0.5 })).toEqual({
     encoding: { opacity: { value: 0.5 } },

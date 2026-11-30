@@ -94,6 +94,12 @@ export function markProblems(
             `${where}.label is the text to write, not ${JSON.stringify(mark.label)}`,
           ]
         : []),
+      ...(mark.legend !== undefined &&
+      (typeof mark.legend !== 'string' || mark.legend.trim() === '')
+        ? [
+            `${where}.legend is the text for the key, not ${JSON.stringify(mark.legend)}`,
+          ]
+        : []),
       ...encodingProblems(where, mark),
       ...(mark.mark === 'cartoon' &&
       site?.kind === 'chain' &&

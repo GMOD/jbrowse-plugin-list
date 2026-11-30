@@ -33,6 +33,7 @@ import { applyFigureStyle } from './figureStyle'
 import { makeSelectionFramer, structuresSettled } from './frameSelection'
 import loadMolstar from './loadMolstar'
 import { makeLociChannel } from './lociChannel'
+import { markLegend } from './markLegend'
 import { checkedFigureChange, checkedStoredFigure } from './markProblems'
 import { measurementNotices, syncMeasurements } from './measurements'
 import { defaultDisplayName } from './proteinViewSpec'
@@ -1210,6 +1211,13 @@ function stateModelFactory() {
                   : undefined,
             })
           : undefined
+      },
+      /**
+       * #getter
+       * The key entries of the marks that name their color with `legend`
+       */
+      get markKey() {
+        return markLegend(self.marks)
       },
       /**
        * #getter

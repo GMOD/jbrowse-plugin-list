@@ -25,14 +25,16 @@ export { RESIDUE_MARKS_TAG } from './structureCells'
  * chain's polymer, a partner protein say, in its own color; as spheres or
  * sticks a chain site takes every residue of the chain, its glycans and
  * waters included. `label` writes its text beside the site, a gene's name on
- * its chain say; `mark: 'none'` draws the label alone. markProblems checks a
- * snapshot's marks.
+ * its chain say; `mark: 'none'` draws the label alone. `legend` names the
+ * mark's color in the view's key, as "active site" for red spheres; marks with
+ * the same `legend` share one entry. markProblems checks a snapshot's marks.
  */
 export interface ResidueMark {
   site: string
   structure?: number
   mark?: 'spheres' | 'sticks' | 'cartoon' | 'none'
   label?: string
+  legend?: string
   encoding?: ConstantEncoding
 }
 

@@ -209,7 +209,8 @@ const ProteinViewHeader = observer(function ProteinViewHeader({
 }: {
   model: JBrowsePluginProteinViewModel
 }) {
-  const { alignmentStructure, showAlignment, colorKey, domainLegend } = model
+  const { alignmentStructure, showAlignment, colorKey, domainLegend, markKey } =
+    model
   return (
     <div>
       {/* The view's controls share the first structure row's line rather than
@@ -248,6 +249,9 @@ const ProteinViewHeader = observer(function ProteinViewHeader({
           entries={colorKey.entries}
           testId="structure-legend"
         />
+      ) : null}
+      {markKey.length > 0 ? (
+        <ColorKey title="Marks" entries={markKey} testId="mark-legend" />
       ) : null}
       {showAlignment && alignmentStructure?.panelAlignment ? (
         <ProteinAlignment model={alignmentStructure} />
