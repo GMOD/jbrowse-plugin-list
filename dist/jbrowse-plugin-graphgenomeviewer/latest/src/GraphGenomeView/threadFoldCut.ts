@@ -1,3 +1,4 @@
+import { ownRuns } from '@gmod/gfa-tabix'
 import { foldVariants } from '@jbrowse/bandage-core/foldVariants'
 import { walkPathName } from '@jbrowse/bandage-core/gfa/graphTables'
 import { clipToWindow } from '@jbrowse/bandage-core/layout/trimToWindow'
@@ -114,6 +115,7 @@ export function foldedRuns(
     sites,
     openSites,
     encoding,
+    ownRuns: ownRuns(runs),
   })
   return threaded.folded
     ? {

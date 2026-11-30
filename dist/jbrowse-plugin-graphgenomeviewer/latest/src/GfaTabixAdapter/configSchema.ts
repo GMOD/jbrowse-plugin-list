@@ -257,6 +257,19 @@ function gfaTabixAdapterSchema(name: string) {
       samplesTsvLocation: fileLocationSlot(''),
       /**
        * #slot
+       * A JSON file naming each haplotype's RepeatMasker alignments, `{
+       * "source": "HPRC release 2 RepeatMasker", "haplotypes": { "HG01109#1": {
+       * "assembly": "GCA_018504645.2", "repeats": "<url>.rmsk.bed.gz", "index":
+       * "<url>.rmsk.bed.gz.csi" } } }`, as `scripts/build-assembly-repeats.ts`
+       * writes it: a bgzipped BED4 per haplotype, one row per alignment named
+       * `family#class`, on the contigs as the walk file names them. With
+       * "Repeat names" on, a collapsed site is named by the family covering
+       * more than half of one haplotype's own sequence there; a haplotype the
+       * file lacks is not named.
+       */
+      assemblyRepeatsLocation: fileLocationSlot(''),
+      /**
+       * #slot
        * Maps a JBrowse assembly name to its PanSN sample prefix in the graph, for
        * when they differ. Defaults to identity: the assembly name is assumed to be
        * the PanSN sample name, and a graph whose stable names are bare (minigraph

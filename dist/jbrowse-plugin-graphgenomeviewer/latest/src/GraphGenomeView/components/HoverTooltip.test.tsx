@@ -356,6 +356,7 @@ const foldedModel = (
     },
     notLoadedNames: new Set(),
     walkLabel: (name: string) => name,
+    siteNameLines: () => [],
     ...rest,
   }) as unknown as GraphPaneModel
 
@@ -413,6 +414,42 @@ test("a folded node's hover states its length and span, how many haplotypes walk
     'GRCh38, HG00097#1, HG002#1, HG002#2, HG005#1, HG005#2',
   ])
   expect(container.textContent).not.toMatch(/a~c|rank|folded into it|depth/)
+})
+
+test("a named site's hover ends with its name's lines, after what the fold says of it", () => {
+  const node = {
+    id: 's+',
+    name: 's',
+    length: 2921,
+    depth: 1,
+    walkedBy: ['HG00642#2'],
+  }
+  const lines = [
+    'RepeatMasker: SVA_F, Retroposon/SVA',
+    "2,521 of HG00642#2's 2,921 bp",
+    'HG00642#2#CM086618.1:26,051,785-26,054,705',
+    'Assembly GCA_042028155.1',
+    'Other haplotypes here are not named',
+  ]
+  const { container } = render(
+    <HoverTooltip
+      model={foldedModel(
+        node,
+        [node, ...flanks],
+        [
+          {
+            name: 'HG00642#2#c',
+            nodeIds: ['s+'],
+            count: 1,
+            members: ['HG00642#2#c'],
+          },
+        ],
+        { siteNameLines: (id: string) => (id === 's+' ? lines : []) },
+      )}
+      chip={undefined}
+    />,
+  )
+  expect(tipLines(container).slice(-lines.length)).toEqual(lines)
 })
 
 // a folded reference node at the first or last base the fold read stops where

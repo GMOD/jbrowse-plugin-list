@@ -181,6 +181,9 @@ export const withSettingActions = withTubeMapViews
         },
       })
     },
+    setRepeatNames(on: boolean) {
+      self.repeatNames = on
+    },
     // length ticks on or off, keeping the site's band
     setLengthTicks(on: boolean) {
       const { ticks: _ticks, ...band } = self.chosenSite

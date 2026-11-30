@@ -33,6 +33,7 @@ import {
 import { pushLaunchItem } from '../../launchFromGraph/pushLaunchItem'
 import { launchableSyntenyTracks } from '../../launchFromGraph/syntenyTracks'
 import { LINKS_DRAWN, LINKS_DRAWN_LABEL } from '../../linksDrawn'
+import { REPEAT_NAMES_LABEL } from '../../repeatNames/repeatNames'
 import {
   BANDS,
   BAND_LABEL,
@@ -620,6 +621,19 @@ export const withLaunchActions = withRenderingActions
                 'A tick across a collapsed site at each length its haplotypes have',
               onClick: () => {
                 self.setLengthTicks(!self.chosenSite.ticks)
+              },
+            },
+            {
+              type: 'checkbox' as const,
+              label: REPEAT_NAMES_LABEL,
+              checked: self.repeatNames,
+              disabled: !self.modeDrawsNodes,
+              disabledHelpText:
+                'This layout draws each haplotype as its own path',
+              helpText:
+                "Name a collapsed site by the RepeatMasker family covering more than half of one haplotype's own sequence there",
+              onClick: () => {
+                self.setRepeatNames(!self.repeatNames)
               },
             },
           ]

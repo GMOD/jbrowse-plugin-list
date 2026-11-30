@@ -5,6 +5,7 @@ import BubbleChartIcon from '@mui/icons-material/BubbleChart'
 import GbzBaseSyntenyAdapterF from './GbzBaseSyntenyAdapter/index'
 import GetGraphHaplotypes from './GetGraphHaplotypes'
 import GetGraphReads from './GetGraphReads'
+import GetRepeatNames from './GetRepeatNames'
 import GetSubgraph from './GetSubgraph'
 import GfaTabixAdapterF from './GfaTabixAdapter/index'
 import GfaWalksFormsMenuF, {
@@ -50,6 +51,7 @@ export default class GraphGenomeViewPlugin extends Plugin {
     pluginManager.addRpcMethod(() => new GraphComputeLayout(pluginManager))
     pluginManager.addRpcMethod(() => new GetSubgraph(pluginManager))
     pluginManager.addRpcMethod(() => new GetGraphReads(pluginManager))
+    pluginManager.addRpcMethod(() => new GetRepeatNames(pluginManager))
     pluginManager.addRpcMethod(() => new GetGraphHaplotypes(pluginManager))
   }
 

@@ -416,7 +416,11 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             extraTerminal: false,
             fetchCanceled: self.loadCanceled,
           },
-          () => !self.isLoading && self.hasGraph && !!self.layoutResult,
+          () =>
+            !self.isLoading &&
+            self.hasGraph &&
+            !!self.layoutResult &&
+            self.repeatNamesSettled,
         )
       },
     }))

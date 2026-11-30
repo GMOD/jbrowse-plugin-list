@@ -1,0 +1,141 @@
+{
+  "lines": [
+    "HG00097#1#JBIRDD010000043.1\t101149344\t101150553\t(TGGTGA)n#Simple_repeat",
+    "HG00097#1#JBIRDD010000043.1\t101150553\t101150935\tMSTA#LTR/ERVL-MaLR",
+    "HG00128#2#CM090105.1\t57476637\t57476946\tMER2B#DNA/TcMar-Tigger",
+    "HG00128#2#CM090105.1\t57476946\t57476987\t(AATATA)n#Simple_repeat",
+    "HG00128#2#CM090105.1\t57477022\t57477278\tL1M5#LINE/L1",
+    "HG00128#2#CM090105.1\t57477291\t57477556\tAluSx1#SINE/Alu",
+    "HG00128#2#CM090105.1\t57477612\t57477639\tGA-rich#Low_complexity",
+    "HG00128#2#CM090105.1\t57478855\t57479333\tMLT1D#LTR/ERVL-MaLR",
+    "HG00128#2#CM090105.1\t57479374\t57479528\tAluSg4#SINE/Alu",
+    "HG00128#2#CM090105.1\t57479544\t57479691\tLTR33A#LTR/ERVL",
+    "HG00128#2#CM090105.1\t57479963\t57479999\tGA-rich#Low_complexity",
+    "HG00642#2#CM086618.1\t26051610\t26051790\tAluSx#SINE/Alu",
+    "HG00642#2#CM086618.1\t26051793\t26054314\tSVA_F#Retroposon/SVA",
+    "HG00642#2#CM086618.1\t26054314\t26054695\t(GGGAGA)n#Simple_repeat",
+    "HG00642#2#CM086618.1\t26054697\t26054830\tAluSp#SINE/Alu"
+  ],
+  "rows": [
+    {
+      "name": "AluSx#SINE/Alu",
+      "uniqueId": "x-93210",
+      "start": 26051610,
+      "end": 26051790,
+      "strand": 0,
+      "refName": "HG00642#2#CM086618.1"
+    },
+    {
+      "name": "SVA_F#Retroposon/SVA",
+      "uniqueId": "x-93264",
+      "start": 26051793,
+      "end": 26054314,
+      "strand": 0,
+      "refName": "HG00642#2#CM086618.1"
+    },
+    {
+      "name": "(GGGAGA)n#Simple_repeat",
+      "uniqueId": "x-93324",
+      "start": 26054314,
+      "end": 26054695,
+      "strand": 0,
+      "refName": "HG00642#2#CM086618.1"
+    },
+    {
+      "name": "AluSp#SINE/Alu",
+      "uniqueId": "x-93387",
+      "start": 26054697,
+      "end": 26054830,
+      "strand": 0,
+      "refName": "HG00642#2#CM086618.1"
+    },
+    {
+      "name": "(TGGTGA)n#Simple_repeat",
+      "uniqueId": "x-92546",
+      "start": 101149344,
+      "end": 101150553,
+      "strand": 0,
+      "refName": "HG00097#1#JBIRDD010000043.1"
+    },
+    {
+      "name": "MSTA#LTR/ERVL-MaLR",
+      "uniqueId": "x-92618",
+      "start": 101150553,
+      "end": 101150935,
+      "strand": 0,
+      "refName": "HG00097#1#JBIRDD010000043.1"
+    },
+    {
+      "name": "MER2B#DNA/TcMar-Tigger",
+      "uniqueId": "x-92685",
+      "start": 57476637,
+      "end": 57476946,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "(AATATA)n#Simple_repeat",
+      "uniqueId": "x-92747",
+      "start": 57476946,
+      "end": 57476987,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "L1M5#LINE/L1",
+      "uniqueId": "x-92810",
+      "start": 57477022,
+      "end": 57477278,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "AluSx1#SINE/Alu",
+      "uniqueId": "x-92862",
+      "start": 57477291,
+      "end": 57477556,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "GA-rich#Low_complexity",
+      "uniqueId": "x-92917",
+      "start": 57477612,
+      "end": 57477639,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "MLT1D#LTR/ERVL-MaLR",
+      "uniqueId": "x-92979",
+      "start": 57478855,
+      "end": 57479333,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "AluSg4#SINE/Alu",
+      "uniqueId": "x-93038",
+      "start": 57479374,
+      "end": 57479528,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "LTR33A#LTR/ERVL",
+      "uniqueId": "x-93093",
+      "start": 57479544,
+      "end": 57479691,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    },
+    {
+      "name": "GA-rich#Low_complexity",
+      "uniqueId": "x-93148",
+      "start": 57479963,
+      "end": 57479999,
+      "strand": 0,
+      "refName": "HG00128#2#CM090105.1"
+    }
+  ]
+}

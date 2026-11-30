@@ -62,7 +62,11 @@ function foldedNodeTip(
 ) {
   const graph = model.graph
   const [head, ...lines] = graph
-    ? [foldedNodeTitle(graph, node), ...foldedNodeLines(graph, node)]
+    ? [
+        foldedNodeTitle(graph, node),
+        ...foldedNodeLines(graph, node),
+        ...model.siteNameLines(node.id),
+      ]
     : []
   return graph ? (
     <>

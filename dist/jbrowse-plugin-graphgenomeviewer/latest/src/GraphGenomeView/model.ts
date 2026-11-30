@@ -1,5 +1,6 @@
 import { sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
+import { nodeLabelBudget } from '@jbrowse/bandage-core/graphLabels'
 import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
@@ -8,7 +9,12 @@ import { geometryFold } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { foldedSiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import { keyedView } from '@jbrowse/bandage-core/viewport'
 import { getRpcSessionId, getSession } from '@jbrowse/core/util'
-import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
+import {
+  addDisposer,
+  flow,
+  isAlive,
+  toGenerator,
+} from '@jbrowse/mobx-state-tree'
 import { computed, reaction, untracked } from 'mobx'
 
 import {
@@ -18,11 +24,24 @@ import {
   walkIndexed,
 } from '../graphTrackConfig'
 import { canonicalAssemblyName } from '../launchFromGraph/launchFromGraph'
+import {
+  REPEAT_NAMES_STOPPED,
+  ledgerAfter,
+  mayAsk,
+  repeatReadKey,
+  siteNameCarriers,
+  siteNamesOf,
+} from '../repeatNames/repeatNames'
 import { withLaunchActions } from './pane/launchActions'
 import { VIEWPORT_DEBOUNCE_MS, sameBounds } from './pane/paneBase'
 
 import type { SubgraphCutOptions, SubgraphRegion } from '../GetSubgraph'
 import type { PaneLayout } from './tubeMapPanels'
+import type { SiteName } from '../repeatNames/repeatNames'
+import type {
+  CarrierStretch,
+  RepeatNameResult,
+} from '../repeatNames/sourceNames'
 import type { GraphKey, GraphKeyEntry } from '@jbrowse/bandage-core/graphKey'
 import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
@@ -214,6 +233,38 @@ export const GraphPane = withLaunchActions
       },
     }
   })
+  // The named sites: each site of the graph on screen whose chip carrier's
+  // stretch this pane has read a name for, joined by that read, so a name
+  // read for a cut that is gone names only a site of the same stretch
+  .views(self => ({
+    get repeatNameAdapterKey() {
+      const adapter = self.sourceAdapter
+      return adapter ? JSON.stringify(adapter) : undefined
+    },
+    get repeatNameHaplotypes() {
+      const named = self.namedHaplotypes
+      return named && named.adapter === this.repeatNameAdapterKey
+        ? named.haplotypes
+        : undefined
+    },
+    get siteNames() {
+      const haplotypes = this.repeatNameHaplotypes
+      const graph = self.graph
+      return self.repeatNames && haplotypes && graph
+        ? siteNamesOf(graph, haplotypes, self.repeatNameLedger.names)
+        : new Map<string, SiteName>()
+    },
+    // the named sites' chips, which their size labels try before the length
+    get nodeNames() {
+      const named = this.siteNames
+      return named.size > 0
+        ? new Map([...named].map(([id, { chip }]) => [id, chip]))
+        : undefined
+    },
+    siteNameLines(id: string) {
+      return this.siteNames.get(id)?.lines ?? []
+    },
+  }))
   // The labels, placed once the frame is settled (labelFrameSettled). Under
   // a key in a band above the drawing they keep out of that band, where
   // bandage-core would keep them out of a column the key does not take.
@@ -236,6 +287,143 @@ export const GraphPane = withLaunchActions
         : NO_LABELS
     },
   }))
+  // What "Repeat names" asks for: the sites whose lengths are placed, at most
+  // a pane's ration of node labels, not yet read, of a file that has not
+  // failed, until three files fail in a row
+  .views(self => ({
+    get repeatNamesWanted() {
+      const haplotypes = self.repeatNameHaplotypes
+      const graph = self.graph
+      const ledger = self.repeatNameLedger
+      return self.repeatNames && haplotypes && graph && self.modeDrawsNodes
+        ? siteNameCarriers(
+            graph,
+            self.overlayLabels.sizes.map(label => label.node),
+            haplotypes,
+            nodeLabelBudget(self.paneWidth, self.canvasHeight),
+          ).filter(
+            ({ carrier, named }) =>
+              mayAsk(ledger, named.repeats) &&
+              !ledger.names.has(repeatReadKey(named.repeats, carrier)),
+          )
+        : []
+    },
+    // whether every name the drawing asks for has been answered or given up
+    get repeatNamesSettled() {
+      return (
+        !self.repeatNames ||
+        self.repeatNameAdapterKey === undefined ||
+        self.repeatNameLedger.stopped ||
+        (self.namedHaplotypes?.adapter === self.repeatNameAdapterKey &&
+          !self.repeatNamesAsking &&
+          this.repeatNamesWanted.length === 0)
+      )
+    },
+  }))
+  // One request at a time: first which haplotypes the source track's adapter
+  // names, then each wanted site's stretch. Each answer is kept by what was
+  // read; an aborted request keeps nothing.
+  .actions(self => {
+    let controller = new AbortController()
+    let again = false
+
+    function* ask(
+      adapterConfig: Record<string, unknown>,
+      reads: CarrierStretch[],
+      signal: AbortSignal,
+    ) {
+      try {
+        return yield* toGenerator(
+          getSession(self).rpcManager.call(
+            getRpcSessionId(self),
+            'GetRepeatNames',
+            // eslint-disable-next-line no-restricted-syntax -- a background read for labels already placed, which has no status line; the pane's belongs to the cut
+            { adapterConfig, reads, signal },
+          ),
+        )
+      } catch {
+        return signal.aborted
+          ? undefined
+          : {
+              haplotypes: undefined,
+              names: reads.map((): RepeatNameResult => ({ kind: 'failed' })),
+            }
+      }
+    }
+
+    function* askAll(signal: AbortSignal) {
+      const adapterConfig = self.sourceAdapter
+      const adapter = self.repeatNameAdapterKey
+      if (self.repeatNames && adapterConfig && adapter !== undefined) {
+        if (self.namedHaplotypes?.adapter !== adapter) {
+          const answer = yield* ask(adapterConfig, [], signal)
+          if (answer && isAlive(self)) {
+            self.namedHaplotypes = { adapter, haplotypes: answer.haplotypes }
+          }
+        }
+        let [next] = isAlive(self) ? self.repeatNamesWanted : []
+        while (next && !signal.aborted) {
+          const { carrier, named } = next
+          const answer = yield* ask(
+            adapterConfig,
+            [{ path: carrier.path, start: carrier.start, bp: carrier.bp }],
+            signal,
+          )
+          const result = answer?.names[0]
+          if (result && isAlive(self)) {
+            const ledger = ledgerAfter(
+              self.repeatNameLedger,
+              named.repeats,
+              repeatReadKey(named.repeats, carrier),
+              result,
+            )
+            if (ledger.stopped && !self.repeatNameLedger.stopped) {
+              getSession(self).notify(REPEAT_NAMES_STOPPED, 'warning')
+            }
+            self.repeatNameLedger = ledger
+          }
+          ;[next] = result && isAlive(self) ? self.repeatNamesWanted : []
+        }
+      }
+    }
+
+    const loadRepeatNames = flow(function* () {
+      if (self.repeatNamesAsking) {
+        again = true
+      } else {
+        self.repeatNamesAsking = true
+        const { signal } = controller
+        try {
+          again = true
+          while (again && !signal.aborted && isAlive(self)) {
+            again = false
+            yield* askAll(signal)
+          }
+        } finally {
+          if (isAlive(self)) {
+            self.repeatNamesAsking = false
+          }
+        }
+        if (
+          signal.aborted &&
+          isAlive(self) &&
+          (again || !self.repeatNamesSettled)
+        ) {
+          again = false
+          void loadRepeatNames()
+        }
+      }
+    })
+
+    return {
+      loadRepeatNames,
+      // a new cut stops the request under way, for thrift
+      abortRepeatNames() {
+        controller.abort()
+        controller = new AbortController()
+      },
+    }
+  })
   .views(self => ({
     // the config's defaultHaplotypes, which a cut is for until the user
     // picks others
@@ -366,6 +554,43 @@ export const GraphPane = withLaunchActions
             // added, which would drop and re-read the names
             equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
             name: 'GraphHaplotypeNames',
+          },
+        ),
+      )
+      // "Repeat names" asks once the view is still and the lengths placed,
+      // and a new cut stops what it was asking
+      addDisposer(
+        self,
+        reaction(
+          () => self.graph,
+          () => {
+            self.abortRepeatNames()
+          },
+          { name: 'GraphRepeatNamesAbort' },
+        ),
+      )
+      addDisposer(
+        self,
+        reaction(
+          () =>
+            self.repeatNames && self.repeatNameAdapterKey !== undefined
+              ? JSON.stringify([
+                  self.repeatNameHaplotypes !== undefined,
+                  self.namedHaplotypes?.adapter === self.repeatNameAdapterKey,
+                  self.repeatNamesWanted.map(({ carrier, named }) =>
+                    repeatReadKey(named.repeats, carrier),
+                  ),
+                ])
+              : undefined,
+          wanted => {
+            if (wanted !== undefined) {
+              void self.loadRepeatNames()
+            }
+          },
+          {
+            delay: VIEWPORT_DEBOUNCE_MS,
+            fireImmediately: true,
+            name: 'GraphRepeatNames',
           },
         ),
       )

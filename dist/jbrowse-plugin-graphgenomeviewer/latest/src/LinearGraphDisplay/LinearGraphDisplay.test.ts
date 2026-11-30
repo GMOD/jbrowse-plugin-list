@@ -537,7 +537,7 @@ function createEnvironment({
         signal?: AbortSignal
         adapterConfig?: { type?: string }
       },
-    ) => {
+    ): Promise<unknown> => {
       if (
         method === 'GetSubgraph' &&
         args.adapterConfig?.type === 'GbzBaseSyntenyAdapter' &&
@@ -4220,4 +4220,41 @@ test('while a morph slides a re-cut in, the labels wait and the key holds the fr
   pane.setMorphing(false)
   expect(pane.labelFrameSettled).toBe(true)
   expect(pane.graphKey.map(s => s.id)).toContain('too-small')
+})
+
+test('with Repeat names on, an SVG export waits for the names request to settle, answered or failed', async () => {
+  const { pane, rpcCall } = await shownGraph()
+  const answer = rpcCall.getMockImplementation()
+  let release = () => {}
+  rpcCall.mockImplementation((sid, method, args) =>
+    method === 'GetRepeatNames'
+      ? new Promise(resolve => {
+          release = () => {
+            resolve({ haplotypes: undefined, names: [] })
+          }
+        })
+      : (answer?.(sid, method, args) ?? Promise.reject(new Error(method))),
+  )
+  expect(pane.svgReady).toBe(true)
+  pane.setRepeatNames(true)
+  expect(pane.svgReady).toBe(false)
+  await vi.waitFor(() => {
+    expect(rpcCall.mock.calls.map(([, method]) => method)).toContain(
+      'GetRepeatNames',
+    )
+  })
+  expect(pane.svgReady).toBe(false)
+  release()
+  await vi.waitFor(() => {
+    expect(pane.svgReady).toBe(true)
+  })
+  const failed = await shownGraph()
+  failed.pane.setRepeatNames(true)
+  expect(failed.pane.svgReady).toBe(false)
+  await vi.waitFor(() => {
+    expect(failed.pane.svgReady).toBe(true)
+  })
+  expect(failed.rpcCall.mock.calls.map(([, method]) => method)).toContain(
+    'GetRepeatNames',
+  )
 })

@@ -11,11 +11,13 @@ import {
   SEGMENTS_SUFFIX,
   locationName,
 } from '../../locationName.ts'
+import { EMPTY_LEDGER } from '../../repeatNames/repeatNames'
 import { lenientOptionalEnum } from '../lenientEnum'
 
 import type { MorphEntering } from './morph'
 import type { SubgraphRegion } from '../../GetSubgraph'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
+import type { NamedHaplotype } from '../../repeatNames/sourceNames'
 import type { RepeatArray } from '../repeats/repeatFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { SampleRow } from '../walkRowGroups'
@@ -346,6 +348,10 @@ export const paneBase = types
         types.frozen<{ leaves: number; rejoins: number }[]>(),
         [],
       ),
+      // whether a collapsed site's length names the RepeatMasker family of
+      // one haplotype's own sequence there, which the source track's adapter
+      // reads (GetRepeatNames)
+      repeatNames: types.optional(types.boolean, false),
     }),
   )
   .volatile(() => ({
@@ -424,6 +430,18 @@ export const paneBase = types
     walkRowSampleTable: undefined as SampleRow[] | undefined,
     // the tandem repeat arrays over the cut window, from the repeat track
     repeatArrays: undefined as RepeatArray[] | undefined,
+    // the haplotypes the source track's adapter names, for the adapter
+    // config they were asked of; undefined where it names none
+    namedHaplotypes: undefined as
+      | {
+          adapter: string
+          haplotypes: Readonly<Record<string, NamedHaplotype>> | undefined
+        }
+      | undefined,
+    // what this pane has read of repeat names, by read, kept across cuts
+    repeatNameLedger: EMPTY_LEDGER,
+    // whether a repeat names request is under way
+    repeatNamesAsking: false,
     // the layout mode the drawing was last laid out for, so a change from the
     // menu is not laid out a second time by the reaction that catches the rest
     handledLayoutMode: undefined as LayoutModeValue | undefined,
