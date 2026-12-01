@@ -82,7 +82,7 @@ import { BANDS, SITES } from '../sitesDrawn'
 import type { LinearGraphDisplayModel } from './model'
 import type { SubgraphRegion, SubgraphTier } from '../GetSubgraph'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
-import type { Renderer } from '@jbrowse/bandage-core/renderer/types'
+import type { NodeStroke, Renderer } from '@jbrowse/bandage-core/renderer/types'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { Instance } from '@jbrowse/mobx-state-tree'
 
@@ -3364,18 +3364,19 @@ test('the SVG export greys what lies outside an open bubble, as the screen does'
 const offReference = (pane: LinearGraphDisplayModel) =>
   pane.graph!.nodes.filter(n => (n.stable?.rank ?? 0) > 0)
 
-test('variants under ten pixels of the zoom fold into the reference, and zooming in shows them', async () => {
+test('variants under ten pixels of the zoom fold into the reference with no key line, and zooming in shows them', async () => {
   const { view, pane, cuts } = await shownGraph()
   // 60 bp per pixel folds the synthetic graph's 100 bp alleles
   expect(offReference(pane)).toEqual([])
-  expect(pane.foldNote).toBe('variants under 600 bp folded into the reference')
+  expect(pane.foldedBelowBp).toBe(600)
+  expect(pane.foldNote).toBeUndefined()
   // inside the cut's margins, but the fold it asks for is a hundredth
   view.zoomTo(600 / WIDTH_PX)
   view.scrollTo(1_030_000 / view.bpPerPx)
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(2)
   expect(offReference(pane).length).toBeGreaterThan(0)
-  expect(pane.foldNote).toBe('variants under 6 bp folded into the reference')
+  expect(pane.foldedBelowBp).toBe(6)
 })
 
 test('a folded drawing is clipped to the region it was cut for', async () => {
@@ -3389,23 +3390,16 @@ test('a folded drawing is clipped to the region it was cut for', async () => {
   }
 })
 
-// "variants under 600 bp folded into the reference" was false of a thread
-// fold, which draws a run off the reference of any size that rejoins it after
-// a step under the fold's bp; core's key says what it does not draw
-test('a graph with walks folds to threads at a zoom that folds one, and core says what it folded', async () => {
+test('a graph with walks folds to threads at a zoom that folds one, and no key line says what it folded', async () => {
   const { pane } = await shownGraph({ paths: true })
   expect(offReference(pane)).toHaveLength(0)
   expect(pane.graph!.threadFold).toMatchObject({ haplotypes: 2, walks: 2 })
   expect(pane.graph!.paths!.map(p => p.count)).toEqual([1, 1])
   expect(pane.foldNote).toBeUndefined()
   expect(
-    pane.graphKey
-      .find(section => section.id === 'too-small')
-      ?.entries.find(entry => entry.key === 'thread-fold')?.text,
-  ).toMatch(
-    /^not drawn: sequence under [\d,]+ bp that a haplotype adds, skips or inverts before rejoining .+$/,
-  )
-  expect(pane.foldRefusalNote).toBeUndefined()
+    pane.graphKey.flatMap(s => s.entries.map(e => e.text)),
+  ).not.toContainEqual(expect.stringMatching(/not drawn/))
+  expect(pane.foldRefusal).toBeUndefined()
 })
 
 test("a fold to threads keeps the cut's walks in the pickers, and a layout that draws each walk cuts again unfolded until one that draws nodes cuts again folded, a pick made between lighting its thread", async () => {
@@ -3456,19 +3450,18 @@ test('a reference picked on a folded graph folds the cut again on it, its walks 
   pane.setReferencePath(REF)
   await wait(SETTLE_MS)
   expect(pane.graph!.threadFold).toBeUndefined()
-  expect(pane.foldRefusalNote).toMatch(/passes 1 nodes of the graph/)
+  expect(pane.foldRefusal).toMatch(/passes 1 nodes of the graph/)
 })
 
 test('a reference that passes no node twice folds a graph whose first reference did, and its refusal goes with it', async () => {
   const { pane } = await shownGraph({ paths: 'repathable' })
   expect(pane.graph!.threadFold).toBeUndefined()
-  expect(pane.foldRefusalNote).toMatch(/^walks not folded to this zoom: /)
+  expect(pane.foldRefusal).toBeDefined()
   expect(pane.walksStayWhole(pane.cutFoldBp!)).toBe(true)
   pane.setReferencePath('HG1')
   await wait(SETTLE_MS)
   expect(pane.graph!.threadFold).toBeDefined()
   expect(pane.foldRefusal).toBeUndefined()
-  expect(pane.foldRefusalNote).toBeUndefined()
   expect(pane.walksStayWhole(pane.cutFoldBp!)).toBe(false)
 })
 
@@ -3517,12 +3510,15 @@ test("a never-folded graph's nodes are hit as wide as they are drawn, whatever w
   expect(pane.nodeInk.halfWidthPx(id)).toBe(inkWith(0))
 })
 
-test('a graph with walks that graph-fold refuses is drawn whole, and the legend says why', async () => {
+test('a graph with walks that graph-fold refuses is drawn whole, with no key line for the refusal', async () => {
   const { pane } = await shownGraph({ paths: 'unfoldable' })
   expect(offReference(pane).length).toBeGreaterThan(0)
   expect(pane.graph!.threadFold).toBeUndefined()
   expect(pane.foldNote).toBeUndefined()
-  expect(pane.foldRefusalNote).toMatch(/^walks not folded to this zoom: /)
+  expect(pane.foldRefusal).toBeDefined()
+  expect(
+    legendSections(pane).flatMap(s => s.rows.map(r => r.label)),
+  ).not.toContainEqual(expect.stringMatching(/not folded/))
 })
 
 test('a graph with walks is drawn whole under the size walks fold from', async () => {
@@ -3535,7 +3531,7 @@ test('a graph with walks is drawn whole under the size walks fold from', async (
   expect(pane.graph!.paths).toHaveLength(2)
   expect(pane.graph!.threadFold).toBeUndefined()
   expect(pane.foldNote).toBeUndefined()
-  expect(pane.foldRefusalNote).toBeUndefined()
+  expect(pane.foldRefusal).toBeUndefined()
 })
 
 test('a force drawing is placed by its window alone: a pan only slides it, a zoom magnifies it before the next cut lands, and no screen map of the last frame stands in', async () => {
@@ -4189,37 +4185,29 @@ test('a pan past a held cut morphs into the fresh layout of the new cut: its fir
 test('while a morph slides a re-cut in, the labels wait and the key holds the frame before it', async () => {
   const { pane } = await forceGraph()
   expect(pane.labelFrameSettled).toBe(true)
-  expect(pane.graphKey.map(s => s.id)).not.toContain('too-small')
-  const node = pane.graph!.nodes.find(
-    n =>
-      n.stable?.rank === 0 &&
-      n.stable.start <= LOOP_BP &&
-      LOOP_BP < n.stable.start + n.length,
-  )!.id
+  expect(pane.graphKey.map(s => s.id)).not.toContain('not-shown')
   pane.setMorphing(true)
   expect(pane.labelFrameSettled).toBe(false)
   const { batch, view } = pane.buildDrawing(undefined, false)!
-  const site = {
-    nodes: [node],
-    edges: [],
-    refName: REF,
-    start: LOOP_BP,
-    end: LOOP_BP,
-    bp: 1,
-    x: (view.bounds.minX + view.bounds.maxX) / 2,
-    y: (view.bounds.minY + view.bounds.maxY) / 2,
-    count: 1,
-    total: 2,
+  const x = (view.bounds.minX + view.bounds.maxX) / 2
+  const y = (view.bounds.minY + view.bounds.maxY) / 2
+  const hollow: NodeStroke = {
+    ...batch.nodeStrokes[0]!,
+    points: [
+      { x, y },
+      { x: x + 1, y },
+    ],
+    placeholder: true,
   }
   pane.setGeometryMetrics(
     0,
-    { ...batch, collapsed: { ...NO_FOLD, sites: [site] } },
+    { ...batch, nodeStrokes: [...batch.nodeStrokes, hollow] },
     view,
   )
-  expect(pane.graphKey.map(s => s.id)).not.toContain('too-small')
+  expect(pane.graphKey.map(s => s.id)).not.toContain('not-shown')
   pane.setMorphing(false)
   expect(pane.labelFrameSettled).toBe(true)
-  expect(pane.graphKey.map(s => s.id)).toContain('too-small')
+  expect(pane.graphKey.map(s => s.id)).toContain('not-shown')
 })
 
 test('with Repeat names on, an SVG export waits for the names request to settle, answered or failed', async () => {

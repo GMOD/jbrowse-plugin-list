@@ -4,7 +4,6 @@ import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilde
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
 
 import {
-  facetKeyRows,
   legendSections,
   rowPitch,
   swatchHeight,
@@ -207,29 +206,6 @@ test("a lifted lane's heads are keyed with a swatch of the lane and its head", (
   }
 })
 
-test("the key, and a faceted pane's key line, end with what the drawing folds and the bp it folds under", () => {
-  const marks = {
-    ...MARKS,
-    foldedNodes: new Set(Array.from({ length: 38 }, (_, i) => `n${i}`)),
-    foldedSkips: new Set([1, 2, 3, 4]),
-    foldedUnderBp: 19,
-  }
-  const line = '38 nodes and 4 skips under 19 bp not drawn'
-  const model = keyModel(DEPTHS, { marks })
-  expect(
-    legendSections(model)
-      .at(-1)!
-      .rows.map(r => r.label),
-  ).toEqual([line])
-  const faceted = Object.assign(keyModel(DEPTHS, { marks }), {
-    facetPanels: [],
-  })
-  expect(facetKeyRows(faceted).map(r => r.label)).toContain(line)
-  expect(
-    legendSections(keyModel(DEPTHS)).flatMap(s => s.rows.map(r => r.label)),
-  ).not.toContainEqual(expect.stringMatching(/not drawn/))
-})
-
 test("a walk row key's hollow bar keeps its rim round its fill", () => {
   expect(
     walkRowSwatch({
@@ -287,10 +263,9 @@ test('a strip of several walks keys its grey in the colour of a row that breaks'
     ],
   })
   expect(rows?.map(r => r.label)).toEqual([
-    'reference each walk passes through',
     'grey where a walk does not pass through',
   ])
-  const swatch = rows?.[1]?.swatch
+  const swatch = rows?.[0]?.swatch
   expect(
     swatch?.kind === 'bands' ? swatch.bands[0]?.map(s => s.color) : undefined,
   ).toEqual([
@@ -301,6 +276,22 @@ test('a strip of several walks keys its grey in the colour of a row that breaks'
     'blue',
     'blue',
   ])
+})
+
+// the strip in the ramp's colours repeated the Color group's "position on"
+// rainbow as "reference"
+test('a strip in the reference ramp keys no row of its own, its grey still keyed', () => {
+  const rows = stripLegend({
+    referenceRamp: { start: 0, span: 100, midpoints: new Map() },
+    referenceStripBlocks: [{ colors: ['red'] }],
+  })
+  expect(rows?.map(r => r.label)).toEqual(['reference outside the open bubble'])
+  expect(
+    stripLegend({
+      referenceRamp: { start: 0, span: 100, midpoints: new Map() },
+      referenceStripFaded: false,
+    }),
+  ).toBeUndefined()
 })
 
 test('a strip with no walk lifted keys its grey as outside the open bubble', () => {

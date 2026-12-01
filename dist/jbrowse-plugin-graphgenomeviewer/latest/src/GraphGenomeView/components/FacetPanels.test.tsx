@@ -38,19 +38,19 @@ vi.stubGlobal(
   },
 )
 
-// force_kiv2_facet's key line, at that figure's width
+// a faceted key line of force_kiv2_facet's kind, longer than one row at that
+// figure's width
 const KIV2_FACET_KEY = [
-  ['thread-lane', 'a lane is the haplotypes that take one drawn route'],
   ['lift-faded', 'other haplotypes'],
-  ['length-label', 'length: sequence off GRCh38 chr6'],
+  ['lift-off', 'off GRCh38 chr6: sequence not compared'],
+  ['deletion', 'skips GRCh38 chr6 sequence'],
+  ['site-pale', 'not every haplotype this long'],
+  ['site-tick', 'tick: a length, within 334 bp'],
+  ['exon', 'exon, from NCBI RefSeq genes (hg38)'],
   [
-    'fold',
-    'not drawn: sequence under 334 bp that a haplotype adds, skips or inverts before rejoining GRCh38 chr6',
+    'absent',
+    'of 9 haplotypes, 2 have no step on GRCh38 chr6 here and 3 have no walk here',
   ],
-  ['band', 'band: one site, several lengths'],
-  ['pale', 'pale: not every haplotype this long'],
-  ['off', 'off GRCh38 chr6: sequence not compared'],
-  ['range', 'range: shortest to longest'],
 ].map(([key, label]) => ({ key: key!, label: label! }))
 const KIV2_FACET_WIDTH = 1396
 

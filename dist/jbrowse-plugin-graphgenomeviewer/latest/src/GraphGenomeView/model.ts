@@ -5,7 +5,6 @@ import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
-import { geometryFold } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { foldedSiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import { keyedView } from '@jbrowse/bandage-core/viewport'
 import { getRpcSessionId, getSession } from '@jbrowse/core/util'
@@ -128,9 +127,8 @@ export const GraphPane = withLaunchActions
         : this.liveKeyView
     },
   }))
-  // The batch the key reads: the drawing settled on this layout, or ahead of
-  // its first build what that build will fold, which can be the key's widest
-  // row, so the key is measured and the fit made beside it before the build
+  // The batch the key reads: the drawing settled on this layout, and none
+  // ahead of its first build, so no mark of the last layout is keyed
   .views(self => ({
     get keyBatch() {
       const options =
@@ -143,9 +141,7 @@ export const GraphPane = withLaunchActions
               self.effectiveDrawPaths,
               self.buildView,
             )
-      return options
-        ? { edgeCurves: [], nodeStrokes: [], collapsed: geometryFold(options) }
-        : self.settledBatch
+      return options ? { edgeCurves: [], nodeStrokes: [] } : self.settledBatch
     },
   }))
   // bandage-core's key for the graph on screen, which the legend and the
@@ -170,7 +166,6 @@ export const GraphPane = withLaunchActions
               edgeWidth: self.linkWidth,
               connectorThickness: self.connectorThickness,
               drawsNodes: self.drawsNodes,
-              lengthLabels: self.layerSet.has('lengths'),
               haplotypes: askedPrefixes(
                 self.sourceAdapter,
                 self.graphHaplotypes,

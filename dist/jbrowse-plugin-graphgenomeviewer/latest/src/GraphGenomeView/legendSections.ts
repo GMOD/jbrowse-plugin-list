@@ -26,7 +26,6 @@ import {
   FORWARD_READ_COLORS,
   REVERSE_READ_COLORS,
 } from '@jbrowse/bandage-core/tubeMap/reads'
-import { encodingStops } from '@jbrowse/bandage-core/walkEncoding'
 
 import { CALL_TOLERANCE } from './repeats/walkCalls'
 import { PANEL_REFERENCE_TUBE } from './tubeMapPanels'
@@ -354,17 +353,9 @@ function openBubbleRows(model: GraphPaneModel): LegendRow[] {
   ]
 }
 
-// The strip's own colours: a band per lifted walk in its lane's, else the
-// node scheme's, a few of its blocks in bp order rather than a rainbow it
-// does not draw
+// The strip's own colours where no other row keys them: the node scheme's, a
+// few of its blocks in bp order rather than a rainbow it does not draw
 function stripBands(model: GraphPaneModel): Stop[][] {
-  const lift = model.walkLift
-  if (lift) {
-    return lift.walks.map(w => encodingStops(w.encoding))
-  }
-  if (model.effectiveColorScheme === 'reference-position') {
-    return [RAMP_GRADIENT_STOPS]
-  }
   const colors = model.referenceStripBlocks
     .map(b => b.colors[0]!)
     .filter((c, i, all) => c !== all[i - 1])
@@ -401,16 +392,20 @@ function stripRows(model: GraphPaneModel): LegendRow[] {
   const walks = model.walkLift?.walks ?? []
   const rowPerWalk = walks.length > 1
   const broken = walks.length > 0 && brokenRowBand(model.referenceStripBlocks)
+  // a strip in the reference ramp's or the lifted walks' colours is keyed
+  // by their rows above
+  const strip: LegendRow[] =
+    walks.length > 0 || model.referenceRamp !== undefined
+      ? []
+      : [
+          {
+            key: 'strip',
+            label: 'reference',
+            swatch: { kind: 'bands', bands: stripBands(model) },
+          },
+        ]
   return [
-    {
-      key: 'strip',
-      label: rowPerWalk
-        ? 'reference each walk passes through'
-        : walks[0] && !walks[0].reference
-          ? `reference ${model.liftedWalksLabel} passes through`
-          : 'reference',
-      swatch: { kind: 'bands', bands: stripBands(model) },
-    },
+    ...strip,
     ...(model.referenceStripFaded
       ? [
           walks.length > 0
@@ -441,11 +436,7 @@ function tubeMapNoteRows(model: GraphPaneModel): LegendRow[] {
 
 function foldRows(model: GraphPaneModel): LegendRow[] {
   const note = model.foldNote
-  const refusal = model.foldRefusalNote
-  return [
-    ...(note ? [{ key: 'fold', label: note }] : []),
-    ...(refusal ? [{ key: 'fold-refused', label: refusal }] : []),
-  ]
+  return note ? [{ key: 'fold', label: note }] : []
 }
 
 function pathRows(model: GraphPaneModel): LegendRow[] {
@@ -705,6 +696,7 @@ export function legendSections(model: GraphPaneModel): LegendSection[] {
     core('graph-deletion-legend', 'skips', 'Marks'),
     core('graph-not-shown-legend', 'not-shown', 'Marks'),
     core('graph-gene-legend', 'exon', 'Marks'),
+    core('graph-too-small-legend', 'too-small', 'Marks'),
     { testid: 'graph-path-legend', rows: pathRows(model), group: 'Paths' },
     {
       testid: 'graph-tube-map-legend',
@@ -723,7 +715,6 @@ export function legendSections(model: GraphPaneModel): LegendSection[] {
     },
     core('graph-compressed-legend', 'compressed'),
     { testid: 'graph-fold-legend', rows: foldRows(model) },
-    core('graph-too-small-legend', 'too-small'),
   ].filter(section => section.rows.length > 0)
   const groups = new Set(sections.flatMap(section => section.group ?? []))
   if (groups.size < 2) {

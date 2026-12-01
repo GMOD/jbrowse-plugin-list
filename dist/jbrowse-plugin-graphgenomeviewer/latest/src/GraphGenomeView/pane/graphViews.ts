@@ -12,10 +12,7 @@ import {
 import { facetSettingOf } from '@jbrowse/bandage-core/facetGrid'
 import { exonStretches } from '@jbrowse/bandage-core/genes/exonOutline'
 import { genePins } from '@jbrowse/bandage-core/genes/genePins'
-import {
-  formatBp,
-  labelledNodeLengths,
-} from '@jbrowse/bandage-core/graphLabels'
+import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
 import { walkNamesRow } from '@jbrowse/bandage-core/layout/rowInks'
 import {
   sharedRowOrder,
@@ -891,15 +888,10 @@ export const withGraphViews = paneBase
     // graph without walks, here; for one folded to threads, the walks the
     // fold left out, beside the line core's key gives what it folded
     get foldNote() {
-      const bp = self.foldedBelowBp
       const stepless = self.graph?.threadFold?.stepless ?? 0
-      return bp === undefined
-        ? undefined
-        : self.graph?.threadFold
-          ? stepless > 0
-            ? `${stepless.toLocaleString()} ${stepless === 1 ? 'walk' : 'walks'} with no steps here not drawn`
-            : undefined
-          : `variants under ${formatBp(bp)} folded into the reference`
+      return stepless > 0
+        ? `${stepless.toLocaleString()} ${stepless === 1 ? 'walk' : 'walks'} with no steps here not drawn`
+        : undefined
     },
     // the stretches the cut a fold was made of did not load, by node name,
     // which a folded node's count of the nodes it holds leaves out
@@ -909,13 +901,6 @@ export const withGraphViews = paneBase
           node.placeholder ? [node.name] : [],
         ),
       )
-    },
-    // why a graph with walks is drawn whole at a zoom that folds one
-    get foldRefusalNote() {
-      const reason = self.foldRefusal
-      return reason === undefined
-        ? undefined
-        : `walks not folded to this zoom: ${reason}`
     },
   }))
   .views(self => ({

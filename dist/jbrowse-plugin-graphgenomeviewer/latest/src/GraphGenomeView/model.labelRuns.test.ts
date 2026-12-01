@@ -195,15 +195,15 @@ test('a settled view lays its labels out once on the laid-out graph', async () =
   expect(runs).toBe(1)
   // the picture the labels laid out again until nothing moved settled on
   expect(picture(model, labels)).toEqual({
-    canvasHeight: 162,
-    legendSize: { width: 220, height: 150 },
-    transform: [26.446666666666665, -26312.066666666666, 71],
+    canvasHeight: 160,
+    legendSize: { width: 220, height: 135 },
+    transform: [26.446666666666665, -26312.066666666666, 70],
     chips: [
-      ['CFH', 531.2999999999993, 57],
-      ['CFHR3', 491.2999999999993, 53],
+      ['CFH', 531.2999999999993, 56],
+      ['CFHR3', 491.2999999999993, 52],
     ],
     // the reference's nodes carry no length
-    sizes: [['10 bp', 531.2999999999993, 107]],
+    sizes: [['10 bp', 531.2999999999993, 106]],
     bubbles: [],
   })
 })

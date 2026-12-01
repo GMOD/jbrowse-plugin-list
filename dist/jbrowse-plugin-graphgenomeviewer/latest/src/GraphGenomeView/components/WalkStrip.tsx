@@ -170,6 +170,7 @@ const WalkStrip = observer(function WalkStrip({
     annotation: model.walkRowAnnotation,
     markUnloaded: true,
     inks: model.walkStripInks,
+    pitch: frame,
   })
   return (
     <div

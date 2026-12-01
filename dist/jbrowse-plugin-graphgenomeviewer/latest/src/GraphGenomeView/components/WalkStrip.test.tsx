@@ -59,7 +59,7 @@ test("the strip tip reads the hovered row from the model's strip hover", () => {
   expect(flipped.style.right).toBe('312px')
 })
 
-test("the strip paints a lifted walk's row in its colours and keys the grey strip over it", () => {
+function liftedStrip(pitch?: { rowPx: number; barPx: number }) {
   const graph = loadGraph(
     [
       'S\t1\tACGT',
@@ -78,7 +78,7 @@ test("the strip paints a lifted walk's row in its colours and keys the grey stri
   ])!
   const model = {
     walkStripRows: bars,
-    walkStripFrame: walkStripFrame(bars, { width: 600 }),
+    walkStripFrame: { ...walkStripFrame(bars, { width: 600 }), ...pitch },
     walkStripInks: liftedRowInks(lift.walks),
     walkStripMarks: [],
     walkLayers: lift.walks.map(w => ({ walk: w.name })),
@@ -87,6 +87,11 @@ test("the strip paints a lifted walk's row in its colours and keys the grey stri
   const { container } = render(
     <WalkStrip model={model as unknown as GraphPaneModel} />,
   )
+  return { model, container }
+}
+
+test("the strip paints a lifted walk's row in its colours and keys the grey strip over it", () => {
+  const { model, container } = liftedStrip()
   const gradient = container.querySelector(
     'linearGradient[gradientUnits="userSpaceOnUse"]',
   )!
@@ -97,5 +102,15 @@ test("the strip paints a lifted walk's row in its colours and keys the grey stri
   ).toBeGreaterThan(0)
   expect(screen.getByTestId('graph-walk-strip-key').textContent).toContain(
     "grey above: on GRCh38#0's path",
+  )
+})
+
+test('a strip of rows too close for the grey strip keys none', () => {
+  const { container } = liftedStrip({ rowPx: 8, barPx: 5 })
+  expect(
+    container.querySelectorAll('[data-testid="graph-walk-on-path"]'),
+  ).toHaveLength(0)
+  expect(screen.getByTestId('graph-walk-strip-key').textContent).not.toContain(
+    'grey above',
   )
 })
