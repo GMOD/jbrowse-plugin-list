@@ -411,7 +411,7 @@ function stripRows(model: GraphPaneModel): LegendRow[] {
           walks.length > 0
             ? {
                 key: 'strip-faded',
-                label: `grey where ${rowPerWalk ? 'a walk' : model.liftedWalksLabel} does not pass through`,
+                label: `grey where ${rowPerWalk ? 'a' : 'the'} walk does not pass through`,
                 swatch: {
                   kind: 'bands' as const,
                   bands: [broken || flat(LIFT_BACKDROP_CSS)],

@@ -238,7 +238,6 @@ function stripLegend(over: Record<string, unknown>) {
     Object.assign(keyModel(DEPTHS), {
       referenceStripShown: true,
       referenceStripFaded: true,
-      liftedWalksLabel: 'these walks',
       ...over,
     }),
     'graph-reference-strip-legend',
@@ -275,6 +274,28 @@ test('a strip of several walks keys its grey in the colour of a row that breaks'
     LIFT_BACKDROP_CSS,
     'blue',
     'blue',
+  ])
+})
+
+test('a strip of one lifted walk names no haplotype, which a thread of several stands for', () => {
+  const rows = stripLegend({
+    walkLift: {
+      walks: [
+        {
+          name: 'HG00097#1#chr',
+          reference: false,
+          encoding: { field: 'walk', scheme: 'blues' },
+          colors: new Map(),
+          nodeIds: new Set(),
+        },
+      ],
+    },
+    walkLabel: (name: string) => name,
+    graph: undefined,
+    referenceStripBlocks: [{ colors: ['red', LIFT_BACKDROP_CSS] }],
+  })
+  expect(rows?.map(r => r.label)).toEqual([
+    'grey where the walk does not pass through',
   ])
 })
 
