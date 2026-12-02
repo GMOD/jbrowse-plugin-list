@@ -44,6 +44,7 @@ import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
+import type { LineEnds } from '@jbrowse/bandage-core/renderer/looseEnds'
 import type { RenderBatch } from '@jbrowse/bandage-core/renderer/types'
 import type { LayoutResult, Sites } from '@jbrowse/bandage-core/types'
 import type {
@@ -201,6 +202,9 @@ export const withSettingActions = withTubeMapViews
       self.openSites = self.openSites.some(same)
         ? self.openSites.filter(open => !same(open))
         : [...self.openSites, { leaves: site.leaves, rejoins: site.rejoins }]
+    },
+    setLineEnds(lineEnds: LineEnds) {
+      self.writeGrammar({ lineEnds })
     },
     setHover(hover: HoverHighlight) {
       self.writeGrammar({ hover })

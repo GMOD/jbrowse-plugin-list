@@ -32,6 +32,7 @@ import {
 } from '../../launchFromGraph/launchFromGraph'
 import { pushLaunchItem } from '../../launchFromGraph/pushLaunchItem'
 import { launchableSyntenyTracks } from '../../launchFromGraph/syntenyTracks'
+import { LINE_ENDS, LINE_ENDS_LABEL } from '../../lineEnds'
 import { LINKS_DRAWN, LINKS_DRAWN_LABEL } from '../../linksDrawn'
 import { REPEAT_NAMES_LABEL } from '../../repeatNames/repeatNames'
 import {
@@ -399,6 +400,10 @@ export const withLaunchActions = withRenderingActions
             'Draw every node at any zoom. Off, a site too small to see at this zoom is left out and counted in the key, and drawn again as you zoom in. A skip too short to arch is counted in the key either way',
         },
         layerItem('Show node lengths', 'lengths'),
+        {
+          label: LINE_ENDS_LABEL,
+          subMenu: radioItems(LINE_ENDS, self.chosenLineEnds, self.setLineEnds),
+        },
         {
           label: 'Hover highlight',
           subMenu: radioItems(

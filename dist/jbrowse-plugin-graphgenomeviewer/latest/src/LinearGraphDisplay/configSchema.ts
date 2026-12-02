@@ -13,6 +13,7 @@ import {
   KEY_PLACEMENT_VALUES,
 } from '../GraphGenomeView/keyPlacement'
 import { lenientSlotEnum } from '../GraphGenomeView/lenientEnum'
+import { DEFAULT_LINE_ENDS, LINE_ENDS_VALUES } from '../lineEnds'
 import { DEFAULT_LINKS_DRAWN, LINKS_DRAWN_VALUES } from '../linksDrawn'
 import { DEFAULT_SITES, SITES_VALUES } from '../sitesDrawn'
 
@@ -144,6 +145,17 @@ export function configSchemaFactory() {
         type: 'stringEnum',
         model: lenientSlotEnum(HOVER_HIGHLIGHT_VALUES, 'nodes'),
         defaultValue: 'nodes',
+      },
+      /**
+       * #slot
+       * how a line ends whose sequence goes on outside the loaded region:
+       * `tip`, a small arrow tip in the line's colour, drawn only where the
+       * loaded data shows the sequence goes on; `stop`, no mark
+       */
+      lineEnds: {
+        type: 'stringEnum',
+        model: lenientSlotEnum(LINE_ENDS_VALUES, DEFAULT_LINE_ENDS),
+        defaultValue: DEFAULT_LINE_ENDS,
       },
       /**
        * #slot

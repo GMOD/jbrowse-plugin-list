@@ -76,6 +76,7 @@ import {
   canonicalAssemblyName,
   trackAssemblies,
 } from '../../launchFromGraph/launchFromGraph'
+import { DEFAULT_LINE_ENDS } from '../../lineEnds'
 import { DEFAULT_LINKS_DRAWN } from '../../linksDrawn'
 import { locationIsSet } from '../../locationName.ts'
 import { trackAdapterConfig } from '../../panSNAliases/trackAdapterConfig'
@@ -144,6 +145,7 @@ import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { SmallSites } from '@jbrowse/bandage-core/levelOfDetail'
 import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
 import type { AssemblyNames } from '@jbrowse/bandage-core/reference'
+import type { LineEnds } from '@jbrowse/bandage-core/renderer/looseEnds'
 import type { ThreadEvent } from '@jbrowse/bandage-core/threadFold'
 import type { Graph, GraphNode, Sites } from '@jbrowse/bandage-core/types'
 import type { NodeInk } from '@jbrowse/bandage-core/util/hitDetection'
@@ -251,6 +253,7 @@ export interface GraphGrammar {
   links?: LinksDrawn
   sites?: Sites
   walks?: WalkLayer[]
+  lineEnds?: LineEnds
 }
 
 type TubeColorKind = 'value' | 'tinted' | 'role' | 'path'
@@ -342,6 +345,9 @@ export const withGraphViews = paneBase
       },
       get chosenHover(): HoverHighlight {
         return self.grammar.hover ?? 'nodes'
+      },
+      get chosenLineEnds(): LineEnds {
+        return self.grammar.lineEnds ?? DEFAULT_LINE_ENDS
       },
       get chosenLinks(): LinksDrawn {
         return self.grammar.links ?? DEFAULT_LINKS_DRAWN

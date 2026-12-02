@@ -12,6 +12,7 @@ import {
   canonicalRegion,
   showTrackInLinearView,
 } from '../launchFromGraph/launchFromGraph'
+import { LINE_ENDS_VALUES } from '../lineEnds'
 import { LINKS_DRAWN_VALUES } from '../linksDrawn'
 
 import type { GraphLayers } from './graphLayers'
@@ -56,6 +57,8 @@ export default function stateModelFactory() {
         // unset is nodes
         hover: lenientMaybeEnum(HOVER_HIGHLIGHT_VALUES),
         links: lenientMaybeEnum(LINKS_DRAWN_VALUES),
+        // unset is tip
+        lineEnds: lenientMaybeEnum(LINE_ENDS_VALUES),
         walks: types.maybe(types.frozen<WalkLayer[]>()),
       }),
     )
@@ -71,6 +74,7 @@ export default function stateModelFactory() {
           rows: self.rows,
           hover: self.hover,
           links: self.links,
+          lineEnds: self.lineEnds,
           walks: self.walks,
         }
       },

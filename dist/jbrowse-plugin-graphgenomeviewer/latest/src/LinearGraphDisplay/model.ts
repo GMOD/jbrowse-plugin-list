@@ -174,6 +174,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           rows: getConf(self, 'rows'),
           hover: getConf(self, 'hover'),
           links: getConf(self, 'links'),
+          lineEnds: getConf(self, 'lineEnds'),
           sites: getConf(self, 'sites'),
           walks: getConf(self, 'walks'),
         }

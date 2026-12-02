@@ -1,6 +1,6 @@
 {
   "name": "jbrowse-plugin-graphgenomeviewer",
-  "version": "10.23.1",
+  "version": "10.24.0",
   "description": "JBrowse 2 graph genome (pangenome) view: rGFA reference-anchored layouts, the Bandage force-directed engine, and haplotype lanes read from a gbz-base database",
   "license": "GPL-3.0-or-later",
   "repository": {
@@ -40,7 +40,7 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@eslint/js": "^10.0.1",
-    "@jbrowse/bandage-core": "^19.0.1",
+    "@jbrowse/bandage-core": "^19.1.0",
     "@jbrowse/cli": "5.0.0-beta.20",
     "@jbrowse/mobx-state-tree": "^6.10.1",
     "@jbrowse/plugin-linear-genome-view": "5.0.0-beta.20",
@@ -99,6 +99,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "check": "pnpm typecheck && pnpm typecheck:tests && vitest run --changed origin/main --passWithNoTests",
+    "check:push": "pnpm format:check && pnpm typecheck && pnpm typecheck:tests && pnpm lint && vitest run",
+    "check:gates": "pnpm build && node scripts/pan-steady-gate.mjs --dist dist && node scripts/pane-fit-gate.mjs --dist dist && node scripts/shoot-figures.mjs --compare figure-diffs",
     "preversion": "node scripts/ci-green.mjs && pnpm build && pnpm host-names && pnpm host-compat",
     "version": "node scripts/version.mjs",
     "postversion": "git push --atomic --follow-tags"

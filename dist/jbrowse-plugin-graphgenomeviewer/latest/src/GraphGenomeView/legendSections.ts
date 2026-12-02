@@ -20,6 +20,10 @@ import {
   LANE_HEAD_MIN_PX,
   laneHeadInk,
 } from '@jbrowse/bandage-core/renderer/laneHeads'
+import {
+  LINE_END_SWATCH_HALF_WIDTH,
+  lineEndSwatch,
+} from '@jbrowse/bandage-core/renderer/looseEnds'
 import { THREAD_PX } from '@jbrowse/bandage-core/renderer/walkLanes'
 import { deviationInk } from '@jbrowse/bandage-core/tubeMap/deviations'
 import {
@@ -88,6 +92,7 @@ export type LegendSwatch =
       radius: number
       height: number
     }
+  | { kind: 'lineEnd'; color: string }
   | { kind: 'glyph'; char: string }
   | { kind: 'tick'; color: string; height: number; backing?: string }
   | { kind: 'bracket' }
@@ -134,7 +139,11 @@ interface LegendSection {
 }
 
 export function swatchWidth(swatch: LegendSwatch) {
-  return swatch.kind === 'fill' ? (swatch.width ?? SWATCH_PX) : SWATCH_PX
+  return swatch.kind === 'fill'
+    ? (swatch.width ?? SWATCH_PX)
+    : swatch.kind === 'lineEnd'
+      ? Math.max(SWATCH_PX, lineEndSwatch(LINE_END_SWATCH_HALF_WIDTH).width)
+      : SWATCH_PX
 }
 
 export const bandPx = (bands: readonly unknown[]) => (bands.length > 1 ? 3 : 4)
@@ -148,6 +157,7 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'line':
       return 3
     case 'halo':
+    case 'lineEnd':
       return 10
     case 'outline':
     case 'tick':
@@ -285,6 +295,8 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
       return { kind: 'halo', color: css(swatch.ink) }
     case 'threads':
       return { kind: 'threads' }
+    case 'lineEnd':
+      return { kind: 'lineEnd', color: css(swatch.ink) }
     case 'heads':
       return headsSwatch(swatch.ink, swatch.haloed)
   }

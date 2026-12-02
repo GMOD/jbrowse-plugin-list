@@ -1,0 +1,336 @@
+import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
+import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
+import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
+import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
+import { stripPixels } from '@jbrowse/bandage-core/referenceStrip'
+import { rangeText } from '@jbrowse/bandage-core/walkKey'
+
+import {
+  REF,
+  SETTLE_MS,
+  forceGraph,
+  lgvX,
+  screenXOf,
+  wait,
+} from './displayTestSupport'
+import { hostWindow } from '../GraphGenomeView/host'
+import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
+import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
+
+test('a snapped cut panned back to is drawn again without a fetch or a layout, for the last four cuts', async () => {
+  const { pane, cuts, layouts, panTo } = await forceGraph()
+  const first = { graph: pane.graph, layout: pane.layoutResult }
+  await panTo(1_100_000)
+  expect(cuts).toHaveLength(2)
+  await panTo(1_000_000)
+  expect(cuts).toHaveLength(2)
+  expect(layouts()).toBe(2)
+  expect(pane.graph).toBe(first.graph)
+  expect(pane.layoutResult).toBe(first.layout)
+
+  for (const start of [1_100_000, 1_200_000, 1_300_000, 1_400_000]) {
+    await panTo(start)
+  }
+  expect(cuts).toHaveLength(5)
+  await panTo(1_000_000)
+  expect(cuts).toHaveLength(6)
+  expect(pane.graph).not.toBe(first.graph)
+})
+
+test('a pan inside the held cut keeps the reference strip whole and true to the linear view, running on past both edges with no mark or key line there, and the key names no shade for the part in view', async () => {
+  const { view, pane, holdCuts } = await forceGraph()
+  holdCuts()
+  view.horizontalScroll(50)
+  await wait(SETTLE_MS)
+  const frame = pane.hostBpFrame!
+  const blocks = pane.referenceStripBlocks
+  expect(pane.referenceStripShown).toBe(true)
+  for (const b of blocks) {
+    expect(b.bp0 * frame.scale + frame.translateX).toBeCloseTo(
+      lgvX(view, b.bp0),
+      6,
+    )
+  }
+  const pixels = stripPixels(blocks, frame, pane.paneWidth, 1)
+  expect(pixels[0]!.x0).toBeLessThanOrEqual(0)
+  expect(pixels.at(-1)!.x1).toBeGreaterThanOrEqual(pane.paneWidth)
+  const xs = blocks
+    .flatMap(b => [b.bp0, b.bp1])
+    .map(bp => bp * frame.scale + frame.translateX)
+  expect(xs.reduce((m, x) => Math.min(m, x), Infinity)).toBeLessThan(0)
+  expect(xs.reduce((m, x) => Math.max(m, x), -Infinity)).toBeGreaterThan(
+    pane.paneWidth,
+  )
+  const entries = pane.graphKey.flatMap(s => s.entries)
+  expect(entries.map(e => e.text)).not.toContainEqual(
+    expect.stringMatching(/pane edge|in view/),
+  )
+})
+
+test('the graph outlines the selected node the strip outlines, unless the drawing folds it', async () => {
+  const { pane } = await forceGraph()
+  const node = pane.graph!.nodes.find(n => pane.nodeSpan(n.id))!.id
+  pane.setSelectedNode(node)
+  expect(pane.referenceStripLit).toEqual(pane.nodeSpan(node))
+  expect(pane.referenceStripNode).toBe(node)
+  const { batch, view } = pane.buildDrawing(undefined, false)!
+  pane.setGeometryMetrics(
+    0,
+    { ...batch, collapsed: { ...NO_FOLD, nodes: new Set([node]) } },
+    view,
+  )
+  expect(pane.referenceStripLit).toEqual(pane.nodeSpan(node))
+  expect(pane.referenceStripNode).toBeNull()
+})
+
+test('with hover off, a hovered node is neither boxed on the strip nor lifted and outlined, and a selection still is', async () => {
+  const { pane } = await forceGraph()
+  const node = pane.graph!.nodes.find(
+    n => pane.nodeSpan(n.id) && !pane.folded.has(n.id),
+  )!.id
+  pane.setHoveredNode(node)
+  expect(pane.hoverLayerLit).toBe(node)
+  expect(pane.referenceStripLit).toEqual(pane.nodeSpan(node))
+  pane.setHover('off')
+  expect(pane.hoverLayerLit).toBeNull()
+  expect(pane.referenceStripNode).toBeNull()
+  expect(pane.referenceStripLit).toBeUndefined()
+  pane.setSelectedNode(node)
+  expect(pane.hoverLayerLit).toBe(node)
+  expect(pane.referenceStripLit).toEqual(pane.nodeSpan(node))
+})
+
+test('a drawing placed by its window is clipped at the key column it runs under', async () => {
+  const { pane, panTo } = await forceGraph()
+  await panTo(970_000)
+  pane.setLegendSize({ width: 120, height: 40 })
+  await wait(0)
+  const key = pane.paneWidth - pane.drawingWidth
+  expect(key).toBe(120 + 2 * LEGEND_INSET_PX)
+  expect(pane.drawingClip).toBe(`inset(0px ${key}px 0px 0px)`)
+  const xs = Object.values(pane.nodePositions ?? {}).flatMap(line =>
+    line.map(p => p.x * pane.scale + pane.translateX),
+  )
+  expect(xs.some(x => x > pane.drawingWidth)).toBe(true)
+  await pane.switchLayout('auto')
+  await wait(SETTLE_MS)
+  expect(pane.drawingClip).toBeUndefined()
+})
+
+test('the key takes a column by default, and over the drawing it leaves the window spanning the pane edge to edge, as the ruler does', async () => {
+  const column = await forceGraph()
+  column.pane.setLegendSize({ width: 120, height: 40 })
+  expect(column.pane.keyPlacement).toBe('column')
+  expect(column.pane.keyColumnPx).toBe(120 + 2 * LEGEND_INSET_PX)
+
+  const { pane } = await forceGraph({ display: { key: 'overlay' } })
+  pane.setLegendSize({ width: 120, height: 40 })
+  await wait(0)
+  expect(pane.keyColumnPx).toBe(0)
+  expect(pane.drawingWidth).toBe(pane.paneWidth)
+  const seen = hostWindow(pane.host!)!
+  expect(screenXOf(pane, seen.start)).toBeCloseTo(0, 6)
+  expect(screenXOf(pane, seen.end, true)).toBeCloseTo(pane.paneWidth, 6)
+})
+
+test('a key over the drawing sits in a band above what the pane shows where the track holds both, and over it where it does not', async () => {
+  const { pane } = await forceGraph({
+    display: { key: 'overlay', heightMode: 'fixed' },
+  })
+  pane.setLegendSize({ width: 120, height: 40 })
+  await wait(0)
+  const band = 40 + 2 * LEGEND_INSET_PX + pane.referenceStripZonePx
+  expect(pane.keyBandTop).toBe(band + FIT_PADDING)
+  const ys = pane
+    .graph!.nodes.filter(n => n.stable?.rank === 0)
+    .flatMap(n => pane.nodePositions?.[n.id] ?? [])
+    .filter(p => p.x * pane.scale + pane.translateX >= 0)
+    .map(p => pane.toScreen(p).y)
+  expect(ys.length).toBeGreaterThan(0)
+  expect(ys.every(y => y >= band)).toBe(true)
+
+  pane.setHeight(MIN_CANVAS_HEIGHT)
+  pane.setLegendSize({ width: 120, height: 60 })
+  await wait(0)
+  expect(pane.keyBandTop).toBeUndefined()
+})
+
+test('a hidden key takes no column', async () => {
+  const { pane } = await forceGraph({ display: { key: 'hidden' } })
+  pane.setLegendSize({ width: 120, height: 40 })
+  expect(pane.keyColumnPx).toBe(0)
+})
+
+test('a drawing that follows the window draws, labels and ramps over its whole cut by default, so a pan only slides it', async () => {
+  const { pane } = await forceGraph({
+    loopAtStart: true,
+    display: { encoding: { color: { field: 'position' } } },
+  })
+  const seen = hostWindow(pane.host!)!
+  const graph = pane.graph!
+  expect(pane.viewWindow).toBeUndefined()
+  expect(pane.outsideView.size).toBe(0)
+
+  const branchingOutside = [...nodesOutsideWindow(graph, seen)]
+  expect(branchingOutside.length).toBeGreaterThan(0)
+  const { batch } = pane.buildDrawing(undefined, false)!
+  const drawn = new Set(batch.nodeStrokeRuns.keys())
+  expect(branchingOutside.every(id => drawn.has(id))).toBe(true)
+
+  expect(pane.nodeLengths).toEqual(
+    labelledNodeLengths(graph, pane.layerSet.has('lengths')),
+  )
+
+  const region = pane.graphRegion!
+  expect(pane.rampDomain).toEqual(region)
+  expect(pane.referenceRampDomain).toEqual({
+    start: region.start,
+    end: region.end,
+  })
+})
+
+test("a gene in a drawing's cut but outside the view is pinned by default, and left unpinned where the drawing draws only the view", async () => {
+  const pinned = async (display: Record<string, unknown>) => {
+    const { pane } = await forceGraph({
+      windowStart: 1_020_000,
+      display,
+      geneLaneFilter: ["jexl:feature.type=='gene'"],
+    })
+    await wait(0)
+    const seen = hostWindow(pane.host!)!
+    const gene = pane.backboneGenes?.find(g => g.name === 'insB5')
+    expect(gene && gene.end < seen.start).toBe(true)
+    return pane.genePins.map(pin => pin.gene.name)
+  }
+  expect(await pinned({})).toContain('insB5')
+  expect(await pinned({ extent: 'view' })).not.toContain('insB5')
+})
+
+test('a key over the drawing names the range its colours ramp over: the cut by default, the view under extent view', async () => {
+  const rampRange = async (display: Record<string, unknown>) => {
+    const { pane } = await forceGraph({
+      display: {
+        encoding: { color: { field: 'position' } },
+        key: 'overlay',
+        ...display,
+      },
+    })
+    const entry = pane.graphKey
+      .flatMap(section => section.entries)
+      .find(e => e.key === 'ramp')
+    return { pane, under: entry?.under }
+  }
+  const fetched = await rampRange({})
+  const cut = fetched.pane.graphRegion!
+  expect(fetched.under).toBe(rangeText(undefined, cut.start, cut.end))
+  const shown = hostWindow(fetched.pane.host!)!
+  expect(cut.end - cut.start).toBeGreaterThan(shown.end - shown.start)
+
+  const view = await rampRange({ extent: 'view' })
+  const seen = hostWindow(view.pane.host!)!
+  expect(view.under).toBe(rangeText(undefined, seen.start, seen.end))
+})
+
+test('a drawing that follows the window draws and labels only what the view shows, though its cut runs wider, under extent view', async () => {
+  const { pane, view } = await forceGraph({
+    loopAtStart: true,
+    display: { encoding: { color: { field: 'position' } }, extent: 'view' },
+  })
+  const seen = hostWindow(pane.host!)!
+  const cut = pane.cutRegion!
+  expect(cut.end - cut.start).toBeGreaterThan(seen.end - seen.start)
+  expect(pane.viewWindow).toEqual({ start: seen.start, end: seen.end })
+
+  const outside = pane.graph!.nodes.filter(n => pane.outsideView.has(n.id))
+  expect(outside.length).toBeGreaterThan(0)
+  expect(outside.every(n => n.stable?.rank !== 0)).toBe(true)
+  const { batch } = pane.buildDrawing(undefined, false)!
+  const drawn = new Set(batch.nodeStrokeRuns.keys())
+  expect(outside.some(n => drawn.has(n.id))).toBe(false)
+
+  const lengths = [...pane.nodeLengths.keys()].map(id =>
+    pane.nodeById!.get(id)!,
+  )
+  expect(
+    lengths
+      .filter(n => n.stable?.rank === 0)
+      .every(
+        n =>
+          n.stable!.start >= seen.start &&
+          n.stable!.start + n.length <= seen.end,
+      ),
+  ).toBe(true)
+
+  expect(pane.referenceRampDomain).toEqual({
+    start: seen.start,
+    end: seen.end,
+  })
+  view.scrollTo(1_010_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(pane.referenceRampDomain?.start).toBeCloseTo(
+    hostWindow(pane.host!)!.start,
+    6,
+  )
+})
+
+test('a drawing that draws only the view follows the window with the reference walk lifted and coloured by reference position', async () => {
+  const { pane } = await forceGraph({
+    paths: true,
+    display: {
+      extent: 'view',
+      walks: [
+        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
+        { walk: 'HG1', color: { value: '#d95f02' } },
+      ],
+    },
+  })
+  const seen = hostWindow(pane.host!)!
+  expect(pane.followsWindow).toBe(true)
+  expect(pane.viewWindow).toEqual({ start: seen.start, end: seen.end })
+  expect(pane.walkLift?.walks.map(w => w.name).sort()).toEqual(['HG1', REF])
+  expect(pane.walkLift?.referenceDomain).toEqual({
+    start: seen.start,
+    end: seen.end,
+  })
+})
+
+test('faceted by walk, with the reference walk coloured by reference position, a drawing under extent view does not follow the window', async () => {
+  const { pane } = await forceGraph({
+    paths: true,
+    display: {
+      extent: 'view',
+      facet: { field: 'walk' },
+      walks: [
+        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
+        { walk: 'HG1', color: { value: '#d95f02' } },
+      ],
+    },
+  })
+  expect(pane.facetsWalks).toBe(true)
+  expect(pane.facetPanels).toHaveLength(2)
+  expect(pane.followsWindow).toBe(false)
+  expect(pane.viewWindow).toBeUndefined()
+})
+
+test("a track's SVG export is the scene its pane shows: the drawing beside the key at the track's height, framed as the screen frames it", async () => {
+  const { pane, panTo } = await forceGraph()
+  await panTo(970_000)
+  pane.setLegendSize({ width: 120, height: 40 })
+  await wait(0)
+  const svg = pane.figure()!
+  expect(svg).toContain(
+    `width="${pane.drawingWidth}" height="${pane.canvasHeight}">`,
+  )
+  expect(pane.canvasHeight).toBeLessThan(pane.paneCeiling)
+  const px = (v: number) => +v.toFixed(1)
+  const drawnAt = (pane.graph?.nodes ?? [])
+    .filter(n => n.stable?.rank === 0)
+    .map(n => pane.nodePositions?.[n.id]?.[0])
+    .filter(p => p !== undefined)
+    .map(
+      p =>
+        `M${px(p.x * pane.scaleX + pane.translateX)} ${px(p.y * pane.scaleY + pane.translateY)}L`,
+    )
+  expect(drawnAt.length).toBeGreaterThan(0)
+  expect(drawnAt.some(d => svg.includes(d))).toBe(true)
+})

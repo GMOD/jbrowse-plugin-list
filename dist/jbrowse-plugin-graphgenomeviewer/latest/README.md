@@ -109,8 +109,8 @@ In reading order:
 
 - [BandageJS](https://github.com/cmdcolin/BandageJS): standalone page with the
   same layouts
-- [sequenceTubeMap, MemPanG26 edition](https://github.com/cmdcolin/sequenceTubeMap):
-  our fork of the tube map app
+- [haplotubemap](https://github.com/cmdcolin/haplotubemap): our fork of the tube
+  map app
 
 Supporting utility libraries
 

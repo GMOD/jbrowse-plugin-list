@@ -872,6 +872,7 @@ export const withFitViews = withHostViews
             // passed so the shared edge-curve cache can tell a drag from a pan
             version: self.positionsVersion,
             smallSites: self.smallSites,
+            lineEnds: self.chosenLineEnds,
           }
         : undefined
     },
@@ -940,6 +941,7 @@ export const withFitViews = withHostViews
             edgeWidth: self.linkWidth,
             showDeletionEdges: self.showDeletionEdges,
             smallSites: self.smallSites,
+            lineEnds: self.chosenLineEnds,
             linearLayout: self.linearLayout,
             contigThickness: self.contigThickness,
             connectorThickness: self.connectorThickness,

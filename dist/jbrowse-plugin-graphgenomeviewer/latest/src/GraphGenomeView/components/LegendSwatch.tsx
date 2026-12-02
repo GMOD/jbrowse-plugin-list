@@ -4,6 +4,10 @@ import {
   chevronPoints,
 } from '@jbrowse/bandage-core/layout/walkRowDraw'
 import { NOT_LOADED_RIM_PX } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import {
+  LINE_END_SWATCH_HALF_WIDTH,
+  lineEndSwatch,
+} from '@jbrowse/bandage-core/renderer/looseEnds'
 import { THREAD_PX } from '@jbrowse/bandage-core/renderer/walkLanes'
 import { rulerInk } from '@jbrowse/bandage-core/tubeMap/axis'
 import { observer } from 'mobx-react'
@@ -201,6 +205,24 @@ export function SvgSwatch({
           stroke={swatch.color}
           strokeWidth={swatch.stroke}
         />
+      )
+    }
+    case 'lineEnd': {
+      const mark = lineEndSwatch(LINE_END_SWATCH_HALF_WIDTH)
+      return (
+        <g
+          transform={`translate(${x} ${mid})`}
+          fill="none"
+          stroke={swatch.color}
+          strokeLinecap="round"
+        >
+          <path d={mark.line} strokeWidth={mark.lineWidth} />
+          <path
+            d={mark.tip}
+            strokeWidth={mark.tipWidth}
+            strokeLinejoin="round"
+          />
+        </g>
       )
     }
     case 'glyph':
