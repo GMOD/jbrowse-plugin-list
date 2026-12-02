@@ -112,7 +112,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     id: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<string>, [undefined]>;
     displayName: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     minimized: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
-}, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & Omit<Omit<Omit<{}, "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth"> & {
+}, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "consensusInGaps" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "keepReferenceColumns" | "marks" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowCoordinates" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & Omit<Omit<Omit<{}, "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth"> & {
     drawLabels: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     labelsAlignRight: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     treeAreaWidth: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<number>>;
@@ -128,7 +128,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     residueColor: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ResidueColor, import("react-msaview").ResidueColor, import("react-msaview").ResidueColor>, [undefined]>;
     showColumnStats: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     msaFormat: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<import("msa-parsers").MSAFormat>>;
-}, "type" | "id" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & {
+}, "type" | "id" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "consensusInGaps" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "keepReferenceColumns" | "marks" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowCoordinates" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & {
     id: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<string>, [undefined]>;
     showDomains: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     showDomainLegend: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
@@ -476,6 +476,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     trackHeights: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IMapType<import("@jbrowse/mobx-state-tree").ISimpleType<number>>, [undefined]>;
     columnTracks: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ColumnTrackSpec, import("react-msaview").ColumnTrackSpec, import("react-msaview").ColumnTrackSpec>>, [undefined]>;
     residueMappings: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ResidueMapping, import("react-msaview").ResidueMapping, import("react-msaview").ResidueMapping>>, [undefined]>;
+    rowCoordinates: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowCoordinates, import("react-msaview").RowCoordinates, import("react-msaview").RowCoordinates>>, [undefined]>;
     data: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IModelType<{
         tree: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
         msa: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
@@ -491,6 +492,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     }>, [undefined]>;
     turnedOffFeatures: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IMapType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>>, [undefined]>;
     relativeTo: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
+    consensusInGaps: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
+    keepReferenceColumns: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     highlightColumns: import("@jbrowse/mobx-state-tree").IType<number[] | undefined, number[] | undefined, number[] | undefined>;
     highlights: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").Highlight, import("react-msaview").Highlight, import("react-msaview").Highlight>>, [undefined]>;
     features: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").Feature, import("react-msaview").Feature, import("react-msaview").Feature>>, [undefined]>;
@@ -501,6 +504,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     hiddenCategories: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").HiddenCategory, import("react-msaview").HiddenCategory, import("react-msaview").HiddenCategory>>, [undefined]>;
     rowPanels: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowPanelSpec, import("react-msaview").RowPanelSpec, import("react-msaview").RowPanelSpec>>, [undefined]>;
     rowTransform: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowTransform | undefined, import("react-msaview").RowTransform | undefined, import("react-msaview").RowTransform | undefined>;
+    marks: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined>;
 }, "init" | "querySeqName" | "embeddedMode" | "launchCompleted" | "connectedViewId" | "connectedFeature" | "connectedTranscript" | "blastParams" | "orthologParams" | "querySeqOffset" | "uniprotId" | "zoomToBaseLevel" | "dataStoreId" | "mafRegion" | "domainsOnGenome"> & {
     connectedViewId: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     connectedFeature: import("@jbrowse/mobx-state-tree").IType<any, any, any>;
@@ -600,6 +604,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     annotations: import("msa-parsers").Annotation[];
 } & {
     drawRelativeTo(id: string | undefined): void;
+    setConsensusInGaps(arg: boolean): void;
+    setKeepReferenceColumns(arg: boolean): void;
     setHideGaps(arg: boolean): void;
     setTrimToSelection(arg: boolean): void;
     setAllowedGappyness(arg: number): void;
@@ -658,6 +664,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     setGFF(result?: string): void;
 } & {
     readonly hideGapsEffective: boolean;
+    readonly alignmentMarks: import("react-msaview").AlignmentMark[];
+    readonly markProblems: import("react-msaview").MarkProblem[];
     readonly colorRecords: import("react-msaview").ColorRecord[];
     readonly activeHiddenCategories: import("react-msaview").HiddenValues;
     annotationHidden(annotation: import("msa-parsers").Annotation): boolean;
@@ -711,6 +719,10 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     } | undefined;
     readonly inputTree: import("react-msaview").NodeWithIds;
     readonly tree: import("react-msaview").NodeWithIds;
+    readonly unreadRowFilters: {
+        index: number;
+        problem: string;
+    }[];
     readonly filteredTree: import("react-msaview").NodeWithIds | undefined;
     readonly arrangedTree: import("react-msaview").NodeWithIds;
     readonly facetClades: import("react-msaview").Clade[];
@@ -779,6 +791,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         letter: string;
         color: string | undefined;
     }[];
+    readonly gapConsensus: string[] | undefined;
     readonly colClustalX: Record<string, string>[];
     readonly colSimilarity: Record<string, string>[];
     readonly conservation: number[];
@@ -837,6 +850,13 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         startCol: number;
         endCol: number;
     } | undefined;
+    readonly rowCoordinatesByRow: Map<string, import("react-msaview").RowCoordinates>;
+    rowPositionLabel(rowName: string, residue: number): string;
+    residueAtPosition(rowName: string, position: number): number;
+    readonly coordinateRuler: {
+        ticks: import("react-msaview").RulerTick[];
+        labelWidth: number;
+    } | undefined;
     readonly residueMappingProblems: import("react-msaview").ResidueMappingProblem[];
     readonly usableResidueMappings: import("react-msaview").ResidueMapping[];
     readonly mappedStructures: {
@@ -859,6 +879,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     featureOff(accession: string): boolean;
     readonly typeFilteredAnnotations: import("msa-parsers").Annotation[];
     readonly filteredAnnotations: import("msa-parsers").Annotation[];
+    readonly markFeatures: import("msa-parsers").Annotation[][];
     readonly cellFill: "residue" | "domain" | "none";
     readonly annotationsByRow: Record<string, import("msa-parsers").Annotation[]>;
 } & {
@@ -907,7 +928,9 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     setEncodings(encodings: import("react-msaview").Encoding[]): void;
     setRowPanels(panels: import("react-msaview").RowPanelSpec[]): void;
     setRowTransform(transform?: import("react-msaview").RowTransform): void;
+    setMarks(marks?: import("react-msaview").AlignmentMarkSpec[]): void;
     setResidueMappings(mappings: import("react-msaview").ResidueMapping[]): void;
+    setRowCoordinates(records: import("react-msaview").RowCoordinates[]): void;
     toggleTrack(id: string): void;
     setTracksShown(ids: string[], shown: boolean): void;
     setStatus(status?: {
@@ -921,6 +944,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly viewport: import("react-msaview").Viewport | undefined;
     readonly segmentDomainTypes: import("msa-parsers").Annotation[];
     readonly domainLegendItems: import("react-msaview").LegendItem[];
+    domainLegendItemsPassing(filters: (import("react-msaview").FeatureFilter[] | undefined)[]): import("react-msaview").LegendItem[];
+    readonly markDomainLegendItems: import("react-msaview").LegendItem[];
     readonly categoricalDomainTypes: import("msa-parsers").Annotation[];
     readonly fillPalette: {
         [x: string]: string;
@@ -945,6 +970,17 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly domainUnderline: boolean;
     readonly domainBands: Map<string, import("react-msaview").DomainBand[]>;
     readonly domainBandsByStart: Map<string, import("react-msaview").DomainBand[]>;
+    readonly markedBands: Map<string, import("react-msaview").DomainBand[]>;
+    readonly markBands: Map<string, import("react-msaview").DomainBand[]>[];
+    readonly markBandsByStart: Map<string, import("react-msaview").DomainBand[]>[];
+    readonly markStyles: {
+        colors: Map<import("msa-parsers").Annotation, {
+            fill: string;
+            stroke: string;
+        }>;
+        labels: Map<import("msa-parsers").Annotation, string> | undefined;
+    }[];
+    readonly resolvedMarks: import("react-msaview").ResolvedMark[];
     readonly mouseOverDomains: import("msa-parsers").Annotation[];
     readonly mouseOverHighlights: import("react-msaview").ResolvedHighlight[];
     readonly referenceRowIndex: number | undefined;
@@ -969,9 +1005,12 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         rowData: Record<string, string> | undefined;
     };
     readonly resolvedEncodings: import("react-msaview").ResolvedEncoding[];
+    resolveEncoding(encoding: import("react-msaview").ColorEncoding): import("react-msaview").ResolvedEncoding;
     readonly colorEncodings: import("react-msaview").ColorEncoding[];
     encodingFor(channel: import("react-msaview").ColorEncodingChannel): import("react-msaview").ResolvedEncoding | undefined;
     readonly resolvedScales: Map<string, import("react-msaview").SharedScale>;
+    readonly rowTableKeys: Set<string>;
+    readonly rowIndependentScales: Map<string, import("react-msaview").SharedScale>;
     scaleOf(channel: import("react-msaview").ColorChannel, table: import("react-msaview").ScaleTable): import("react-msaview").SharedScale;
     readonly rowPanelScales: ({
         axis?: import("react-msaview").PanelAxis | undefined;
@@ -1013,6 +1052,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         colorField?: string | undefined;
         hiddenRows: Set<string>;
         texts: Map<string, string>;
+        widestText: number;
     })[];
     readonly featureTrackScales: Map<string, {
         readonly colors: Map<import("msa-parsers").Annotation, {
@@ -1425,7 +1465,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     id: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<string>, [undefined]>;
     displayName: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     minimized: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
-}, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & Omit<Omit<Omit<{}, "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth"> & {
+}, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "consensusInGaps" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "keepReferenceColumns" | "marks" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowCoordinates" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & Omit<Omit<Omit<{}, "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth"> & {
     drawLabels: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     labelsAlignRight: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     treeAreaWidth: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<number>>;
@@ -1441,7 +1481,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     residueColor: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ResidueColor, import("react-msaview").ResidueColor, import("react-msaview").ResidueColor>, [undefined]>;
     showColumnStats: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     msaFormat: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<import("msa-parsers").MSAFormat>>;
-}, "type" | "id" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & {
+}, "type" | "id" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "consensusInGaps" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "keepReferenceColumns" | "marks" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowCoordinates" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & {
     id: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<string>, [undefined]>;
     showDomains: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     showDomainLegend: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
@@ -1789,6 +1829,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     trackHeights: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IMapType<import("@jbrowse/mobx-state-tree").ISimpleType<number>>, [undefined]>;
     columnTracks: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ColumnTrackSpec, import("react-msaview").ColumnTrackSpec, import("react-msaview").ColumnTrackSpec>>, [undefined]>;
     residueMappings: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").ResidueMapping, import("react-msaview").ResidueMapping, import("react-msaview").ResidueMapping>>, [undefined]>;
+    rowCoordinates: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowCoordinates, import("react-msaview").RowCoordinates, import("react-msaview").RowCoordinates>>, [undefined]>;
     data: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IModelType<{
         tree: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
         msa: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
@@ -1804,6 +1845,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     }>, [undefined]>;
     turnedOffFeatures: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IMapType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>>, [undefined]>;
     relativeTo: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
+    consensusInGaps: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
+    keepReferenceColumns: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     highlightColumns: import("@jbrowse/mobx-state-tree").IType<number[] | undefined, number[] | undefined, number[] | undefined>;
     highlights: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").Highlight, import("react-msaview").Highlight, import("react-msaview").Highlight>>, [undefined]>;
     features: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").Feature, import("react-msaview").Feature, import("react-msaview").Feature>>, [undefined]>;
@@ -1814,6 +1857,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     hiddenCategories: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").HiddenCategory, import("react-msaview").HiddenCategory, import("react-msaview").HiddenCategory>>, [undefined]>;
     rowPanels: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").IArrayType<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowPanelSpec, import("react-msaview").RowPanelSpec, import("react-msaview").RowPanelSpec>>, [undefined]>;
     rowTransform: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowTransform | undefined, import("react-msaview").RowTransform | undefined, import("react-msaview").RowTransform | undefined>;
+    marks: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined>;
 }, "init" | "querySeqName" | "embeddedMode" | "launchCompleted" | "connectedViewId" | "connectedFeature" | "connectedTranscript" | "blastParams" | "orthologParams" | "querySeqOffset" | "uniprotId" | "zoomToBaseLevel" | "dataStoreId" | "mafRegion" | "domainsOnGenome"> & {
     connectedViewId: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     connectedFeature: import("@jbrowse/mobx-state-tree").IType<any, any, any>;
@@ -1830,7 +1874,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     mafRegion: import("@jbrowse/mobx-state-tree").IType<MafRegion | undefined, MafRegion | undefined, MafRegion | undefined>;
     embeddedMode: import("@jbrowse/mobx-state-tree").IType<boolean | undefined, boolean, boolean>;
     domainsOnGenome: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
-}>, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & ({
+}>, "type" | "id" | "drawLabels" | "drawNodeBubbles" | "drawNodeLabels" | "drawTree" | "labelsAlignRight" | "overviewHeight" | "showBranchLen" | "showTreeOverview" | "treeAreaWidth" | "treeOrder" | "treeWidth" | "msaFormat" | "residueColor" | "showColumnStats" | "allowedGappyness" | "clades" | "cladesSeeded" | "colWidth" | "collapsed" | "columnTracks" | "consensusInGaps" | "currentAlignment" | "data" | "drawMsaLetters" | "embeddedMode" | "encodings" | "features" | "gffFilehandle" | "height" | "hiddenCategories" | "hideGaps" | "highlightColumns" | "highlights" | "keepReferenceColumns" | "marks" | "msaFilehandle" | "region" | "relativeTo" | "residueMappings" | "rotated" | "rowCoordinates" | "rowHeight" | "rowPanels" | "rowTransform" | "scrollX" | "scrollY" | "scrollZoom" | "scrollZoomAxis" | "selection" | "showDomainLegend" | "showDomains" | "showOnly" | "subFeatureRows" | "trackHeights" | "treeFilehandle" | "treeMetadataFilehandle" | "treeRoot" | "trimToSelection" | "turnedOffFeatures" | "turnedOffTracks"> & ({
     residueColor: import("react-msaview").ResidueColor;
     showColumnStats: boolean;
     msaFormat: import("msa-parsers").MSAFormat | undefined;
@@ -1952,8 +1996,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     turnedOffTracks: import("mobx").IKeyValueMap<boolean>;
     trackHeights: import("mobx").IKeyValueMap<number>;
     residueMappings: import("react-msaview").ResidueMapping[];
+    rowCoordinates: import("react-msaview").RowCoordinates[];
     turnedOffFeatures: import("mobx").IKeyValueMap<boolean>;
     relativeTo: string | undefined;
+    consensusInGaps: boolean;
+    keepReferenceColumns: boolean;
     highlightColumns: number[] | undefined;
     highlights: import("react-msaview").Highlight[];
     features: import("react-msaview").Feature[];
@@ -1964,6 +2011,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     hiddenCategories: import("react-msaview").HiddenCategory[];
     rowPanels: import("react-msaview").RowPanelSpec[];
     rowTransform: import("react-msaview").RowTransform | undefined;
+    marks: import("react-msaview").AlignmentFeaturesSpec[] | undefined;
     data: {
         tree?: string | undefined;
         msa?: string | undefined;
@@ -2092,8 +2140,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     turnedOffTracks: import("mobx").IKeyValueMap<boolean>;
     trackHeights: import("mobx").IKeyValueMap<number>;
     residueMappings: import("react-msaview").ResidueMapping[];
+    rowCoordinates: import("react-msaview").RowCoordinates[];
     turnedOffFeatures: import("mobx").IKeyValueMap<boolean>;
     relativeTo: string | undefined;
+    consensusInGaps: boolean;
+    keepReferenceColumns: boolean;
     highlightColumns: number[] | undefined;
     highlights: import("react-msaview").Highlight[];
     features: import("react-msaview").Feature[];
@@ -2104,6 +2155,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     hiddenCategories: import("react-msaview").HiddenCategory[];
     rowPanels: import("react-msaview").RowPanelSpec[];
     rowTransform: import("react-msaview").RowTransform | undefined;
+    marks: import("react-msaview").AlignmentFeaturesSpec[] | undefined;
     data: {
         tree?: string | undefined;
         msa?: string | undefined;

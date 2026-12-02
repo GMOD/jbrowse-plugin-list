@@ -1,4 +1,5 @@
 import { genomeToTranscriptSeqMapping } from 'g2p_mapper'
+import { MSAModelF } from 'react-msaview'
 import { describe, expect, test } from 'vitest'
 
 import { annotationKind, connectedDomains } from './connectedDomains'
@@ -35,6 +36,31 @@ function annotation(
   }
 }
 
+function byRow(annotations: Annotation[]) {
+  const rows: Record<string, Annotation[]> = {}
+  for (const a of annotations) {
+    rows[a.id] = [...(rows[a.id] ?? []), a]
+  }
+  return rows
+}
+
+function drawnMark(
+  annotations: Annotation[],
+  fill = (a: Annotation) => `fill-${a.accession}`,
+) {
+  return {
+    features: annotations,
+    colors: new Map(annotations.map(a => [a, { fill: fill(a) }])),
+  }
+}
+
+function marksOf(marks: ReturnType<typeof drawnMark>[]) {
+  return {
+    markFeatures: marks.map(m => m.features),
+    markStyles: marks.map(m => ({ colors: m.colors })),
+  }
+}
+
 function source(
   annotations: Annotation[],
   overrides: Partial<DomainSource> = {},
@@ -43,18 +69,13 @@ function source(
     showDomains: true,
     querySeqName: 'QUERY',
     transcriptToMsaMap: reverseTranscript,
-    annotationsByRow: Object.groupBy(annotations, a => a.id) as Record<
-      string,
-      Annotation[]
-    >,
+    annotationsByRow: byRow(annotations),
+    ...marksOf([drawnMark(annotations)]),
     annotationTypes: new Map(
       annotations.map(a => [
         a.accession,
         { ...a, name: `legend ${a.accession}` },
       ]),
-    ),
-    featureColors: new Map(
-      annotations.map(a => [a, { fill: `fill-${a.accession}` }]),
     ),
     ...overrides,
   }
@@ -198,4 +219,57 @@ test.each([
   [undefined, 'domain'],
 ])('annotationKind(%s) is %s', (featureType, kind) => {
   expect(annotationKind(featureType)).toBe(kind)
+})
+
+test("only the features a mark draws are sent, each accession in the first drawing mark's fill", () => {
+  const kinase = annotation('kinase', 1, 3)
+  const sh2 = annotation('sh2', 4, 5)
+  const { features, color } = connectedDomains(
+    source([kinase, sh2], {
+      ...marksOf([
+        drawnMark([kinase], () => '#123456'),
+        drawnMark([kinase, sh2]),
+      ]),
+    }),
+  )
+  expect(features.map(f => f.accession).toSorted()).toEqual(['kinase', 'sh2'])
+  expect(
+    Object.fromEntries(
+      color.scale.domain.map((a, i) => [a, color.scale.range[i]]),
+    ),
+  ).toEqual({ kinase: '#123456', sh2: 'fill-sh2' })
+  expect(
+    connectedDomains(
+      source([kinase, sh2], marksOf([drawnMark([kinase])])),
+    ).features.map(f => f.accession),
+  ).toEqual(['kinase'])
+  expect(connectedDomains(source([kinase, sh2], marksOf([]))).features).toEqual(
+    [],
+  )
+})
+
+test('a domain in columns the view hides still reaches the genome and the structure', () => {
+  const p2gCodon: Record<number, number[]> = {}
+  for (let i = 0; i < 10; i++) {
+    p2gCodon[i] = [i * 3, i * 3 + 1, i * 3 + 2]
+  }
+  const model = MSAModelF().create({
+    type: 'MsaView',
+    data: { msa: '>QUERY\nMKVAW\n>B\nM--AW\n>C\nM--AW\n' },
+  })
+  model.setAnnotations([annotation('ins', 2, 3), annotation('dom', 1, 5)])
+  const read = () =>
+    connectedDomains({
+      showDomains: model.showDomains,
+      querySeqName: 'QUERY',
+      annotationsByRow: model.annotationsByRow,
+      annotationTypes: model.annotationTypes,
+      markFeatures: model.markFeatures,
+      markStyles: model.markStyles,
+      transcriptToMsaMap: { refName: 'chr1', p2gCodon },
+    }).features.map(f => f.accession)
+  expect(read()).toEqual(['dom', 'ins'])
+  model.setAllowedGappyness(50)
+  expect(model.blanks).toEqual([1, 2])
+  expect(read()).toEqual(['dom', 'ins'])
 })

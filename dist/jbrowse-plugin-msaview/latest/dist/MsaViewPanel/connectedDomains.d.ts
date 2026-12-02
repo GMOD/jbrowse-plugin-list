@@ -38,9 +38,14 @@ export interface DomainSource extends SeqPosModel {
     querySeqName: string;
     annotationsByRow: Record<string, Annotation[]>;
     annotationTypes: Map<string, Annotation>;
-    featureColors: Map<Annotation, {
-        fill: string;
-    }>;
+    /** the features each alignment mark draws, whatever columns are shown */
+    markFeatures: readonly (readonly Annotation[])[];
+    /** each mark's fill per feature, in `markFeatures`' order */
+    markStyles: readonly {
+        colors: ReadonlyMap<Annotation, {
+            fill: string;
+        }>;
+    }[];
 }
 /**
  * The genome regions under the query row's residues `positions`, 0-based
@@ -48,8 +53,8 @@ export interface DomainSource extends SeqPosModel {
  */
 export declare function residuesToGenomeRegions(model: SeqPosModel, positions: Iterable<number>): GenomeRegion[];
 /**
- * The query row's domains as the alignment shows them, one per accession, so
- * a CDD site's scattered residues are one feature. Empty while the domain
- * overlay is off.
+ * The query row's domains as the alignment draws them, one per accession, so
+ * a CDD site's scattered residues are one feature, in the fill of the first
+ * one drawn. Empty while the domain overlay is off.
  */
 export declare function connectedDomains(model: DomainSource): ConnectedDomains;
