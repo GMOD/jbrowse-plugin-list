@@ -26,9 +26,9 @@ import type { Instance } from '@jbrowse/mobx-state-tree'
 import type { LinearGenomeViewModel } from '@jbrowse/plugin-linear-genome-view'
 import type {
   Highlight,
-  ResidueColorDefault,
+  Residues,
   RowPanelSpec,
-  RowTransform,
+  RowSortKey,
 } from 'react-msaview'
 
 // re-exported so the inferred (composed) state-model type can name mobx's
@@ -87,17 +87,16 @@ function oneRowGappyness(rows: number) {
     : MSA_DEFAULT_GAPPYNESS
 }
 
-const DNA_COLORS: ResidueColorDefault = {
-  field: 'residue',
-  scale: { scheme: 'jbrowse_dna' },
+const DNA_RESIDUES: Residues = {
+  encoding: { fill: { field: 'letter', scale: { scheme: 'jbrowse_dna' } } },
 }
 
 const CLUSTER_STRIP: RowPanelSpec = {
-  kind: 'strip',
-  header: 'group',
+  mark: 'rect',
+  name: 'group',
   width: 8,
   encoding: {
-    fill: {
+    color: {
       field: 'cluster',
       scale: { type: 'ordinal', scheme: 'okabeito' },
       legend: { title: 'allele group' },
@@ -107,27 +106,20 @@ const CLUSTER_STRIP: RowPanelSpec = {
 
 const COPY_PANELS: RowPanelSpec[] = [
   {
-    kind: 'bar',
-    header: 'copies',
+    mark: 'bar',
+    name: 'copies',
     width: 60,
     encoding: { x: { field: 'copies', scale: { domainMin: 0 } } },
   },
   {
-    kind: 'text',
+    mark: 'text',
     width: 40,
     encoding: { text: { field: 'copies' } },
   },
 ]
 
-function rowTransform(samples: string[], bySubject: boolean): RowTransform {
-  return {
-    facet: { field: 'sample', sort: [REFERENCE, ...samples] },
-    sort: [
-      ...(bySubject ? [{ field: 'copies', order: 'descending' } as const] : []),
-      { field: 'cluster' },
-    ],
-  }
-}
+const BY_COPIES: RowSortKey = { field: 'copies', order: 'descending' }
+const BY_CLUSTER: RowSortKey = { field: 'cluster' }
 
 /**
  * 10px is comfortable for an ordinary pileup, but an unrolled tandem array runs
@@ -160,9 +152,12 @@ export default function stateModelFactory() {
         defaults: {
           colWidth: MAX_COL_WIDTH,
           rowHeight: ROW_HEIGHT,
-          labelsAlignRight: true,
-          residueColor: DNA_COLORS,
-          turnedOffTracks: { 'position-ruler': false, conservation: true },
+          labels: { align: 'right' },
+          residues: DNA_RESIDUES,
+          tracks: {
+            'position-ruler': { show: true },
+            conservation: { show: false },
+          },
           consensusInGaps: true,
           keepReferenceColumns: true,
         },
@@ -415,7 +410,14 @@ export default function stateModelFactory() {
         this.setModifications(result.modifications)
         self.data.setTree(undefined)
         self.setRowData(result.rowData)
-        self.setRowTransform(rowTransform(result.samples, bySubject))
+        self.setRows({
+          ...self.rows,
+          sort: bySubject ? [BY_COPIES, BY_CLUSTER] : [BY_CLUSTER],
+        })
+        self.setFacet({
+          field: 'sample',
+          sort: [REFERENCE, ...result.samples],
+        })
         self.setRowPanels([
           ...(hasClusters ? [CLUSTER_STRIP] : []),
           ...(bySubject ? COPY_PANELS : []),

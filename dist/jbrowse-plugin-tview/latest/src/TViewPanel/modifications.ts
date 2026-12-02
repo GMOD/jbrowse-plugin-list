@@ -2,7 +2,11 @@ import { MAX_MODIFICATION_CALLS } from '../LaunchTView/modifications'
 
 import type { TviewModifications } from '../LaunchTView/modifications'
 import type { MenuItem } from '@jbrowse/core/ui'
-import type { AlignmentMarkSpec, Annotation, ResidueColor } from 'react-msaview'
+import type {
+  AlignmentMarkSpec,
+  Annotation,
+  CellsFilledBy,
+} from 'react-msaview'
 
 /** the SAMtags codes, and the ChEBI ids JBrowse names */
 const NAMES: Record<string, string> = {
@@ -29,10 +33,10 @@ export interface ModificationSummary {
 }
 
 export const MODIFICATION_MARK: AlignmentMarkSpec = {
-  kind: 'features',
+  mark: 'features',
   height: { band: 1 },
   encoding: {
-    fill: {
+    color: {
       field: 'probability',
       scale: {
         type: 'linear',
@@ -94,18 +98,17 @@ export function modificationSummaryLine({
 }
 
 interface ColoredView {
-  residueColor: ResidueColor
-  resolvedResidueColor: { field: string }
-  setResidueColor: (color: ResidueColor) => void
+  resolvedResidues: { fill?: { field: string } }
+  setCellsFilledBy: (by: CellsFilledBy) => void
 }
 
 export function modificationMenu(
   summary: ModificationSummary,
   view: ColoredView,
 ) {
-  const alone = view.resolvedResidueColor.field === 'feature'
-  const colorBy = (field: 'residue' | 'feature') => () => {
-    view.setResidueColor({ ...view.residueColor, field })
+  const alone = view.resolvedResidues.fill?.field === 'feature'
+  const fillBy = (by: CellsFilledBy) => () => {
+    view.setCellsFilledBy(by)
   }
   const summaryLine: MenuItem[] =
     summary.dropped || summary.unplaced
@@ -118,13 +121,13 @@ export function modificationMenu(
         label: 'Over base colors',
         type: 'radio',
         checked: !alone,
-        onClick: colorBy('residue'),
+        onClick: fillBy('residues'),
       },
       {
         label: 'Without base colors',
         type: 'radio',
         checked: alone,
-        onClick: colorBy('feature'),
+        onClick: fillBy('marks'),
       },
       ...summaryLine,
     ],

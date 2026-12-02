@@ -16,10 +16,10 @@ const NAMES = {
     21839: '4mC',
 };
 export const MODIFICATION_MARK = {
-    kind: 'features',
+    mark: 'features',
     height: { band: 1 },
     encoding: {
-        fill: {
+        color: {
             field: 'probability',
             scale: {
                 type: 'linear',
@@ -65,9 +65,9 @@ export function modificationSummaryLine({ shown, dropped, unplaced, }) {
     ].join(', ');
 }
 export function modificationMenu(summary, view) {
-    const alone = view.resolvedResidueColor.field === 'feature';
-    const colorBy = (field) => () => {
-        view.setResidueColor({ ...view.residueColor, field });
+    const alone = view.resolvedResidues.fill?.field === 'feature';
+    const fillBy = (by) => () => {
+        view.setCellsFilledBy(by);
     };
     const summaryLine = summary.dropped || summary.unplaced
         ? [{ type: 'subHeader', label: modificationSummaryLine(summary) }]
@@ -79,13 +79,13 @@ export function modificationMenu(summary, view) {
                 label: 'Over base colors',
                 type: 'radio',
                 checked: !alone,
-                onClick: colorBy('residue'),
+                onClick: fillBy('residues'),
             },
             {
                 label: 'Without base colors',
                 type: 'radio',
                 checked: alone,
-                onClick: colorBy('feature'),
+                onClick: fillBy('marks'),
             },
             ...summaryLine,
         ],
