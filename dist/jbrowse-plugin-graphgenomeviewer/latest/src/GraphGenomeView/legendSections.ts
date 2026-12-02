@@ -39,6 +39,7 @@ import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 
 import type { GraphPaneModel } from './model'
 import type {
+  GraphKey,
   GraphKeyEntry,
   GraphKeySectionId,
   GraphKeySwatch,
@@ -331,9 +332,13 @@ export function widestUnlabelledCount(model: GraphPaneModel) {
 // The rows of one section of bandage-core's key. The line core keeps under
 // "nodes not shown" for the unlabelled count rides that row instead, blank
 // and sized by the widest it can come to
-function keyRowsOf(model: GraphPaneModel, id: GraphKeySectionId) {
+function keyRowsOf(
+  model: GraphPaneModel,
+  id: GraphKeySectionId,
+  key: GraphKey = model.graphKey,
+) {
   return (
-    model.graphKey
+    key
       .find(section => section.id === id)
       ?.entries.map(({ under, ...entry }) =>
         under === ''
@@ -685,11 +690,14 @@ export function facetKeyRows(model: GraphPaneModel) {
 
 // The keys in the order the panel stacks them, top first, each under its
 // group's heading once the key holds more than one group
-export function legendSections(model: GraphPaneModel): LegendSection[] {
+export function legendSections(
+  model: GraphPaneModel,
+  key: GraphKey = model.graphKey,
+): LegendSection[] {
   const core = (testid: string, id: GraphKeySectionId, group?: string) => ({
     testid,
-    rows: model.facetPanels && id === 'walks' ? [] : keyRowsOf(model, id),
-    group: model.graphKey.find(section => section.id === id)?.group ?? group,
+    rows: model.facetPanels && id === 'walks' ? [] : keyRowsOf(model, id, key),
+    group: key.find(section => section.id === id)?.group ?? group,
   })
   const sections: LegendSection[] = [
     { testid: 'graph-open-bubble-legend', rows: openBubbleRows(model) },

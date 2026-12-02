@@ -41,7 +41,11 @@ import type {
   CarrierStretch,
   RepeatNameResult,
 } from '../repeatNames/sourceNames'
-import type { GraphKey, GraphKeyEntry } from '@jbrowse/bandage-core/graphKey'
+import type {
+  DrawnMarks,
+  GraphKey,
+  GraphKeyEntry,
+} from '@jbrowse/bandage-core/graphKey'
 import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
 import type { Instance } from '@jbrowse/mobx-state-tree'
@@ -149,46 +153,73 @@ export const GraphPane = withLaunchActions
   // every facet panel's whole. A view that brings no mark in or out leaves it
   // as it was.
   .views(self => {
-    const key = computed(
+    const keyOf = (marks: DrawnMarks) => {
+      const graph = self.drawnGraph
+      return graph
+        ? graphKey(graph, self.layoutResult ?? {}, {
+            region: self.graphRegion,
+            referenceRamp: self.referenceRamp,
+            lift: self.walkLift,
+            panels: self.facetPanels,
+            walkLabel: name => self.walkLabel(name),
+            nodeWidth: self.nodeWidth,
+            encoding: { site: self.chosenSite },
+            contigThickness: self.contigThickness,
+            edgeWidth: self.linkWidth,
+            connectorThickness: self.connectorThickness,
+            drawsNodes: self.drawsNodes,
+            haplotypes: askedPrefixes(self.sourceAdapter, self.graphHaplotypes),
+            marks,
+            genePins: self.genePins,
+            halos: self.bubbleHalos,
+            unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
+          })
+        : []
+    }
+    const drawn = computed(() => {
+      const drawings = self.facetDrawings
+      return drawings
+        ? drawnMarks(
+            drawings.flatMap(drawing => (drawing ? [drawing.batch] : [])),
+          )
+        : drawnMarks([self.keyBatch], self.keyView)
+    })
+    const key = computed(() => keyOf(drawn.get()), { equals: sameKey })
+    // The key as it would read were every mark drawn, which sizes the key's
+    // column, so the drawing beside it holds still as rows come and go
+    const possible = computed(
       () => {
-        const graph = self.drawnGraph
-        const drawings = self.facetDrawings
-        const keyed = graph
-          ? graphKey(graph, self.layoutResult ?? {}, {
-              region: self.graphRegion,
-              referenceRamp: self.referenceRamp,
-              lift: self.walkLift,
-              panels: self.facetPanels,
-              walkLabel: name => self.walkLabel(name),
-              nodeWidth: self.nodeWidth,
-              encoding: { site: self.chosenSite },
-              contigThickness: self.contigThickness,
-              edgeWidth: self.linkWidth,
-              connectorThickness: self.connectorThickness,
-              drawsNodes: self.drawsNodes,
-              haplotypes: askedPrefixes(
-                self.sourceAdapter,
-                self.graphHaplotypes,
-              ),
-              marks: drawings
-                ? drawnMarks(
-                    drawings.flatMap(drawing =>
-                      drawing ? [drawing.batch] : [],
-                    ),
-                  )
-                : drawnMarks([self.keyBatch], self.keyView),
-              genePins: self.genePins,
-              halos: self.bubbleHalos,
-              unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
-            })
-          : []
-        return keyed
+        const marks = drawn.get()
+        return keyOf({
+          ...marks,
+          dashedSkip: true,
+          archSkip: true,
+          shortSkip: true,
+          placeholder: true,
+          plainNode: true,
+          plainLink: true,
+          offReference: true,
+          threads: true,
+          widthsVary: true,
+          linkWidthsVary: true,
+          ribbons: true,
+          headsAgainst: true,
+          headsAlong: true,
+          headsHaloed: true,
+          lineEnds: true,
+          paleBand: marks.paleBand ?? { ink: 0, px: 2 },
+          lengthTicks: true,
+          groupTicks: true,
+        })
       },
       { equals: sameKey },
     )
     return {
       get graphKey() {
         return key.get()
+      },
+      get possibleGraphKey() {
+        return possible.get()
       },
     }
   })

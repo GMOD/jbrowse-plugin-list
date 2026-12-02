@@ -44,6 +44,15 @@ const canvasAreaStyle = {
   isolation: 'isolate' as const,
 }
 
+// Every row the key could show for the track's settings, laid out unseen and
+// with no height, so the key's column is as wide as its widest and the
+// drawing beside it holds still as rows come and go
+const keySizerStyle: CSSProperties = {
+  height: 0,
+  overflow: 'hidden',
+  visibility: 'hidden',
+}
+
 // The hairline between a drawing cut at the key's column and the key, over
 // the drawing and under the strip and the key
 const keyRuleStyle: CSSProperties = {
@@ -229,6 +238,19 @@ export const Legends = observer(function Legends({
       {model.keyPlacement === 'hidden' ? null : (
         <LegendPanel model={model} sections={drawnLegendSections(model)} />
       )}
+      {model.keyPlacement === 'column' ? (
+        <div
+          aria-hidden
+          data-testid="graph-key-column-sizer"
+          style={keySizerStyle}
+        >
+          <LegendPanel
+            model={model}
+            sections={legendSections(model, model.possibleGraphKey)}
+            bare
+          />
+        </div>
+      ) : null}
     </div>
   )
 })

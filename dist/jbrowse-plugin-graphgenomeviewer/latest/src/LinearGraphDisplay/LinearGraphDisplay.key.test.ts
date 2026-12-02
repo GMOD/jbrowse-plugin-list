@@ -20,8 +20,10 @@ import {
   wait,
 } from './displayTestSupport'
 import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
+import { LegendPanel } from '../GraphGenomeView/components/Legend'
 import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
 import { hostWindow } from '../GraphGenomeView/host'
+import { legendSections } from '../GraphGenomeView/legendSections'
 import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
 import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 
@@ -417,4 +419,31 @@ test("framed by the view, the key reads the marks drawn from the strip's lower e
     pane.drawingWidth,
     6,
   )
+})
+
+test("the key's column is sized by every row the key could show, so the drawing's area is the same whether a line-end row is shown or not", async () => {
+  const { pane } = await forceGraph()
+  await wait(SETTLE_MS)
+  const canvas = renderToStaticMarkup(
+    createElement(GraphCanvas, {
+      model: pane,
+      handle: { canvasRef: () => {}, canvas: null },
+    }),
+  )
+  expect(canvas).toContain('data-testid="graph-key-column-sizer"')
+  const sizer = () =>
+    renderToStaticMarkup(
+      createElement(LegendPanel, {
+        model: pane,
+        sections: legendSections(pane, pane.possibleGraphKey),
+        bare: true,
+      }),
+    )
+  const shown = () => legendSections(pane).map(section => section.testid)
+  const tip = sizer()
+  expect(tip).toContain('leads to sequence outside the loaded region')
+  pane.setLineEnds('stop')
+  await wait(SETTLE_MS)
+  expect(shown()).not.toContain('graph-line-end-legend')
+  expect(sizer()).toBe(tip)
 })

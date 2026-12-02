@@ -19,19 +19,22 @@ import type { GraphPaneModel } from '../model'
 // One row: its swatch then its words, or a note with neither.
 // `at`, where the hovered node sits on a walk, stands in for the line under
 // it. A `column` centres the swatch in a slot that wide and indents the line
-// under to the words.
+// under to the words. A `bare` row only takes room, naming nothing a test
+// or a reader picks out.
 export const LegendRowView = observer(function LegendRowView({
   row,
   at,
   hint,
   after,
   column,
+  bare = false,
 }: {
   row: LegendRow
   at?: string
   hint?: string
   after?: ReactNode
   column?: number
+  bare?: boolean
 }) {
   const indent = column === undefined ? undefined : { paddingLeft: column + 5 }
   return row.swatch ? (
@@ -53,10 +56,17 @@ export const LegendRowView = observer(function LegendRowView({
         </span>
         {row.sizer === undefined ? null : (
           <span style={countCellStyle}>
-            <span style={sizerStyle} aria-hidden data-testid="graph-key-sizer">
+            <span
+              style={sizerStyle}
+              aria-hidden
+              data-testid={bare ? undefined : 'graph-key-sizer'}
+            >
               {countWords(row.sizer)}
             </span>
-            <span style={countStyle} data-testid="graph-key-count">
+            <span
+              style={countStyle}
+              data-testid={bare ? undefined : 'graph-key-count'}
+            >
               {countWords(row.count)}
             </span>
           </span>
@@ -100,13 +110,16 @@ const closeStyle = {
 }
 
 // Every key the drawing needs in one box, a section each, every line at one
-// pitch: the sections the pane measures it for
+// pitch: the sections the pane measures it for. A `bare` panel only takes
+// room: no test ids, no hover readouts, nothing to click.
 export const LegendPanel = observer(function LegendPanel({
   model,
   sections,
+  bare = false,
 }: {
   model: GraphPaneModel
   sections: ReturnType<typeof drawnLegendSections>
+  bare?: boolean
 }) {
   if (sections.length === 0) {
     return null
@@ -129,7 +142,7 @@ export const LegendPanel = observer(function LegendPanel({
             </div>
           ) : null}
           <div
-            data-testid={testid}
+            data-testid={bare ? undefined : testid}
             style={spaced ? { paddingTop: HEADING_GAP_PX } : undefined}
           >
             {rows.map(row => (
@@ -137,9 +150,12 @@ export const LegendPanel = observer(function LegendPanel({
                 key={row.key}
                 row={row}
                 column={column}
-                at={row.walk ? model.hoveredOn(row.walk) : undefined}
+                bare={bare}
+                at={row.walk && !bare ? model.hoveredOn(row.walk) : undefined}
                 after={
-                  row.closesBubble ? (
+                  row.closesBubble && bare ? (
+                    <span style={closeStyle}>close</span>
+                  ) : row.closesBubble ? (
                     <button
                       type="button"
                       style={closeStyle}
