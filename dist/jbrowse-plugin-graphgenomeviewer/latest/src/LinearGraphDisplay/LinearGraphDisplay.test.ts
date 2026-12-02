@@ -1644,12 +1644,6 @@ test('a pan inside the held cut keeps the reference strip whole and true to the 
   expect(entries.map(e => e.text)).not.toContainEqual(
     expect.stringMatching(/pane edge|in view/),
   )
-  expect(entries.filter(e => e.swatch?.kind === 'overhang')).toEqual([])
-  expect(
-    legendSections(pane).flatMap(section =>
-      section.rows.filter(row => row.swatch?.kind === 'overhang'),
-    ),
-  ).toEqual([])
 })
 
 test('the graph outlines the selected node the strip outlines, unless the drawing folds it', async () => {

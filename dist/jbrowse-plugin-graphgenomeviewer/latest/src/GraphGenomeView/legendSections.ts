@@ -88,7 +88,6 @@ export type LegendSwatch =
       radius: number
       height: number
     }
-  | { kind: 'overhang' }
   | { kind: 'glyph'; char: string }
   | { kind: 'tick'; color: string; height: number; backing?: string }
   | { kind: 'bracket' }
@@ -149,7 +148,6 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'line':
       return 3
     case 'halo':
-    case 'overhang':
       return 10
     case 'outline':
     case 'tick':
@@ -287,8 +285,6 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
       return { kind: 'halo', color: css(swatch.ink) }
     case 'threads':
       return { kind: 'threads' }
-    case 'overhang':
-      return { kind: 'overhang' }
     case 'heads':
       return headsSwatch(swatch.ink, swatch.haloed)
   }
@@ -626,7 +622,6 @@ function walkRowsRows(model: GraphPaneModel): LegendRow[] {
       ramp: model.referenceRampDomain,
       genes: model.walkRowGeneKey,
       annotation: model.walkRowAnnotation,
-      ruler: model.hostBpFrame !== undefined,
       ...(model.rowVisitsNeeded
         ? { comparing: { fetchLimit: EXPAND_NAMED_MAX } }
         : {}),

@@ -203,14 +203,6 @@ export function SvgSwatch({
         />
       )
     }
-    case 'overhang':
-      return (
-        <path
-          transform={`translate(${x} ${mid - 5})`}
-          d="M0,5 L8,0 L8,10 Z M18,5 L10,0 L10,10 Z"
-          fill="#18181c"
-        />
-      )
     case 'glyph':
       return (
         <text
