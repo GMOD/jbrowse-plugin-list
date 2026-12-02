@@ -373,6 +373,30 @@ test('a 1.x surface opacity out of range is dropped under the path the launch wr
   ])
 })
 
+test('a mark or distance encoding the view does not read is dropped with the reason, and the rest kept', () => {
+  const { settings, warnings } = accepted({
+    gene: 'TP53',
+    marks: [
+      {
+        site: 'A:248',
+        encoding: {
+          color: { value: '#d62728', legend: 'x' },
+          opacity: { value: 0.5 },
+        },
+      },
+    ],
+    distances: [{ a: 'A:46', b: 'A:80', encoding: { size: { value: 3 } } }],
+  })
+  expect(settings.marks).toEqual([
+    { site: 'A:248', encoding: { color: { value: '#d62728' } } },
+  ])
+  expect(settings.distances).toEqual([{ a: 'A:46', b: 'A:80' }])
+  expect(warnings).toEqual([
+    '`distances` dropped what the view does not read: distances[0].encoding.size is not a channel of a distance, which reads color and strokeWidth',
+    '`marks` dropped what the view does not read: marks[0].encoding.opacity is not a channel of a mark, which reads color and size; marks[0].encoding.color.legend is not a member of a constant color, which takes a value',
+  ])
+})
+
 test('a figure layer of the wrong shape is dropped by name', () => {
   const { settings, warnings } = accepted({
     gene: 'TP53',

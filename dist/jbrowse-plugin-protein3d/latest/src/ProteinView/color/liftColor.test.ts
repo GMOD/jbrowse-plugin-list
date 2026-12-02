@@ -1,5 +1,6 @@
 import { liftColor, storedColorSetting } from './liftColor'
 import { checkedColorSetting } from './setting'
+import { SOURCE_COLORS } from './sources'
 
 describe('liftColor', () => {
   it('- passes the channel spelling through', () => {
@@ -202,5 +203,96 @@ describe('storedColorSetting', () => {
         transform: [af, { ...af, ops: [{ op: 'min', as: 'af' }] }],
       }),
     ).toEqual({ encoding: {}, transform: [] })
+  })
+})
+
+describe('liftColor, a field that named a source', () => {
+  const clinVarStep = SOURCE_COLORS.clinvarPathogenicCount.step
+  const amStep = SOURCE_COLORS.alphaMissense.step
+
+  it('- adds the lookup it stands for on every spelling, keeping the field as its column', () => {
+    for (const input of [
+      { field: 'clinvarPathogenicCount' },
+      { color: { field: 'clinvarPathogenicCount' } },
+      { colorScheme: 'clinvar' },
+      { encoding: { color: { field: 'clinvarPathogenicCount' } } },
+      {
+        encoding: { color: { field: 'clinvarPathogenicCount' } },
+        transform: [],
+      },
+    ]) {
+      expect(liftColor(input)).toEqual({
+        encoding: { color: { field: 'clinvarPathogenicCount' } },
+        transform: [clinVarStep],
+      })
+    }
+    expect(clinVarStep).toEqual({
+      type: 'lookup',
+      from: {
+        source: 'clinvar',
+        filter: [
+          { field: 'category', oneOf: ['pathogenic', 'likely pathogenic'] },
+        ],
+      },
+      ops: [
+        { op: 'distinct', field: 'substitution', as: 'clinvarPathogenicCount' },
+      ],
+    })
+    expect(liftColor({ colorScheme: 'alphamissense' })).toEqual({
+      encoding: { color: { field: 'alphaMissense' } },
+      transform: [amStep],
+    })
+    expect(amStep).toEqual({
+      type: 'lookup',
+      from: { source: 'alphaMissense' },
+      ops: [{ op: 'mean', field: 'score', as: 'alphaMissense' }],
+    })
+  })
+
+  it('- keeps the scale written on the color and the other lookups', () => {
+    const af = {
+      type: 'lookup',
+      from: { trackId: 'cv' },
+      ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }],
+    }
+    expect(
+      liftColor({
+        encoding: {
+          color: { field: 'alphaMissense', scale: { domainMid: 0.6 } },
+        },
+        transform: [af],
+      }),
+    ).toEqual({
+      encoding: {
+        color: { field: 'alphaMissense', scale: { domainMid: 0.6 } },
+      },
+      transform: [af, amStep],
+    })
+  })
+
+  it('- adds nothing where a step already gives the column, as a session saved after the lift does', () => {
+    const own = {
+      type: 'lookup',
+      from: { source: 'alphaMissense' },
+      ops: [{ op: 'max', field: 'score', as: 'alphaMissense' }],
+    }
+    const setting = {
+      encoding: { color: { field: 'alphaMissense' } },
+      transform: [own],
+    }
+    expect(liftColor(setting)).toEqual(setting)
+    const lifted = liftColor({ field: 'clinvarPathogenicCount' })
+    expect(liftColor(lifted)).toEqual(lifted)
+  })
+
+  it('- reads as a setting the view takes, as storedColorSetting keeps it', () => {
+    expect(
+      storedColorSetting({
+        encoding: { color: { field: 'clinvarPathogenicCount' } },
+      }),
+    ).toEqual({
+      encoding: { color: { field: 'clinvarPathogenicCount' } },
+      transform: [clinVarStep],
+    })
   })
 })

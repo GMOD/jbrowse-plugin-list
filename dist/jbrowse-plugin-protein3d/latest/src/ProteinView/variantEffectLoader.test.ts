@@ -8,7 +8,7 @@ import type {
   VariantEffectAsk,
   VariantEffectState,
 } from './variantEffectLoader'
-import type { VariantEffectRequest } from './variantEffectSource'
+import type { SourceRead, VariantEffectRequest } from './variantEffectSource'
 import type { VariantEffectValues } from './variantEffects'
 
 function deferred() {
@@ -52,8 +52,12 @@ function start(
   return autorun(makeVariantEffectLoader(host, () => host.alive, fetchValues))
 }
 
+const AM_READ: SourceRead = {
+  aggregate: { op: 'mean', field: 'score', as: 'am' },
+}
+
 function ask(uniprotId: string) {
-  return alphaMissenseAsk({ uniprotId, isLoading: false })
+  return alphaMissenseAsk({ uniprotId, isLoading: false }, AM_READ)
 }
 
 const values: VariantEffectValues = {
@@ -70,7 +74,9 @@ test('asks once the scheme wants something, and keeps the answer', async () => {
   runInAction(() => {
     host.variantEffectAsk = ask('P15056')
   })
-  expect(host.variantEffects).toEqual({ key: 'alphamissense:P15056' })
+  expect(host.variantEffects).toEqual({
+    key: 'alphamissense:P15056:mean:score:[]',
+  })
   await vi.waitFor(() => {
     expect(host.variantEffects?.values).toBe(values)
   })
@@ -116,7 +122,10 @@ test('drops an answer to a request the structure has since left', async () => {
     byPosition: new Map([[1, 0.1]]),
   })
   await slow.promise
-  expect(host.variantEffects).toEqual({ key: 'alphamissense:P04637', values })
+  expect(host.variantEffects).toEqual({
+    key: 'alphamissense:P04637:mean:score:[]',
+    values,
+  })
   dispose()
 })
 
@@ -171,7 +180,10 @@ test('aborts a request the ask moves past, and drops its answer', async () => {
   })
   expect(signalOf(fetchValues, 0).aborted).toBe(true)
   await vi.waitFor(() => {
-    expect(host.variantEffects).toEqual({ key: 'alphamissense:Q9Y6K9', values })
+    expect(host.variantEffects).toEqual({
+      key: 'alphamissense:Q9Y6K9:mean:score:[]',
+      values,
+    })
   })
   first.resolve({ ...values, byPosition: new Map() })
   await Promise.resolve()

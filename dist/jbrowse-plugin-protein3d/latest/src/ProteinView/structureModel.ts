@@ -1386,35 +1386,17 @@ const Structure = types
     /**
      * #getter
      * What this structure can ask each source the view reads for, by the
-     * name of the field or lookup column that reads it, empty while the view
-     * colors by none and its filter tests none. ClinVar reads the genome on
-     * the connected view's assembly.
+     * name of the lookup column that reads it, empty while the view colors
+     * by none and its filter tests none. ClinVar reads the genome on the
+     * connected view's assembly.
      */
     get variantEffectAsks() {
-      const { colorSetting } = self.parentView
-      const field = colorSetting.encoding.color?.field
       const session = getSession(self)
       const assemblyName = self.connectedView?.assemblyNames[0]
       const assembly = assemblyName
         ? session.assemblyManager.get(assemblyName)
         : undefined
-      const asks: Record<string, VariantEffectAsk> = {
-        ...(field === 'alphaMissense'
-          ? { alphaMissense: alphaMissenseAsk(self.uniProtEntry) }
-          : {}),
-        ...(field === 'clinvarPathogenicCount'
-          ? {
-              clinvarPathogenicCount: clinVarAsk({
-                feature: self.feature,
-                assemblyName,
-                assemblyNames: [
-                  ...(assemblyName ? [assemblyName] : []),
-                  ...(assembly ? [assembly.name, ...assembly.aliases] : []),
-                ],
-              }),
-            }
-          : {}),
-      }
+      const asks: Record<string, VariantEffectAsk> = {}
       for (const column of self.readColumns) {
         if (column.kind === 'track') {
           const conf = session.getTrackById(column.step.from.trackId)
@@ -1427,6 +1409,25 @@ const Structure = types
             feature: self.feature,
             assemblyName,
           })
+        } else if (column.kind === 'source') {
+          const read = {
+            aggregate: column.aggregate,
+            filter: column.step.from.filter,
+          }
+          asks[column.name] =
+            column.step.from.source === 'alphaMissense'
+              ? alphaMissenseAsk(self.uniProtEntry, read)
+              : clinVarAsk(
+                  {
+                    feature: self.feature,
+                    assemblyName,
+                    assemblyNames: [
+                      ...(assemblyName ? [assemblyName] : []),
+                      ...(assembly ? [assembly.name, ...assembly.aliases] : []),
+                    ],
+                  },
+                  read,
+                )
         }
       }
       return asks
@@ -1791,7 +1792,7 @@ const Structure = types
         ? undefined
         : residuesPassingColumns(
             self.filter,
-            self.mappedEntity?.entityId ?? '',
+            self.mappedEntity,
             Object.fromEntries(
               Object.entries(self.filterColumnStatuses).map(
                 ([name, status]) => [name, status.placed],

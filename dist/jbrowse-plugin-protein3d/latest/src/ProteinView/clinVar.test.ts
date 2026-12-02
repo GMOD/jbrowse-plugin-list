@@ -8,11 +8,13 @@ import {
   isUnnumberedMitochondrion,
   isWrongBuild,
   parseClinVarMissense,
+  clinVarRecords,
   placeMissenseOnTranscript,
-  substitutionCountByResidue,
 } from './clinVar'
+import { SOURCE_COLORS } from './color/sources'
+import { reduceRecords } from './variantEffects'
 
-import type { ClinVarSnv } from './clinVar'
+import type { ClinVarMissense, ClinVarSnv } from './clinVar'
 
 const { codonTable } = getGeneticCode(1)
 
@@ -123,16 +125,45 @@ const minus = genomeToTranscriptSeqMapping({
   ],
 })
 
-function tally(variants: ClinVarSnv[], mapping = minus, genome = GENOME) {
-  const { placed, residues, checked, disagreeing } = placeMissenseOnTranscript({
+// what a saved clinvarPathogenicCount colors by: the lookup it lifts to
+function pathogenicCounts(
+  placed: Parameters<typeof clinVarRecords>[0],
+  residues: readonly number[],
+) {
+  const { from, ops } = SOURCE_COLORS.clinvarPathogenicCount.step
+  return new Map(
+    ops.flatMap(op => [
+      ...reduceRecords(
+        { records: clinVarRecords(placed), positions: residues },
+        op,
+        from.filter,
+      ),
+    ]),
+  )
+}
+
+function placedOn(
+  variants: ClinVarMissense[],
+  mapping = minus,
+  genome = GENOME,
+) {
+  return placeMissenseOnTranscript({
     variants,
     p2gCodon: mapping.p2gCodon,
     strand: mapping.strand,
     genomeBase: position => genome[position],
     codonTable,
   })
+}
+
+function tally(variants: ClinVarSnv[], mapping = minus, genome = GENOME) {
+  const { placed, residues, checked, disagreeing } = placedOn(
+    variants.map(v => ({ ...v, id: undefined, significance: ['Pathogenic'] })),
+    mapping,
+    genome,
+  )
   return {
-    byPosition: substitutionCountByResidue(placed, residues),
+    byPosition: pathogenicCounts(placed, residues),
     checked,
     disagreeing,
   }
@@ -198,6 +229,50 @@ test('reads a plus-strand codon as the genome spells it', () => {
   ).toEqual([
     [0, 0],
     [1, 1],
+  ])
+})
+
+function classified(
+  start: number,
+  ref: string,
+  alt: string,
+  clnsig: string,
+): ClinVarMissense {
+  return { start, ref, alt, id: undefined, significance: clnsig.split('/') }
+}
+
+test('three codon routes from Met to Ile count once, beside a Val, and a benign call counts nowhere', () => {
+  const plus = genomeToTranscriptSeqMapping({
+    refName: 'chr7',
+    start: 2,
+    end: 8,
+    strand: 1,
+    subfeatures: [{ refName: 'chr7', start: 2, end: 8, type: 'CDS', phase: 0 }],
+  })
+  // ATG GTG: ATA, ATC and ATT are all Ile, GTG at the first base Val
+  const { placed, residues } = placedOn(
+    [
+      classified(4, 'G', 'A', 'Pathogenic'),
+      classified(4, 'G', 'C', 'Likely_pathogenic'),
+      classified(4, 'G', 'T', 'Pathogenic/Likely_pathogenic'),
+      classified(2, 'A', 'G', 'Likely_pathogenic'),
+      classified(6, 'T', 'A', 'Benign'),
+      classified(5, 'G', 'A', 'Conflicting_classifications_of_pathogenicity'),
+    ],
+    plus,
+    'NNatgGTGNN',
+  )
+  expect(clinVarRecords(placed).map(r => r.fields)).toEqual([
+    { category: 'pathogenic', substitution: 'M1I' },
+    { category: 'likely pathogenic', substitution: 'M1I' },
+    { category: 'pathogenic', substitution: 'M1I' },
+    { category: 'likely pathogenic', substitution: 'M1V' },
+    { category: 'benign', substitution: 'V2E' },
+    { category: 'conflicting', substitution: 'V2M' },
+  ])
+  expect([...pathogenicCounts(placed, residues)]).toEqual([
+    [0, 2],
+    [1, 0],
   ])
 })
 

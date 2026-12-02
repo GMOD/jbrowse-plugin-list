@@ -55,6 +55,7 @@ export function isFeatureFieldName(field: unknown): field is string {
 
 const GRAMMAR: PredicateGrammar = {
   kindOf: field => (isFeatureFieldName(field) ? 'string or number' : undefined),
+  alwaysValued: () => undefined,
   fields:
     'a feature field name such as FILTER or INFO.AF, not a jexl: expression',
   example: "{ field: 'FILTER', equal: 'PASS' }",
@@ -72,17 +73,24 @@ function entryEquals(entry: unknown, expected: string | number) {
     : entry === expected
 }
 
+function isMissing(value: unknown) {
+  return Array.isArray(value)
+    ? value.every(v => v === undefined || v === null)
+    : value === undefined || value === null || value === ''
+}
+
 /**
  * Whether a field's value passes one predicate. A list, such as the failed
  * filters a VCF record's FILTER names, passes `equal` and `oneOf` when any
  * entry does; the bounds test the value as `scoreField` reads it, a list's
- * highest. A value that is not there passes no test.
+ * highest. A value that is not there passes no test but `valid: false`.
  */
 export function passesPredicate(value: unknown, predicate: FieldPredicate) {
-  const { equal, lt, lte, gt, gte, range, oneOf } = predicate
+  const { equal, lt, lte, gt, gte, range, oneOf, valid } = predicate
   const entries: unknown[] = Array.isArray(value) ? value : [value]
   const n = numberOfField(value)
   return (
+    (valid === undefined || isMissing(value) !== valid) &&
     (equal === undefined || entries.some(e => entryEquals(e, equal))) &&
     (oneOf === undefined ||
       entries.some(e => oneOf.some(o => entryEquals(e, o)))) &&
@@ -109,8 +117,12 @@ function predicateLabel({
   gte,
   range,
   oneOf,
+  valid,
 }: FieldPredicate) {
   return [
+    ...(valid === undefined
+      ? []
+      : [valid ? `${field} has a value` : `${field} has no value`]),
     ...(equal === undefined ? [] : [`${field} = ${equal}`]),
     ...(oneOf === undefined ? [] : [`${field} = ${oneOf.join(' or ')}`]),
     ...(gt === undefined ? [] : [`${field} > ${gt}`]),

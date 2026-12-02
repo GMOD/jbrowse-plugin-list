@@ -47,6 +47,17 @@ test('a launch whose mark or distance names a structure it lacks is refused', ()
   )
 })
 
+test('a launch whose mark size is not above 0 is refused', () => {
+  expect(() =>
+    proteinViewSnapshot({
+      structures: [{ url: 'a.cif' }],
+      marks: [{ site: 'A:78', encoding: { size: { value: -2 } } }],
+    }),
+  ).toThrow(
+    'marks[0].encoding.size.value is a number above 0 and at most 10, a multiple of the default thickness, not -2',
+  )
+})
+
 test('defaults a missing userProvidedTranscriptSequence to empty string', () => {
   const snap = proteinViewSnapshot({
     structures: [{ url: 'https://example.com/1CRN.cif' }],

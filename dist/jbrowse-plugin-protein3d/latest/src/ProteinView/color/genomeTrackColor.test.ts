@@ -1,5 +1,9 @@
+import { colorSettingOf } from '../../test_data/colorSetting'
 import { trackColorSetting } from './genomeTrackColor'
 import { checkedColorSetting } from './setting'
+import { SOURCE_COLORS } from './sources'
+
+import type { LookupOp } from './setting'
 
 const sge = checkedColorSetting({
   encoding: {
@@ -151,5 +155,24 @@ describe('trackColorSetting', () => {
         ops: [{ op: 'min', field: 'INFO.AF', as: 'min_INFO_AF' }],
       },
     ])
+  })
+
+  it('- drops the named-source lookup the color read, unless a structure filter tests its column', () => {
+    const lifted = colorSettingOf({ field: 'alphaMissense' })
+    const chosen: { trackId: string; stat: LookupOp } = {
+      trackId: 'sge',
+      stat: 'mean',
+    }
+    expect(trackColorSetting(lifted, chosen).transform).toEqual([
+      {
+        type: 'lookup',
+        from: { trackId: 'sge' },
+        ops: [{ op: 'mean', field: 'score', as: 'mean_score' }],
+      },
+    ])
+    expect(
+      trackColorSetting(lifted, { ...chosen, filtered: ['alphaMissense'] })
+        .transform[0],
+    ).toEqual(SOURCE_COLORS.alphaMissense.step)
   })
 })

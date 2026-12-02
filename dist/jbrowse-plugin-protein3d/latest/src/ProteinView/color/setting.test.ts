@@ -4,6 +4,7 @@ import {
   colorNotices,
   lookupColumns,
   settingRefusals,
+  valuedColumnsOf,
   valuesByPosition,
 } from './setting'
 
@@ -49,7 +50,7 @@ describe('settingRefusals', () => {
       }),
     ).toEqual([
       'transform[0].from.trackId is a track id',
-      'transform[0].ops[0].op is one of mean, max, min, count',
+      'transform[0].ops[0].op is one of mean, max, min, count, distinct',
       'transform[1].from.values is numbers or names keyed by 1-based transcript position',
       "transform[2] is a lookup step, { type: 'lookup', from, ops or fields }",
     ])
@@ -74,6 +75,25 @@ describe('settingRefusals', () => {
     ).toEqual([
       "transform[0].ops[1] is { op: \"count\" } with no as: name the column it makes, such as { op: 'max', field: 'INFO.AF', as: 'af' }",
       "transform[1].ops[0] is { op: \"max\", field: \"INFO.AF_EXAC\" } with no as: name the column it makes, such as { op: 'max', field: 'INFO.AF', as: 'af' }",
+    ])
+  })
+
+  it('- refuses distinct with no field to count the values of', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [
+              { op: 'distinct', as: 'alleles' },
+              { op: 'distinct', field: 'ALT', as: 'alts' },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      `transform[0].ops[0] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'ALT', as: 'alleles' }`,
     ])
   })
 
@@ -201,7 +221,7 @@ describe('colorNotices', () => {
   it('- names a field that is no protein field or lookup column', () => {
     const s = setting({ field: 'mean_score' })
     expect(colorNotices(s, viewPresets(s))[0]).toMatch(
-      /"mean_score" is none of the view's fields/,
+      /"mean_score" is none of the view's fields \(plddt, .*, exon, alphaMissense, clinvarPathogenicCount\)/,
     )
   })
 
@@ -437,5 +457,145 @@ describe('lookup columns and the view’s fields', () => {
         encoding: { color: { field: 'chain', legend: { missingLabel: 3 } } },
       }),
     ).toEqual(['encoding.color.legend.missingLabel is a string'])
+  })
+})
+
+describe('a lookup of a named source', () => {
+  function refusals(from: object, ops: readonly object[]) {
+    return settingRefusals({ transform: [{ type: 'lookup', from, ops }] })
+  }
+
+  it('- takes the sources the view reads by name, and refuses another', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'distinct', field: 'substitution', as: 'cv' },
+      ]),
+    ).toEqual([])
+    expect(
+      refusals({ source: 'alphaMissense' }, [
+        { op: 'max', field: 'score', as: 'am' },
+        { op: 'distinct', field: 'am_class', as: 'classes' },
+        { op: 'count', as: 'substitutions' },
+      ]),
+    ).toEqual([])
+    expect(refusals({ source: 'gnomad' }, [{ op: 'count', as: 'n' }])).toEqual([
+      'transform[0].from.source is one of clinvar, alphaMissense, not "gnomad"',
+    ])
+    expect(
+      refusals({ source: 'clinvar', viewId: 'msa' }, [
+        { op: 'count', as: 'n' },
+      ]),
+    ).toEqual([
+      'transform[0].from.viewId is not a member of a lookup of a named source',
+    ])
+  })
+
+  it('- refuses a field the source does not yield, naming those it does', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'distinct', field: 'variant', as: 'cv' },
+      ]),
+    ).toEqual([
+      'transform[0].ops[0].field is a field of ClinVar\'s records (category, substitution), not "variant"',
+    ])
+    expect(
+      refusals(
+        { source: 'alphaMissense', filter: [{ field: 'stars', gte: 2 }] },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0].field is a field of AlphaMissense\'s records (score, am_class, substitution), not "stars"',
+    ])
+  })
+
+  it('- refuses ops that do not fit the fields they read', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'mean', as: 'a' },
+        { op: 'max', field: 'category', as: 'b' },
+        { op: 'count', field: 'substitution', as: 'c' },
+        { op: 'distinct', as: 'd' },
+        { op: 'count', field: 'bogus', as: 'e' },
+      ]),
+    ).toEqual([
+      "transform[0].ops[0].op is mean, but ClinVar's records carry no number; count them with count, or their values with distinct",
+      'transform[0].ops[1].op max reads a number, and category is a name; count its values with distinct',
+      'transform[0].ops[2].field is refused: count counts records and reads none',
+      `transform[0].ops[3] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'substitution', as: 'variants' }`,
+      'transform[0].ops[4].field is refused: count counts records and reads none',
+    ])
+    expect(
+      refusals({ source: 'alphaMissense' }, [{ op: 'mean', as: 'am' }]),
+    ).toEqual([
+      'transform[0].ops[0] is { op: "mean" } with no field: name the number it reads (score)',
+    ])
+  })
+
+  it('- refuses a value a closed field never takes, listing those it does', () => {
+    expect(
+      refusals(
+        {
+          source: 'alphaMissense',
+          filter: [{ field: 'am_class', equal: 'likely_pathogenic' }],
+        },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0] tests am_class for "likely_pathogenic", which AlphaMissense never writes; it takes LPath, Amb, LBen',
+    ])
+    expect(
+      refusals(
+        {
+          source: 'clinvar',
+          filter: [{ field: 'category', oneOf: ['pathogenic', 'Pathogenic'] }],
+        },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0] tests category for "Pathogenic", which ClinVar never writes; it takes pathogenic, likely pathogenic, conflicting, uncertain, likely benign, benign, other',
+    ])
+  })
+
+  it('- refuses valid on a field every record has, and on a count or distinct column', () => {
+    expect(
+      refusals(
+        { source: 'clinvar', filter: [{ field: 'category', valid: true }] },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0].valid is refused: every ClinVar record has a category',
+    ])
+    expect(
+      valuedColumnsOf([
+        {
+          type: 'lookup',
+          from: { source: 'clinvar' },
+          ops: [
+            { op: 'distinct', field: 'substitution', as: 'cv' },
+            { op: 'count', as: 'n' },
+          ],
+        },
+        {
+          type: 'lookup',
+          from: { source: 'alphaMissense' },
+          ops: [{ op: 'mean', field: 'score', as: 'am' }],
+        },
+      ]),
+    ).toEqual({
+      cv: 'a distinct reads 0 where no record passes, so valid tells only whether a residue is placed; test equal: 0 for the residues with none',
+      n: 'a count reads 0 where no record passes, so valid tells only whether a residue is placed; test equal: 0 for the residues with none',
+    })
+  })
+
+  it('- names a column a source gives as a lookup column, so a filter may test it', () => {
+    expect(
+      lookupColumns([
+        {
+          type: 'lookup',
+          from: { source: 'alphaMissense' },
+          ops: [{ op: 'mean', field: 'score', as: 'am' }],
+        },
+      ]).map(c => [c.kind, c.name]),
+    ).toEqual([['source', 'am']])
   })
 })

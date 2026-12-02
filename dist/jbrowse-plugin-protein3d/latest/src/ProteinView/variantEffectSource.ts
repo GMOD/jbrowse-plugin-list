@@ -3,38 +3,56 @@ import { HttpError, myfetch } from 'p2s_mapper'
 
 import { parseAlphaMissense } from '../AlphaMissensePathogenicityAdapter/parseAlphaMissense'
 import { clinVarBuild, isUnnumberedMitochondrion } from './clinVar'
+import { featureFilterLabel } from './featureFields'
 import { fetchTrackScores } from './trackScoresSource'
 import {
   VARIANT_EFFECT_SOURCE_NAMES,
-  meanScoreByPosition,
+  VariantEffectRefusal,
+  alphaMissenseRecords,
+  reduceRecords,
 } from './variantEffects'
 
 import type { ClinVarBuild } from './clinVar'
-import type { LookupOp as TrackStat } from './color/setting'
+import type { LookupAggregate, LookupOp as TrackStat } from './color/setting'
 import type { FeatureFilter } from './featureFields'
 import type { VariantEffectAsk } from './variantEffectLoader'
-import type { VariantEffectValues } from './variantEffects'
+import type { SourceRecords, VariantEffectValues } from './variantEffects'
 import type {
   AbstractSessionModel,
   SimpleFeatureSerialized,
 } from '@jbrowse/core/util'
 
+/** What a column reads of a named source's records: one op, over the
+ * records `filter` passes. */
+export interface SourceRead {
+  aggregate: LookupAggregate
+  filter?: FeatureFilter
+}
+
 /**
  * What a structure asks a variant-effect source for: AlphaMissense by the
  * UniProt entry it scores, ClinVar by the transcript whose genome it reads.
  * `key` names the answer in the page-wide cache and tells a stale answer from
- * a current one; `label` names the request in a message.
+ * a current one; `recordsKey` names the source's records, which every column
+ * reading them shares; `label` names the request in a message.
  */
 export type VariantEffectRequest = {
   key: string
   label: string
 } & (
-  | { scheme: 'alphamissense'; accession: string }
+  | {
+      scheme: 'alphamissense'
+      recordsKey: string
+      accession: string
+      read: SourceRead
+    }
   | {
       scheme: 'clinvar'
+      recordsKey: string
       build: ClinVarBuild
       assemblyName: string
       feature: SimpleFeatureSerialized
+      read: SourceRead
     }
   | {
       scheme: 'genome-track'
@@ -52,15 +70,22 @@ export type VariantEffectRequest = {
  * one. An isoform model is numbered for the isoform while the scores number
  * the entry, so it asks nothing.
  */
-export function alphaMissenseAsk({
-  uniprotId,
-  isoformAccession,
-  isLoading,
-}: {
-  uniprotId: string | undefined
-  isoformAccession?: string
-  isLoading: boolean
-}): VariantEffectAsk {
+function readKey({ aggregate, filter }: SourceRead) {
+  return `${aggregate.op}:${aggregate.field}:${JSON.stringify(filter ?? [])}`
+}
+
+export function alphaMissenseAsk(
+  {
+    uniprotId,
+    isoformAccession,
+    isLoading,
+  }: {
+    uniprotId: string | undefined
+    isoformAccession?: string
+    isLoading: boolean
+  },
+  read: SourceRead,
+): VariantEffectAsk {
   const source = VARIANT_EFFECT_SOURCE_NAMES.alphamissense
   return isLoading
     ? { status: 'waiting' }
@@ -74,9 +99,11 @@ export function alphaMissenseAsk({
             status: 'ready',
             request: {
               scheme: 'alphamissense',
-              key: `alphamissense:${uniprotId}`,
+              key: `alphamissense:${uniprotId}:${readKey(read)}`,
+              recordsKey: `alphamissense:${uniprotId}`,
               label: uniprotId,
               accession: uniprotId,
+              read,
             },
           }
         : {
@@ -90,15 +117,18 @@ export function alphaMissenseAsk({
  * the transcript and the assembly the genome view shows it on, which NCBI has
  * to publish a VCF for. `assemblyNames` are that assembly's names and aliases.
  */
-export function clinVarAsk({
-  feature,
-  assemblyName,
-  assemblyNames,
-}: {
-  feature: SimpleFeatureSerialized | undefined
-  assemblyName: string | undefined
-  assemblyNames: readonly string[]
-}): VariantEffectAsk {
+export function clinVarAsk(
+  {
+    feature,
+    assemblyName,
+    assemblyNames,
+  }: {
+    feature: SimpleFeatureSerialized | undefined
+    assemblyName: string | undefined
+    assemblyNames: readonly string[]
+  },
+  read: SourceRead,
+): VariantEffectAsk {
   const source = VARIANT_EFFECT_SOURCE_NAMES.clinvar
   const build = clinVarBuild(assemblyNames)
   if (!feature) {
@@ -127,15 +157,18 @@ export function clinVarAsk({
     }
   }
   const name = [feature.name, feature.id].find(n => typeof n === 'string')
+  const recordsKey = `clinvar:${build}:${assemblyName}:${refName}:${start}-${end}:${uniqueId}`
   return {
     status: 'ready',
     request: {
       scheme: 'clinvar',
-      key: `clinvar:${build}:${assemblyName}:${refName}:${start}-${end}:${uniqueId}`,
+      key: `${recordsKey}:${readKey(read)}`,
+      recordsKey,
       label: name ?? `${refName}:${start + 1}-${end}`,
       build,
       assemblyName,
       feature,
+      read,
     },
   }
 }
@@ -218,6 +251,127 @@ export function withTimeout<T>(
   ])
 }
 
+interface CacheEntry<T> {
+  values: Promise<T>
+  controller: AbortController
+  waiters: number
+  settled: boolean
+}
+
+/**
+ * `load`'s answer, fetched once per key for every caller on the page. A
+ * failure is forgotten, so the next call tries again. The download stops
+ * once every caller's `signal` has aborted and it is still running, and the
+ * next call for the key starts afresh. A `lingering` download waits out the
+ * tick first, so a column whose read changed, which leaves and asks again at
+ * once, keeps the source's download it shared.
+ */
+function joinFetch<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  load: (signal: AbortSignal) => Promise<T>,
+  signal: AbortSignal | undefined,
+  lingering: boolean,
+) {
+  let entry = cache.get(key)
+  if (!entry) {
+    const controller = new AbortController()
+    const created: CacheEntry<T> = {
+      values: withTimeout(
+        timeout => load(AbortSignal.any([timeout, controller.signal])),
+        DOWNLOAD_TIMEOUT_MS,
+      ),
+      controller,
+      waiters: 0,
+      settled: false,
+    }
+    const forget = () => {
+      created.settled = true
+      if (cache.get(key) === created) {
+        cache.delete(key)
+      }
+    }
+    created.values.then(() => {
+      created.settled = true
+    }, forget)
+    cache.set(key, created)
+    entry = created
+  }
+  const waiting = entry
+  const stopUnwaited = () => {
+    if (waiting.waiters === 0 && !waiting.settled) {
+      waiting.controller.abort()
+      if (cache.get(key) === waiting) {
+        cache.delete(key)
+      }
+    }
+  }
+  waiting.waiters++
+  signal?.addEventListener(
+    'abort',
+    () => {
+      waiting.waiters--
+      if (lingering) {
+        setTimeout(stopUnwaited, 0)
+      } else {
+        stopUnwaited()
+      }
+    },
+    { once: true },
+  )
+  return waiting.values
+}
+
+async function sharedFetch<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  load: (signal: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
+  { lingering = false } = {},
+) {
+  signal?.throwIfAborted()
+  return joinFetch(cache, key, load, signal, lingering)
+}
+
+const alphaMissenseCache = new Map<
+  string,
+  CacheEntry<ReturnType<typeof alphaMissenseRecords>>
+>()
+
+const clinVarCache = new Map<string, CacheEntry<SourceRecords>>()
+
+async function fetchAlphaMissense(accession: string, signal: AbortSignal) {
+  const response = await myfetch(
+    `https://alphafold.ebi.ac.uk/files/AF-${accession}-F1-aa-substitutions.csv`,
+    { signal },
+  ).catch((e: unknown) => {
+    throw e instanceof HttpError && e.status === 404
+      ? new Error('AlphaFold DB publishes none for this entry', { cause: e })
+      : e
+  })
+  return alphaMissenseRecords(parseAlphaMissense(await response.text()))
+}
+
+/**
+ * A column's values of a source's records. A count or a distinct reads 0
+ * where no record passes; another op that finds no number anywhere leaves
+ * the structure grey and says why.
+ */
+function readRecords(
+  records: SourceRecords,
+  { read, label, scheme }: VariantEffectRequest & { read: SourceRead },
+) {
+  const values = reduceRecords(records, read.aggregate, read.filter)
+  if (values.size === 0) {
+    throw new VariantEffectRefusal(
+      read.filter?.length
+        ? `None of the ${records.records.length} ${VARIANT_EFFECT_SOURCE_NAMES[scheme]} for ${label} passes the filter ${featureFilterLabel(read.filter)}`
+        : `No ${VARIANT_EFFECT_SOURCE_NAMES[scheme]} for ${label} carry a number in ${read.aggregate.field}`,
+    )
+  }
+  return values
+}
+
 async function load(
   request: VariantEffectRequest,
   session: AbstractSessionModel,
@@ -239,88 +393,48 @@ async function load(
     }
   }
   if (request.scheme === 'alphamissense') {
-    const response = await myfetch(
-      `https://alphafold.ebi.ac.uk/files/AF-${request.accession}-F1-aa-substitutions.csv`,
-      { signal },
-    ).catch((e: unknown) => {
-      throw e instanceof HttpError && e.status === 404
-        ? new Error('AlphaFold DB publishes none for this entry', { cause: e })
-        : e
-    })
-    return meanScoreByPosition(parseAlphaMissense(await response.text()))
-  }
-  const { fetchClinVarCounts } = await import('./clinVarSource')
-  return {
-    numbering: 'transcript',
-    byPosition: await fetchClinVarCounts({
-      build: request.build,
-      feature: new SimpleFeature(request.feature),
-      assemblyName: request.assemblyName,
-      session,
+    const records = await sharedFetch(
+      alphaMissenseCache,
+      request.recordsKey,
+      s => fetchAlphaMissense(request.accession, s),
       signal,
-    }),
+      { lingering: true },
+    )
+    return {
+      numbering: 'uniprot',
+      sequence: records.sequence,
+      byPosition: readRecords(records, request),
+    }
   }
+  const { fetchClinVarRecords } = await import('./clinVarSource')
+  const records = await sharedFetch(
+    clinVarCache,
+    request.recordsKey,
+    s =>
+      fetchClinVarRecords({
+        build: request.build,
+        feature: new SimpleFeature(request.feature),
+        assemblyName: request.assemblyName,
+        session,
+        signal: s,
+      }),
+    signal,
+    { lingering: true },
+  )
+  return { numbering: 'transcript', byPosition: readRecords(records, request) }
 }
 
-interface CacheEntry {
-  values: Promise<VariantEffectValues>
-  controller: AbortController
-  waiters: number
-  settled: boolean
-}
-
-const cache = new Map<string, CacheEntry>()
+const cache = new Map<string, CacheEntry<VariantEffectValues>>()
 
 /**
  * A request's values, fetched once per key for every structure and view of
- * the page. A failure is forgotten, so the next request tries again. The
- * download stops once every caller's `signal` has aborted and it is still
- * running, and the next request for the key starts afresh.
+ * the page; a named source's records once per source key, for every column
+ * that reads them (see sharedFetch).
  */
 export function fetchVariantEffects(
   request: VariantEffectRequest,
   session: AbstractSessionModel,
   signal?: AbortSignal,
 ): Promise<VariantEffectValues> {
-  let entry = cache.get(request.key)
-  if (!entry) {
-    const controller = new AbortController()
-    const created: CacheEntry = {
-      values: withTimeout(
-        timeout =>
-          load(request, session, AbortSignal.any([timeout, controller.signal])),
-        DOWNLOAD_TIMEOUT_MS,
-      ),
-      controller,
-      waiters: 0,
-      settled: false,
-    }
-    const forget = () => {
-      created.settled = true
-      if (cache.get(request.key) === created) {
-        cache.delete(request.key)
-      }
-    }
-    created.values.then(() => {
-      created.settled = true
-    }, forget)
-    cache.set(request.key, created)
-    entry = created
-  }
-  const waiting = entry
-  waiting.waiters++
-  signal?.addEventListener(
-    'abort',
-    () => {
-      waiting.waiters--
-      if (waiting.waiters === 0 && !waiting.settled) {
-        waiting.controller.abort()
-        if (cache.get(request.key) === waiting) {
-          cache.delete(request.key)
-        }
-      }
-    },
-    { once: true },
-  )
-  return waiting.values
+  return sharedFetch(cache, request.key, s => load(request, session, s), signal)
 }

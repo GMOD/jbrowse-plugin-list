@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { countByResidue, scoreByBase, scoreByResidue } from './trackScores'
+import {
+  countByResidue,
+  distinctByResidue,
+  scoreByBase,
+  scoreByResidue,
+} from './trackScores'
 
 const p2gCodon = { 0: [100, 101, 102], 1: [103, 104, 105], 2: [106, 107, 108] }
 const bases = Object.values(p2gCodon).flat()
@@ -80,4 +85,21 @@ test('a feature spanning two codons counts once on each, and once within one', (
 
 test('a feature in an intron counts nowhere', () => {
   expect(countByResidue([{ start: 200, end: 300 }], p2gCodon).get(0)).toBe(0)
+})
+
+test('distinct counts the different values on each codon, 0 on a codon none falls on', () => {
+  const distinct = distinctByResidue(
+    [
+      { start: 100, end: 101, values: ['A'] },
+      { start: 101, end: 102, values: ['A', 'T'] },
+      { start: 103, end: 106, values: ['G'] },
+      { start: 104, end: 105, values: ['G'] },
+    ],
+    p2gCodon,
+  )
+  expect([...distinct]).toEqual([
+    [0, 2],
+    [1, 1],
+    [2, 0],
+  ])
 })

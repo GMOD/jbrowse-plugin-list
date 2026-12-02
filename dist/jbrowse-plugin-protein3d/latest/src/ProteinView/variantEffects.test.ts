@@ -2,28 +2,70 @@ import { identityUniProtPositionMap, makeUniProtPositionMap } from 'p2s_mapper'
 import { expect, test } from 'vitest'
 
 import { parseAlphaMissense } from '../AlphaMissensePathogenicityAdapter/parseAlphaMissense'
-import { meanScoreByPosition, placeValues } from './variantEffects'
+import {
+  alphaMissenseRecords,
+  placeValues,
+  reduceRecords,
+} from './variantEffects'
 
-test('averages every substitution at a residue, keyed by 1-based position', () => {
-  const rows = parseAlphaMissense(
-    [
-      'protein_variant,am_pathogenicity,am_class',
-      'M1A,0.2,LBen',
-      'M1C,0.4,Amb',
-      'V600E,0.9,LPath',
-      'V600A,1,LPath',
-    ].join('\n'),
-  )
-  const values = meanScoreByPosition(rows)
-  expect(values.numbering).toBe('uniprot')
-  const means = values.byPosition
+const AM_ROWS = parseAlphaMissense(
+  [
+    'protein_variant,am_pathogenicity,am_class',
+    'M1A,0.2,LBen',
+    'M1C,0.4,Amb',
+    'V600E,0.9,LPath',
+    'V600A,1,LPath',
+  ].join('\n'),
+)
+
+test('AlphaMissense gives a record per substitution at its 1-based position, beside the sequence', () => {
+  const records = alphaMissenseRecords(AM_ROWS)
+  expect(records.records[2]).toEqual({
+    position: 600,
+    fields: { score: 0.9, am_class: 'LPath', substitution: 'V600E' },
+  })
+  expect(records.positions).toEqual([1, 600])
+  // spelled from the reference residues, X where no row names one
+  expect(records.sequence).toBe(`M${'X'.repeat(598)}V`)
+})
+
+test('the mean score of every substitution at a residue is what AlphaMissense colored by before', () => {
+  const means = reduceRecords(alphaMissenseRecords(AM_ROWS), {
+    op: 'mean',
+    field: 'score',
+    as: 'alphaMissense',
+  })
   expect([...means.keys()]).toEqual([1, 600])
   expect(means.get(1)).toBeCloseTo(0.3)
   expect(means.get(600)).toBeCloseTo(0.95)
-  // spelled from the reference residues, X where no row names one
-  expect(values.numbering === 'uniprot' && values.sequence).toBe(
-    `M${'X'.repeat(598)}V`,
-  )
+})
+
+test('count and distinct read 0 where no record passes, and a score op leaves such a residue out', () => {
+  const records = alphaMissenseRecords(AM_ROWS)
+  const pathogenic = [{ field: 'am_class', equal: 'LPath' }]
+  expect([
+    ...reduceRecords(records, { op: 'count', as: 'n' }, pathogenic),
+  ]).toEqual([
+    [1, 0],
+    [600, 2],
+  ])
+  expect([
+    ...reduceRecords(
+      records,
+      { op: 'distinct', field: 'am_class', as: 'classes' },
+      [],
+    ),
+  ]).toEqual([
+    [1, 2],
+    [600, 1],
+  ])
+  expect([
+    ...reduceRecords(
+      records,
+      { op: 'max', field: 'score', as: 'worst' },
+      pathogenic,
+    ),
+  ]).toEqual([[600, 1]])
 })
 
 const entity = { entityId: '1', seqIds: [1, 2, 3, 4, 5] }

@@ -5,8 +5,10 @@ import {
   DEFAULT_VALUES_COLUMN,
   LOOKUP_OPS,
   checkedColorSetting,
+  columnNamesOf,
   settingRefusals,
 } from './setting'
+import { SOURCE_COLORS, isSourceColor } from './sources'
 
 import type { LookupAggregate } from './setting'
 
@@ -110,12 +112,7 @@ function liftFlat(input: unknown) {
   }
 }
 
-/**
- * The one reader of the 1.36 spelling. Takes the settings, `{ encoding,
- * transform }` or a flat `color` or `colorScheme`, or a color alone: a bare
- * channel, which holds a `value` or a `scale` object, or a flat color.
- */
-export function liftColor(input: unknown): {
+function settingsOf(input: unknown): {
   encoding?: unknown
   transform?: unknown
 } {
@@ -137,6 +134,34 @@ export function liftColor(input: unknown): {
                 : undefined,
             })
           : {}
+}
+
+/**
+ * A color field that named a source, `alphaMissense` or
+ * `clinvarPathogenicCount`, as the lookup step it stands for, when no step
+ * gives a column of that name: the color then reads the step's column.
+ */
+function withSourceStep(settings: { encoding?: unknown; transform?: unknown }) {
+  const { encoding, transform = [] } = settings
+  const field =
+    isRecord(encoding) && isRecord(encoding.color)
+      ? encoding.color.field
+      : undefined
+  return isSourceColor(field) &&
+    Array.isArray(transform) &&
+    !columnNamesOf(transform).includes(field)
+    ? { encoding, transform: [...transform, SOURCE_COLORS[field].step] }
+    : settings
+}
+
+/**
+ * The one reader of older spellings. Takes the settings, `{ encoding,
+ * transform }` or a flat `color` or `colorScheme`, or a color alone: a bare
+ * channel, which holds a `value` or a `scale` object, or a flat color. A
+ * field that named a source becomes a lookup of it (`withSourceStep`).
+ */
+export function liftColor(input: unknown) {
+  return withSourceStep(settingsOf(input))
 }
 
 /**

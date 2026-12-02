@@ -3,6 +3,7 @@ import { isPairwiseAlignment, resolveStructureUrl } from 'p2s_mapper'
 import {
   cameraProblems,
   liftSurface,
+  readableLayers,
   surfaceProblems,
 } from '../ProteinView/markProblems'
 import { VARIANT_SPELLING, parseLaunchVariant } from './launchVariant'
@@ -186,6 +187,24 @@ function figureLayerReader(
   }
 }
 
+/**
+ * A list of marks or distances less the encodings the view does not read,
+ * each dropped one named in a warning, as `figureLayerReader` drops a camera.
+ */
+function readableList<T extends object>(
+  key: 'marks' | 'distances',
+  list: T[] | undefined,
+  warnings: string[],
+) {
+  const result = list && readableLayers(key, list)
+  if (result && result.dropped.length > 0) {
+    warnings.push(
+      `\`${key}\` dropped what the view does not read: ${result.dropped.join('; ')}`,
+    )
+  }
+  return result && isRecordList<T>(result.readable) ? result.readable : list
+}
+
 /** The view's own settings, untrusted where a url wrote them. */
 export interface LaunchViewSettings extends Omit<
   ProteinViewSpec,
@@ -333,15 +352,23 @@ function readViewSettings(
     colorScheme: read('colorScheme', isString, 'a string'),
     camera: readLayer('camera', isSavedCamera, cameraProblems),
     surface: readLayer('surface', isSurface, surfaceProblems, liftSurface),
-    distances: read(
+    distances: readableList(
       'distances',
-      isRecordList<DistanceMeasurement>,
-      "a list such as [{ a: 'A:46@NZ', b: 'A:80@NZ' }]",
+      read(
+        'distances',
+        isRecordList<DistanceMeasurement>,
+        "a list such as [{ a: 'A:46@NZ', b: 'A:80@NZ' }]",
+      ),
+      warnings,
     ),
-    marks: read(
+    marks: readableList(
       'marks',
-      isRecordList<ResidueMark>,
-      "a list such as [{ site: 'A:248', mark: 'spheres' }]",
+      read(
+        'marks',
+        isRecordList<ResidueMark>,
+        "a list such as [{ site: 'A:248', mark: 'spheres' }]",
+      ),
+      warnings,
     ),
     silhouettes: flag('silhouettes'),
     occlusion: flag('occlusion'),

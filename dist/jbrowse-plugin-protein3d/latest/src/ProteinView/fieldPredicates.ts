@@ -12,6 +12,8 @@ export interface FieldPredicate<Field extends string = string> {
   /** `[low, high]`, both ends included */
   range?: readonly number[]
   oneOf?: readonly (string | number)[]
+  /** `false` passes exactly the values that are missing, `true` the rest */
+  valid?: boolean
 }
 
 /** What values a field holds, so which tests it takes. */
@@ -27,7 +29,7 @@ const KIND_NAMES = {
 } as const
 
 const BOUNDS = ['lt', 'lte', 'gt', 'gte', 'range'] as const
-const OPERATORS = ['equal', ...BOUNDS, 'oneOf'] as const
+const OPERATORS = ['equal', ...BOUNDS, 'oneOf', 'valid'] as const
 
 const TAKES = `a predicate takes field and one of ${OPERATORS.join(', ')}`
 
@@ -38,6 +40,11 @@ const TAKES = `a predicate takes field and one of ${OPERATORS.join(', ')}`
  */
 export interface PredicateGrammar {
   kindOf: (field: unknown) => ValueKind | undefined
+  /** Why a field never lacks a value, so `valid` tests nothing; undefined
+   * for a field that can */
+  alwaysValued: (field: string) => string | undefined
+  /** Why a field the grammar does not read is not one, if it looks like one */
+  unreadField?: (field: unknown) => string | undefined
   fields: string
   example: string
 }
@@ -70,30 +77,44 @@ function rangeProblems(where: string, range: unknown) {
       ]
 }
 
+function oneOfProblems(where: string, kind: ValueKind, value: unknown) {
+  return Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(v => isValue(v, kind))
+    ? []
+    : [
+        `${where}.oneOf is a list of ${KIND_NAMES[kind].many}, not ${JSON.stringify(value)}`,
+      ]
+}
+
+function valueProblems(
+  where: string,
+  key: string,
+  expected: ValueKind,
+  value: unknown,
+) {
+  return isValue(value, expected)
+    ? []
+    : [
+        `${where}.${key} is ${KIND_NAMES[expected].one}, not ${JSON.stringify(value)}`,
+      ]
+}
+
 function operatorProblems(
   where: string,
   kind: ValueKind,
   key: string,
   value: unknown,
 ) {
-  if (key === 'range') {
-    return rangeProblems(where, value)
-  }
-  if (key === 'oneOf') {
-    return Array.isArray(value) &&
-      value.length > 0 &&
-      value.every(v => isValue(v, kind))
-      ? []
-      : [
-          `${where}.oneOf is a list of ${KIND_NAMES[kind].many}, not ${JSON.stringify(value)}`,
-        ]
-  }
-  const expected = key === 'equal' ? kind : 'number'
-  return isValue(value, expected)
-    ? []
-    : [
-        `${where}.${key} is ${KIND_NAMES[expected].one}, not ${JSON.stringify(value)}`,
-      ]
+  return key === 'range'
+    ? rangeProblems(where, value)
+    : key === 'valid'
+      ? typeof value === 'boolean'
+        ? []
+        : [`${where}.valid is true or false, not ${JSON.stringify(value)}`]
+      : key === 'oneOf'
+        ? oneOfProblems(where, kind, value)
+        : valueProblems(where, key, key === 'equal' ? kind : 'number', value)
 }
 
 /** The lowest and highest number a predicate's bounds admit; an end no bound
@@ -129,30 +150,37 @@ function predicateProblems(
   const { field, ...tests } = predicate
   const kind = grammar.kindOf(field)
   if (kind === undefined) {
-    return [`${where}.field is ${grammar.fields}, not ${JSON.stringify(field)}`]
+    const note = grammar.unreadField?.(field)
+    return [
+      `${where}.field is ${grammar.fields}, not ${JSON.stringify(field)}${note ? `: ${note}` : ''}`,
+    ]
   }
   const named = Object.keys(tests)
   if (named.length === 0) {
     return [`${where} tests nothing: ${TAKES}`]
   }
-  const problems = named.flatMap(key => {
-    if (!OPERATORS.some(op => op === key)) {
-      return [`${where}.${key} is not an operator: ${TAKES}`]
-    }
-    if (kind === 'string' && BOUNDS.some(op => op === key)) {
-      return [
-        `${where}.${key} is refused: ${String(field)} is ${KIND_NAMES[kind].one}, so it takes equal or oneOf`,
-      ]
-    }
-    return operatorProblems(where, kind, key, tests[key])
-  })
+  const problems = named.flatMap(key =>
+    !OPERATORS.some(op => op === key)
+      ? [`${where}.${key} is not an operator: ${TAKES}`]
+      : key === 'valid' && grammar.alwaysValued(String(field)) !== undefined
+        ? [`${where}.valid is refused: ${grammar.alwaysValued(String(field))}`]
+        : kind === 'string' && BOUNDS.some(op => op === key)
+          ? [
+              `${where}.${key} is refused: ${String(field)} is ${KIND_NAMES[kind].one}, so it takes equal or oneOf`,
+            ]
+          : operatorProblems(where, kind, key, tests[key]),
+  )
   if (problems.length > 0) {
     return problems
   }
   const { low, high } = bounds(tests)
   return low > high
     ? [`${where} selects nothing: its bounds run from ${low} to ${high}`]
-    : []
+    : tests.valid === false && named.length > 1
+      ? [
+          `${where} selects nothing: valid: false passes only a missing value, which no other test passes`,
+        ]
+      : []
 }
 
 /** What is wrong with a list of predicates, one line each; empty when
@@ -168,7 +196,35 @@ export function predicateListProblems(
   if (!Array.isArray(predicates)) {
     return [`${where} is a list of predicates such as [${grammar.example}]`]
   }
-  return predicates.flatMap((predicate, i) =>
+  const problems = predicates.flatMap((predicate, i) =>
     predicateProblems(`${where}[${i}]`, predicate, grammar),
   )
+  return problems.length > 0
+    ? problems
+    : missingAndTestedProblems(predicates, where)
+}
+
+function testedFields(predicates: unknown[], missing: boolean) {
+  return predicates.flatMap(p => {
+    const { field, valid, ...tests } = isRecord(p) ? p : {}
+    return (
+      missing
+        ? valid === false
+        : valid === true || Object.keys(tests).length > 0
+    )
+      ? [field]
+      : []
+  })
+}
+
+/** A field one predicate wants missing and another tests a value of: every
+ * predicate must pass, so the list selects nothing. */
+function missingAndTestedProblems(predicates: unknown[], where: string) {
+  const tested = testedFields(predicates, false)
+  return [...new Set(testedFields(predicates, true))]
+    .filter(field => tested.includes(field))
+    .map(
+      field =>
+        `${where} selects nothing: one predicate wants ${String(field)} missing and another tests its value`,
+    )
 }

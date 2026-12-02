@@ -6,7 +6,17 @@ import { variantEffectStatus } from './variantEffectStatus'
 import { VariantEffectRefusal } from './variantEffects'
 
 import type { VariantEffectAsk } from './variantEffectLoader'
+import type { SourceRead } from './variantEffectSource'
 import type { VariantEffectValues } from './variantEffects'
+
+const AM_READ: SourceRead = {
+  aggregate: { op: 'mean', field: 'score', as: 'am' },
+}
+
+const CLINVAR_READ: SourceRead = {
+  aggregate: { op: 'distinct', field: 'substitution', as: 'cv' },
+  filter: [{ field: 'category', equal: 'pathogenic' }],
+}
 
 const feature = {
   uniqueId: 'tx1',
@@ -17,11 +27,14 @@ const feature = {
   name: 'NM_000546.6',
 }
 
-const clinVar = clinVarAsk({
-  feature,
-  assemblyName: 'hg38',
-  assemblyNames: ['hg38', 'GRCh38'],
-})
+const clinVar = clinVarAsk(
+  {
+    feature,
+    assemblyName: 'hg38',
+    assemblyNames: ['hg38', 'GRCh38'],
+  },
+  CLINVAR_READ,
+)
 
 function requestKey(ask: VariantEffectAsk) {
   return ask.status === 'ready' ? ask.request.key : ''
@@ -118,11 +131,14 @@ test('says why a structure stays grey', () => {
   expect(
     variantEffectStatus({
       ...structure,
-      ask: clinVarAsk({
-        feature: undefined,
-        assemblyName: 'hg38',
-        assemblyNames: [],
-      }),
+      ask: clinVarAsk(
+        {
+          feature: undefined,
+          assemblyName: 'hg38',
+          assemblyNames: [],
+        },
+        CLINVAR_READ,
+      ),
       state: undefined,
     }),
   ).toEqual({
@@ -130,7 +146,10 @@ test('says why a structure stays grey', () => {
     message: 'No transcript to place ClinVar variants on',
   })
   expect(
-    clinVarAsk({ feature, assemblyName: 'mm39', assemblyNames: ['mm39'] }),
+    clinVarAsk(
+      { feature, assemblyName: 'mm39', assemblyNames: ['mm39'] },
+      CLINVAR_READ,
+    ),
   ).toEqual({
     status: 'unavailable',
     reason: 'NCBI publishes ClinVar variants on GRCh38 and GRCh37, not mm39',
@@ -149,11 +168,14 @@ test('says why a structure stays grey', () => {
 })
 
 test('asks GRCh37 for an hg19 transcript, keyed apart from GRCh38', () => {
-  const hg19 = clinVarAsk({
-    feature,
-    assemblyName: 'hg19',
-    assemblyNames: ['hg19', 'GRCh37'],
-  })
+  const hg19 = clinVarAsk(
+    {
+      feature,
+      assemblyName: 'hg19',
+      assemblyNames: ['hg19', 'GRCh37'],
+    },
+    CLINVAR_READ,
+  )
   expect(hg19.status === 'ready' && hg19.request).toMatchObject({
     scheme: 'clinvar',
     build: 'GRCh37',
@@ -163,7 +185,10 @@ test('asks GRCh37 for an hg19 transcript, keyed apart from GRCh38', () => {
 })
 
 test('an AlphaFold model whose chain spells another sequence stays grey', () => {
-  const ask = alphaMissenseAsk({ uniprotId: 'P0OLD1', isLoading: false })
+  const ask = alphaMissenseAsk(
+    { uniprotId: 'P0OLD1', isLoading: false },
+    AM_READ,
+  )
   const values: VariantEffectValues = {
     numbering: 'uniprot',
     sequence: 'MKVAL',
@@ -201,28 +226,37 @@ test('a refusal reads as its own message, not as a failed fetch', () => {
 
 test('a transcript with no genome view, or on hg19 chrM, asks nothing', () => {
   expect(
-    clinVarAsk({ feature, assemblyName: undefined, assemblyNames: [] }),
+    clinVarAsk(
+      { feature, assemblyName: undefined, assemblyNames: [] },
+      CLINVAR_READ,
+    ),
   ).toEqual({
     status: 'unavailable',
     reason: 'No genome view to read ClinVar variants on',
   })
   const mitochondrial = { ...feature, refName: 'chrM' }
   expect(
-    clinVarAsk({
-      feature: mitochondrial,
-      assemblyName: 'hg19',
-      assemblyNames: ['hg19'],
-    }),
+    clinVarAsk(
+      {
+        feature: mitochondrial,
+        assemblyName: 'hg19',
+        assemblyNames: ['hg19'],
+      },
+      CLINVAR_READ,
+    ),
   ).toEqual({
     status: 'unavailable',
     reason:
       "hg19's chrM is NC_001807, not the rCRS mitochondrion ClinVar's GRCh37 VCF numbers",
   })
   expect(
-    clinVarAsk({
-      feature: mitochondrial,
-      assemblyName: 'hg38',
-      assemblyNames: ['hg38'],
-    }).status,
+    clinVarAsk(
+      {
+        feature: mitochondrial,
+        assemblyName: 'hg38',
+        assemblyNames: ['hg38'],
+      },
+      CLINVAR_READ,
+    ).status,
   ).toBe('ready')
 })

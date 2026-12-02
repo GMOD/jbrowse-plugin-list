@@ -17,12 +17,14 @@ import { observer } from 'mobx-react'
 
 import { PROTEIN_FIELDS, isProteinField } from '../color/presets'
 import { colorColumn } from '../color/setting'
+import { SOURCE_COLORS, isSourceColor } from '../color/sources'
 import { ColorKey, GradientKey } from './ColorKey'
 import HeaderStructureRows from './HeaderStructureRow'
 import ProteinAlignment from './ProteinAlignment'
 import ProteinAlignmentHelpButton from './ProteinAlignmentHelpButton'
 
 import type { ProteinField } from '../color/presets'
+import type { SourceColorField } from '../color/sources'
 import type { JBrowsePluginProteinViewModel } from '../model'
 
 const GenomeTrackColorDialog = lazy(() => import('./GenomeTrackColorDialog'))
@@ -31,15 +33,34 @@ const DEFAULT_COLOR_LABEL = 'Default (element/chain)'
 
 const GENOME_TRACK_LABEL = 'Genome track'
 
-// a session's own values have no menu entry, since only a session can give them
-const FIELD_CHOICES = Object.keys(PROTEIN_FIELDS).filter(isProteinField)
+type MenuField = ProteinField | SourceColorField
+
+// a session's own values have no menu entry, since only a session can give
+// them; a source's color is written by its field's name, which lifts to its
+// lookup (liftColor)
+const PROTEIN_CHOICES: MenuField[] =
+  Object.keys(PROTEIN_FIELDS).filter(isProteinField)
+
+const FIELD_CHOICES = PROTEIN_CHOICES.toSpliced(
+  PROTEIN_CHOICES.indexOf('mappedChain') + 1,
+  0,
+  ...Object.keys(SOURCE_COLORS).filter(isSourceColor),
+)
+
+function fieldLabel(field: MenuField) {
+  return isProteinField(field)
+    ? PROTEIN_FIELDS[field]
+    : SOURCE_COLORS[field].label
+}
 
 function colorLabelOf(model: JBrowsePluginProteinViewModel) {
   const field = model.encoding.color?.field
-  return colorColumn(model.colorSetting)?.kind === 'track'
+  const column = colorColumn(model.colorSetting)
+  return column?.kind === 'track'
     ? GENOME_TRACK_LABEL
-    : isProteinField(field)
-      ? PROTEIN_FIELDS[field]
+    : isProteinField(field) ||
+        (isSourceColor(field) && column?.kind === 'source')
+      ? fieldLabel(field)
       : (field ?? DEFAULT_COLOR_LABEL)
 }
 
@@ -53,7 +74,7 @@ const ColorMenu = observer(function ColorMenu({
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
   const label = colorLabelOf(model)
   const title = `Color by: ${label}`
-  const choose = (field?: ProteinField) => {
+  const choose = (field?: MenuField) => {
     if (field !== model.encoding.color?.field) {
       model.chooseColor({
         encoding: field ? { color: { field } } : {},
@@ -95,12 +116,12 @@ const ColorMenu = observer(function ColorMenu({
           <MenuItem
             key={field}
             dense
-            selected={label === PROTEIN_FIELDS[field]}
+            selected={label === fieldLabel(field)}
             onClick={() => {
               choose(field)
             }}
           >
-            {PROTEIN_FIELDS[field]}
+            {fieldLabel(field)}
           </MenuItem>
         ))}
         <MenuItem

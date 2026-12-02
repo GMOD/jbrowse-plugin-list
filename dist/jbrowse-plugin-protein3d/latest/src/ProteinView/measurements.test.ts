@@ -118,6 +118,37 @@ test('measurements draw through the manager, and a re-sync keeps, adds and remov
   })
 })
 
+test("a distance's strokeWidth multiplies the line's thickness", async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    const { structure } = await loadPocket(plugin)
+    const linesSizes = async (
+      measurements: Parameters<typeof syncMeasurements>[0]['measurements'],
+    ) => {
+      await syncMeasurements({
+        plugin,
+        structures: [structure],
+        measurements,
+        labels: false,
+      })
+      return plugin.state.data
+        .select(
+          StateSelection.Generators.root
+            .subtree()
+            .withTransformer(
+              StateTransforms.Representation.StructureSelectionsDistance3D,
+            ),
+        )
+        .map(cell => cell.transform.params?.linesSize)
+    }
+    expect(await linesSizes([{ a: 'A:12', b: 'MOV' }])).toEqual([0.12])
+    expect(
+      await linesSizes([
+        { a: 'A:12', b: 'MOV', encoding: { strokeWidth: { value: 0.5 } } },
+      ]),
+    ).toEqual([0.06])
+  })
+})
+
 test('a measurement made by hand in Mol* is not removed', async () => {
   const molstar = await loadMolstar()
   await withTemporaryMolstarPlugin(async plugin => {

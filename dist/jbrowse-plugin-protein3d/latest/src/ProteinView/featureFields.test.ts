@@ -67,6 +67,20 @@ test('a field the record lacks passes no test', () => {
   expect(passesFeatureFilter(site, [{ field: 'INFO.AF', gte: 0 }])).toBe(false)
 })
 
+test('valid: false passes exactly a field the record lacks, valid: true the rest', () => {
+  const without = record('PASS')
+  const withAf = record('PASS', { AF: [0.01] })
+  const missing = [{ field: 'INFO.AF', valid: false }]
+  const present = [{ field: 'INFO.AF', valid: true }]
+  expect(passesFeatureFilter(without, missing)).toBe(true)
+  expect(passesFeatureFilter(withAf, missing)).toBe(false)
+  expect(passesFeatureFilter(without, present)).toBe(false)
+  expect(passesFeatureFilter(withAf, present)).toBe(true)
+  expect(featureFilterLabel([...missing, ...present])).toBe(
+    'INFO.AF has no value, INFO.AF has a value',
+  )
+})
+
 test('every predicate must pass', () => {
   const site = record('PASS', { AF: [0.01] })
   expect(

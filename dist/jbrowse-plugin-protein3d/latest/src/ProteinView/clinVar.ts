@@ -126,16 +126,6 @@ export function parseClinVarMissense(
     : undefined
 }
 
-/**
- * Whether ClinVar's aggregate germline classification calls a variant
- * pathogenic or likely pathogenic.
- * `Conflicting_classifications_of_pathogenicity` holds no such term, so a
- * conflicted call does not count.
- */
-export function isPathogenic(significance: readonly string[]) {
-  return significance.some(s => s === 'Pathogenic' || s === 'Likely_pathogenic')
-}
-
 export const CLINVAR_CATEGORIES = [
   'pathogenic',
   'likely pathogenic',
@@ -301,23 +291,21 @@ export function placeMissenseOnTranscript<T extends ClinVarSnv>({
 }
 
 /**
- * How many distinct substitutions land on each residue: two codon changes to
- * one amino acid count once, and every residue with a whole codon gets a
- * count, zero included.
+ * ClinVar's records on a transcript, one per placed substitution at its
+ * 0-based residue: its gravest classification and the amino-acid change,
+ * such as `R248Q`. Two codon changes to one amino acid share a substitution,
+ * so `distinct` counts them once.
  */
-export function substitutionCountByResidue(
-  placed: readonly PlacedMissense<ClinVarSnv>[],
-  residues: readonly number[],
-): ReadonlyMap<number, number> {
-  const substitutions = new Map<number, Set<string>>()
-  for (const { residue, to } of placed) {
-    const seen = substitutions.get(residue) ?? new Set()
-    seen.add(to)
-    substitutions.set(residue, seen)
-  }
-  return new Map(
-    residues.map(residue => [residue, substitutions.get(residue)?.size ?? 0]),
-  )
+export function clinVarRecords(
+  placed: readonly PlacedMissense<ClinVarMissense>[],
+) {
+  return placed.map(({ variant, residue, from, to }) => ({
+    position: residue,
+    fields: {
+      category: clinVarCategory(variant.significance),
+      substitution: `${from}${residue + 1}${to}`,
+    },
+  }))
 }
 
 /**

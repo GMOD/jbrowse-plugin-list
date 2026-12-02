@@ -24,6 +24,7 @@ import {
   lookupColumns,
   valuesByPosition,
 } from './setting'
+import { sourcePreset } from './sources'
 
 import type {
   FieldPreset,
@@ -72,22 +73,24 @@ function columnPreset(
           ),
         },
       }
-    : {
-        scale: {
-          type: [
-            ...valuesByPosition(column.step, column.name).values(),
-            column.step.default,
-          ].some(value => typeof value === 'string')
-            ? 'ordinal'
-            : 'linear',
-        },
-        legend: {
-          title:
-            column.name === DEFAULT_VALUES_COLUMN
-              ? 'Residue values'
-              : column.name,
-        },
-      }
+    : column.kind === 'source'
+      ? sourcePreset(column.step, column.aggregate)
+      : {
+          scale: {
+            type: [
+              ...valuesByPosition(column.step, column.name).values(),
+              column.step.default,
+            ].some(value => typeof value === 'string')
+              ? 'ordinal'
+              : 'linear',
+          },
+          legend: {
+            title:
+              column.name === DEFAULT_VALUES_COLUMN
+                ? 'Residue values'
+                : column.name,
+          },
+        }
 }
 
 /** A lookup column's preset wins over a host preset of the same name. */

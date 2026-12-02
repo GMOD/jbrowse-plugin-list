@@ -1,3 +1,5 @@
+import { isProteinField } from './color/presets'
+import { SOURCE_COLORS, isSourceColor, sourceName } from './color/sources'
 import { passesPredicate } from './featureFields'
 import { predicateListProblems } from './fieldPredicates'
 
@@ -34,8 +36,23 @@ function isField(field: unknown): field is FilterField {
   return typeof field === 'string' && Object.hasOwn(FIELDS, field)
 }
 
-function grammarOf(columns: readonly string[]): PredicateGrammar {
+function grammarOf(
+  columns: readonly string[],
+  valued: Readonly<Record<string, string>>,
+): PredicateGrammar {
   return {
+    alwaysValued: field =>
+      isField(field)
+        ? `${field} is never missing`
+        : Object.hasOwn(valued, field)
+          ? valued[field]
+          : undefined,
+    unreadField: field =>
+      isProteinField(field)
+        ? `${field} is a color field, which a filter does not read`
+        : isSourceColor(field)
+          ? `${field} is the column of a lookup of ${sourceName(SOURCE_COLORS[field].step.from.source)}, which the view lacks; color by ${field}, or write that lookup in transform`
+          : undefined,
     kindOf: field =>
       isField(field)
         ? FIELDS[field].kind
@@ -55,8 +72,9 @@ export function filterProblems(
   filter: unknown,
   where = 'filter',
   columns: readonly string[] = [],
+  valued: Readonly<Record<string, string>> = {},
 ) {
-  return predicateListProblems(filter, where, grammarOf(columns))
+  return predicateListProblems(filter, where, grammarOf(columns, valued))
 }
 
 /**
@@ -67,10 +85,16 @@ export function filterProblems(
 export function checkedStructureFilters<T extends { filter?: unknown }>(
   structures: readonly T[] | undefined,
   columns: readonly string[] = [],
+  valued: Readonly<Record<string, string>> = {},
 ): readonly T[] {
   const given = structures ?? []
   const problems = given.flatMap((structure, i) =>
-    filterProblems(structure.filter, `structures[${i}].filter`, columns),
+    filterProblems(
+      structure.filter,
+      `structures[${i}].filter`,
+      columns,
+      valued,
+    ),
   )
   if (problems.length > 0) {
     throw new Error(problems.join('; '))
@@ -123,18 +147,25 @@ export interface ColumnResidues {
   labelSeqIds: ReadonlySet<number>
 }
 
+/**
+ * The residues of the mapped entity every predicate over a lookup column
+ * passes, a residue the column gives no value being missing. A column that
+ * placed no value at all, because it failed or found nothing, passes no
+ * residue, `valid: false` included: the filter fails closed.
+ */
 export function residuesPassingColumns(
   filter: StructureFilter | undefined,
-  entityId: string,
+  entity: { entityId: string; seqIds: readonly number[] } | undefined,
   placed: Readonly<Record<string, PlacedValues<number | string> | undefined>>,
 ): ColumnResidues {
   const predicates = columnPredicates(filter)
-  const [first] = predicates
-  const firstPlaced = first ? placed[first.field] : undefined
+  const anyEmpty = predicates.some(
+    predicate => !placed[predicate.field]?.byLabelSeqId.size,
+  )
   return {
-    entityId,
+    entityId: entity?.entityId ?? '',
     labelSeqIds: new Set(
-      [...(firstPlaced?.byLabelSeqId.keys() ?? [])].filter(id =>
+      (anyEmpty ? [] : (entity?.seqIds ?? [])).filter(id =>
         predicates.every(predicate =>
           passesPredicate(
             placed[predicate.field]?.byLabelSeqId.get(id),

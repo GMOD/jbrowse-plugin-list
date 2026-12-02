@@ -11,9 +11,11 @@ export const SURFACE_TAG = 'jbrowse-surface'
 /**
  * A molecular surface over each structure's polymer, drawn translucent over
  * the cartoon so a pocket, a groove or a filled cavity reads as shape. It
- * takes the view's color like the cartoon does.
+ * takes the view's color like the cartoon does. `show: false` draws none and
+ * keeps the rest of its settings, as a host display's part does.
  */
 export interface ProteinSurface {
+  show?: boolean
   encoding?: { opacity?: { value: number } }
 }
 
@@ -93,6 +95,12 @@ async function drawSurfaces({
   return changed
 }
 
+export function drawnSurface(surface: ProteinSurface | undefined) {
+  return surface?.show === false ? undefined : surface
+}
+
 export function syncSurfaces(args: Parameters<typeof drawSurfaces>[0]) {
-  return serialPerPlugin(args.plugin, () => drawSurfaces(args))
+  return serialPerPlugin(args.plugin, () =>
+    drawSurfaces({ ...args, surface: drawnSurface(args.surface) }),
+  )
 }

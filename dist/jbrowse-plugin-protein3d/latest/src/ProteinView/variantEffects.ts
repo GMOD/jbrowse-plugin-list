@@ -1,4 +1,11 @@
 import { labelSeqIdAt } from 'p2s_mapper'
+
+import { passesPredicate } from './featureFields'
+import { reduceScores } from './trackScores'
+
+import type { LookupAggregate } from './color/setting'
+import type { FeatureFilter } from './featureFields'
+
 export const VARIANT_EFFECT_SCHEMES = [
   'alphamissense',
   'clinvar',
@@ -43,36 +50,87 @@ export interface PlacedValues<V = number> {
   byLabelSeqId: ReadonlyMap<number, V>
 }
 
+/** One record of a named source, at the position its source numbers. */
+export interface SourceRecord {
+  position: number
+  fields: Readonly<Record<string, string | number>>
+}
+
 /**
- * The mean AlphaMissense pathogenicity of every substitution at each residue,
- * the per-residue figure AlphaFold DB colors its models by. The sequence is
- * spelled from each row's reference residue, `X` where no row names one.
+ * A source's records, and every position it covers, where a count reads 0
+ * when no record there passes.
  */
-export function meanScoreByPosition(
-  rows: readonly { start: number; score: number; ref: string }[],
-): VariantEffectValues {
-  const sums = new Map<number, { total: number; count: number }>()
+export interface SourceRecords {
+  records: readonly SourceRecord[]
+  positions: readonly number[]
+}
+
+/**
+ * AlphaFold DB's substitutions, one record each at its 1-based UniProt
+ * position, beside the sequence they number, spelled from each row's
+ * reference residue, `X` where no row names one.
+ */
+export function alphaMissenseRecords(
+  rows: readonly {
+    start: number
+    score: number
+    ref: string
+    variant: string
+    am_class: string
+  }[],
+) {
   const residues: (string | undefined)[] = []
-  for (const { start, score, ref } of rows) {
+  for (const { start, ref } of rows) {
     residues[start] = ref
-    const sum = sums.get(start + 1)
-    if (sum) {
-      sum.total += score
-      sum.count++
-    } else {
-      sums.set(start + 1, { total: score, count: 1 })
-    }
   }
   return {
-    numbering: 'uniprot',
     sequence: Array.from(residues, r => r ?? 'X').join(''),
-    byPosition: new Map(
-      [...sums].map(([position, { total, count }]) => [
-        position,
-        total / count,
-      ]),
-    ),
+    records: rows.map(({ start, score, ref, variant, am_class }) => ({
+      position: start + 1,
+      fields: { score, am_class, substitution: `${ref}${start + 1}${variant}` },
+    })),
+    positions: [...new Set(rows.map(row => row.start + 1))],
   }
+}
+
+/**
+ * One value per position from the records `filter` passes: `count` how many
+ * there are and `distinct` how many values of `field` they hold, both 0 at a
+ * position none passes, and the other ops `field`'s numbers reduced, no value
+ * where there are none.
+ */
+export function reduceRecords(
+  { records, positions }: SourceRecords,
+  { op, field }: LookupAggregate,
+  filter: FeatureFilter = [],
+) {
+  const byPosition = new Map<number, unknown[]>()
+  for (const record of records) {
+    if (filter.every(p => passesPredicate(record.fields[p.field], p))) {
+      byPosition.set(record.position, [
+        ...(byPosition.get(record.position) ?? []),
+        field === undefined ? record : record.fields[field],
+      ])
+    }
+  }
+  return op === 'count' || op === 'distinct'
+    ? new Map(
+        positions.map((position): [number, number] => {
+          const values = byPosition.get(position) ?? []
+          return [
+            position,
+            op === 'count' ? values.length : new Set(values).size,
+          ]
+        }),
+      )
+    : new Map(
+        [...byPosition].flatMap(([position, values]): [number, number][] => {
+          const numbers = values.filter(v => typeof v === 'number')
+          return numbers.length > 0
+            ? [[position, reduceScores(numbers, op)]]
+            : []
+        }),
+      )
 }
 
 /**

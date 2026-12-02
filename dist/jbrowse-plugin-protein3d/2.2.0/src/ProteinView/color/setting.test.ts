@@ -1,0 +1,601 @@
+import { viewPresets } from './resolve'
+import {
+  checkedColorSetting,
+  colorNotices,
+  lookupColumns,
+  settingRefusals,
+  valuedColumnsOf,
+  valuesByPosition,
+} from './setting'
+
+import type { ColorSetting, ValuesLookup } from './setting'
+
+function setting(color: object, transform: ColorSetting['transform'] = []) {
+  return checkedColorSetting({ encoding: { color }, transform })
+}
+
+describe('settingRefusals', () => {
+  it('- refuses members of the wrong type', () => {
+    expect(
+      settingRefusals({
+        encoding: {
+          color: {
+            field: 3,
+            scale: { type: 'rainbow', range: ['notacolor'], domainMin: 'a' },
+            legend: { title: 4 },
+          },
+        },
+      }),
+    ).toEqual([
+      'encoding.color.field is a string',
+      'encoding.color.scale.range is a list of CSS colors',
+      'encoding.color.scale.type is one of ordinal, linear, log, symlog, threshold',
+      'encoding.color.scale.domainMin is a number',
+      'encoding.color.legend.title is a string',
+    ])
+  })
+
+  it('- refuses a lookup without its source', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: '' },
+            ops: [{ op: 'median', as: 'm' }],
+          },
+          { type: 'lookup', from: { values: { 0: 1 } } },
+          { type: 'filter' },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].from.trackId is a track id',
+      'transform[0].ops[0].op is one of mean, max, min, count, distinct',
+      'transform[1].from.values is numbers or names keyed by 1-based transcript position',
+      "transform[2] is a lookup step, { type: 'lookup', from, ops or fields }",
+    ])
+  })
+
+  it('- refuses an op without as, naming the step and the op', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }, { op: 'count' }],
+          },
+          {
+            type: 'lookup',
+            from: { trackId: 'u' },
+            ops: [{ op: 'max', field: 'INFO.AF_EXAC' }],
+          },
+        ],
+      }),
+    ).toEqual([
+      "transform[0].ops[1] is { op: \"count\" } with no as: name the column it makes, such as { op: 'max', field: 'INFO.AF', as: 'af' }",
+      "transform[1].ops[0] is { op: \"max\", field: \"INFO.AF_EXAC\" } with no as: name the column it makes, such as { op: 'max', field: 'INFO.AF', as: 'af' }",
+    ])
+  })
+
+  it('- refuses distinct with no field to count the values of', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [
+              { op: 'distinct', as: 'alleles' },
+              { op: 'distinct', field: 'ALT', as: 'alts' },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      `transform[0].ops[0] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'ALT', as: 'alleles' }`,
+    ])
+  })
+
+  it('- refuses fields on values keyed by position, naming as', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 1: 2 } }, fields: ['value'] },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].fields is not a member of a lookup of values keyed by position; `as` names its one column, or give rows for several',
+    ])
+  })
+
+  it('- takes rows with or without key, and refuses another key', () => {
+    const rows = [{ position: 1, dms: 2 }]
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: rows }, fields: ['dms'] },
+          {
+            type: 'lookup',
+            from: { values: rows, key: 'position' },
+            fields: ['abundance'],
+          },
+        ],
+      }),
+    ).toEqual([])
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { values: rows, key: 'residue' },
+            fields: ['dms'],
+          },
+        ],
+      }),
+    ).toEqual(['transform[0].from.key is "position" for rows of values'])
+  })
+
+  it('- refuses rows with no fields, and as on rows', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { values: [{ position: 1, dms: 2 }] },
+            as: 'dms',
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].as is not a member of a lookup of rows of values',
+      'transform[0].fields is a list of column names',
+    ])
+  })
+
+  it('- takes a default on either form, a number or a name, and refuses another', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 1: 'a' } }, default: 'rest' },
+          {
+            type: 'lookup',
+            from: { values: [{ position: 1, dms: 2 }] },
+            fields: ['dms'],
+            default: 0,
+          },
+        ],
+      }),
+    ).toEqual([])
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 1: 1 } }, default: [0] },
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [{ op: 'count', as: 'n' }],
+            default: 0,
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].default is a number or a name',
+      'transform[1].default is not a member of a lookup of a genome track',
+    ])
+  })
+
+  it('- names the one column of values keyed by position value, or by as', () => {
+    expect(
+      lookupColumns([
+        { type: 'lookup', from: { values: { 1: 2 } } },
+        { type: 'lookup', from: { values: { 1: 2 } }, as: 'dms' },
+      ]).map(c => c.name),
+    ).toEqual(['value', 'dms'])
+  })
+
+  it('- takes a setting the host grammar would only notice', () => {
+    expect(
+      settingRefusals({
+        encoding: {
+          color: { field: 'chain', scale: { type: 'linear', unknown: '#ccc' } },
+        },
+      }),
+    ).toEqual([])
+  })
+})
+
+describe('colorNotices', () => {
+  it("- gives the host's notices over the view's presets", () => {
+    const s = setting({
+      field: 'secondaryStructure',
+      scale: { domain: ['alphaHelix', 'loop'] },
+    })
+    expect(colorNotices(s, viewPresets(s))).toEqual([
+      expect.stringMatching(
+        /^encoding\.color\.scale\.domain: secondaryStructure takes only the values .* "loop"/,
+      ),
+    ])
+  })
+
+  it('- names a field that is no protein field or lookup column', () => {
+    const s = setting({ field: 'mean_score' })
+    expect(colorNotices(s, viewPresets(s))[0]).toMatch(
+      /"mean_score" is none of the view's fields \(plddt, .*, exon, alphaMissense, clinvarPathogenicCount\)/,
+    )
+  })
+
+  it('- notes the one member the view does not read yet, an ordinal scheme', () => {
+    const s = setting({ field: 'chain', scale: { scheme: 'reds' } })
+    expect(colorNotices(s, viewPresets(s))).toContain(
+      'encoding.color.scale.scheme: the protein view deals an ordinal scale its palette for now, and reads no scheme there',
+    )
+  })
+
+  it('- reads a scheme on a ramp, whether the scale is written or the field’s own', () => {
+    const own = setting({ field: 'plddt', scale: { scheme: 'reds' } })
+    expect(colorNotices(own, viewPresets(own))).toEqual([])
+    const written = setting(
+      {
+        field: 'af',
+        scale: { type: 'symlog', scheme: 'magma', domainQuantile: 0.99 },
+      },
+      [
+        {
+          type: 'lookup',
+          from: { trackId: 't' },
+          ops: [{ op: 'max', as: 'af' }],
+        },
+      ],
+    )
+    expect(colorNotices(written, viewPresets(written))).toEqual([])
+  })
+})
+
+describe('lookup columns', () => {
+  it('- are named by as, one per op', () => {
+    expect(
+      lookupColumns([
+        {
+          type: 'lookup',
+          from: { trackId: 't' },
+          ops: [
+            { op: 'max', field: 'INFO.AF', as: 'af' },
+            { op: 'count', as: 'variants' },
+            { op: 'min', field: 'x', as: 'lowest' },
+          ],
+        },
+      ]).map(c => c.name),
+    ).toEqual(['af', 'variants', 'lowest'])
+  })
+
+  it('- read values keyed by position, or rows', () => {
+    const compact: ValuesLookup = {
+      type: 'lookup',
+      from: { values: { 2: 0.5 } },
+    }
+    const named: ValuesLookup = { ...compact, as: 'dms' }
+    const rows: ValuesLookup = {
+      type: 'lookup',
+      from: {
+        values: [{ position: 2, dms: 0.5, abundance: 3 }],
+      },
+      fields: ['dms', 'abundance'],
+    }
+    expect([...valuesByPosition(compact, 'value')]).toEqual([[1, 0.5]])
+    expect([...valuesByPosition(compact, 'dms')]).toEqual([])
+    expect([...valuesByPosition(named, 'dms')]).toEqual([[1, 0.5]])
+    expect([...valuesByPosition(named, 'value')]).toEqual([])
+    expect([...valuesByPosition(rows, 'abundance')]).toEqual([[1, 3]])
+  })
+})
+
+describe('lookup columns and the view’s fields', () => {
+  it('- refuses a column named as one of the view’s own fields', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [{ op: 'max', as: 'plddt' }],
+          },
+          { type: 'lookup', from: { values: { 1: 2 } }, as: 'exon' },
+        ],
+      }),
+    ).toEqual([
+      "transform[0] names a column plddt, the view's own field; give it another name with `as` or `fields`",
+      "transform[1] names a column exon, the view's own field; give it another name with `as` or `fields`",
+    ])
+  })
+
+  it('- refuses a column named residue, the filter’s author residue number', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 1: 2 } }, as: 'residue' },
+        ],
+      }),
+    ).toEqual([
+      "transform[0] names a column residue, which a structure's filter reads as the author residue number; give it another name with `as` or `fields`",
+    ])
+  })
+
+  it('- refuses a column named position, the lookup’s key space', () => {
+    const refusal =
+      'transform[0] names a column position, which keys a lookup by 1-based transcript position; give it another name with `as` or `fields`'
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 1: 2 } }, as: 'position' },
+        ],
+      }),
+    ).toEqual([refusal])
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 't' },
+            ops: [{ op: 'max', as: 'position' }],
+          },
+        ],
+      }),
+    ).toEqual([refusal])
+  })
+
+  it('- refuses a column two steps both give', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 'a' },
+            ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }],
+          },
+          {
+            type: 'lookup',
+            from: { trackId: 'b' },
+            ops: [{ op: 'max', field: 'INFO.AF', as: 'af' }],
+          },
+          { type: 'lookup', from: { values: { 1: 2 } } },
+          {
+            type: 'lookup',
+            from: { values: [{ position: 1, value: 3 }], key: 'position' },
+            fields: ['value'],
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[1] gives the column af, which transform[0] already gives; give one of them another name with `as` or `fields`',
+      'transform[3] gives the column value, which transform[2] already gives; give one of them another name with `as` or `fields`',
+    ])
+  })
+
+  it('- refuses a column one step gives twice', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 'a' },
+            ops: [
+              { op: 'max', as: 'x' },
+              { op: 'min', as: 'x' },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[0] gives the column x twice; give one of them another name with `as` or `fields`',
+    ])
+  })
+
+  it('- takes several steps whose columns differ', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: { trackId: 'a' },
+            ops: [{ op: 'count', as: 'n' }],
+          },
+          { type: 'lookup', from: { values: { 1: 2 } } },
+        ],
+      }),
+    ).toEqual([])
+  })
+
+  it('- refuses a legend member it does not read, naming it', () => {
+    expect(
+      settingRefusals({
+        encoding: {
+          color: {
+            field: 'chain',
+            legend: { title: 'Chains', orient: 'left', labelFontSize: 9 },
+          },
+        },
+      }),
+    ).toEqual([
+      'encoding.color.legend.orient is not a member of a legend',
+      'encoding.color.legend.labelFontSize is not a member of a legend',
+    ])
+  })
+
+  it('- refuses a channel member it does not read, naming it', () => {
+    expect(
+      settingRefusals({
+        encoding: {
+          color: {
+            field: 'plddt',
+            scheme: 'viridis',
+            title: 'x',
+            aggregate: 'max',
+          },
+        },
+      }),
+    ).toEqual([
+      'encoding.color.scheme is not a member of a color channel',
+      'encoding.color.title is not a member of a color channel',
+      'encoding.color.aggregate is not a member of a color channel',
+    ])
+  })
+
+  it('- refuses a channel other than color, naming it', () => {
+    expect(
+      settingRefusals({
+        encoding: { color: { field: 'chain' }, opacity: { value: 0.5 } },
+      }),
+    ).toEqual([
+      'encoding.opacity is not a channel the protein view reads; it reads color',
+    ])
+  })
+
+  it('- refuses a missingLabel that is no string', () => {
+    expect(
+      settingRefusals({
+        encoding: { color: { field: 'chain', legend: { missingLabel: 3 } } },
+      }),
+    ).toEqual(['encoding.color.legend.missingLabel is a string'])
+  })
+})
+
+describe('a lookup of a named source', () => {
+  function refusals(from: object, ops: readonly object[]) {
+    return settingRefusals({ transform: [{ type: 'lookup', from, ops }] })
+  }
+
+  it('- takes the sources the view reads by name, and refuses another', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'distinct', field: 'substitution', as: 'cv' },
+      ]),
+    ).toEqual([])
+    expect(
+      refusals({ source: 'alphaMissense' }, [
+        { op: 'max', field: 'score', as: 'am' },
+        { op: 'distinct', field: 'am_class', as: 'classes' },
+        { op: 'count', as: 'substitutions' },
+      ]),
+    ).toEqual([])
+    expect(refusals({ source: 'gnomad' }, [{ op: 'count', as: 'n' }])).toEqual([
+      'transform[0].from.source is one of clinvar, alphaMissense, not "gnomad"',
+    ])
+    expect(
+      refusals({ source: 'clinvar', viewId: 'msa' }, [
+        { op: 'count', as: 'n' },
+      ]),
+    ).toEqual([
+      'transform[0].from.viewId is not a member of a lookup of a named source',
+    ])
+  })
+
+  it('- refuses a field the source does not yield, naming those it does', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'distinct', field: 'variant', as: 'cv' },
+      ]),
+    ).toEqual([
+      'transform[0].ops[0].field is a field of ClinVar\'s records (category, substitution), not "variant"',
+    ])
+    expect(
+      refusals(
+        { source: 'alphaMissense', filter: [{ field: 'stars', gte: 2 }] },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0].field is a field of AlphaMissense\'s records (score, am_class, substitution), not "stars"',
+    ])
+  })
+
+  it('- refuses ops that do not fit the fields they read', () => {
+    expect(
+      refusals({ source: 'clinvar' }, [
+        { op: 'mean', as: 'a' },
+        { op: 'max', field: 'category', as: 'b' },
+        { op: 'count', field: 'substitution', as: 'c' },
+        { op: 'distinct', as: 'd' },
+        { op: 'count', field: 'bogus', as: 'e' },
+      ]),
+    ).toEqual([
+      "transform[0].ops[0].op is mean, but ClinVar's records carry no number; count them with count, or their values with distinct",
+      'transform[0].ops[1].op max reads a number, and category is a name; count its values with distinct',
+      'transform[0].ops[2].field is refused: count counts records and reads none',
+      `transform[0].ops[3] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'substitution', as: 'variants' }`,
+      'transform[0].ops[4].field is refused: count counts records and reads none',
+    ])
+    expect(
+      refusals({ source: 'alphaMissense' }, [{ op: 'mean', as: 'am' }]),
+    ).toEqual([
+      'transform[0].ops[0] is { op: "mean" } with no field: name the number it reads (score)',
+    ])
+  })
+
+  it('- refuses a value a closed field never takes, listing those it does', () => {
+    expect(
+      refusals(
+        {
+          source: 'alphaMissense',
+          filter: [{ field: 'am_class', equal: 'likely_pathogenic' }],
+        },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0] tests am_class for "likely_pathogenic", which AlphaMissense never writes; it takes LPath, Amb, LBen',
+    ])
+    expect(
+      refusals(
+        {
+          source: 'clinvar',
+          filter: [{ field: 'category', oneOf: ['pathogenic', 'Pathogenic'] }],
+        },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0] tests category for "Pathogenic", which ClinVar never writes; it takes pathogenic, likely pathogenic, conflicting, uncertain, likely benign, benign, other',
+    ])
+  })
+
+  it('- refuses valid on a field every record has, and on a count or distinct column', () => {
+    expect(
+      refusals(
+        { source: 'clinvar', filter: [{ field: 'category', valid: true }] },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0].valid is refused: every ClinVar record has a category',
+    ])
+    expect(
+      valuedColumnsOf([
+        {
+          type: 'lookup',
+          from: { source: 'clinvar' },
+          ops: [
+            { op: 'distinct', field: 'substitution', as: 'cv' },
+            { op: 'count', as: 'n' },
+          ],
+        },
+        {
+          type: 'lookup',
+          from: { source: 'alphaMissense' },
+          ops: [{ op: 'mean', field: 'score', as: 'am' }],
+        },
+      ]),
+    ).toEqual({
+      cv: 'a distinct reads 0 where no record passes, so valid tells only whether a residue is placed; test equal: 0 for the residues with none',
+      n: 'a count reads 0 where no record passes, so valid tells only whether a residue is placed; test equal: 0 for the residues with none',
+    })
+  })
+
+  it('- names a column a source gives as a lookup column, so a filter may test it', () => {
+    expect(
+      lookupColumns([
+        {
+          type: 'lookup',
+          from: { source: 'alphaMissense' },
+          ops: [{ op: 'mean', field: 'score', as: 'am' }],
+        },
+      ]).map(c => [c.kind, c.name]),
+    ).toEqual([['source', 'am']])
+  })
+})

@@ -94,8 +94,6 @@ export const PROTEIN_FIELDS = {
   bFactor: 'B-factor / uncertainty',
   moleculeType: 'Molecule type',
   mappedChain: 'Mapped chain',
-  alphaMissense: 'AlphaMissense pathogenicity',
-  clinvarPathogenicCount: 'ClinVar pathogenic variants',
   alignmentDomain: 'Domains from the alignment',
   exon: 'Exon',
 } as const
@@ -212,26 +210,6 @@ export const PROTEIN_FIELD_PRESETS = {
     },
     legend: { title: 'Mapped chain' },
     closed: true,
-  },
-  alphaMissense: {
-    scale: {
-      type: 'linear',
-      domainMin: 0,
-      domainMax: 1,
-      domainMid: 0.5,
-      range: ['#2c7bb6', '#ffffff', '#d7191c'],
-      names: ['Likely benign', 'Likely pathogenic'],
-    },
-    legend: { title: 'AlphaMissense pathogenicity' },
-  },
-  clinvarPathogenicCount: {
-    scale: {
-      type: 'threshold',
-      domain: ['1', '2', '3', '4'],
-      range: ['#fee5d9', '#fcae91', '#fb6a4a', '#de2d26', '#a50f15'],
-      names: ['0', '1', '2', '3', '4 or more'],
-    },
-    legend: { title: 'ClinVar pathogenic variants' },
   },
   alignmentDomain: {
     scale: { type: 'ordinal' },

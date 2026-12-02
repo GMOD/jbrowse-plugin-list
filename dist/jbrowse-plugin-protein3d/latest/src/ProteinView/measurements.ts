@@ -1,9 +1,9 @@
 import loadMolstar from './loadMolstar'
-import { encodedColor } from './markEncoding'
+import { encodedColor, encodedThickness } from './markEncoding'
 import { parseSite, siteExpression } from './residueSpec'
 import { serialPerPlugin } from './serialPerPlugin'
 
-import type { ConstantEncoding } from './markEncoding'
+import type { LineEncoding } from './markEncoding'
 import type * as MolstarExports from './molstarExports'
 import type { Site } from './residueSpec'
 import type {
@@ -23,12 +23,13 @@ export const DEFAULT_DASH_COLOR = '#ffd60a'
  * A dashed distance between two sites of one structure. Each side is a residue
  * (`A:248`), an atom of one (`A:248@NH2`) or a component id (`MOV`); a side
  * without an atom contributes the atom nearest the other side.
+ * `encoding.strokeWidth.value` multiplies the line's default thickness.
  */
 export interface DistanceMeasurement {
   a: string
   b: string
   structure?: number
-  encoding?: ConstantEncoding
+  encoding?: LineEncoding
 }
 
 export interface MeasurementResult {
@@ -145,7 +146,7 @@ export function measurementNotices(
 }
 
 function keyOf(structure: Structure, m: DistanceMeasurement) {
-  return `${KEY_PREFIX}${structure.model.id}|${m.a}|${m.b}|${m.encoding?.color?.value ?? ''}`
+  return `${KEY_PREFIX}${structure.model.id}|${m.a}|${m.b}|${m.encoding?.color?.value ?? ''}|${encodedThickness(m.encoding?.strokeWidth)}`
 }
 
 /**
@@ -190,6 +191,7 @@ export function syncMeasurements({
         structure: Structure
         pair: Exclude<ReturnType<typeof closestAtoms>, { error: string }>
         color: string
+        strokeWidth: number
       }
     >()
     const results = measurements.map((measurement): MeasurementResult => {
@@ -210,6 +212,7 @@ export function syncMeasurements({
         structure,
         pair,
         color: encodedColor(measurement.encoding, DEFAULT_DASH_COLOR),
+        strokeWidth: encodedThickness(measurement.encoding?.strokeWidth),
       })
       return {
         measurement,
@@ -230,7 +233,7 @@ export function syncMeasurements({
     if (remove.editInfo.count > 0) {
       await remove.commit()
     }
-    for (const [key, { structure, pair, color }] of wanted) {
+    for (const [key, { structure, pair, color, strokeWidth }] of wanted) {
       if (!drawn.has(key)) {
         await plugin.managers.structure.measurement.addDistance(
           atomLoci(molstar, structure, pair.a),
@@ -242,7 +245,7 @@ export function syncMeasurements({
             visualParams: {
               linesColor: Color.fromHexStyle(color),
               visuals: labels ? ['lines', 'text'] : ['lines'],
-              linesSize: 0.12,
+              linesSize: 0.12 * strokeWidth,
               textSize: 4,
               // beside the line rather than on the atoms it measures
               attachment: 'bottom-left',

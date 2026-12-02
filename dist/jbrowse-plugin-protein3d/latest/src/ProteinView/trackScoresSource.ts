@@ -9,7 +9,12 @@ import {
   passesFeatureFilter,
   readFeatureField,
 } from './featureFields'
-import { countByResidue, scoreByBase, scoreByResidue } from './trackScores'
+import {
+  countByResidue,
+  distinctByResidue,
+  scoreByBase,
+  scoreByResidue,
+} from './trackScores'
 import { VariantEffectRefusal } from './variantEffects'
 
 import type { LookupOp as TrackStat } from './color/setting'
@@ -31,6 +36,11 @@ export interface TrackScoresArgs {
 
 function number(value: unknown) {
   return typeof value === 'number' ? value : Number.NaN
+}
+
+function presentValues(value: unknown) {
+  const entries: unknown[] = Array.isArray(value) ? value : [value]
+  return entries.filter(v => v !== undefined && v !== null && v !== '')
 }
 
 const SEQUENCE_ALLELE = /^[ACGTN]+$/i
@@ -61,8 +71,10 @@ function startsOnPaddingBase(feature: Feature) {
 
 /**
  * One value per transcript residue from a track's features under its coding
- * bases. `count` gives every residue a value, 0 where no feature falls on its
- * codon, because the request searched every codon; the other stats reduce
+ * bases. `count` and `distinct` give every residue a value, 0 where no
+ * feature falls on its codon, because the request searched every codon;
+ * `distinct` counts the values `scoreField` holds, each entry of a list one
+ * value. The other stats reduce
  * the number at `scoreField`, and a residue with none has no value. A feature
  * returned for two coding spans counts once, and a VCF indel reads from the
  * base after its padding base. Only features every predicate of `filter`
@@ -99,10 +111,21 @@ export function trackValuesByResidue({
     start: number(f.get('start')) + (startsOnPaddingBase(f) ? 1 : 0),
     end: number(f.get('end')),
     score: numberOfField(readFeatureField(f, scoreField)),
+    values: presentValues(readFeatureField(f, scoreField)),
   }))
-  if (stat !== 'count' && !intervals.some(i => Number.isFinite(i.score))) {
+  const filtered = filter.length > 0 ? 'filtered ' : ''
+  if (stat === 'distinct' && !intervals.some(i => i.values.length > 0)) {
     throw new VariantEffectRefusal(
-      `Track "${trackId}"'s ${kept.length} ${filter.length > 0 ? 'filtered ' : ''}features under this transcript carry no number in ${scoreField}${
+      `Track "${trackId}"'s ${kept.length} ${filtered}features under this transcript carry no value in ${scoreField}`,
+    )
+  }
+  if (
+    stat !== 'count' &&
+    stat !== 'distinct' &&
+    !intervals.some(i => Number.isFinite(i.score))
+  ) {
+    throw new VariantEffectRefusal(
+      `Track "${trackId}"'s ${kept.length} ${filtered}features under this transcript carry no number in ${scoreField}${
         scoreField === DEFAULT_SCORE_FIELD
           ? '; name the field to read in ops, such as { op: "max", field: "INFO.AF", as: "af" }, or count the features with op "count"'
           : ''
@@ -111,11 +134,13 @@ export function trackValuesByResidue({
   }
   return stat === 'count'
     ? countByResidue(intervals, p2gCodon)
-    : scoreByResidue(
-        p2gCodon,
-        scoreByBase(intervals, Object.values(p2gCodon).flat()),
-        stat,
-      )
+    : stat === 'distinct'
+      ? distinctByResidue(intervals, p2gCodon)
+      : scoreByResidue(
+          p2gCodon,
+          scoreByBase(intervals, Object.values(p2gCodon).flat()),
+          stat,
+        )
 }
 
 /**

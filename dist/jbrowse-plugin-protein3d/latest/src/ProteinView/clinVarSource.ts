@@ -5,13 +5,12 @@ import { transcriptGeneticCodeId } from '@jbrowse/core/util/translateTranscript'
 import { fetchRegionSequence } from '../LaunchProteinView/utils/translateTranscripts'
 import { genomeToTranscriptSeqMapping } from '../mappings'
 import {
+  clinVarRecords,
   clinVarRefName,
   clinVarVcfUrl,
-  isPathogenic,
   isWrongBuild,
   parseClinVarMissense,
   placeMissenseOnTranscript,
-  substitutionCountByResidue,
 } from './clinVar'
 import { VariantEffectRefusal } from './variantEffects'
 
@@ -120,14 +119,10 @@ export async function placeClinVarOnTranscript({
 }
 
 /**
- * The pathogenic missense count at each residue of a transcript, zero
- * included for every residue with a whole codon; two codon changes to one
- * amino acid count once.
+ * ClinVar's missense records on a transcript, and every residue with a whole
+ * codon, where a count reads 0 when no record passes.
  */
-export async function fetchClinVarCounts(args: ClinVarTranscriptArgs) {
+export async function fetchClinVarRecords(args: ClinVarTranscriptArgs) {
   const { placed, residues } = await placeClinVarOnTranscript(args)
-  return substitutionCountByResidue(
-    placed.filter(p => isPathogenic(p.variant.significance)),
-    residues,
-  )
+  return { records: clinVarRecords(placed), positions: residues }
 }

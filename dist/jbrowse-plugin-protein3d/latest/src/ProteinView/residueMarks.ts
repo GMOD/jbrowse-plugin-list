@@ -1,5 +1,5 @@
 import loadMolstar from './loadMolstar'
-import { encodedColor } from './markEncoding'
+import { encodedColor, encodedThickness } from './markEncoding'
 import { parseSite, siteExpression } from './residueSpec'
 import { serialPerPlugin } from './serialPerPlugin'
 import {
@@ -8,7 +8,7 @@ import {
   structureRootCell,
 } from './structureCells'
 
-import type { ConstantEncoding } from './markEncoding'
+import type { MarkEncoding } from './markEncoding'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 
@@ -19,8 +19,9 @@ export { RESIDUE_MARKS_TAG } from './structureCells'
  * partner peptide's phenylalanine, a ligand, a pocket residue, a partner
  * protein. `site` is a residue (`B:11`), an atom of one (`A:248@NH2`), a
  * component id (`MOV`) or a whole chain (`G:*`); `structure` indexes the
- * view's structures, the first by default. `mark` is the geometry and
- * `encoding.color.value` its color, as in a mark display's `marks`. A
+ * view's structures, the first by default. `mark` is the geometry,
+ * `encoding.color.value` its color, as in a mark display's `marks`, and
+ * `encoding.size.value` a multiple of the geometry's own size. A
  * `cartoon` mark of a chain left out of the structure's `chains` draws that
  * chain's polymer, a partner protein say, in its own color; as spheres or
  * sticks a chain site takes every residue of the chain, its glycans and
@@ -35,19 +36,22 @@ export interface ResidueMark {
   mark?: 'spheres' | 'sticks' | 'cartoon' | 'none'
   label?: string
   legend?: string
-  encoding?: ConstantEncoding
+  encoding?: MarkEncoding
 }
 
-function markRepresentation(mark: Exclude<ResidueMark['mark'], 'none'>) {
+function markRepresentation(
+  mark: Exclude<ResidueMark['mark'], 'none'>,
+  size: number,
+) {
   return mark === 'sticks'
     ? {
         type: 'ball-and-stick' as const,
-        typeParams: { sizeFactor: 0.35, sizeAspectRatio: 0.7 },
+        typeParams: { sizeFactor: 0.35 * size, sizeAspectRatio: 0.7 },
       }
     : // as thick as the cartoon drawOnlyChains gives the chains beside it
       mark === 'cartoon'
-      ? { type: 'cartoon' as const, typeParams: { sizeFactor: 0.45 } }
-      : { type: 'spacefill' as const, typeParams: { sizeFactor: 1 } }
+      ? { type: 'cartoon' as const, typeParams: { sizeFactor: 0.45 * size } }
+      : { type: 'spacefill' as const, typeParams: { sizeFactor: size } }
 }
 export const DEFAULT_MARK_COLOR = '#f28e2b'
 
@@ -135,7 +139,10 @@ export function syncResidueMarks({
               .apply(
                 StateTransforms.Representation.StructureRepresentation3D,
                 createStructureRepresentationParams(plugin, structure, {
-                  ...markRepresentation(mark.mark),
+                  ...markRepresentation(
+                    mark.mark,
+                    encodedThickness(mark.encoding?.size),
+                  ),
                   color: 'uniform',
                   colorParams: { value: Color.fromHexStyle(color) },
                 }),

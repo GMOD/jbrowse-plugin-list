@@ -19,6 +19,7 @@ import {
   checkedColorSetting,
   colorNotices,
   columnNamesOf,
+  valuedColumnsOf,
   lookupColumns,
 } from './color/setting'
 import {
@@ -343,17 +344,16 @@ function stateModelFactory() {
         colorScheme?: unknown
         encoding?: unknown
         transform?: unknown
-      } & Record<string, unknown>) =>
-        withStoredSettings(
+      } & Record<string, unknown>) => {
+        const lifted = liftColor({ color, colorScheme, encoding, transform })
+        return withStoredSettings(
           {
             ...checkedStoredFigure(
               snapshot,
               checkedStructureFilters(
                 snapshot.structures,
-                columnNamesOf(
-                  liftColor({ color, colorScheme, encoding, transform })
-                    .transform,
-                ),
+                columnNamesOf(lifted.transform),
+                valuedColumnsOf(lifted.transform),
               ),
             ),
             displayName:
@@ -362,7 +362,8 @@ function stateModelFactory() {
             ...storedColorSetting({ color, colorScheme, encoding, transform }),
           },
           readStoredSettings(),
-        ),
+        )
+      },
     )
     .volatile(() => ({
       /**
@@ -504,8 +505,14 @@ function stateModelFactory() {
       setColor(color: unknown) {
         const { encoding, transform } = checkedColorSetting(liftColor(color))
         const columns = lookupColumns(transform).map(column => column.name)
+        const valued = valuedColumnsOf(transform)
         const problems = self.structures.flatMap((structure, i) =>
-          filterProblems(structure.filter, `structures[${i}].filter`, columns),
+          filterProblems(
+            structure.filter,
+            `structures[${i}].filter`,
+            columns,
+            valued,
+          ),
         )
         if (problems.length > 0) {
           throw new Error(problems.join('; '))

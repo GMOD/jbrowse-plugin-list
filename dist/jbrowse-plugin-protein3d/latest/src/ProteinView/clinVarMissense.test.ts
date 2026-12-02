@@ -4,10 +4,10 @@ import { expect, test } from 'vitest'
 
 import {
   clinVarCategory,
-  isPathogenic,
   parseClinVarMissense,
   placeMissenseOnTranscript,
 } from './clinVar'
+import { SOURCE_COLORS } from './color/sources'
 
 const { codonTable } = getGeneticCode(1)
 
@@ -72,9 +72,12 @@ test('the gravest term names the category, and a conflicted call is not pathogen
   for (const [clnsig, category] of cases) {
     const terms = clnsig.split(/[/|,]/)
     expect(clinVarCategory(terms)).toBe(category)
-    expect(isPathogenic(terms)).toBe(
-      category === 'pathogenic' || category === 'likely pathogenic',
-    )
+    // the categories the lifted clinvarPathogenicCount keeps
+    expect(
+      SOURCE_COLORS.clinvarPathogenicCount.step.from.filter[0]?.oneOf.includes(
+        clinVarCategory(terms),
+      ),
+    ).toBe(terms.includes('Pathogenic') || terms.includes('Likely_pathogenic'))
   }
 })
 

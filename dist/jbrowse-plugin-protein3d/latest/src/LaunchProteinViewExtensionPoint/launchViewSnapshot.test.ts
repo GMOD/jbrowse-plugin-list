@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 
+import { SOURCE_COLORS } from '../ProteinView/color/sources'
 import { launchViewSettings, withGeneModel } from './launchProteinView'
 import { normalizeLaunch } from './normalizeLaunch'
 
@@ -31,10 +32,17 @@ test('every view setting a launch names reaches the view', () => {
 })
 
 test('an old colorScheme name or flat color lifts to the channel, an unknown name to the default', () => {
-  expect(launchViewSettings({ colorScheme: 'alphamissense' })).toMatchObject({
-    encoding: { color: { field: 'alphaMissense' } },
-    transform: [],
-  })
+  expect(launchViewSettings({ colorScheme: 'alphamissense' })).toEqual(
+    expect.objectContaining({
+      encoding: { color: { field: 'alphaMissense' } },
+      transform: [SOURCE_COLORS.alphaMissense.step],
+    }),
+  )
+  expect(
+    launchViewSettings({
+      encoding: { color: { field: 'clinvarPathogenicCount' } },
+    }).transform,
+  ).toEqual([SOURCE_COLORS.clinvarPathogenicCount.step])
   expect(launchViewSettings({ colorScheme: 'no-such-scheme' })).toMatchObject({
     encoding: {},
     transform: [],

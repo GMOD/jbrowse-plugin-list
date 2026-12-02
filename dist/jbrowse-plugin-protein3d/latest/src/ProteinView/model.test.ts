@@ -3,11 +3,13 @@ import { expect, test, vi } from 'vitest'
 
 import { parseStructure } from '../test_data/molstarStructure'
 import { resolvedColor } from './color/resolve'
+import { SOURCE_COLORS } from './color/sources'
 import { COMPACT_TRACK_HEIGHT, NORMAL_TRACK_HEIGHT } from './constants'
 import stateModelFactory from './model'
 import { removeMolstarStructure } from './removeStructure'
 import { PERSISTED_SETTINGS } from './storedSettings'
 
+import type { ValuesMapLookup } from './color/setting'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
 import type { PersistedSetting, PersistedSettings } from './storedSettings'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
@@ -629,8 +631,59 @@ test('a session that saved a colorScheme loads its color channel', () => {
   })
   expect(view.colorSetting).toEqual({
     encoding: { color: { field: 'clinvarPathogenicCount' } },
+    transform: [SOURCE_COLORS.clinvarPathogenicCount.step],
+  })
+})
+
+test('a 2.x session coloring by a field that named a source loads its lookup, and a filter may test the column', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [
+      {
+        url: 'a.cif',
+        filter: [{ field: 'clinvarPathogenicCount', gte: 1 }],
+      },
+    ],
+    encoding: { color: { field: 'clinvarPathogenicCount' } },
+  })
+  expect(view.transform).toEqual([SOURCE_COLORS.clinvarPathogenicCount.step])
+  expect(getSnapshot(view).transform).toEqual([
+    SOURCE_COLORS.clinvarPathogenicCount.step,
+  ])
+  expect(resolvedColor(view.colorSetting, view.colorPresets)).toMatchObject({
+    title: 'ClinVar pathogenic variants',
+    paint: { type: 'threshold', names: ['0', '1', '2', '3', '4 or more'] },
+  })
+  expect(() =>
+    ProteinView.create({
+      type: 'ProteinView',
+      structures: [
+        { url: 'a.cif', filter: [{ field: 'alphaMissense', valid: true }] },
+      ],
+      encoding: { color: { field: 'alphaMissense' } },
+    }),
+  ).not.toThrow()
+})
+
+test('the palette menu writes a source field by name, and it lifts as a saved one does', () => {
+  const view = makeView()
+  view.chooseColor({
+    encoding: { color: { field: 'alphaMissense' } },
     transform: [],
   })
+  expect(view.colorSetting).toEqual({
+    encoding: { color: { field: 'alphaMissense' } },
+    transform: [SOURCE_COLORS.alphaMissense.step],
+  })
+  expect(resolvedColor(view.colorSetting, view.colorPresets)).toMatchObject({
+    title: 'AlphaMissense pathogenicity',
+    paint: { type: 'linear', domainMin: 0, domainMax: 1, domainMid: 0.5 },
+  })
+  view.chooseColor({
+    encoding: { color: { field: 'clinvarPathogenicCount' } },
+    transform: [],
+  })
+  expect(view.transform).toEqual([SOURCE_COLORS.clinvarPathogenicCount.step])
 })
 
 test('the hydrophobicity row follows a range the view color sets', () => {
@@ -775,6 +828,37 @@ test('a color that drops a column a structure’s filter tests is refused', () =
   expect(view.encoding.color?.field).toBe('af')
 })
 
+test('a snapshot and setColor refuse valid on a column a default fills', () => {
+  const site: ValuesMapLookup = {
+    type: 'lookup',
+    from: { values: { 12: 'G12C' } },
+    as: 'site',
+  }
+  const structures = [
+    { url: 'a.cif', filter: [{ field: 'site', valid: false }] },
+  ]
+  const message =
+    'structures[0].filter[0].valid is refused: the default of the lookup making site gives every residue a value; leave the default out to test the residues the lookup leaves out'
+  expect(() =>
+    ProteinView.create({
+      type: 'ProteinView',
+      structures,
+      transform: [{ ...site, default: 'other' }],
+    }),
+  ).toThrow(message)
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures,
+    transform: [site],
+  })
+  expect(() => {
+    view.setColor({
+      transform: [{ ...site, default: 'other' }],
+      encoding: { color: { field: 'site' } },
+    })
+  }).toThrow(message)
+})
+
 test('a snapshot whose filter does not read is refused with the reason', () => {
   expect(() =>
     ProteinView.create({
@@ -818,7 +902,11 @@ test('a saved session whose color cannot be painted still opens, uncolored', () 
     // @ts-expect-error a color no CSS names
     color: { field: 'alphaMissense', range: ['bleu', '#0000ff'] },
   })
-  expect(unknown.colorSetting).toEqual({ encoding: {}, transform: [] })
+  // the lookup the field lifted to reads alone, so it stays for a filter
+  expect(unknown.colorSetting).toEqual({
+    encoding: {},
+    transform: [SOURCE_COLORS.alphaMissense.step],
+  })
   const unknownField = ProteinView.create({
     type: 'ProteinView',
     structures: [],
@@ -870,6 +958,25 @@ test('a 1.x surface opacity lifts to the channel when a session loads', () => {
   expect(view.surface).toEqual({ encoding: { opacity: { value: 0.3 } } })
 })
 
+test('applyFigure refuses a thickness not above 0 and at most 10, and a saved session drops it', () => {
+  const view = makeView()
+  expect(() => {
+    view.applyFigure({
+      marks: [{ site: 'A:1', encoding: { size: { value: 0 } } }],
+    })
+  }).toThrow('marks[0].encoding.size.value is a number above 0')
+  expect(view.marks).toBeUndefined()
+  expect(
+    ProteinView.create({
+      type: 'ProteinView',
+      structures: [{ url: 'a.cif' }],
+      distances: [
+        { a: 'A:1', b: 'A:2', encoding: { strokeWidth: { value: 11 } } },
+      ],
+    }).distances,
+  ).toEqual([{ a: 'A:1', b: 'A:2' }])
+})
+
 test('a surface member the view does not read is refused by name', () => {
   const view = makeView()
   expect(() => {
@@ -878,7 +985,7 @@ test('a surface member the view does not read is refused by name', () => {
       surface: { colour: 'red', encoding: { fill: {}, opacity: { alpha: 1 } } },
     })
   }).toThrow(
-    'surface.colour is not a member of a surface, which takes an encoding; surface.encoding.fill is not a channel of a surface, which reads opacity; surface.encoding.opacity.alpha is not a member of an opacity, which takes a value; surface.encoding.opacity.value is a number from 0 to 1, not undefined',
+    'surface.colour is not a member of a surface, which takes show and an encoding; surface.encoding.fill is not a channel of a surface, which reads opacity; surface.encoding.opacity.alpha is not a member of an opacity, which takes a value; surface.encoding.opacity.value is a number from 0 to 1, not undefined',
   )
 })
 

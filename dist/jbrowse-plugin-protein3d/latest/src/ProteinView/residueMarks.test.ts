@@ -49,6 +49,44 @@ test('a cartoon mark of a chain draws that chain as a cartoon in its color', asy
   })
 })
 
+test("a mark's size multiplies its geometry's own, and no size draws as before", async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    const { structure } = await loadPocket(plugin)
+    await syncResidueMarks({
+      plugin,
+      structures: [[structure]],
+      marks: [
+        { site: 'A:12', mark: 'spheres' },
+        { site: 'A:12', mark: 'sticks' },
+        { site: 'A:*', mark: 'cartoon' },
+        { site: 'A:12', mark: 'spheres', encoding: { size: { value: 0.5 } } },
+        { site: 'A:12', mark: 'sticks', encoding: { size: { value: 0.5 } } },
+        { site: 'A:*', mark: 'cartoon', encoding: { size: { value: 2 } } },
+      ],
+      labels: false,
+    })
+    const drawn = plugin.state.data
+      .select(
+        StateSelection.Generators.root
+          .subtree()
+          .withTag(RESIDUE_MARKS_TAG)
+          .withTransformer(
+            StateTransforms.Representation.StructureRepresentation3D,
+          ),
+      )
+      .map(cell => cell.transform.params?.type)
+    expect(drawn.map(type => [type?.name, type?.params.sizeFactor])).toEqual([
+      ['spacefill', 1],
+      ['ball-and-stick', 0.35],
+      ['cartoon', 0.45],
+      ['spacefill', 0.5],
+      ['ball-and-stick', 0.175],
+      ['cartoon', 0.9],
+    ])
+    expect(drawn[4]?.params.sizeAspectRatio).toBe(0.7)
+  })
+})
+
 test('a mark whose site selects nothing is reported, one still loading is not', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
     const { structure } = await loadPocket(plugin)

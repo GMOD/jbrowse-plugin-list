@@ -33,18 +33,36 @@ vi.mock('@jbrowse/core/util', async importActual => {
   }
 })
 
-// transcript residue -> pathogenic substitutions, as the VCF would give them
+const clinVar = vi.hoisted(() => ({ fails: false }))
+
+function record(position: number, category: string, substitution: string) {
+  return { position, fields: { category, substitution } }
+}
+
+// ClinVar's records on the transcript as the VCF would give them: residue 2
+// has Met to Ile three ways, one substitution, beside two others
 vi.mock('./clinVarSource', () => ({
-  fetchClinVarCounts: vi.fn(
-    async () =>
-      new Map([
-        [0, 1],
-        [1, 0],
-        [2, 3],
-        [3, 2],
-        [4, 0],
-      ]),
-  ),
+  fetchClinVarRecords: vi.fn(async () => {
+    if (clinVar.fails) {
+      throw new Error('HTTP 503')
+    }
+    return {
+      records: [
+        record(0, 'pathogenic', 'M1V'),
+        record(0, 'benign', 'M1L'),
+        record(1, 'uncertain', 'K2E'),
+        record(2, 'pathogenic', 'V3I'),
+        record(2, 'likely pathogenic', 'V3I'),
+        record(2, 'pathogenic', 'V3I'),
+        record(2, 'likely pathogenic', 'V3A'),
+        record(2, 'pathogenic', 'V3D'),
+        record(3, 'pathogenic', 'A4T'),
+        record(3, 'likely pathogenic', 'A4P'),
+        record(4, 'conflicting', 'L5P'),
+      ],
+      positions: [0, 1, 2, 3, 4],
+    }
+  }),
 }))
 
 vi.mock('./trackScoresSource', () => ({
@@ -100,6 +118,7 @@ const responses: Record<string, string> = {
 // RCSB never answers here; each test hands the structure its mapping
 beforeEach(() => {
   testSession.views = []
+  clinVar.fails = false
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) =>
@@ -309,6 +328,18 @@ const transcript: SimpleFeatureSerialized = {
   ],
 }
 
+const GENOME = [
+  { id: 'lgv', type: 'LinearGenomeView', assemblyNames: ['hg38'] },
+]
+
+const ALIGNED: PairwiseAlignment = {
+  consensus: ' || ||',
+  alns: [
+    { id: 'transcript', seq: '-MKVAL' },
+    { id: 'structure', seq: 'GMK-AL' },
+  ],
+}
+
 test("ClinVar lands on a crystal through its alignment to the transcript, not UniProt's numbering", async () => {
   testSession.views = [
     { id: 'lgv', type: 'LinearGenomeView', assemblyNames: ['hg38'] },
@@ -319,13 +350,7 @@ test("ClinVar lands on a crystal through its alignment to the transcript, not Un
       connectedViewId: 'lgv',
       feature: transcript,
       // the crystal lacks the transcript's third residue and adds a tag
-      pairwiseAlignment: {
-        consensus: ' || ||',
-        alns: [
-          { id: 'transcript', seq: '-MKVAL' },
-          { id: 'structure', seq: 'GMK-AL' },
-        ],
-      },
+      pairwiseAlignment: ALIGNED,
     },
     { field: 'clinvarPathogenicCount' },
     { entityId: '2', seq: 'GMKAL' },
@@ -344,11 +369,97 @@ test("ClinVar lands on a crystal through its alignment to the transcript, not Un
       [5, 0],
     ]),
   })
-  const { fetchClinVarCounts } = await import('./clinVarSource')
-  expect(fetchClinVarCounts).toHaveBeenCalledWith(
+  const { fetchClinVarRecords } = await import('./clinVarSource')
+  expect(fetchClinVarRecords).toHaveBeenCalledWith(
     expect.objectContaining({ build: 'GRCh38', assemblyName: 'hg38' }),
   )
   expect(structure.statusMessage).toBeUndefined()
+})
+
+// what 2.x saved: the bare field, which lifts to a lookup of ClinVar
+test('a saved 2.x clinvarPathogenicCount counts distinct pathogenic substitutions per residue, as before', async () => {
+  testSession.views = GENOME
+  const parent = TestParent.create({
+    structures: [
+      {
+        uniprotId: 'P0AF01',
+        connectedViewId: 'lgv',
+        feature: transcript,
+        pairwiseAlignment: {
+          consensus: '|||||',
+          alns: [
+            { id: 'transcript', seq: 'MKVAL' },
+            { id: 'structure', seq: 'MKVAL' },
+          ],
+        },
+      },
+    ],
+  })
+  parent.setColor({ encoding: { color: { field: 'clinvarPathogenicCount' } } })
+  const structure = parent.structures[0]!
+  structure.setStructureData({
+    entities: [
+      { entityId: '1', seq: 'MKVAL', seqIds: [1, 2, 3, 4, 5], chains: ['A'] },
+    ],
+    molstarStructures: LOADED_STRUCTURES,
+  })
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  // M1V; none; V3I (three routes), V3A, V3D; A4T, A4P; a conflicting call
+  expect(structure.placedVariantEffects?.byLabelSeqId).toEqual(
+    new Map([
+      [1, 1],
+      [2, 0],
+      [3, 3],
+      [4, 2],
+      [5, 0],
+    ]),
+  )
+})
+
+test('a ClinVar column a filter tests shares the color’s download, and fails closed when they do not come', async () => {
+  const clinVarStep = {
+    type: 'lookup',
+    from: { source: 'clinvar' },
+    ops: [{ op: 'count', as: 'records' }],
+  }
+  const shared = { ...transcript, uniqueId: 'tx-shared' }
+  const counted = filtered(
+    [{ field: 'records', gte: 2 }],
+    { encoding: { color: { field: 'clinvarPathogenicCount' } } },
+    [clinVarStep],
+    { pairwiseAlignment: ALIGNED, feature: shared },
+  )
+  await vi.waitFor(() => {
+    expect(counted.variantEffectsPending).toBe(false)
+  })
+  // transcript residues 0 and 3; residue 2 has no place on the crystal
+  expect(counted.filterColumnResidues?.labelSeqIds).toEqual(new Set([2, 4]))
+  expect(counted.placedVariantEffects?.byLabelSeqId.get(4)).toBe(2)
+  // two columns, one download of the transcript's records
+  const { fetchClinVarRecords } = await import('./clinVarSource')
+  expect(
+    vi
+      .mocked(fetchClinVarRecords)
+      .mock.calls.filter(([args]) => args.feature.id() === 'tx-shared'),
+  ).toHaveLength(1)
+  clinVar.fails = true
+  const failed = filtered(
+    [{ field: 'clinvarPathogenicCount', gte: 1 }],
+    { encoding: { color: { field: 'clinvarPathogenicCount' } } },
+    [],
+    { pairwiseAlignment: ALIGNED, feature: { ...transcript, uniqueId: 'tx2' } },
+  )
+  await vi.waitFor(() => {
+    expect(failed.variantEffectsPending).toBe(false)
+  })
+  expect(failed.filterColumnResidues?.labelSeqIds).toEqual(new Set())
+  expect(failed.status).toEqual({
+    message:
+      'The filter on clinvarPathogenicCount draws nothing: Could not fetch ClinVar variants for NM_TEST.1: HTTP 503',
+    severity: 'error',
+  })
 })
 
 test('ClinVar on a structure with no transcript says why', () => {
@@ -366,18 +477,6 @@ test('ClinVar on a structure with no transcript says why', () => {
   )
   expect(fetch).not.toHaveBeenCalled()
 })
-
-const GENOME = [
-  { id: 'lgv', type: 'LinearGenomeView', assemblyNames: ['hg38'] },
-]
-
-const ALIGNED: PairwiseAlignment = {
-  consensus: ' || ||',
-  alns: [
-    { id: 'transcript', seq: '-MKVAL' },
-    { id: 'structure', seq: 'GMK-AL' },
-  ],
-}
 
 const lookups = [
   {
@@ -399,6 +498,7 @@ function filtered(
   alignment: Partial<{
     pairwiseAlignment: PairwiseAlignment
     userProvidedTranscriptSequence: string
+    feature: SimpleFeatureSerialized
   }> = { pairwiseAlignment: ALIGNED },
 ) {
   testSession.views = GENOME
@@ -530,24 +630,39 @@ test('a filter that tests a column no lookup gives says so and draws none of the
   })
 })
 
-test.each([
-  [
-    'a track that fails',
-    'broken',
-    'The filter on bad draws nothing: Could not fetch Genome track scores for broken: HTTP 500',
-    'error',
-  ],
-  [
-    'a track that places nothing',
-    'empty',
-    'The filter on bad draws nothing: no residue has a value',
-    'info',
-  ],
-])(
-  'a filter on %s draws nothing and names the column and the reason',
-  async (_, trackId, message, severity) => {
+interface ColumnFailure {
+  what: string
+  trackId: string
+  message: string
+  severity: string
+  tests: { gte?: number; valid?: boolean }
+}
+
+const failures: ColumnFailure[] = [
+  {
+    what: 'a track that fails',
+    trackId: 'broken',
+    message:
+      'The filter on bad draws nothing: Could not fetch Genome track scores for broken: HTTP 500',
+    severity: 'error',
+    tests: {},
+  },
+  {
+    what: 'a track that places nothing',
+    trackId: 'empty',
+    message: 'The filter on bad draws nothing: no residue has a value',
+    severity: 'info',
+    tests: {},
+  },
+].flatMap(failure =>
+  [{ gte: 0 }, { valid: false }].map(tests => ({ ...failure, tests })),
+)
+
+test.each(failures)(
+  'a filter on $what testing $tests draws nothing and names the column and the reason',
+  async ({ trackId, message, severity, tests }) => {
     const structure = filtered(
-      [{ field: 'bad', gte: 0 }],
+      [{ field: 'bad', ...tests }],
       { encoding: { color: { field: 'chain' } } },
       [
         {

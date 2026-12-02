@@ -1,29 +1,96 @@
+import { MAX_THICKNESS, isMarkColor, isThickness } from './markEncoding'
 import { narrowsChains } from './residueFilter'
 import { parseSite } from './residueSpec'
 
 const MARK_TYPES = ['spheres', 'sticks', 'cartoon', 'none']
-const HEX_COLOR = /^#[0-9a-f]{6}$/i
 
 function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null && !Array.isArray(x)
 }
 
-function encodingProblems(where: string, entry: Record<string, unknown>) {
-  const value = isRecord(entry.encoding)
-    ? isRecord(entry.encoding.color)
-      ? entry.encoding.color.value
-      : undefined
-    : undefined
+function shown(value: unknown) {
+  return typeof value === 'number' || value === undefined
+    ? String(value)
+    : JSON.stringify(value)
+}
+
+function thicknessProblems(
+  where: string,
+  name: 'size' | 'strokeWidth',
+  channel: unknown,
+) {
+  const path = `${where}.encoding.${name}`
+  return !isRecord(channel)
+    ? [`${path} is an object such as { value: 0.5 }`]
+    : [
+        ...unreadMembers(
+          channel,
+          ['value'],
+          path,
+          `a member of a ${name}, which takes a value`,
+        ),
+        ...(isThickness(channel.value)
+          ? []
+          : [
+              `${path}.value is a number above 0 and at most ${MAX_THICKNESS}, a multiple of the default thickness, not ${shown(channel.value)}`,
+            ]),
+      ]
+}
+
+function colorProblems(where: string, color: unknown) {
+  const path = `${where}.encoding.color`
+  return !isRecord(color)
+    ? [`${path} is an object such as { value: '#2e9e6b' }`]
+    : [
+        ...unreadMembers(
+          color,
+          ['value'],
+          path,
+          'a member of a constant color, which takes a value',
+        ),
+        ...(isMarkColor(color.value)
+          ? []
+          : [`${path}.value is a CSS color, not ${shown(color.value)}`]),
+      ]
+}
+
+function channelProblems(
+  where: string,
+  encoding: Record<string, unknown>,
+  thickness: 'size' | 'strokeWidth',
+) {
+  return [
+    ...unreadMembers(
+      encoding,
+      ['color', thickness],
+      `${where}.encoding`,
+      `a channel of a ${thickness === 'size' ? 'mark' : 'distance'}, which reads color and ${thickness}`,
+    ),
+    ...(encoding.color === undefined
+      ? []
+      : colorProblems(where, encoding.color)),
+    ...(encoding[thickness] === undefined
+      ? []
+      : thicknessProblems(where, thickness, encoding[thickness])),
+  ]
+}
+
+function encodingProblems(
+  where: string,
+  entry: Record<string, unknown>,
+  thickness: 'size' | 'strokeWidth',
+) {
   return [
     ...('color' in entry
-      ? [`${where}.color is now encoding: { color: { value: '#rrggbb' } }`]
+      ? [`${where}.color is now encoding: { color: { value: '#2e9e6b' } }`]
       : []),
-    ...(value !== undefined &&
-    (typeof value !== 'string' || !HEX_COLOR.test(value))
-      ? [
-          `${where}.encoding.color.value is a #rrggbb color, not ${JSON.stringify(value)}`,
-        ]
-      : []),
+    ...(entry.encoding === undefined
+      ? []
+      : isRecord(entry.encoding)
+        ? channelProblems(where, entry.encoding, thickness)
+        : [
+            `${where}.encoding is an object such as { color: { value: '#2e9e6b' } }`,
+          ]),
   ]
 }
 
@@ -55,10 +122,11 @@ interface DrawnBy {
 
 /**
  * Why `marks` would draw something other than what it says: a site or mark
- * type that does not parse, a structure index the view does not have, a color
- * that is not #rrggbb, or a cartoon over a chain the structure already draws
- * whole. `structures` are the view's, whose `chains` and `filter` say what is
- * drawn.
+ * type that does not parse, a structure index the view does not have, an
+ * encoding channel it does not read, a color that is not a CSS color, a size
+ * not above 0 and at most 10, or a size on a none mark, or a cartoon over a
+ * chain the structure already draws whole. `structures` are the view's, whose `chains`
+ * and `filter` say what is drawn.
  */
 export function markProblems(
   marks: unknown,
@@ -83,9 +151,16 @@ export function markProblems(
     return [
       ...siteProblems(where, 'site', mark.site),
       ...structureProblems(where, mark.structure, structures.length),
-      ...(mark.mark !== undefined && !MARK_TYPES.includes(mark.mark as string)
+      ...(mark.mark !== undefined && !MARK_TYPES.some(t => t === mark.mark)
         ? [
             `${where}.mark is one of ${MARK_TYPES.join(', ')}, not ${JSON.stringify(mark.mark)}`,
+          ]
+        : []),
+      ...((mark.mark ?? mark.style) === 'none' &&
+      isRecord(mark.encoding) &&
+      mark.encoding.size !== undefined
+        ? [
+            `${where}.encoding.size is refused: a none mark draws no geometry to size`,
           ]
         : []),
       ...(mark.label !== undefined &&
@@ -100,7 +175,7 @@ export function markProblems(
             `${where}.legend is the text for the key, not ${JSON.stringify(mark.legend)}`,
           ]
         : []),
-      ...encodingProblems(where, mark),
+      ...encodingProblems(where, mark, 'size'),
       ...(mark.mark === 'cartoon' &&
       site?.kind === 'chain' &&
       !narrowsChains(structure) &&
@@ -115,7 +190,7 @@ export function markProblems(
 
 /**
  * The same check for `distances`: two sites, a structure the view has and a
- * constant encoding.
+ * constant encoding, whose `strokeWidth` is checked as a mark's `size` is.
  */
 export function distanceProblems(
   distances: unknown,
@@ -134,15 +209,24 @@ export function distanceProblems(
           ...siteProblems(where, 'a', d.a),
           ...siteProblems(where, 'b', d.b),
           ...structureProblems(where, d.structure, structures.length),
-          ...encodingProblems(where, d),
+          ...encodingProblems(where, d, 'strokeWidth'),
         ]
       : [`${where} is an object such as { a: 'A:46@NZ', b: 'A:80@NZ' }`]
   })
 }
 
+function joinsEncoding(encoding: unknown) {
+  return (
+    encoding === undefined ||
+    (isRecord(encoding) && encoding.color === undefined)
+  )
+}
+
 /**
  * A mark or distance written the way 1.23 and 1.24 read it, `style` and a
- * string `color`, in the encoding spelling; any other entry as it is.
+ * string `color`, in the encoding spelling, the string joining an `encoding`
+ * that has no color of its own; any other entry as it is, so a `color` beside
+ * an encoding color is refused.
  */
 function migratedLayer(entry: unknown) {
   if (!isRecord(entry)) {
@@ -152,10 +236,13 @@ function migratedLayer(entry: unknown) {
   return {
     ...rest,
     ...(rest.mark === undefined && style !== undefined ? { mark: style } : {}),
-    ...(typeof color === 'string'
-      ? rest.encoding === undefined
-        ? { encoding: { color: { value: color } } }
-        : {}
+    ...(typeof color === 'string' && joinsEncoding(rest.encoding)
+      ? {
+          encoding: {
+            ...(isRecord(rest.encoding) ? rest.encoding : {}),
+            color: { value: color },
+          },
+        }
       : color === undefined
         ? {}
         : { color }),
@@ -260,7 +347,7 @@ function unreadMembers(
 function opacityValueProblems(value: unknown, where: string) {
   return isFiniteNumber(value) && value >= 0 && value <= 1
     ? []
-    : [`${where} is a number from 0 to 1, not ${JSON.stringify(value)}`]
+    : [`${where} is a number from 0 to 1, not ${shown(value)}`]
 }
 
 function opacityProblems(opacity: unknown) {
@@ -300,10 +387,13 @@ function liftedSurfaceProblems(surface: Record<string, unknown>) {
   return [
     ...unreadMembers(
       surface,
-      ['encoding'],
+      ['show', 'encoding'],
       'surface',
-      'a member of a surface, which takes an encoding',
+      'a member of a surface, which takes show and an encoding',
     ),
+    ...(surface.show === undefined || typeof surface.show === 'boolean'
+      ? []
+      : [`surface.show is true or false, not ${shown(surface.show)}`]),
     ...(surface.encoding === undefined
       ? []
       : surfaceEncodingProblems(surface.encoding)),
@@ -402,10 +492,88 @@ function withinStructures(list: unknown, count: number) {
     : list
 }
 
+function storedColor(color: unknown) {
+  return isRecord(color) && color.value !== undefined
+    ? { color: { value: color.value } }
+    : {}
+}
+
+function storedThickness(
+  encoding: Record<string, unknown>,
+  thickness: 'size' | 'strokeWidth',
+) {
+  const channel = encoding[thickness]
+  return isRecord(channel) && isThickness(channel.value)
+    ? { [thickness]: { value: channel.value } }
+    : {}
+}
+
+/**
+ * A stored mark or distance with only the encoding the view reads: 2.1 and
+ * earlier ignored any other channel or member, an out-of-range or misplaced
+ * size, and a 1.24 `color` beside an encoding color, so a session saved then
+ * opens as it drew.
+ */
+function storedRecord(
+  entry: Record<string, unknown>,
+  thickness: 'size' | 'strokeWidth',
+) {
+  const { encoding, color, ...rest } = entry
+  const read = isRecord(encoding)
+    ? {
+        ...storedColor(encoding.color),
+        ...((rest.mark ?? rest.style) === 'none'
+          ? {}
+          : storedThickness(encoding, thickness)),
+      }
+    : undefined
+  return {
+    ...rest,
+    ...(color === undefined ||
+    read?.color !== undefined ||
+    (read !== undefined && typeof color === 'string' && !isMarkColor(color))
+      ? {}
+      : { color }),
+    ...(read && Object.keys(read).length > 0 ? { encoding: read } : {}),
+  }
+}
+
+function storedLayer(entry: unknown, thickness: 'size' | 'strokeWidth') {
+  return isRecord(entry) ? storedRecord(entry, thickness) : entry
+}
+
+/**
+ * A launched list of marks or distances less what the view does not read in
+ * their encodings, as a saved session reads it, with the refusals that
+ * leaves out: a launch link written for 2.1 opens and says what was dropped.
+ */
+export function readableLayers(key: 'marks' | 'distances', list: unknown[]) {
+  const thickness = key === 'marks' ? 'size' : 'strokeWidth'
+  const problemsOf = key === 'marks' ? markProblems : distanceProblems
+  const readable = list.map(entry => storedLayer(entry, thickness))
+  const left = new Set(problemsOf(readable, []))
+  return {
+    readable,
+    dropped: problemsOf(list, []).filter(problem => !left.has(problem)),
+  }
+}
+
+function storedList(
+  list: unknown,
+  count: number,
+  thickness: 'size' | 'strokeWidth',
+) {
+  const within = withinStructures(list, count)
+  return Array.isArray(within)
+    ? within.map(entry => storedLayer(entry, thickness))
+    : within
+}
+
 /**
  * checkedFigure for a saved session, less each mark or distance whose
- * structure index is past the view's structures: before 1.26.1 removing a
- * structure left the later ones' indices as they were, so a session saved
+ * structure index is past the view's structures, and less what an earlier
+ * release ignored in their encodings (`storedLayer`): before 1.26.1 removing
+ * a structure left the later ones' indices as they were, so a session saved
  * then may carry one, and a view that refused it would not open at all.
  */
 export function checkedStoredFigure<T extends Record<string, unknown>>(
@@ -417,11 +585,15 @@ export function checkedStoredFigure<T extends Record<string, unknown>>(
       ...snapshot,
       ...(snapshot.marks === undefined
         ? {}
-        : { marks: withinStructures(snapshot.marks, structures.length) }),
+        : { marks: storedList(snapshot.marks, structures.length, 'size') }),
       ...(snapshot.distances === undefined
         ? {}
         : {
-            distances: withinStructures(snapshot.distances, structures.length),
+            distances: storedList(
+              snapshot.distances,
+              structures.length,
+              'strokeWidth',
+            ),
           }),
     },
     structures,

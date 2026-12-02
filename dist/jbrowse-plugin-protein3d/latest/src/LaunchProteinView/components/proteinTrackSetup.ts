@@ -1,6 +1,7 @@
 import { myfetch, uniprotGffUrl } from 'p2s_mapper'
 
 import { PROTEIN_FIELD_PRESETS } from '../../ProteinView/color/presets'
+import { SOURCE_COLORS } from '../../ProteinView/color/sources'
 import { UNIPROT_FEATURE_COLOR } from '../../ProteinView/uniprotFeatureTypes'
 
 import type { FieldPreset } from '../../vendor/jbrowse-color/colorScale'
@@ -147,7 +148,7 @@ function alphaMissenseTrackConf(
         type: 'LinearWiggleDisplay',
         displayId: `${idPrefix}-AlphaMissense-scores-LinearWiggleDisplay`,
         defaultRendering: 'density',
-        encoding: { color: wiggleColor(PROTEIN_FIELD_PRESETS.alphaMissense) },
+        encoding: { color: wiggleColor(SOURCE_COLORS.alphaMissense.preset) },
       },
     ],
   }

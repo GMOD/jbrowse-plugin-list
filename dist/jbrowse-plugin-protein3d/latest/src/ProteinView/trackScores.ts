@@ -1,5 +1,7 @@
 import type { LookupOp as TrackStat } from './color/setting'
 
+export type ScoreStat = Exclude<TrackStat, 'count' | 'distinct'>
+
 export interface Interval {
   start: number
   end: number
@@ -53,7 +55,7 @@ export function scoreByBase(
   return scores
 }
 
-function reduce(scores: readonly number[], stat: Exclude<TrackStat, 'count'>) {
+export function reduceScores(scores: readonly number[], stat: ScoreStat) {
   return stat === 'max'
     ? Math.max(...scores)
     : stat === 'min'
@@ -68,16 +70,43 @@ function reduce(scores: readonly number[], stat: Exclude<TrackStat, 'count'>) {
 export function scoreByResidue(
   p2gCodon: Record<number, number[]>,
   baseScores: ReadonlyMap<number, number>,
-  stat: Exclude<TrackStat, 'count'>,
+  stat: ScoreStat,
 ) {
   const byPosition = new Map<number, number>()
   for (const [pos, bases] of Object.entries(p2gCodon)) {
     const scores = bases.flatMap(base => baseScores.get(base) ?? [])
     if (scores.length > 0) {
-      byPosition.set(Number(pos), reduce(scores, stat))
+      byPosition.set(Number(pos), reduceScores(scores, stat))
     }
   }
   return byPosition
+}
+
+function eachTouchedResidue<T extends Interval>(
+  intervals: readonly T[],
+  p2gCodon: Record<number, number[]>,
+  visit: (pos: number, interval: T) => void,
+) {
+  const residueOfBase = new Map<number, number>()
+  for (const [pos, bases] of Object.entries(p2gCodon)) {
+    for (const base of bases) {
+      residueOfBase.set(base, Number(pos))
+    }
+  }
+  const sorted = [...residueOfBase.keys()].toSorted((a, b) => a - b)
+  for (const interval of intervals) {
+    const touched = new Set<number>()
+    for (
+      let i = lowerBound(sorted, interval.start);
+      i < sorted.length && sorted[i]! < interval.end;
+      i++
+    ) {
+      touched.add(residueOfBase.get(sorted[i]!)!)
+    }
+    for (const pos of touched) {
+      visit(pos, interval)
+    }
+  }
 }
 
 /**
@@ -90,27 +119,28 @@ export function countByResidue(
   intervals: readonly Interval[],
   p2gCodon: Record<number, number[]>,
 ) {
-  const residueOfBase = new Map<number, number>()
-  const counts = new Map<number, number>()
-  for (const [pos, bases] of Object.entries(p2gCodon)) {
-    counts.set(Number(pos), 0)
-    for (const base of bases) {
-      residueOfBase.set(base, Number(pos))
-    }
-  }
-  const sorted = [...residueOfBase.keys()].toSorted((a, b) => a - b)
-  for (const { start, end } of intervals) {
-    const touched = new Set<number>()
-    for (
-      let i = lowerBound(sorted, start);
-      i < sorted.length && sorted[i]! < end;
-      i++
-    ) {
-      touched.add(residueOfBase.get(sorted[i]!)!)
-    }
-    for (const pos of touched) {
-      counts.set(pos, counts.get(pos)! + 1)
-    }
-  }
+  const counts = new Map(Object.keys(p2gCodon).map(pos => [Number(pos), 0]))
+  eachTouchedResidue(intervals, p2gCodon, pos => {
+    counts.set(pos, counts.get(pos)! + 1)
+  })
   return counts
+}
+
+/**
+ * How many distinct values the intervals on each transcript residue's codon
+ * carry, 0 where none does, touched as countByResidue touches them.
+ */
+export function distinctByResidue(
+  intervals: readonly (Interval & { values: readonly unknown[] })[],
+  p2gCodon: Record<number, number[]>,
+) {
+  const seen = new Map(
+    Object.keys(p2gCodon).map(pos => [Number(pos), new Set<unknown>()]),
+  )
+  eachTouchedResidue(intervals, p2gCodon, (pos, { values }) => {
+    for (const value of values) {
+      seen.get(pos)!.add(value)
+    }
+  })
+  return new Map([...seen].map(([pos, values]) => [pos, values.size]))
 }

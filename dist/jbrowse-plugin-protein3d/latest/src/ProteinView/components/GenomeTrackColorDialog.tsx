@@ -16,14 +16,19 @@ import { observer } from 'mobx-react'
 
 import { trackConfigNode } from '../../trackConfigNode'
 import { trackColorSetting } from '../color/genomeTrackColor'
-import { LOOKUP_OPS, colorColumn } from '../color/setting'
+import { colorColumn } from '../color/setting'
 import { isFeatureFieldName } from '../featureFields'
 import { parseCuts } from '../parseCuts'
+import { columnPredicates } from '../residueFilter'
 
 import type { LookupOp } from '../color/setting'
 import type { JBrowsePluginProteinViewModel } from '../model'
 
-const STAT_LABELS: Record<LookupOp, string> = {
+// distinct needs a field for any track, which the dialog asks only of a
+// variant track
+const DIALOG_OPS = ['mean', 'max', 'min', 'count'] as const
+
+const STAT_LABELS: Record<(typeof DIALOG_OPS)[number], string> = {
   mean: 'Mean of the three bases',
   max: 'Highest of the three bases',
   min: 'Lowest of the three bases',
@@ -76,7 +81,9 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
   const current = column?.kind === 'track' ? column : undefined
   const written = current ? colorSetting.encoding.color?.scale : undefined
   const [trackId, setTrackId] = useState(current?.step.from.trackId ?? '')
-  const [stat, setStat] = useState<LookupOp>(current?.aggregate.op ?? 'mean')
+  const [stat, setStat] = useState<LookupOp>(
+    DIALOG_OPS.find(op => op === current?.aggregate.op) ?? 'mean',
+  )
   const [scale, setScale] = useState<'linear' | 'threshold'>(
     written?.type === 'threshold' ? 'threshold' : 'linear',
   )
@@ -148,13 +155,13 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
           label="Score per residue"
           value={stat}
           onChange={e => {
-            const chosen = LOOKUP_OPS.find(s => s === e.target.value)
+            const chosen = DIALOG_OPS.find(s => s === e.target.value)
             if (chosen) {
               setStat(chosen)
             }
           }}
         >
-          {LOOKUP_OPS.map(s => (
+          {DIALOG_OPS.map(s => (
             <MenuItem key={s} value={s}>
               {STAT_LABELS[s]}
             </MenuItem>
@@ -222,6 +229,9 @@ const GenomeTrackColorDialog = observer(function GenomeTrackColorDialog({
                 stat,
                 scoreField: asksScoreField ? scoreFieldText.trim() : undefined,
                 cuts: scale === 'threshold' ? cuts : undefined,
+                filtered: model.structures.flatMap(structure =>
+                  columnPredicates(structure.filter).map(p => p.field),
+                ),
               }),
             )
             handleClose()

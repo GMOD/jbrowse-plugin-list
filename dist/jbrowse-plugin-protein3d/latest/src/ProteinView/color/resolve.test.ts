@@ -356,3 +356,77 @@ describe('review fixes', () => {
     expect(viewPresets(s).value?.scale.type).toBe('ordinal')
   })
 })
+
+describe('a named source column', () => {
+  function presetOf(transform: unknown, field: string) {
+    const setting = checkedColorSetting({
+      encoding: { color: { field } },
+      transform,
+    })
+    return viewPresets(setting)[field]
+  }
+
+  it('- keeps the scale and title the field had when it reads what the lift writes, under any name', () => {
+    expect(
+      presetOf(
+        [
+          {
+            type: 'lookup',
+            from: {
+              source: 'clinvar',
+              filter: [
+                {
+                  field: 'category',
+                  oneOf: ['pathogenic', 'likely pathogenic'],
+                },
+              ],
+            },
+            ops: [{ op: 'distinct', field: 'substitution', as: 'cv' }],
+          },
+        ],
+        'cv',
+      ),
+    ).toMatchObject({
+      scale: { type: 'threshold', domain: ['1', '2', '3', '4'] },
+      legend: { title: 'ClinVar pathogenic variants' },
+    })
+  })
+
+  it('- is otherwise titled by what it reads, AlphaMissense’s score on its own scale', () => {
+    expect(
+      presetOf(
+        [
+          {
+            type: 'lookup',
+            from: {
+              source: 'alphaMissense',
+              filter: [{ field: 'am_class', equal: 'LPath' }],
+            },
+            ops: [{ op: 'max', field: 'score', as: 'worst' }],
+          },
+        ],
+        'worst',
+      ),
+    ).toMatchObject({
+      scale: { type: 'linear', domainMin: 0, domainMax: 1, domainMid: 0.5 },
+      legend: {
+        title: 'AlphaMissense (max score per residue where am_class = LPath)',
+      },
+    })
+    expect(
+      presetOf(
+        [
+          {
+            type: 'lookup',
+            from: { source: 'clinvar' },
+            ops: [{ op: 'count', as: 'records' }],
+          },
+        ],
+        'records',
+      ),
+    ).toEqual({
+      scale: { type: 'linear' },
+      legend: { title: 'ClinVar (records per residue)' },
+    })
+  })
+})

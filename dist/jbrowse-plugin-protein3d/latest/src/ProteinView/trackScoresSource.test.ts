@@ -293,3 +293,45 @@ test('a score reads on the deleted bases, not the padding base', () => {
   })
   expect([...byPosition]).toEqual([[1, 0.3]])
 })
+
+test('distinct counts the different values a field holds on each codon, each entry of a list one value', () => {
+  const byPosition = trackValuesByResidue({
+    features: [
+      variant('a', 100, {}),
+      new SimpleFeature({
+        uniqueId: 'b',
+        refName: 'chr1',
+        start: 101,
+        end: 102,
+        REF: 'A',
+        ALT: ['G', 'T'],
+      }),
+      variant('c', 104, {}),
+    ],
+    p2gCodon,
+    stat: 'distinct',
+    scoreField: 'ALT',
+    trackId: 'cohort',
+  })
+  expect([...byPosition]).toEqual([
+    [0, 2],
+    [1, 1],
+    [2, 0],
+  ])
+})
+
+test('distinct on a field no feature carries says so', () => {
+  expect(() =>
+    trackValuesByResidue({
+      features: [variant('a', 100, {})],
+      p2gCodon,
+      stat: 'distinct',
+      scoreField: 'INFO.GENE',
+      trackId: 'cohort',
+    }),
+  ).toThrow(
+    new VariantEffectRefusal(
+      'Track "cohort"\'s 1 features under this transcript carry no value in INFO.GENE',
+    ),
+  )
+})
