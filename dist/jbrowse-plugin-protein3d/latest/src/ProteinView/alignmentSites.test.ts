@@ -172,7 +172,7 @@ test('a structure that draws one chain of a homodimer gets sticks on that chain 
           sites: { entityId: '1', byLabelSeqId: new Map([[2, 1]]) },
           color,
           levels,
-          chains: ['C'],
+          filter: [{ field: 'chain', oneOf: ['C'] }],
         },
       ],
     })

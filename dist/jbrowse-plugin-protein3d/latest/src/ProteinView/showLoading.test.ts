@@ -1,6 +1,7 @@
+import { types } from '@jbrowse/mobx-state-tree'
 import { expect, test } from 'vitest'
 
-import { showLoading } from './showLoading'
+import { countedPaint, showLoading } from './showLoading'
 import { superpositionKeys } from './structureSuperposer'
 
 import type { SuperpositionKey } from './structureSuperposer'
@@ -85,4 +86,34 @@ test('a minimized or errored view is not waiting on anything', () => {
   expect(
     showLoading({ ...base, minimized: true, structures: [settled, settled] }),
   ).toBe(false)
+})
+
+const Painting = types
+  .model({})
+  .volatile(() => ({ paintsPending: 0 }))
+  .actions(self => ({
+    countPaint(delta: number) {
+      self.paintsPending += delta
+    },
+  }))
+
+test('a counted paint holds the ready marker until it settles, failed or not', async () => {
+  const host = Painting.create()
+  let finish = () => {}
+  const running = countedPaint(
+    host,
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve
+      }),
+  )
+  expect(host.paintsPending).toBe(1)
+  await Promise.resolve()
+  finish()
+  await running
+  expect(host.paintsPending).toBe(0)
+  await expect(
+    countedPaint(host, () => Promise.reject(new Error('no plugin'))),
+  ).rejects.toThrow('no plugin')
+  expect(host.paintsPending).toBe(0)
 })

@@ -5,15 +5,17 @@ import type { Model, Structure } from 'molstar/lib/mol-model/structure'
 // theme looks its values up here by the Mol* model a residue belongs to. A
 // superposed structure keeps its units' models, and an ensemble has one model
 // per structure, so each model of every load is registered on its own.
-/** the values the view's color reads, or the alignment domains' second layer */
-export type PlacedValueKey = 'color' | 'alignment-sites'
+/** the values the view's color reads (`color`), the alignment domains' second
+ * layer (`alignment-sites`), or a filter mark's color field (markPlacedKey) */
+export type PlacedValueKey = string
 
-const registry: Record<
+const registry = new Map<
   PlacedValueKey,
   WeakMap<Model, PlacedValues<number | string>>
-> = {
-  color: new WeakMap(),
-  'alignment-sites': new WeakMap(),
+>()
+
+export function markPlacedKey(index: number) {
+  return `mark-${index}`
 }
 
 export function registerPlacedValues(
@@ -21,17 +23,19 @@ export function registerPlacedValues(
   structure: Structure,
   values: PlacedValues<number | string> | undefined,
 ) {
+  const byModel = registry.get(key) ?? new WeakMap()
+  registry.set(key, byModel)
   for (const model of structure.models) {
     if (values) {
-      registry[key].set(model, values)
+      byModel.set(model, values)
     } else {
-      registry[key].delete(model)
+      byModel.delete(model)
     }
   }
 }
 
 export function placedValuesOf(key: PlacedValueKey, model: Model) {
-  return registry[key].get(model)
+  return registry.get(key)?.get(model)
 }
 
 const confident = new WeakSet<Model>()

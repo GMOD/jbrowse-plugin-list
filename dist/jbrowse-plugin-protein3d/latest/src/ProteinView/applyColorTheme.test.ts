@@ -375,6 +375,36 @@ test('hydrophobicity paints amino acids by Kyte-Doolittle and the mapped chain i
   })
 })
 
+test('residue paints N to C over the polymers’ author numbers by default', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const { structures } = await loadCaOnly(plugin, chains)
+    const painted = await recolor(
+      plugin,
+      { field: 'residue' },
+      structures.map(molstarStructure => ({ molstarStructure })),
+    )
+    expect(painted).toMatchObject({
+      kind: 'field',
+      field: 'residue',
+      title: 'Residue number',
+      paint: { type: 'linear', domainMin: 1, domainMax: 4 },
+    })
+    const byResidue = colorByResidue(structures[0]!, painted!)
+    const ramp =
+      painted?.kind === 'field' ? cssPainterOf(painted.paint) : String
+    expect(byResidue).toEqual({
+      A1: ramp(1),
+      A2: ramp(2),
+      A3: ramp(3),
+      A4: ramp(4),
+      B1: ramp(1),
+      B2: ramp(2),
+    })
+    expect(byResidue.A1).not.toBe(byResidue.A4)
+  })
+})
+
 test('a ramp of placed values keys its grey while a drawn residue of the mapped entity has none', () => {
   const placedValues = {
     entityId: '1',

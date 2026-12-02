@@ -183,6 +183,35 @@ function predicateProblems(
       : []
 }
 
+/**
+ * The host's equal-and-oneof, one line per predicate of `predicates` writing
+ * both: every test must pass, so the pair adds nothing or admits nothing. A
+ * number and text alike as text are left alone, since a track lookup's filter
+ * matches a number `equal` to text that reads as that number. One `held`
+ * passes was already there.
+ */
+export function equalAndOneOfLines(
+  predicates: unknown,
+  where: string,
+  held: (predicate: unknown) => boolean = () => false,
+) {
+  return (Array.isArray(predicates) ? predicates : []).flatMap((p, i) => {
+    const { equal, oneOf } = isRecord(p) ? p : {}
+    const at = `${where}[${i}]`
+    return equal === undefined || !Array.isArray(oneOf) || held(p)
+      ? []
+      : oneOf.includes(equal)
+        ? [
+            `${at} writes equal ${JSON.stringify(equal)} beside a oneOf listing it: both must pass, so the oneOf adds nothing; write equal alone`,
+          ]
+        : oneOf.some(v => String(v) === String(equal))
+          ? []
+          : [
+              `${at} writes equal ${JSON.stringify(equal)} beside a oneOf not listing it: both must pass, so no value does; write one of them`,
+            ]
+  })
+}
+
 /** What is wrong with a list of predicates, one line each; empty when
  * nothing is. */
 export function predicateListProblems(

@@ -2,6 +2,9 @@ import { isPairwiseAlignment, resolveStructureUrl } from 'p2s_mapper'
 
 import {
   cameraProblems,
+  isFigurePart,
+  liftPart,
+  partProblems,
   liftSurface,
   readableLayers,
   surfaceProblems,
@@ -24,7 +27,8 @@ import type { ResidueRange, ResidueRanges } from 'p2s_mapper'
 
 export type LaunchStructure = ProteinStructureSpec
 
-type StructureKey = keyof ProteinStructureSpec
+// `hidden` is the 2.x spelling of `show: false`, which the launch lifts
+type StructureKey = keyof ProteinStructureSpec | 'hidden'
 
 /**
  * What a structure key means written on the launch itself. A `launchWide` key
@@ -47,6 +51,7 @@ const STRUCTURE_KEY_ROLES = {
   mappedEntityId: 'setting',
   pairwiseAlignment: 'setting',
   alignmentImported: 'setting',
+  show: 'setting',
   hidden: 'setting',
   assembly: 'setting',
   chains: 'setting',
@@ -366,13 +371,27 @@ function readViewSettings(
       read(
         'marks',
         isRecordList<ResidueMark>,
-        "a list such as [{ site: 'A:248', mark: 'spheres' }]",
+        "a list such as [{ site: 'A:248', mark: 'sphere' }]",
       ),
       warnings,
     ),
-    silhouettes: flag('silhouettes'),
-    occlusion: flag('occlusion'),
+    silhouettes: readLayer(
+      'silhouettes',
+      isFigurePart,
+      part => partProblems('silhouettes', part),
+      liftPart,
+    ),
+    occlusion: readLayer(
+      'occlusion',
+      isFigurePart,
+      part => partProblems('occlusion', part),
+      liftPart,
+    ),
   } satisfies Record<keyof LaunchViewSettings, unknown>
+}
+
+function shownFrom(show: boolean | undefined, hidden: boolean | undefined) {
+  return show ?? (hidden === true ? false : undefined)
 }
 
 function readStructure(
@@ -407,7 +426,10 @@ function readStructure(
       '{ consensus, alns: [{ id, seq }, { id, seq }] }',
     ),
     alignmentImported: read('alignmentImported', isBoolean, 'true or false'),
-    hidden: read('hidden', isBoolean, 'true or false'),
+    show: shownFrom(
+      read('show', isBoolean, 'true or false'),
+      read('hidden', isBoolean, 'true or false'),
+    ),
     assembly: read('assembly', isString, 'a string'),
     chains: read('chains', isStringArray, 'a list of chain ids'),
     filter: read(
@@ -422,7 +444,7 @@ function readStructure(
       'a string',
     ),
     connectedViewId: read('connectedViewId', isString, 'a string'),
-  } satisfies Record<StructureKey, unknown>
+  } satisfies Record<keyof ProteinStructureSpec, unknown>
 }
 
 function namesSource(structure: LaunchStructure) {

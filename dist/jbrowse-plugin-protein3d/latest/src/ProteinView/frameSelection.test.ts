@@ -42,7 +42,7 @@ function recordingPlugin() {
 async function structure(
   seeded: boolean,
   clickedLabelSeqIds: number[] = [],
-  hidden = false,
+  show = true,
 ) {
   const molstarStructure = await parseStructure([
     { asym: 'A', entity: '1', residues: ['MET', 'LYS', 'ALA'] },
@@ -51,7 +51,7 @@ async function structure(
     loading: true,
     loadedToMolstar: true,
     seedLit: seeded,
-    hidden,
+    show,
     molstarStructure,
     molstarStructures: [molstarStructure],
     mappedEntity: { entityId: '1' },
@@ -169,7 +169,7 @@ test('a clicked selection with no seed leaves the camera alone', async () => {
 // focusing sticks onto a hidden structure draws them floating in empty space
 test('a seed on a hidden structure leaves the camera alone', async () => {
   const { plugin, focused } = recordingPlugin()
-  const only = await structure(true, [2], true)
+  const only = await structure(true, [2], false)
   const host = observable({
     molstarPluginContext: plugin,
     structures: [only],

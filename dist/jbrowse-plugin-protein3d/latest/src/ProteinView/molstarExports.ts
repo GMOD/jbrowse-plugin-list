@@ -43,6 +43,7 @@ export {
   registerStructureId,
 } from './placedValueRegistry'
 export { drawsNoValue, structureFieldValues } from './color/proteinColorTheme'
+export { residueColorValues, residuesPassing } from './residueSelection'
 // Molstar's stylesheet rides in this chunk rather than the main bundle, which
 // every host evaluates on boot whether or not a protein view is ever opened.
 export { default as css } from './css/molstar'

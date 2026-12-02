@@ -1,7 +1,11 @@
 import { SimpleFeature } from '@jbrowse/core/util'
 import { expect, test } from 'vitest'
 
-import { featureFilterLabel, passesFeatureFilter } from './featureFields'
+import {
+  featureFilterLabel,
+  passesFeatureFilter,
+  passesPredicate,
+} from './featureFields'
 
 // @gmod/vcf reads a FILTER column of PASS as the string 'PASS', of failed
 // filters as a list of their names, and of '.' as nothing at all
@@ -27,6 +31,15 @@ test('FILTER equal PASS keeps a passing record and drops a failing or unfiltered
     passesFeatureFilter(record(['VQSRTrancheSNP99.00to99.90']), pass),
   ).toBe(false)
   expect(passesFeatureFilter(record(undefined), pass)).toBe(false)
+})
+
+test('every operator of one predicate must pass, equal beside oneOf included', () => {
+  const both = { field: 'chain', equal: 'A', oneOf: ['A', 'B'] }
+  expect(passesPredicate('A', both)).toBe(true)
+  expect(passesPredicate('B', both)).toBe(false)
+  expect(passesPredicate('C', both)).toBe(false)
+  const bounded = { field: 'af', equal: 0.5, gte: 0.6 }
+  expect(passesPredicate(0.5, bounded)).toBe(false)
 })
 
 test('a list passes equal and oneOf when any entry does', () => {

@@ -45,7 +45,7 @@ test('a structure keeps every field it carries, with its url resolved', () => {
     { url: 'https://files.rcsb.org/download/1TUP.cif' },
     {
       url: 'https://files.rcsb.org/download/1YCR.cif',
-      hidden: true,
+      show: false,
       mappedEntityId: '2',
       pairwiseAlignment: alignment,
       alignmentImported: false,
@@ -87,6 +87,7 @@ test('a value the structure model would throw on is dropped by name', () => {
       { pdbId: '1TUP' },
       {
         pdbId: '1YCR',
+        show: 'no',
         hidden: 'yes',
         mappedEntityId: 2,
         pairwiseAlignment: { alns: [{ id: 'transcript', seq: 'MEE' }] },
@@ -95,13 +96,14 @@ test('a value the structure model would throw on is dropped by name', () => {
   })
   expect(requested[1]).toMatchObject({
     url: 'https://files.rcsb.org/download/1YCR.cif',
-    hidden: undefined,
+    show: undefined,
     mappedEntityId: undefined,
     pairwiseAlignment: undefined,
   })
   expect(warnings).toEqual([
     '`structures[1].mappedEntityId` is not a string and was ignored',
     '`structures[1].pairwiseAlignment` is not { consensus, alns: [{ id, seq }, { id, seq }] } and was ignored',
+    '`structures[1].show` is not true or false and was ignored',
     '`structures[1].hidden` is not true or false and was ignored',
   ])
 })
@@ -126,7 +128,7 @@ test('every structure key written on the launch reaches its one structure', () =
     mappedEntityId: '3',
     pairwiseAlignment: alignment,
     alignmentImported: true,
-    hidden: true,
+    show: false,
     initialSelection: { start: 0, end: 5 },
     initialResidues: [{ start: 248, end: 248 }],
     initialTranscriptResidues: { start: 100, end: 110 },
@@ -170,7 +172,7 @@ test('a structure key beside structures is reported, a shared default is not', (
     connectedViewId: 'lgv',
   })
   expect(requested).toMatchObject([
-    { uniprotId: 'P04637', initialResidues: undefined, hidden: undefined },
+    { uniprotId: 'P04637', initialResidues: undefined, show: undefined },
   ])
   expect(warnings).toEqual([
     '`pdbId` beside `structures` names no structure; add it as an entry of `structures`',
@@ -208,7 +210,7 @@ test('an unknown key of a structure is reported and dropped', () => {
     'structures[1] ignored unknown key(s): hiden, colour',
   ])
   expect(Object.keys(requested[1] ?? {}).sort()).toEqual(
-    [...STRUCTURE_KEYS].sort(),
+    STRUCTURE_KEYS.filter(key => key !== 'hidden').sort(),
   )
 })
 
@@ -343,14 +345,25 @@ test("a figure's layers and camera reach the view from the launch", () => {
   const figure = {
     camera: { position: [0, 0, 50], target: [0, 0, 0], up: [0, 1, 0] },
     surface: { encoding: { opacity: { value: 0.3 } } },
-    marks: [{ site: 'A:248', mark: 'spheres' }],
+    marks: [{ site: 'A:248', mark: 'sphere' }],
     distances: [{ a: 'A:248@NH2', b: 'B:12' }],
-    silhouettes: true,
-    occlusion: true,
+    silhouettes: { show: true },
+    occlusion: { show: true },
   }
   const { settings, warnings } = accepted({ gene: 'TP53', ...figure })
   expect(warnings).toEqual([])
   expect(settings).toMatchObject(figure)
+})
+
+test('a boolean silhouettes or occlusion lifts to the part it stands for', () => {
+  const { settings, warnings } = accepted({
+    gene: 'TP53',
+    silhouettes: true,
+    occlusion: false,
+  })
+  expect(warnings).toEqual([])
+  expect(settings.silhouettes).toEqual({ show: true })
+  expect(settings.occlusion).toEqual({ show: false })
 })
 
 test('a 1.x surface opacity lifts to the channel', () => {
@@ -393,7 +406,7 @@ test('a mark or distance encoding the view does not read is dropped with the rea
   expect(settings.distances).toEqual([{ a: 'A:46', b: 'A:80' }])
   expect(warnings).toEqual([
     '`distances` dropped what the view does not read: distances[0].encoding.size is not a channel of a distance, which reads color and strokeWidth',
-    '`marks` dropped what the view does not read: marks[0].encoding.opacity is not a channel of a mark, which reads color and size; marks[0].encoding.color.legend is not a member of a constant color, which takes a value',
+    "`marks` dropped what the view does not read: marks[0].encoding.opacity is not a channel of a mark, which reads color and size; marks[0].encoding.color.legend is refused beside a value: a constant color's key entry is its name, such as { value: '#d62728', name: 'active site' }",
   ])
 })
 
@@ -407,7 +420,7 @@ test('a figure layer of the wrong shape is dropped by name', () => {
   expect(settings.marks).toBeUndefined()
   expect(warnings).toEqual([
     '`camera` was ignored: camera.position is three numbers such as [0, 1, 0], not [0,0]; camera.target is three numbers such as [0, 1, 0], not undefined; camera.up is three numbers such as [0, 1, 0], not undefined',
-    "`marks` is not a list such as [{ site: 'A:248', mark: 'spheres' }] and was ignored",
+    "`marks` is not a list such as [{ site: 'A:248', mark: 'sphere' }] and was ignored",
   ])
 })
 

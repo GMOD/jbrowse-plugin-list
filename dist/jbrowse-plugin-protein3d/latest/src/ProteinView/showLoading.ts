@@ -1,6 +1,24 @@
+import { isAlive } from '@jbrowse/mobx-state-tree'
+
 import { structuresSuperposed } from './structureSuperposer'
 
 import type { KeyedStructure, SuperpositionState } from './structureSuperposer'
+import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'
+
+/** A drawing the ready marker waits for, counted while it runs. */
+export function countedPaint<T>(
+  host: IAnyStateTreeNode & { countPaint: (delta: number) => void },
+  run: () => Promise<T>,
+) {
+  host.countPaint(1)
+  return Promise.resolve()
+    .then(run)
+    .finally(() => {
+      if (isAlive(host)) {
+        host.countPaint(-1)
+      }
+    })
+}
 
 // JBrowse's per-view readiness hook: while a view's `showLoading` is true the
 // app-level ready marker, the capture tools and jb.waitReady all report

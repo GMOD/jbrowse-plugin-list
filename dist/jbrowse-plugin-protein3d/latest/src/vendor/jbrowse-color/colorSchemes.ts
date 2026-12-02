@@ -1,6 +1,6 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 0e87e0b6b8670920b5cf889a1b697226ee58588b
+// Copied by scripts/sync-host-color.mjs from jbrowse-components 3578c0c1218ff0b59c00b6db1d50888e5106e56a
 // packages/core/src/util/colorSchemes.ts
-// sha256 9be50e3fcae0c9f74c35872acf977684b8a9eec4b31a16b8411a6237252337a5 of what follows; edit the host and re-sync.
+// sha256 f1d23a040d6df6c5b1424517f3c8c8f0f92eb8e77a01457f272e1fbe7b3c0bf1 of what follows; edit the host and re-sync.
 
 /**
  * #api
@@ -15,7 +15,10 @@
  * middle, which stays visible on a white page where a white middle would
  * not, as `identity` paints;
  * `redyellowblue` is ColorBrewer's RdYlBu through a pale yellow middle, Vega's
- * name and direction; `dnds` turns it round so low reads cool and high hot.
+ * name and direction, which the `dnds` field preset (`MEASURE_FIELD_PRESETS`)
+ * paints with `reverse: true` so low reads cool and high hot. `scale.scheme`
+ * also names the categorical schemes an ordinal scale paints with
+ * (`CATEGORICAL_SCHEMES`, `colorScale.ts`).
  */
 export const COLOR_SCHEMES = [
   'viridis',

@@ -285,7 +285,7 @@ describe('review fixes', () => {
     })
   })
 
-  it('- named residues, the rest in invalid, keyed by missingLabel', () => {
+  it('- named residues, the rest in invalid, keyed by legend.invalid', () => {
     const s = setting(
       {
         field: 'value',
@@ -294,7 +294,7 @@ describe('review fixes', () => {
           range: ['#d1007a', '#3f8fa6'],
           invalid: '#d9dde3',
         },
-        legend: { title: 'KRAS G12C', missingLabel: 'KRAS' },
+        legend: { title: 'KRAS G12C', invalid: 'KRAS' },
       },
       [
         {
@@ -428,5 +428,68 @@ describe('a named source column', () => {
       scale: { type: 'linear' },
       legend: { title: 'ClinVar (records per residue)' },
     })
+  })
+})
+
+describe("a written scheme wins over the field preset's colors", () => {
+  function painted(color: object, values: readonly (string | number)[]) {
+    const setting = checkedColorSetting({ encoding: { color } })
+    const presets = viewPresets(setting)
+    const resolved = resolvedColor(setting, presets, {
+      observed: values.filter(v => typeof v === 'string'),
+      numbers: values.filter(v => typeof v === 'number'),
+    })
+    const paint =
+      resolved?.kind === 'field' ? cssPainterOf(resolved.paint) : undefined
+    return {
+      colors: values.map(v => paint?.(v)),
+      notices: colorNotices(setting, presets),
+    }
+  }
+
+  it('- an ordinal preset takes a categorical scheme in its domain order, or a ramp sampled over it', () => {
+    const domain = Object.keys(MOLSTAR_RESIDUE_NAME_COLORS)
+    const own = painted(
+      { field: 'residueName', scale: { scheme: 'okabeito' } },
+      ['ALA', 'ARG'],
+    )
+    expect(own.colors).toEqual(['#e69f00', '#56b4e9'])
+    expect(own.notices).toEqual([])
+    expect(
+      painted({ field: 'residueName', scale: { scheme: 'reds' } }, ['ALA'])
+        .colors,
+    ).toEqual([sampledRamp({ scheme: 'reds' }, domain.length)[0]])
+  })
+
+  it('- a threshold preset samples a written ramp per interval, and paints the default ramp under a categorical scheme, as its notice says', () => {
+    const values = [10, 60, 80, 95]
+    expect(
+      painted({ field: 'plddt', scale: { scheme: 'reds' } }, values).colors,
+    ).toEqual(sampledRamp({ scheme: 'reds' }, 4))
+    const categorical = painted(
+      { field: 'plddt', scale: { scheme: 'tableau10' } },
+      values,
+    )
+    expect(categorical.colors).toEqual(sampledRamp({}, 4))
+    expect(categorical.notices).toEqual([
+      expect.stringMatching(
+        /tableau10 is a categorical scheme.*paints the default ramp/,
+      ),
+    ])
+  })
+
+  it('- a written range still wins over the scheme', () => {
+    expect(
+      painted(
+        {
+          field: 'plddt',
+          scale: {
+            scheme: 'reds',
+            range: ['#000000', '#111111', '#222222', '#333333'],
+          },
+        },
+        [10],
+      ).colors,
+    ).toEqual(['#000000'])
   })
 })

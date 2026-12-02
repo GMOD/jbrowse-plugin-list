@@ -2,10 +2,12 @@ import { getSnapshot, recordPatches, types } from '@jbrowse/mobx-state-tree'
 import { expect, test, vi } from 'vitest'
 
 import { parseStructure } from '../test_data/molstarStructure'
+import { trackColorSetting } from './color/genomeTrackColor'
 import { resolvedColor } from './color/resolve'
 import { SOURCE_COLORS } from './color/sources'
 import { COMPACT_TRACK_HEIGHT, NORMAL_TRACK_HEIGHT } from './constants'
 import stateModelFactory from './model'
+import { proteinViewSnapshot } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import { PERSISTED_SETTINGS } from './storedSettings'
 
@@ -87,6 +89,33 @@ test('removing a structure leaves the others as they were', () => {
   expect(view.superposedCount).toBe(0)
 })
 
+test('a 2.x hidden structure loads and adds as show: false, and a snapshot writes show only when it is false', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', hidden: true }, { url: 'b.cif' }],
+  })
+  // @ts-expect-error the 2.x spelling, which the type no longer has
+  view.addStructure({ url: 'c.cif', hidden: true })
+  // @ts-expect-error the 2.x spelling, which the type no longer has
+  view.addStructure({ url: 'd.cif', show: false, hidden: false })
+  expect(view.structures.map(s => s.show)).toEqual([false, true, false, false])
+  const snapshot = getSnapshot(view)
+  expect(snapshot.structures.map(s => Object.hasOwn(s, 'show'))).toEqual([
+    true,
+    false,
+    true,
+    true,
+  ])
+  expect(snapshot.structures.some(s => Object.hasOwn(s, 'hidden'))).toBe(false)
+  expect(getSnapshot(ProteinView.create(snapshot))).toEqual(snapshot)
+  expect(view.report.structures.map(s => s.show)).toEqual([
+    false,
+    true,
+    false,
+    false,
+  ])
+})
+
 // The removal settles after the action has returned, so reporting its failure
 // by writing to `self` throws inside MST where nothing catches it.
 test('a removal that fails reports through the notice action', async () => {
@@ -142,6 +171,46 @@ test("a figure notice goes with the sync that no longer finds it, beside the vie
   expect(view.report.notices).toEqual([
     'superposition failed',
     'distance A:1 to A:2: no atoms',
+  ])
+})
+
+// A notice names a mark by the index the view stores it at, what a session
+// saved afterwards holds, and the line for a dropped one explains the shift
+test('a mark a saved session drops says so, and the notices name the rest where the view stores them', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    marks: [
+      // @ts-expect-error the 2.x none mark, which a saved session drops
+      { site: 'A:1', mark: 'none' },
+      { site: 'A:1', mark: 'sphere', encoding: { size: { value: 5 } } },
+    ],
+    distances: [{ a: 'A:1', b: 'A:2', structure: 3 }],
+  })
+  expect(view.report.notices).toEqual([
+    'marks[0] was dropped on load, a none mark with no label, which draws nothing; the marks after it are numbered one place lower',
+    "distances[0] was dropped on load, its structure 3 is past the view's 1; the distances after it are numbered one place lower",
+    "marks[0].encoding.size.value is 5, a multiple of the default thickness, not px as a host display's is: it draws 5 times as thick",
+  ])
+  expect(getSnapshot(view)).not.toHaveProperty('droppedOnLoad')
+  view.applyFigure({ distances: [] })
+  expect(view.report.notices).toHaveLength(1)
+})
+
+test('a size or strokeWidth above 3 notes that it is a multiple of the default thickness, not px', () => {
+  const view = makeView()
+  view.applyFigure({
+    marks: [
+      { site: 'A:1', encoding: { size: { value: 3 } } },
+      { site: 'A:2', encoding: { size: { value: 4 } } },
+    ],
+    distances: [
+      { a: 'A:1', b: 'A:2', encoding: { strokeWidth: { value: 8 } } },
+    ],
+  })
+  expect(view.report.notices).toEqual([
+    "marks[1].encoding.size.value is 4, a multiple of the default thickness, not px as a host display's is: it draws 4 times as thick",
+    "distances[0].encoding.strokeWidth.value is 8, a multiple of the default thickness, not px as a host display's is: it draws 8 times as thick",
   ])
 })
 
@@ -720,30 +789,210 @@ test('what the grammar only questions is a notice, not a refusal', () => {
   expect(view.shownNotices).toEqual([])
 })
 
+test('a 2.x session writing equal beside oneOf opens and notes the pair, which a fresh input refuses', () => {
+  const chainPair = [{ field: 'chain', equal: 'C', oneOf: ['A', 'B'] }]
+  const transform = [
+    {
+      type: 'lookup' as const,
+      from: {
+        trackId: 'vcf',
+        filter: [{ field: 'FILTER', equal: 'PASS', oneOf: ['PASS'] }],
+      },
+      ops: [{ op: 'count' as const, as: 'n' }],
+    },
+  ]
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif', filter: chainPair }],
+    marks: [{ filter: [{ field: 'residue', equal: 12, oneOf: [12] }] }],
+    transform,
+  })
+  expect(view.structures[0]!.filter).toEqual(chainPair)
+  expect(view.transform).toEqual(transform)
+  expect(view.shownNotices).toEqual([
+    'structures[0].filter[0] writes equal "C" beside a oneOf not listing it: both must pass, so no value does; write one of them',
+    'marks[0].filter[0] writes equal 12 beside a oneOf listing it: both must pass, so the oneOf adds nothing; write equal alone',
+    'transform[0].from.filter[0] writes equal "PASS" beside a oneOf listing it: both must pass, so the oneOf adds nothing; write equal alone',
+  ])
+  view.setColor({ encoding: { color: { field: 'n' } }, transform })
+  expect(() => {
+    view.setColor({
+      transform: [
+        {
+          ...transform[0],
+          from: {
+            trackId: 'vcf',
+            filter: [{ field: 'QUAL', equal: 1, oneOf: [2] }],
+          },
+        },
+      ],
+    })
+  }).toThrow(
+    'transform[0].from.filter[0] writes equal 1 beside a oneOf not listing it',
+  )
+  expect(() => {
+    view.addStructure({
+      url: 'b.cif',
+      filter: [...chainPair, { field: 'residue', gte: 200, lte: 100 }],
+    })
+  }).toThrow(
+    /structures\[1\]\.filter\[0\] writes equal "C" beside a oneOf.*; structures\[1\]\.filter\[1\] selects nothing/,
+  )
+  expect(() => {
+    view.applyFigure({
+      marks: [{ filter: [{ field: 'chain', equal: 'A', oneOf: ['A'] }] }],
+    })
+  }).toThrow('marks[0].filter[0] writes equal "A" beside a oneOf listing it')
+})
+
+test('the genome-track dialog keeps a held equal beside oneOf, for either stat and whatever its key order', () => {
+  const filter = [{ field: 'FILTER', equal: 'PASS', oneOf: ['PASS'] }]
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'count' } },
+    transform: [
+      {
+        ops: [{ op: 'count', as: 'count' }],
+        from: { filter, trackId: 'vcf' },
+        type: 'lookup',
+      },
+    ],
+  })
+  for (const stat of ['max', 'count'] as const) {
+    view.setColor(
+      trackColorSetting(view.colorSetting, { trackId: 'vcf', stat }),
+    )
+  }
+  expect(view.transform).toEqual([
+    {
+      type: 'lookup',
+      from: { trackId: 'vcf', filter },
+      ops: [{ op: 'count', as: 'count' }],
+    },
+  ])
+  expect(() => {
+    view.setColor({
+      ...view.colorSetting,
+      transform: [
+        {
+          type: 'lookup',
+          from: {
+            trackId: 'vcf',
+            filter: [...filter, { field: 'QUAL', equal: 1, oneOf: [1] }],
+          },
+          ops: [{ op: 'count', as: 'count' }],
+        },
+      ],
+    })
+  }).toThrow('transform[0].from.filter[1] writes equal 1 beside a oneOf')
+  expect(() => {
+    view.setColor({
+      ...view.colorSetting,
+      transform: [
+        {
+          type: 'lookup',
+          from: { trackId: 'other', filter },
+          ops: [{ op: 'count', as: 'count' }],
+        },
+      ],
+    })
+  }).toThrow('transform[0].from.filter[0] writes equal "PASS" beside a oneOf')
+})
+
 test('a snapshot whose marks use the 1.24 spelling loads in the encoding spelling', () => {
   const view = ProteinView.create({
     type: 'ProteinView',
     structures: [{ url: 'a.cif' }],
     // @ts-expect-error the spelling 1.24 read, which the type no longer has
-    marks: [{ site: 'A:220', style: 'sticks', color: '#d1007a' }],
+    marks: [{ site: 'A:220', style: 'stick', color: '#d1007a' }],
   })
   expect(view.marks).toEqual([
     {
       site: 'A:220',
-      mark: 'sticks',
+      mark: 'stick',
       encoding: { color: { value: '#d1007a' } },
     },
   ])
 })
 
-test('a structure keeps the filter its snapshot names', () => {
+test('a 2.x structure’s chains load as the chain predicate in front of its filter, and the view stores no chains', () => {
   const view = ProteinView.create({
     type: 'ProteinView',
     structures: [
       { url: 'a.cif', chains: ['B'], filter: [{ field: 'residue', lte: 184 }] },
+      { url: 'b.cif', chains: [] },
     ],
   })
-  expect(view.structures[0]!.filter).toEqual([{ field: 'residue', lte: 184 }])
+  expect(view.structures[0]!.filter).toEqual([
+    { field: 'chain', oneOf: ['B'] },
+    { field: 'residue', lte: 184 },
+  ])
+  expect(view.structures[1]!.filter).toBeUndefined()
+  const snapshot = getSnapshot(view)
+  expect(snapshot.structures[0]).not.toHaveProperty('chains')
+  expect(getSnapshot(ProteinView.create(snapshot)).structures).toEqual(
+    snapshot.structures,
+  )
+})
+
+test('a structure added at runtime lifts its chains too', () => {
+  const view = makeView()
+  view.addStructure({ url: 'c.cif', chains: ['A', 'C'] })
+  expect(view.structures.at(-1)?.filter).toEqual([
+    { field: 'chain', oneOf: ['A', 'C'] },
+  ])
+})
+
+test('a structure added at runtime is checked and lifts its lookups as a snapshot’s is, and refused whole', () => {
+  const view = makeView()
+  expect(() => {
+    // @ts-expect-error a chain id string, which is the refusal
+    view.addStructure({ url: 'c.cif', chains: 'A' })
+  }).toThrow(
+    'structures[2].chains is a list of author chain ids such as ["A"], not "A"',
+  )
+  expect(() => {
+    view.addStructure({ url: 'c.cif', filter: [{ field: 'bogus', equal: 1 }] })
+  }).toThrow('structures[2].filter[0].field is one of')
+  expect(view.structures).toHaveLength(2)
+  expect(view.transform).toEqual([])
+  view.addStructure({
+    url: 'c.cif',
+    filter: [{ field: 'alphaMissense', gt: 0.5 }],
+  })
+  expect(view.transform).toEqual([SOURCE_COLORS.alphaMissense.step])
+  expect(view.structures.at(-1)?.filter).toEqual([
+    { field: 'alphaMissense', gt: 0.5 },
+  ])
+})
+
+test('chains that are not a list of chain ids are refused by name', () => {
+  expect(() =>
+    ProteinView.create({
+      type: 'ProteinView',
+      // @ts-expect-error a chain id string, which is the refusal
+      structures: [{ url: 'a.cif', chains: 'B' }],
+    }),
+  ).toThrow(
+    'structures[0].chains is a list of author chain ids such as ["A"], not "B"',
+  )
+})
+
+test('a launch’s chains and filter are checked as written, by their own names', () => {
+  const launched = (structure: object) => () =>
+    ProteinView.create(
+      proteinViewSnapshot({ structures: [{ url: 'a.cif', ...structure }] }),
+    )
+  expect(
+    launched({ chains: ['A'], filter: [{ field: 'resdue', lte: 5 }] }),
+  ).toThrow('structures[0].filter[0].field is one of')
+  expect(launched({ chains: [1] })).toThrow(
+    'structures[0].chains is a list of author chain ids such as ["A"], not [1]',
+  )
+  expect(launched({ chains: 5 })).toThrow(
+    'structures[0].chains is a list of author chain ids such as ["A"], not 5',
+  )
 })
 
 const AF_LOOKUP = {
@@ -765,7 +1014,9 @@ test('a structure filters on a lookup column of the view’s color setting', () 
       type: 'ProteinView',
       structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
     }),
-  ).toThrow('structures[0].filter[0].field is residue or chain, not "af"')
+  ).toThrow(
+    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+  )
 })
 
 test('a menu choice the view refuses goes to the session’s notifications, and leaves the color alone', () => {
@@ -777,7 +1028,7 @@ test('a menu choice the view refuses goes to the session’s notifications, and 
   })
   view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
   expect(notifyError).toHaveBeenCalledWith(
-    'structures[0].filter[0].field is residue or chain, not "af"',
+    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
     expect.any(Error),
   )
   expect(view.encoding.color?.field).toBe('af')
@@ -820,12 +1071,83 @@ test('a color that drops a column a structure’s filter tests is refused', () =
   })
   expect(() => {
     view.setColor({ encoding: { color: { field: 'chain' } } })
-  }).toThrow('structures[0].filter[0].field is residue or chain, not "af"')
+  }).toThrow(
+    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+  )
   view.setColor({
     transform: [AF_LOOKUP],
     encoding: { color: { field: 'af' } },
   })
   expect(view.encoding.color?.field).toBe('af')
+})
+
+test('a filter or a mark that names a source lifts its lookup into transform, on load, setColor and applyFigure', () => {
+  const amStep = SOURCE_COLORS.alphaMissense.step
+  const clinVarStep = SOURCE_COLORS.clinvarPathogenicCount.step
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [
+      { url: 'a.cif', filter: [{ field: 'alphaMissense', gte: 0.564 }] },
+    ],
+  })
+  expect(view.transform).toEqual([amStep])
+  expect(getSnapshot(ProteinView.create(getSnapshot(view))).transform).toEqual([
+    amStep,
+  ])
+  view.setColor({ encoding: { color: { field: 'chain' } }, transform: [] })
+  expect(view.transform).toEqual([amStep])
+  view.applyFigure({
+    marks: [
+      { mark: 'stick', filter: [{ field: 'clinvarPathogenicCount', gte: 1 }] },
+    ],
+  })
+  expect(view.transform).toEqual([amStep, clinVarStep])
+})
+
+test('a color that drops a column a mark’s filter or color reads is refused', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    transform: [AF_LOOKUP],
+    marks: [
+      { mark: 'stick', filter: [{ field: 'af', gte: 0.01 }] },
+      {
+        mark: 'sphere',
+        filter: [{ field: 'plddt', lt: 50 }],
+        encoding: { color: { field: 'af' } },
+      },
+    ],
+  })
+  expect(() => {
+    view.setColor({ encoding: { color: { field: 'chain' } } })
+  }).toThrow(
+    'marks[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"; marks[1].encoding.color.field is a field of the view or a lookup column, not "af"',
+  )
+  expect(() => {
+    view.applyFigure({
+      marks: [{ mark: 'stick', filter: [{ field: 'gnomad', gte: 0.01 }] }],
+    })
+  }).toThrow('marks[0].filter[0].field is one of')
+})
+
+test('a filter mark that names no structure draws on every one, and outlives a removal', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }, { url: 'b.cif' }],
+    marks: [
+      { mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] },
+      { mark: 'stick', filter: [{ field: 'plddt', lt: 50 }], structure: 1 },
+      { site: 'A:1' },
+    ],
+  })
+  const [first, second] = view.structures
+  expect(view.filterMarksOn(first)).toHaveLength(1)
+  expect(view.filterMarksOn(second)).toHaveLength(2)
+  view.removeStructure(first!)
+  expect(view.marks).toEqual([
+    { mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] },
+    { mark: 'stick', filter: [{ field: 'plddt', lt: 50 }], structure: 0 },
+  ])
 })
 
 test('a snapshot and setColor refuse valid on a column a default fills', () => {
@@ -934,10 +1256,10 @@ const FIGURE: ProteinFigure = {
     mode: 'orthographic',
   },
   surface: { encoding: { opacity: { value: 0.4 } } },
-  marks: [{ site: 'A:248', mark: 'spheres' }],
+  marks: [{ site: 'A:248', mark: 'sphere' }],
   distances: [{ a: 'A:46@NZ', b: 'A:80@NZ' }],
-  silhouettes: true,
-  occlusion: true,
+  silhouettes: { show: true },
+  occlusion: { show: true },
 }
 
 test('applyFigure sets each figure property and the snapshot carries it', () => {
@@ -989,16 +1311,38 @@ test('a surface member the view does not read is refused by name', () => {
   )
 })
 
+const TWO_X_FLAGS = { silhouettes: true, occlusion: false }
+
+test('a boolean silhouettes or occlusion is shorthand for the part it stands for, on every input', () => {
+  // @ts-expect-error the stored spelling is the part
+  const view = ProteinView.create({ type: 'ProteinView', ...TWO_X_FLAGS })
+  expect(view.silhouettes).toEqual({ show: true })
+  expect(view.occlusion).toEqual({ show: false })
+  const snapshot = getSnapshot(view)
+  expect(getSnapshot(ProteinView.create(snapshot))).toEqual(snapshot)
+  view.applyFigure({ silhouettes: false, occlusion: true })
+  expect(view.silhouettes).toEqual({ show: false })
+  expect(view.occlusion).toEqual({ show: true })
+  expect(() => {
+    // @ts-expect-error a part takes show alone, which is the refusal
+    view.applyFigure({ occlusion: { show: 'yes', strength: 2 } })
+  }).toThrow(
+    'occlusion.strength is not a member of a part, which takes show; occlusion.show is true or false, not "yes"',
+  )
+  view.applyFigure({ occlusion: { show: false } })
+  expect(view.occlusion).toEqual({ show: false })
+})
+
 test('applyFigure leaves the properties it does not name, and clears an undefined one', () => {
   const view = makeView()
-  view.applyFigure({ marks: [{ site: 'A:1' }], silhouettes: true })
+  view.applyFigure({ marks: [{ site: 'A:1' }], silhouettes: { show: true } })
   view.applyFigure({ surface: {} })
   expect(view.marks).toEqual([{ site: 'A:1' }])
-  expect(view.silhouettes).toBe(true)
+  expect(view.silhouettes).toEqual({ show: true })
   expect(view.surface).toEqual({})
   view.applyFigure({ marks: undefined, silhouettes: undefined })
   expect(view.marks).toBeUndefined()
-  expect(view.silhouettes).toBe(false)
+  expect(view.silhouettes).toBeUndefined()
   expect(view.surface).toEqual({})
 })
 
@@ -1007,7 +1351,7 @@ test('a figure change is one set of patches, which undo reverts', () => {
   view.applyFigure({ marks: [{ site: 'A:1' }] })
   const before = getSnapshot(view)
   const recorder = recordPatches(view)
-  view.applyFigure({ marks: [{ site: 'A:2' }], occlusion: true })
+  view.applyFigure({ marks: [{ site: 'A:2' }], occlusion: { show: true } })
   recorder.stop()
   expect(recorder.patches.map(p => p.path).sort()).toEqual([
     '/marks',
@@ -1048,15 +1392,141 @@ test('applyFigure refuses the whole change when any of it does not read', () => 
     view.applyFigure({
       marks: [{ site: 'A:1' }],
       surface: { encoding: { opacity: { value: 2 } } },
-      // @ts-expect-error a flag is a boolean, which is the refusal
+      // @ts-expect-error a part is an object, which is the refusal
       silhouettes: 'yes',
       distances: [{ a: 'A:1', b: '??' }],
     })
   }).toThrow(
-    'distances[0].b is a site such as A:248, A:248@NH2, MOV or G:*, not ??; surface.encoding.opacity.value is a number from 0 to 1, not 2; silhouettes is true or false, not "yes"',
+    'distances[0].b is a site such as A:248, A:248@NH2, MOV or G:*, not ??; surface.encoding.opacity.value is a number from 0 to 1, not 2; silhouettes is an object such as { show: true }, not "yes"',
   )
   expect(view.marks).toBeUndefined()
-  expect(view.silhouettes).toBe(false)
+  expect(view.silhouettes).toBeUndefined()
+})
+
+const TWO_X_MARKS = [
+  { site: 'A:*', mark: 'none', label: 'VHL' },
+  {
+    site: 'A:12',
+    mark: 'spheres',
+    label: 'G12',
+    encoding: { color: { value: '#d62728' } },
+  },
+  { site: 'A:13', mark: 'none' },
+]
+
+test('a 2.x session’s labelled marks load as text marks and save that way', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    // @ts-expect-error the 2.x spelling, which the type no longer has
+    marks: TWO_X_MARKS,
+  })
+  expect(view.marks).toEqual([
+    { site: 'A:*', mark: 'text', encoding: { text: { value: 'VHL' } } },
+    {
+      site: 'A:12',
+      mark: 'sphere',
+      encoding: { color: { value: '#d62728' } },
+    },
+    {
+      site: 'A:12',
+      mark: 'text',
+      encoding: { text: { value: 'G12' }, color: { value: '#d62728' } },
+    },
+  ])
+  const snapshot = getSnapshot(view)
+  expect(getSnapshot(ProteinView.create(snapshot)).marks).toEqual(
+    snapshot.marks,
+  )
+  // @ts-expect-error the 2.x spelling, which the type no longer has
+  view.applyFigure({ marks: [{ site: 'A:1', mark: 'stick', label: 'x' }] })
+  expect(view.marks).toEqual([
+    { site: 'A:1', mark: 'stick' },
+    { site: 'A:1', mark: 'text', encoding: { text: { value: 'x' } } },
+  ])
+})
+
+test('applyFigure refuses a 2.x plural mark type by name, with the singular one', () => {
+  const view = makeView()
+  const plural = [
+    { site: 'A:1', mark: 'spheres' },
+    { site: 'A:2', mark: 'sticks' },
+  ]
+  expect(() => {
+    // @ts-expect-error the 2.x spelling, which the type no longer has
+    view.applyFigure({ marks: plural })
+  }).toThrow(
+    'marks[0].mark is now "sphere", not "spheres": a mark type is singular, as the host\'s are; marks[1].mark is now "stick", not "sticks": a mark type is singular, as the host\'s are',
+  )
+})
+
+test('applyFigure takes a mark as the host’s { type } and stores the type', () => {
+  const view = makeView()
+  view.applyFigure({ marks: [{ site: 'A:1', mark: { type: 'stick' } }] })
+  expect(view.marks).toEqual([{ site: 'A:1', mark: 'stick' }])
+})
+
+test('a typed figure takes the 3.0 shorthands, and the view stores them in full', () => {
+  const view = makeView()
+  view.applyFigure({
+    marks: [
+      { site: 'A:1', mark: { type: 'sphere' }, encoding: { size: 0.5 } },
+      {
+        site: 'A:1',
+        mark: { type: 'text' },
+        encoding: { text: { value: 'G12' }, size: 2 },
+      },
+      { filter: [{ field: 'plddt', lt: 50 }], encoding: { size: 0.8 } },
+    ],
+    distances: [{ a: 'A:1', b: 'A:2', encoding: { strokeWidth: 2 } }],
+    surface: { encoding: { opacity: 0.3 } },
+    silhouettes: true,
+  })
+  expect(view.marks).toEqual([
+    { site: 'A:1', mark: 'sphere', encoding: { size: { value: 0.5 } } },
+    {
+      site: 'A:1',
+      mark: 'text',
+      encoding: { text: { value: 'G12' }, size: { value: 2 } },
+    },
+    {
+      filter: [{ field: 'plddt', lt: 50 }],
+      encoding: { size: { value: 0.8 } },
+    },
+  ])
+  expect(view.distances).toEqual([
+    { a: 'A:1', b: 'A:2', encoding: { strokeWidth: { value: 2 } } },
+  ])
+  expect(view.surface).toEqual({ encoding: { opacity: { value: 0.3 } } })
+  expect(view.silhouettes).toEqual({ show: true })
+})
+
+const TWO_X_LEGEND = [
+  { site: 'A:57', legend: 'active site' },
+  {
+    site: 'A:58',
+    legend: 'active site',
+    encoding: { color: { value: 'red' } },
+  },
+]
+
+test('a 2.x mark legend loads and applies as its color’s name, which keys the mark', () => {
+  const view = ProteinView.create({ type: 'ProteinView', marks: TWO_X_LEGEND })
+  const named = [
+    {
+      site: 'A:57',
+      encoding: { color: { value: '#f28e2b', name: 'active site' } },
+    },
+    {
+      site: 'A:58',
+      encoding: { color: { value: 'red', name: 'active site' } },
+    },
+  ]
+  expect(view.marks).toEqual(named)
+  expect(view.markKey).toEqual([{ label: 'active site', color: '#f28e2b' }])
+  view.applyFigure({ marks: [] })
+  view.applyFigure({ marks: TWO_X_LEGEND })
+  expect(view.marks).toEqual(named)
 })
 
 test('applyFigure checks a mark against the structure it draws on', () => {

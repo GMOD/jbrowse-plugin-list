@@ -42,8 +42,8 @@ function columnNameOf(op: LookupOp, field: string) {
  * The setting the genome-track dialog writes: a lookup of the track, its
  * reduction the color's field. It takes the place of the one column the
  * color read from a track, or from a named source unless a structure's filter
- * tests it (`filtered`), and leaves the view's other lookups and columns, bar
- * one that gives the same column. The same track keeps the filter written on it and the score
+ * or a mark reads it (`filtered`), and leaves the view's other lookups and
+ * columns, bar one that gives the same column. The same track keeps the filter written on it and the score
  * field it read, unless the dialog asked for one, and on the same scale the
  * color's members, a threshold its colors and names only while the cuts make
  * as many intervals.

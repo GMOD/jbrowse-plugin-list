@@ -1,6 +1,6 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 0e87e0b6b8670920b5cf889a1b697226ee58588b
+// Copied by scripts/sync-host-color.mjs from jbrowse-components 3578c0c1218ff0b59c00b6db1d50888e5106e56a
 // packages/core/src/util/colorScale.ts
-// sha256 c17a9284f90cdd652df4415107a80c60262a3b280c37721bd262ee83fc7fca2d of what follows; edit the host and re-sync.
+// sha256 9e3cc3481e267780cfc23e5f92f77c9c76347e27330393242dbb4dab67c5c330 of what follows; edit the host and re-sync.
 
 /**
  * The scales a color object paints through, in a module that imports
@@ -54,6 +54,39 @@ export type ColorScaleName =
   | (typeof COLOR_SCALES)[number]
   | typeof IDENTITY_SCALE
 
+/**
+ * The categorical schemes `scale.scheme` names beside the ramps
+ * (`colorSchemes.ts`), Vega's names lowercased. An ordinal scale paints with
+ * their colors: `domain` values take them in order, and any other value is
+ * dealt one the first time the display meets it, as the default palette is,
+ * so which one can follow the order values arrive in; it never leaves the
+ * scheme (its re-lit laps past its end). Listing the values in `domain` pins
+ * each one's color. A ramp is sampled once per domain value instead. A
+ * linear, log, symlog or threshold scale reads a ramp, and paints its default
+ * under one of these.
+ */
+export const CATEGORICAL_SCHEMES = [
+  'tableau10',
+  'tableau20',
+  'category10',
+  'set1',
+  'set2',
+  'dark2',
+  'okabeito',
+  'tolbright',
+  'tolmuted',
+] as const
+
+export type CategoricalSchemeName = (typeof CATEGORICAL_SCHEMES)[number]
+
+/** Whether `scheme` names a categorical scheme rather than a ramp. */
+export function isCategoricalScheme(
+  scheme: unknown,
+): scheme is CategoricalSchemeName {
+  const names: readonly unknown[] = CATEGORICAL_SCHEMES
+  return names.includes(scheme)
+}
+
 /** A channel's `scale` as written, Vega-Lite's scale object. */
 export interface ColorScaleSlots {
   type?: string
@@ -79,7 +112,11 @@ export interface ColorScaleSlots {
   invalid?: string
 }
 
-/** A channel's `legend` as written. */
+/**
+ * A channel's `legend` as written. `legend.values` and `legend.invalid`
+ * join a color object only where its key reads them, so they stay on the mark
+ * display's color (`markColorConfigSchema.ts`); protein3d declares its own.
+ */
 export interface ColorLegendSlots {
   title?: string
   /** A threshold key's direction: its highest interval first. */
@@ -88,10 +125,12 @@ export interface ColorLegendSlots {
 
 /**
  * A color channel as written, Vega-Lite's channel object: the constant
- * `value`, or the `field` it maps through `scale`, with the key it draws.
+ * `value`, or the `field` it maps through `scale`, with the key it draws:
+ * a constant's one entry, named `name`, or a scale's `legend`.
  */
 export interface ColorSlots {
   value?: string
+  name?: string
   field?: string
   scale?: ColorScaleSlots
   legend?: ColorLegendSlots
@@ -406,6 +445,9 @@ export interface ScaleProblem {
     | 'unknown-scale'
     | 'invalid-scale'
     | 'invalid-color'
+    | 'legend-beside-value'
+    | 'name-beside-field'
+    | 'categorical-scheme'
   /** the slot to look at, relative to the object that holds the scale */
   slot: string
   message: string
@@ -520,9 +562,15 @@ export function colorSlotsOf(
   read: (path: readonly string[]) => unknown,
 ): ColorSlots {
   const member = (name: string) => read(['scale', name])
+  const descending = read(['legend', 'descending'])
   return {
     value: stringOf(read(['value'])),
+    name: stringOf(read(['name'])),
     field: stringOf(read(['field'])) ?? '',
+    legend: {
+      title: stringOf(read(['legend', 'title'])),
+      descending: typeof descending === 'boolean' ? descending : undefined,
+    },
     scale: {
       ...scaleEndsOf(member),
       domain: listOf(member('domain')),
@@ -601,6 +649,7 @@ function underScale(problem: ScaleProblem): ScaleProblem {
 export function colorProblems(
   written: ColorSlots,
   presets: FieldPresets<string>,
+  { declaresName = false }: { declaresName?: boolean } = {},
 ): ScaleProblem[] {
   const color = withPreset(written, presets)
   const { domain = [], names = [] } = color.scale ?? {}
@@ -676,17 +725,28 @@ export function colorProblems(
       })
     }
   }
+  const scheme = written.scale?.scheme
   if (
     scale === 'ordinal' &&
-    written.scale?.scheme !== undefined &&
+    scheme !== undefined &&
+    !isCategoricalScheme(scheme) &&
     range.length === 0 &&
     domain.length === 0
   ) {
     problems.push({
       rule: 'scheme-domain',
       slot: 'scale.scheme',
-      message:
-        'an ordinal scale samples its scheme once per domain value, and with no domain it paints the default palette; list the values in domain, or set type to linear for a ramp',
+      message: `an ordinal scale samples a ramp once per domain value, and with no domain it paints the default palette; list the values in domain, name a categorical scheme (${CATEGORICAL_SCHEMES.join(', ')}), which paints with its own colors with no domain, or set type to linear for a ramp`,
+    })
+  }
+  if (
+    isCategoricalScheme(scheme) &&
+    (isRampScale(scale) || scale === 'threshold')
+  ) {
+    problems.push({
+      rule: 'categorical-scheme',
+      slot: 'scale.scheme',
+      message: `${scheme} is a categorical scheme, which an ordinal scale paints with, and a ${scale} scale reads a ramp, so it paints the default ramp; name a ramp, or set type to ordinal`,
     })
   }
   const preset = presetOf(presets, written.field ?? '')
@@ -751,6 +811,29 @@ export function colorProblems(
           : isRampScale(scale)
             ? `names gives a ramp's two ends their names in the key, domainMin's then domainMax's, and ${names.length} names meet 2 ends: a name past them names nothing, since a ramp names no middle`
             : `names gives one ${what} each its name in the key, and ${names.length} ${names.length === 1 ? 'name meets' : 'names meet'} ${named} ${named === 1 ? what : `${what}s`}: a name past them names nothing`,
+    })
+  }
+  const legendMembers = Object.entries(written.legend ?? {})
+    .filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))
+    .map(([member]) => `legend.${member}`)
+  if (
+    written.value !== undefined &&
+    !written.field &&
+    scale !== IDENTITY_SCALE &&
+    legendMembers.length > 0
+  ) {
+    problems.push({
+      rule: 'legend-beside-value',
+      slot: 'legend',
+      message: `a constant value draws no key, so ${legendMembers.join(' and ')} ${legendMembers.length === 1 ? 'is unread; remove it' : 'are unread; remove them'}${declaresName ? ', or give the constant a key entry with name' : ''}`,
+    })
+  }
+  if (written.name !== undefined && written.field) {
+    problems.push({
+      rule: 'name-beside-field',
+      slot: 'name',
+      message:
+        "name is the key entry of a constant value, and this color maps a field, whose scale's key names its values; write scale.names for those",
     })
   }
   return problems

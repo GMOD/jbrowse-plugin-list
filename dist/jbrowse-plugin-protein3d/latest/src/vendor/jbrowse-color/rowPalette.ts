@@ -1,6 +1,6 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 0e87e0b6b8670920b5cf889a1b697226ee58588b
+// Copied by scripts/sync-host-color.mjs from jbrowse-components 3578c0c1218ff0b59c00b6db1d50888e5106e56a
 // packages/core/src/ui/colors.ts (tableau10, NEUTRALS, PALETTE_LAP_TONES, lapColorAt, rowColorHexes, ROW_MAX_LIGHTNESS, rowPaletteColorAt)
-// sha256 185a4fab5ee06b83d5ef8ad1c80c9e0f9fb6bfd52766244490792881bc90229b of what follows; edit the host and re-sync.
+// sha256 76b44b5b82a57443585d0c8e4ac08e23d0faa657b5bb73ae8349593a1b4983b6 of what follows; edit the host and re-sync.
 
 import { relight } from './relight'
 
@@ -51,7 +51,7 @@ const NEUTRALS = new Set([
 // ramp was reached for. Closest pair in OKLab over 24 positions: 0.077 for these
 // laps, 0.019 for the golden angle at HSL 70%/50% — an even hue circle is even
 // in HSL's hue, and HSL's hue is not perceptually even.
-const PALETTE_LAP_TONES = [
+export const PALETTE_LAP_TONES = [
   // lap 0 is the palette color itself, untouched
   undefined,
   // deep before pale, because these are drawn at a low alpha over white (the
@@ -65,7 +65,7 @@ const PALETTE_LAP_TONES = [
 
 // The color at `position` in `hexes`, each lap past the end re-lit, the pale
 // lap no lighter than `maxLightness`.
-function lapColorAt(
+export function lapColorAt(
   hexes: readonly string[],
   position: number,
   maxLightness?: number,
@@ -86,7 +86,7 @@ const rowColorHexes = tableau10.filter(hex => !NEUTRALS.has(hex))
 // or fill, where a pale lap of a light hue is white: tableau10's yellow re-lit
 // uncapped is `#fffffe`. A row palette's pale lap stops at this OKLCH
 // lightness.
-const ROW_MAX_LIGHTNESS = 0.85
+export const ROW_MAX_LIGHTNESS = 0.85
 
 /**
  * The color the row palette deals the row or value at `position`: tableau10

@@ -66,9 +66,18 @@ import {
   navigateToProteinPosition,
   structureRangesToGenomeRegions,
 } from './proteinToGenomeMapping'
-import { columnPredicates, residuesPassingColumns } from './residueFilter'
+import {
+  filterColumns,
+  isPlacedField,
+  liftChains,
+  tablePredicates,
+} from './residueFilter'
+import { colorFieldOf, markColumns } from './residueMarks'
 import { confidenceCells, hydrophobicityCells, rowScale } from './residueTracks'
-import { residueValuesStatus } from './residueValuesStatus'
+import {
+  residueValuesStatus,
+  transcriptPositionStatus,
+} from './residueValuesStatus'
 import {
   sessionHighlightResidues,
   withoutLabelledResidues,
@@ -104,7 +113,9 @@ import type {
 } from './loadStructureData'
 import type { ProteinStructureSpec } from './proteinViewSpec'
 import type { StructureFilter } from './residueFilter'
+import type { FilterMark, MarkTable } from './residueMarks'
 import type { SelectionTarget } from './residueRanges'
+import type { ResidueTable } from './residueSelection'
 import type { ResidueMark } from './sessionHighlights'
 import type { SuperpositionOutcome } from './superpositionOutcome'
 import type {
@@ -161,6 +172,8 @@ interface ColumnStatus {
   placed?: PlacedValues<number | string>
   message?: string
   severity?: StatusSeverity
+  /** why a placed field cannot be read, for a line that names it otherwise */
+  reason?: string
 }
 
 function filterColumnStatus(
@@ -175,6 +188,7 @@ function filterColumnStatus(
     : {
         ...read,
         pending: false,
+        reason: read.message ?? 'no residue has a value',
         message: `The filter on ${name} draws nothing: ${read.message ?? 'no residue has a value'}`,
       }
 }
@@ -195,6 +209,7 @@ export interface ParentProteinView {
   addNotice: (notice: unknown) => void
   resizeTracks: (distance: number) => void
   clearSelection: () => void
+  filterMarksOn: (structure: unknown) => readonly FilterMark[]
 }
 
 // one instance, so a residue change under a genome or MSA hover leaves
@@ -202,6 +217,11 @@ export interface ParentProteinView {
 const NO_REGIONS: IRegion[] = []
 
 const NO_RESIDUES: ResidueIdsByEntity = new Map()
+
+const NO_RESIDUE_KEYS: ReadonlyMap<
+  MolstarStructure,
+  ReadonlySet<number>
+> = new Map()
 
 const NO_VARIANT_EFFECTS: Readonly<Record<string, VariantEffectState>> = {}
 
@@ -311,10 +331,11 @@ const Structure = types
     alignmentImported: types.optional(types.boolean, false),
     /**
      * #property
-     * Left out of the 3D canvas. Mapping, superposition and the header row
-     * carry on, so showing it again needs no reload.
+     * Drawn in the 3D canvas, as `surface.show` is; `false` leaves it out, and
+     * mapping, superposition and the header row carry on, so showing it again
+     * needs no reload. A 2.x `hidden: true` lifts to `show: false`.
      */
-    hidden: types.optional(types.boolean, false),
+    show: types.optional(types.boolean, true),
     /**
      * #property
      * What Mol* builds from the file: absent for the entry's first biological
@@ -325,17 +346,13 @@ const Structure = types
     assembly: types.maybe(types.string),
     /**
      * #property
-     * Author chain ids (`auth_asym_id`) to draw: one rung of a filament, one
-     * copy of a homo-oligomer. The other chains stay loaded, mapped and
-     * highlighted but are not drawn. Absent draws every chain.
-     */
-    chains: types.frozen<string[] | undefined>(),
-    /**
-     * #property
-     * Which residues of those chains are drawn, as field predicates on
-     * `residue` (`auth_seq_id`) and `chain` (`auth_asym_id`): CCR5's Δ32
-     * allele is `[{ field: 'residue', lte: 184 }]`. The rest stay loaded,
-     * mapped and highlighted but are not drawn. Absent draws every residue.
+     * Which residues are drawn, as field predicates over the residue table
+     * the color reads too (see residueFilter): one rung of a filament is
+     * `[{ field: 'chain', oneOf: ['A'] }]`, which a spec's `chains` lifts to,
+     * CCR5's Δ32 allele `[{ field: 'residue', lte: 184 }]`, an AlphaFold
+     * model without its low-confidence residues
+     * `[{ field: 'plddt', gte: 70 }]`. The rest stay loaded, mapped and
+     * highlighted but are not drawn. Absent draws every residue.
      */
     filter: types.frozen<StructureFilter | undefined>(),
   })
@@ -435,6 +452,13 @@ const Structure = types
      * The residues the load's representations draw, by entity
      */
     drawnResidueIds: NO_RESIDUES,
+    /**
+     * #volatile
+     * Mol*'s residue indices of the residues the filter passes, by Mol*
+     * structure, once the fields it reads per residue are known; highlights
+     * and the alignment sites keep to them
+     */
+    filterResidueKeys: NO_RESIDUE_KEYS,
     /**
      * #volatile
      * The biological assemblies the loaded entry lists
@@ -571,6 +595,11 @@ const Structure = types
     },
     setDrawnResidueIds(ids: ResidueIdsByEntity) {
       self.drawnResidueIds = ids
+    },
+    setFilterResidueKeys(
+      keys: ReadonlyMap<MolstarStructure, ReadonlySet<number>>,
+    ) {
+      self.filterResidueKeys = keys
     },
     setStructureData(data: StructureData) {
       self.entities = data.entities
@@ -757,8 +786,8 @@ const Structure = types
     /**
      * #action
      */
-    setHidden(hidden: boolean) {
-      self.hidden = hidden
+    setShow(show: boolean) {
+      self.show = show
     },
     /**
      * #action
@@ -1370,11 +1399,15 @@ const Structure = types
     /**
      * #getter
      * The lookup columns the view reads of this structure's residues: the
-     * color's, and each one this structure's filter tests
+     * color's, each one this structure's filter tests, and each one a filter
+     * mark drawn on it tests or colors by
      */
     get readColumns() {
       const { colorSetting } = self.parentView
-      const tested = columnPredicates(self.filter).map(p => p.field)
+      const tested = [
+        ...filterColumns(self.filter),
+        ...self.parentView.filterMarksOn(self).flatMap(markColumns),
+      ]
       return [
         ...new Set([colorColumn(colorSetting)?.name, ...tested].filter(n => n)),
       ].flatMap(name =>
@@ -1593,6 +1626,19 @@ const Structure = types
     },
     /**
      * #getter
+     * Each mapped residue's 1-based position on the transcript's protein,
+     * placed on the mapped entity, which a filter and a mark read whatever
+     * the view colors by
+     */
+    get transcriptPositions() {
+      return transcriptPositionStatus({
+        alignmentFailure: self.alignmentFailure,
+        entity: self.mappedEntity,
+        mapper: self.coordinateMapper,
+      })
+    },
+    /**
+     * #getter
      * The exon numbers placed on the mapped entity and the color object
      * they paint through, undefined while the view colors by something else
      */
@@ -1707,6 +1753,16 @@ const Structure = types
         ? toLabelSeqIds(entity, Object.keys(covered).map(Number))
         : []
     },
+    /**
+     * #getter
+     * The transcript positions the view's color reads, undefined while it
+     * colors by something else
+     */
+    get positionStatus() {
+      return self.parentView.colorSetting.encoding.color?.field === 'position'
+        ? self.transcriptPositions
+        : undefined
+    },
   }))
   .views(self => ({
     /**
@@ -1729,52 +1785,114 @@ const Structure = types
         self.alignmentDomainStatus?.placed ??
         self.residueValuesStatus?.placed ??
         self.exonStatus?.placed ??
+        self.positionStatus?.placed ??
         self.variantEffectStatus.placed
       )
     },
     /**
-     * #getter
-     * Where each lookup column this structure's filter tests stands, with
-     * its values placed on the mapped entity; a session's values wait for
-     * the alignment until it is ruled out, and then fail closed
+     * #method
+     * Where a field of the residue table stands for a filter that reads it
+     * per residue, with the values a placed field puts on the mapped entity.
+     * A lookup column or an exon waits for its values, and a session's values
+     * for the alignment until it is ruled out; each then fails closed. pLDDT
+     * waits for the load and fails closed on an experimental structure, and
+     * mappedChain waits for the mapped chain. A field of the residue itself
+     * waits only for the structure.
      */
-    get filterColumnStatuses() {
-      const { colorSetting } = self.parentView
-      return Object.fromEntries(
-        [...new Set(columnPredicates(self.filter).map(p => p.field))].map(
-          name => {
-            const column = lookupColumns(colorSetting.transform).find(
-              c => c.name === name,
+    tableFieldStatus(name: string): ColumnStatus {
+      const mapped = self.mappedEntity !== undefined
+      const column = lookupColumns(self.parentView.colorSetting.transform).find(
+        c => c.name === name,
+      )
+      const exon =
+        name === 'exon'
+          ? exonStatus({
+              exons: self.transcriptExons,
+              byPosition: self.residueExons,
+              entity: self.mappedEntity,
+              transcriptToStructure:
+                self.coordinateMapper?.transcriptToStructure,
+            })
+          : undefined
+      const values =
+        column?.kind === 'values'
+          ? residueValuesStatus({
+              values: valuesByPosition(column.step, name),
+              fallback: column.step.default,
+              alignmentFailure: self.alignmentFailure,
+              entity: self.mappedEntity,
+              transcriptToStructure:
+                self.coordinateMapper?.transcriptToStructure,
+            })
+          : undefined
+      const position =
+        name === 'position' ? self.transcriptPositions : undefined
+      return exon
+        ? filterColumnStatus(
+            name,
+            {
+              pending: !exon.placed && !exon.message && !self.alignmentFailure,
+              placed: exon.placed,
+              message: exon.message ?? self.alignmentFailure,
+            },
+            mapped,
+          )
+        : position
+          ? filterColumnStatus(
+              name,
+              {
+                pending: !position.placed && !position.message,
+                placed: position.placed,
+                message: position.message,
+              },
+              mapped,
             )
-            const values =
-              column?.kind === 'values'
-                ? residueValuesStatus({
-                    values: valuesByPosition(column.step, name),
-                    fallback: column.step.default,
-                    alignmentFailure: self.alignmentFailure,
-                    entity: self.mappedEntity,
-                    transcriptToStructure:
-                      self.coordinateMapper?.transcriptToStructure,
-                  })
-                : undefined
-            const status: ColumnStatus = !column
+          : name === 'plddt'
+            ? self.entities && !self.structureConfidence
               ? {
                   pending: false,
-                  message: `The filter tests ${name}, which no lookup gives, so it draws nothing`,
+                  message:
+                    'The filter on plddt draws nothing: this structure is experimental and has no pLDDT',
                 }
-              : filterColumnStatus(
-                  name,
-                  values
-                    ? {
-                        pending: !values.placed && !values.message,
-                        placed: values.placed,
-                        message: values.message,
-                      }
-                    : (self.variantEffectStatuses[name] ?? { pending: false }),
-                  self.mappedEntity !== undefined,
-                )
-            return [name, status]
-          },
+              : { pending: !self.entities }
+            : name === 'mappedChain'
+              ? {
+                  pending:
+                    !self.entities ||
+                    (!self.entityChosen && self.alignmentFailure === undefined),
+                }
+              : !isPlacedField(name)
+                ? { pending: false }
+                : !column
+                  ? {
+                      pending: false,
+                      message: `The filter tests ${name}, which no lookup gives, so it draws nothing`,
+                    }
+                  : filterColumnStatus(
+                      name,
+                      values
+                        ? {
+                            pending: !values.placed && !values.message,
+                            placed: values.placed,
+                            message: values.message,
+                          }
+                        : (self.variantEffectStatuses[name] ?? {
+                            pending: false,
+                          }),
+                      mapped,
+                    )
+    },
+  }))
+  .views(self => ({
+    /**
+     * #getter
+     * Where each field this structure's filter reads per residue stands; see
+     * tableFieldStatus
+     */
+    get filterFieldStatuses(): Record<string, ColumnStatus> {
+      return Object.fromEntries(
+        [...new Set(tablePredicates(self.filter).map(p => p.field))].map(
+          name => [name, self.tableFieldStatus(name)],
         ),
       )
     },
@@ -1782,23 +1900,66 @@ const Structure = types
   .views(self => ({
     /**
      * #getter
-     * The residues of the mapped entity this structure's filter passes over
-     * its lookup columns, undefined while it tests none or a column's values
-     * are on their way
+     * What the fields this structure's filter reads per residue read beside
+     * the structure, undefined while it reads none or one is on its way
      */
-    get filterColumnResidues() {
-      const statuses = Object.values(self.filterColumnStatuses)
-      return statuses.length === 0 || statuses.some(status => status.pending)
+    get residueTable(): ResidueTable | undefined {
+      const statuses = Object.entries(self.filterFieldStatuses)
+      return statuses.length === 0 ||
+        statuses.some(([, status]) => status.pending)
         ? undefined
-        : residuesPassingColumns(
-            self.filter,
-            self.mappedEntity,
-            Object.fromEntries(
-              Object.entries(self.filterColumnStatuses).map(
-                ([name, status]) => [name, status.placed],
-              ),
+        : {
+            entityId: self.mappedEntity?.entityId ?? '',
+            confidence: !!self.structureConfidence,
+            structureId: self.structureId,
+            placed: Object.fromEntries(
+              statuses.map(([name, status]) => [name, status.placed]),
             ),
-          )
+          }
+    },
+    /**
+     * #method
+     * What a filter mark reads on this structure: the residue table over its
+     * fields, its color field's and this structure's filter's, once each is
+     * known, or why a field its filter tests cannot be read, which draws the
+     * mark nothing here
+     */
+    markTable(mark: FilterMark): MarkTable {
+      const tested = tablePredicates(mark.filter).map(p => p.field)
+      const color = colorFieldOf(mark)
+      const statuses = [
+        ...new Set([
+          ...tablePredicates(self.filter).map(p => p.field),
+          ...tested,
+          ...(color === undefined ? [] : [color]),
+        ]),
+      ].map((name): [string, ColumnStatus] => [
+        name,
+        self.tableFieldStatus(name),
+      ])
+      const failure = statuses.find(
+        ([name, status]) => tested.includes(name) && status.message,
+      )?.[1].message
+      const colorFailure =
+        color === undefined || tested.includes(color)
+          ? undefined
+          : statuses.find(([name]) => name === color)?.[1].reason
+      return failure !== undefined
+        ? { pending: false, failure }
+        : statuses.some(([, status]) => status.pending)
+          ? { pending: true }
+          : {
+              pending: false,
+              ...(colorFailure === undefined ? {} : { colorFailure }),
+              table: {
+                entityId: self.mappedEntity?.entityId ?? '',
+                confidence: !!self.structureConfidence,
+                structureId: self.structureId,
+                placed: Object.fromEntries(
+                  statuses.map(([name, status]) => [name, status.placed]),
+                ),
+              },
+            }
     },
     /**
      * #getter
@@ -1823,7 +1984,7 @@ const Structure = types
     get status(): StructureStatus | undefined {
       const { error } = self
       const variantEffects = self.variantEffectStatus
-      const filtered = Object.values(self.filterColumnStatuses).find(
+      const filtered = Object.values(self.filterFieldStatuses).find(
         c => c.message !== undefined,
       )
       return error === undefined
@@ -1833,6 +1994,7 @@ const Structure = types
             note(variantEffects.message, variantEffects.severity) ??
             note(self.residueValuesStatus?.message) ??
             note(self.exonStatus?.message) ??
+            note(self.positionStatus?.message) ??
             note(self.alignmentDomainStatus?.message))
         : { message: errorMessage(error), severity: 'error' }
     },
@@ -2142,7 +2304,7 @@ const Structure = types
       const runs = self.resolveSelection(target) ?? []
       self.parentView.clearSelection()
       self.setClickedStructureRanges(runs)
-      self.setHidden(false)
+      self.setShow(true)
       const first = runs[0]
       const last = runs.at(-1)
       const plugin = self.molstarPluginContext
@@ -2344,11 +2506,16 @@ const Structure = types
 //
 // A snapshot carrying an alignment but no alignmentImported predates the
 // flag or was written by hand; either way the alignment is used as given.
+// `chains` lifts to the `chain` predicate it is (liftChains).
 //
 // A node's own type is the inner model, so applySnapshot on a structure node
 // or getType(node).create() skips this; apply specs through the view's array.
 const StructureFromSpec = types.snapshotProcessor(Structure, {
-  preProcessor({ pdbId, uniprotId, ...rest }: ProteinStructureSpec) {
+  preProcessor({
+    hidden,
+    ...spec
+  }: ProteinStructureSpec & { hidden?: unknown }) {
+    const { pdbId, uniprotId, show, ...rest } = liftChains(spec)
     const url = resolveStructureUrl({ ...rest, uniprotId, pdbId })
     return {
       ...rest,
@@ -2357,7 +2524,11 @@ const StructureFromSpec = types.snapshotProcessor(Structure, {
         uniprotId ?? (url ? getUniprotIdFromAlphaFoldTarget(url) : undefined),
       alignmentImported:
         rest.alignmentImported ?? rest.pairwiseAlignment !== undefined,
+      show: show ?? hidden !== true,
     }
+  },
+  postProcessor({ show, ...snapshot }) {
+    return show ? snapshot : { ...snapshot, show }
   },
 })
 

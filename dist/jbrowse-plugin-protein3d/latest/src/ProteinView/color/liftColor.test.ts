@@ -1,4 +1,4 @@
-import { liftColor, storedColorSetting } from './liftColor'
+import { fieldsRead, liftColor, storedColorSetting } from './liftColor'
 import { checkedColorSetting } from './setting'
 import { SOURCE_COLORS } from './sources'
 
@@ -206,6 +206,29 @@ describe('storedColorSetting', () => {
   })
 })
 
+describe('liftColor, a 2.x legend.missingLabel', () => {
+  const color = (legend: object) => ({
+    encoding: { color: { field: 'value', legend } },
+    transform: [{ type: 'lookup', from: { values: { 12: 'G12' } } }],
+  })
+
+  it('- lifts to legend.invalid, the name of the residues scale.invalid colors', () => {
+    expect(
+      checkedColorSetting(
+        liftColor(color({ title: 'KRAS', missingLabel: 'rest' })),
+      ).encoding.color?.legend,
+    ).toEqual({ title: 'KRAS', invalid: 'rest' })
+  })
+
+  it('- beside legend.invalid, stays for the check to refuse by name', () => {
+    expect(() =>
+      checkedColorSetting(
+        liftColor(color({ invalid: 'rest', missingLabel: 'other' })),
+      ),
+    ).toThrow('encoding.color.legend.missingLabel is not a member of a legend')
+  })
+})
+
 describe('liftColor, a field that named a source', () => {
   const clinVarStep = SOURCE_COLORS.clinvarPathogenicCount.step
   const amStep = SOURCE_COLORS.alphaMissense.step
@@ -283,6 +306,48 @@ describe('liftColor, a field that named a source', () => {
     expect(liftColor(setting)).toEqual(setting)
     const lifted = liftColor({ field: 'clinvarPathogenicCount' })
     expect(liftColor(lifted)).toEqual(lifted)
+  })
+
+  it('- adds the lookup of a source a filter or a mark reads, after the color’s, once each', () => {
+    const read = fieldsRead({
+      structures: [
+        { filter: [{ field: 'alphaMissense', gte: 0.564 }] },
+        { filter: [{ field: 'residue', lte: 184 }] },
+      ],
+      marks: [
+        {
+          filter: [{ field: 'clinvarPathogenicCount', gte: 1 }],
+          encoding: { color: { field: 'alphaMissense' } },
+        },
+        { site: 'A:1', encoding: { color: { value: '#d62728' } } },
+      ],
+    })
+    expect(read).toEqual([
+      'alphaMissense',
+      'residue',
+      'clinvarPathogenicCount',
+      'alphaMissense',
+      undefined,
+    ])
+    expect(
+      liftColor({ encoding: { color: { field: 'chain' } } }, read),
+    ).toEqual({
+      encoding: { color: { field: 'chain' } },
+      transform: [amStep, clinVarStep],
+    })
+    expect(
+      liftColor(
+        { encoding: { color: { field: 'clinvarPathogenicCount' } } },
+        read,
+      ),
+    ).toEqual({
+      encoding: { color: { field: 'clinvarPathogenicCount' } },
+      transform: [clinVarStep, amStep],
+    })
+    expect(storedColorSetting({}, read)).toEqual({
+      encoding: {},
+      transform: [amStep, clinVarStep],
+    })
   })
 
   it('- reads as a setting the view takes, as storedColorSetting keeps it', () => {

@@ -2,13 +2,18 @@ import { isCssColor } from '@jbrowse/core/util/colorBits'
 
 import { isRecord } from '../../LaunchProteinView/utils/isRecord'
 import {
+  CATEGORICAL_SCHEMES,
   COLOR_SCALES,
   colorNotices as hostColorNotices,
-  fieldScaleOf,
 } from '../../vendor/jbrowse-color/colorScale'
 import { COLOR_SCHEMES } from '../../vendor/jbrowse-color/colorSchemes'
 import { featureFilterProblems, isFeatureFieldName } from '../featureFields'
-import { PROTEIN_FIELDS, isProteinField } from './presets'
+import {
+  PROTEIN_FIELDS,
+  isColorField,
+  isProteinField,
+  presetsUnderScheme,
+} from './presets'
 import {
   LOOKUP_SOURCE_NAMES,
   SOURCE_COLORS,
@@ -82,9 +87,10 @@ export type ValuesLookup = ValuesMapLookup | ValuesRowsLookup
 
 export type LookupStep = TrackLookup | SourceLookup | ValuesLookup
 
-/** The host's channel, with the key's name for the no-value row. */
+/** The host's channel, with the key's name for the residues `scale.invalid`
+ * colors: the scale gives their color and the legend their name. */
 export interface ColorChannel extends ColorSlots {
-  legend?: ColorLegendSlots & { missingLabel?: string }
+  legend?: ColorLegendSlots & { invalid?: string }
 }
 
 export interface ColorSetting {
@@ -202,8 +208,8 @@ const SCALE_MEMBERS: Record<string, [(value: unknown) => boolean, string]> = {
     `one of ${COLOR_SCALES.join(', ')}`,
   ],
   scheme: [
-    v => COLOR_SCHEMES.some(s => s === v),
-    `one of ${COLOR_SCHEMES.join(', ')}`,
+    v => [...COLOR_SCHEMES, ...CATEGORICAL_SCHEMES].some(s => s === v),
+    `a ramp, one of ${COLOR_SCHEMES.join(', ')}, or a categorical scheme, one of ${CATEGORICAL_SCHEMES.join(', ')}`,
   ],
   reverse: [v => typeof v === 'boolean', 'true or false'],
   domainMin: [isFiniteNumber, 'a number'],
@@ -254,7 +260,7 @@ function scaleProblems(scale: unknown) {
 
 const CHANNEL_MEMBERS = ['field', 'value', 'scale', 'legend']
 
-const LEGEND_MEMBERS = ['title', 'descending', 'missingLabel']
+const LEGEND_MEMBERS = ['title', 'descending', 'invalid']
 
 function legendProblems(legend: unknown) {
   return legend === undefined
@@ -269,10 +275,9 @@ function legendProblems(legend: unknown) {
           typeof legend.descending === 'boolean'
             ? []
             : ['encoding.color.legend.descending is true or false']),
-          ...(legend.missingLabel === undefined ||
-          typeof legend.missingLabel === 'string'
+          ...(legend.invalid === undefined || typeof legend.invalid === 'string'
             ? []
-            : ['encoding.color.legend.missingLabel is a string']),
+            : ['encoding.color.legend.invalid is a string']),
           ...Object.keys(legend)
             .filter(key => !LEGEND_MEMBERS.includes(key))
             .map(
@@ -578,8 +583,10 @@ function stepColumns(step: unknown) {
 }
 
 const RESERVED_COLUMNS: Record<string, string> = {
-  residue: "which a structure's filter reads as the author residue number",
-  position: 'which keys a lookup by 1-based transcript position',
+  residue:
+    'the author residue number, which the view reads as one of its fields',
+  position:
+    "the view's field of the 1-based transcript position, which keys a lookup's rows",
 }
 
 function shadowProblems(steps: readonly unknown[]) {
@@ -677,21 +684,13 @@ export function colorNotices(setting: ColorSetting, presets: FieldPresets) {
   return color
     ? [
         ...(field === undefined ||
-        isProteinField(field) ||
+        isColorField(field) ||
         columns.includes(field)
           ? []
           : [
-              `encoding.color.field: "${field}" is none of the view's fields (${[...Object.keys(PROTEIN_FIELDS), ...Object.keys(SOURCE_COLORS)].join(', ')})${columns.length > 0 ? ` and no lookup column (${columns.join(', ')})` : ''}, so nothing is colored by it`,
+              `encoding.color.field: "${field}" is none of the view's fields (${[...Object.keys(PROTEIN_FIELDS), 'residue', 'position', ...Object.keys(SOURCE_COLORS)].join(', ')})${columns.length > 0 ? ` and no lookup column (${columns.join(', ')})` : ''}, so nothing is colored by it`,
             ]),
-        ...hostColorNotices(color, presets),
-        ...((color.scale?.type ?? fieldScaleOf(presets, field ?? '')) ===
-          'ordinal' &&
-        color.scale?.scheme !== undefined &&
-        !color.scale.range?.length
-          ? [
-              'encoding.color.scale.scheme: the protein view deals an ordinal scale its palette for now, and reads no scheme there',
-            ]
-          : []),
+        ...hostColorNotices(color, presetsUnderScheme(color, presets)),
       ]
     : []
 }

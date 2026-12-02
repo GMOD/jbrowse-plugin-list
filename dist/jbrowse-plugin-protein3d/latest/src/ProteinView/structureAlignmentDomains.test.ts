@@ -7,6 +7,7 @@ import { parseStructure } from '../test_data/molstarStructure'
 import Structure from './structureModel'
 
 import type { ConnectedDomain } from './alignmentDomains'
+import type { FilterMark } from './residueMarks'
 import type { PlacedValues } from './variantEffects'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
@@ -44,6 +45,9 @@ const TestParent = types
   .views(() => ({
     get alignmentAlgorithm() {
       return 'needleman_wunsch' as const
+    },
+    filterMarksOn(): readonly FilterMark[] {
+      return []
     },
     get molstarPluginContext() {
       return undefined

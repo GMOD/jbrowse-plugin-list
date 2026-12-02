@@ -133,13 +133,12 @@ export async function loadStructureData({
   plugin: PluginContext
   url?: string
 }): Promise<StructureData> {
-  const { data, assembly, chains, filter } = structure
+  const { data, assembly, filter } = structure
   const { model, structures: molstarStructures } = await loadStructure({
     plugin,
     data: data || undefined,
     url,
     assembly,
-    chains,
     filter,
   })
   const molstar = await loadMolstar()

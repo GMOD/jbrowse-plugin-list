@@ -19,7 +19,7 @@ export interface ReportedStructure {
   readonly pdbId: string | undefined
   readonly uniProtEntry: { uniprotId: string | undefined }
   readonly feature: { name?: unknown; id?: unknown } | undefined
-  readonly hidden: boolean
+  readonly show: boolean
   readonly loading: boolean
   readonly error: unknown
   readonly statusMessage: string | undefined
@@ -82,7 +82,7 @@ export function structureReport(s: ReportedStructure) {
     pdbId: s.pdbId,
     uniprotId: s.uniProtEntry.uniprotId,
     transcript: text(s.feature?.name) ?? text(s.feature?.id),
-    hidden: s.hidden,
+    show: s.show,
     loading: s.loading,
     error: s.error === undefined ? undefined : errorMessage(s.error),
     status: s.statusMessage,

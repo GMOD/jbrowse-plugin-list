@@ -1,8 +1,10 @@
 import { isAlive } from '@jbrowse/mobx-state-tree'
 
 import { reportPluginFailure } from './reportPluginFailure'
+import { drawnChains } from './residueFilter'
 import { superposeStructures } from './superposeStructures'
 
+import type { StructureFilter } from './residueFilter'
 import type { SuperposedLoad } from './superposeStructures'
 import type { SuperpositionOutcome } from './superpositionOutcome'
 import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'
@@ -31,8 +33,9 @@ export type SuperposedStructure = IAnyStateTreeNode & {
         }
       }
     | undefined
-  /** the author chains drawn, when only some are */
-  readonly chains: readonly string[] | undefined
+  /** what the structure draws, whose chain predicates pick the copy it
+   * aligns by */
+  readonly filter: StructureFilter | undefined
   setSuperposition: (outcome: SuperpositionOutcome | undefined) => void
 }
 
@@ -83,7 +86,7 @@ function superposedLoad(s: SuperposedStructure): SuperposedLoad {
                   : [[seqId, { transcript, code }] as const]
               }),
             ),
-            drawnChains: s.chains,
+            drawnChains: drawnChains(s.filter),
           }
         : undefined,
   }

@@ -13,6 +13,7 @@ import Structure from './structureModel'
 import { superpositionKeys } from './structureSuperposer'
 
 import type { StructureAssembly } from './loadStructureData'
+import type { FilterMark } from './residueMarks'
 import type { SuperpositionKey } from './structureSuperposer'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 import type { AlignmentAlgorithm, PairwiseAlignment } from 'p2s_mapper'
@@ -70,6 +71,9 @@ const TestParent = types
     },
     get colorPresets() {
       return colorParentOf({}).colorPresets
+    },
+    filterMarksOn(): readonly FilterMark[] {
+      return []
     },
     get molstarPluginContext() {
       return undefined
@@ -1283,9 +1287,9 @@ test('focusResidues shows a hidden structure', async () => {
   const parent = twoNumberedStructures()
   settle(parent)
   const [a] = parent.structures
-  a!.setHidden(true)
+  a!.setShow(false)
   await a!.focusResidues({ residues: { start: 95, end: 95 } })
-  expect(a!.hidden).toBe(false)
+  expect(a!.show).toBe(true)
 })
 
 test('focusResidues rejects at once on a structure that failed', async () => {

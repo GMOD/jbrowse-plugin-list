@@ -9,6 +9,7 @@ import {
 } from './structureSuperposer'
 import { superposeStructures } from './superposeStructures'
 
+import type { StructureFilter } from './residueFilter'
 import type {
   StructureSuperposerHost,
   SuperpositionKey,
@@ -41,7 +42,7 @@ const TestStructure = types
           maps: { structureSeqToTranscriptSeqPosition: Record<number, number> }
         }
       | undefined,
-    chains: undefined as string[] | undefined,
+    filter: undefined as StructureFilter | undefined,
     superposition: undefined as SuperpositionOutcome | undefined,
   }))
   .views(self => ({
@@ -78,6 +79,9 @@ const TestStructure = types
       self.coordinateMapper = { maps: { structureSeqToTranscriptSeqPosition } }
       self.alignment = {}
       self.alignmentAwaitingSifts = false
+    },
+    setFilter(filter: StructureFilter) {
+      self.filter = filter
     },
     setSuperposition(outcome: SuperpositionOutcome | undefined) {
       self.superposition = outcome
@@ -318,6 +322,20 @@ test('hands over the mapped chain, its residues by label_seq_id', () => {
     ]),
     drawnChains: undefined,
   })
+})
+
+test('aligns by the copy the filter’s chain predicates draw', () => {
+  const { host, run } = setup({}, 2)
+  host.structures[1]!.setMapping('2', [5], { 0: 10 })
+  host.structures[1]!.setFilter([
+    { field: 'chain', oneOf: ['B', 'D'] },
+    { field: 'residue', lte: 184 },
+  ])
+  run()
+  expect(mockSuperpose.mock.calls[0]?.[1][1]?.mapping?.drawnChains).toEqual([
+    'B',
+    'D',
+  ])
 })
 
 test('re-superposes when the chain picker maps another chain', async () => {

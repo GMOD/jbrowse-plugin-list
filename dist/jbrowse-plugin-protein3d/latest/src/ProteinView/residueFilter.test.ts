@@ -3,9 +3,12 @@ import { expect, test } from 'vitest'
 import { columnNamesOf, valuedColumnsOf } from './color/setting'
 import {
   checkedStructureFilters,
-  columnPredicates,
+  drawnChains,
+  filterColumns,
+  filterPairLines,
   filterProblems,
-  residuesPassingColumns,
+  liftChains,
+  tablePredicates,
 } from './residueFilter'
 
 test('a filter that reads has no problems', () => {
@@ -36,9 +39,12 @@ test.each([
     "filter[0] is an object such as { field: 'residue', lte: 184 }",
     ['residue <= 184'],
   ],
-  ['filter[0].field is residue or chain, not undefined', [{ lte: 184 }]],
   [
-    'filter[0].field is residue or chain, not "residues"',
+    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not undefined',
+    [{ lte: 184 }],
+  ],
+  [
+    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "residues"',
     [{ field: 'residues', lte: 184 }],
   ],
   [
@@ -93,12 +99,51 @@ test('every problem of every structure is named, under the structure it is on', 
   )
 })
 
+test('chains lifts to exactly the chain predicate, in front of the filter', () => {
+  expect(
+    liftChains({
+      url: 'a.cif',
+      chains: ['B', 'C'],
+      filter: [{ field: 'residue', lte: 184 }],
+    }),
+  ).toEqual({
+    url: 'a.cif',
+    filter: [
+      { field: 'chain', oneOf: ['B', 'C'] },
+      { field: 'residue', lte: 184 },
+    ],
+  })
+  expect(liftChains({ url: 'a.cif', chains: [] })).toEqual({ url: 'a.cif' })
+  const lifted = liftChains({ url: 'a.cif', chains: ['A'] })
+  expect(liftChains(lifted)).toEqual(lifted)
+})
+
+test('the chains a filter draws are the ones every chain predicate passes', () => {
+  expect(drawnChains(undefined)).toBeUndefined()
+  expect(drawnChains([{ field: 'residue', lte: 4 }])).toBeUndefined()
+  expect(
+    drawnChains([
+      { field: 'chain', oneOf: ['A', 'B', 'C'] },
+      { field: 'residue', lte: 4 },
+      { field: 'chain', equal: 'B' },
+    ]),
+  ).toEqual(['B'])
+  // one predicate ANDs its operators, as passesPredicate does
+  expect(
+    drawnChains([{ field: 'chain', equal: 'A', oneOf: ['A', 'B', 'B'] }]),
+  ).toEqual(['A'])
+  expect(drawnChains([{ field: 'chain', equal: 'C', oneOf: ['A'] }])).toEqual(
+    [],
+  )
+  expect(drawnChains([{ field: 'chain', oneOf: ['A', 'A'] }])).toEqual(['A'])
+})
+
 test('structures with no filter pass through', () => {
   const structures = [
     { url: 'a.cif' },
     { filter: [{ field: 'chain', equal: 'B' }] },
   ]
-  expect(checkedStructureFilters(structures)).toBe(structures)
+  expect(checkedStructureFilters(structures)).toEqual(structures)
   expect(checkedStructureFilters(undefined)).toEqual([])
 })
 
@@ -117,109 +162,99 @@ test('a filter reads a lookup column of the color setting as it reads a field', 
   expect(
     filterProblems([{ field: 'afs', gte: 0.01 }], 'filter', ['af', 'class']),
   ).toEqual([
-    'filter[0].field is residue, chain or a lookup column (af, class), not "afs"',
+    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position or a lookup column (af, class), not "afs"',
   ])
   expect(filterProblems([{ field: 'af', gte: 0.01 }])).toEqual([
-    'filter[0].field is residue or chain, not "af"',
+    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
   ])
 })
 
 test('every structure of a view is checked against the same columns', () => {
   const structures = [{ filter: [{ field: 'af', gte: 0.01 }] }]
-  expect(checkedStructureFilters(structures, ['af'])).toBe(structures)
+  expect(checkedStructureFilters(structures, ['af'])).toEqual(structures)
   expect(() => checkedStructureFilters(structures)).toThrow(
-    'structures[0].filter[0].field is residue or chain, not "af"',
+    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
   )
 })
 
-test('the predicates over columns are the ones that name none of Mol*’s fields', () => {
+test('the predicates read per residue are every one a MolScript test cannot hold, and the columns are the ones that name no field of the view', () => {
+  const filter = [
+    { field: 'residue', lte: 184 },
+    { field: 'af', gte: 0.01 },
+    { field: 'plddt', gte: 70 },
+    { field: 'chain', equal: 'A' },
+    { field: 'af', lte: 0.5 },
+  ]
+  expect(tablePredicates(filter)).toEqual([
+    { field: 'af', gte: 0.01 },
+    { field: 'plddt', gte: 70 },
+    { field: 'af', lte: 0.5 },
+  ])
+  expect(filterColumns(filter)).toEqual(['af'])
+  expect(tablePredicates(undefined)).toEqual([])
+})
+
+test('a filter reads every field of the residue table, each with the tests its values take', () => {
   expect(
-    columnPredicates([
-      { field: 'residue', lte: 184 },
-      { field: 'af', gte: 0.01 },
-      { field: 'chain', equal: 'A' },
+    filterProblems([
+      { field: 'plddt', gte: 70 },
+      { field: 'bFactor', lt: 80 },
+      { field: 'hydrophobicity', range: [-1, 1] },
+      { field: 'residueName', oneOf: ['LYS', 'ARG'] },
+      { field: 'secondaryStructure', equal: 'alphaHelix' },
+      { field: 'moleculeType', equal: 'protein' },
+      { field: 'mappedChain', equal: 'mapped' },
+      { field: 'exon', oneOf: [3, 4] },
+      { field: 'plddt', valid: true },
+      { field: 'hydrophobicity', valid: true },
+      { field: 'exon', valid: true },
+      { field: 'position', lte: 184 },
+      { field: 'position', valid: true },
     ]),
-  ).toEqual([{ field: 'af', gte: 0.01 }])
-  expect(columnPredicates(undefined)).toEqual([])
+  ).toEqual([])
+  expect(
+    filterProblems([
+      { field: 'residueName', gte: 2 },
+      { field: 'exon', equal: '3' },
+    ]),
+  ).toEqual([
+    'filter[0].gte is refused: residueName is a string, so it takes equal or oneOf',
+    'filter[1].equal is a number, not "3"',
+  ])
 })
 
-test('a residue passes the column filter where every column has a value that passes', () => {
-  const placed = {
-    af: {
-      entityId: '1',
-      byLabelSeqId: new Map([
-        [1, 0.02],
-        [2, 0.001],
-        [3, 0.5],
-        [4, 0.3],
-      ]),
-    },
-    class: {
-      entityId: '1',
-      byLabelSeqId: new Map([
-        [1, 'benign'],
-        [3, 'pathogenic'],
-        [4, 'benign'],
-      ]),
-    },
-  }
-  const entity = { entityId: '1', seqIds: [1, 2, 3, 4, 5] }
-  expect(
-    residuesPassingColumns([{ field: 'af', gte: 0.01 }], entity, placed),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set([1, 3, 4]) })
-  expect(
-    residuesPassingColumns(
-      [
-        { field: 'af', gte: 0.01 },
-        { field: 'class', equal: 'benign' },
-        { field: 'residue', lte: 2 },
-      ],
-      entity,
-      placed,
-    ),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set([1, 4]) })
+test.each([
+  ['residueName', 'residueName is never missing'],
+  [
+    'secondaryStructure',
+    'secondaryStructure names every residue of a polymer and says nothing of a ligand',
+  ],
+  [
+    'moleculeType',
+    'moleculeType is never missing; a type Mol* cannot tell reads unknown',
+  ],
+  ['mappedChain', 'mappedChain is never missing'],
+  ['chain', 'chain is never missing'],
+])('valid is refused on %s, which is never missing', (field, reason) => {
+  expect(filterProblems([{ field, valid: false }])).toEqual([
+    `filter[0].valid is refused: ${reason}`,
+  ])
 })
 
-test('no residue passes a column that has no values', () => {
+test('a field of names refuses a name its reader never gives', () => {
   expect(
-    residuesPassingColumns(
-      [{ field: 'af', gte: 0.01 }],
-      { entityId: '1', seqIds: [1, 2] },
-      {},
-    ),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set() })
-})
-
-test('valid: false passes the residues of the mapped entity a column gives no value', () => {
-  const placed = {
-    class: {
-      entityId: '1',
-      byLabelSeqId: new Map([
-        [1, 'benign'],
-        [3, 'pathogenic'],
-      ]),
-    },
-  }
-  const entity = { entityId: '1', seqIds: [1, 2, 3, 4] }
-  expect(
-    residuesPassingColumns([{ field: 'class', valid: false }], entity, placed),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set([2, 4]) })
-  expect(
-    residuesPassingColumns([{ field: 'class', valid: true }], entity, placed),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set([1, 3]) })
-})
-
-test('valid: false fails closed on a column that placed nothing', () => {
-  const entity = { entityId: '1', seqIds: [1, 2, 3] }
-  const empty = { entityId: '1', byLabelSeqId: new Map<number, number>() }
-  expect(
-    residuesPassingColumns([{ field: 'af', valid: false }], entity, {}),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set() })
-  expect(
-    residuesPassingColumns([{ field: 'af', valid: false }], entity, {
-      af: empty,
-    }),
-  ).toEqual({ entityId: '1', labelSeqIds: new Set() })
+    filterProblems([
+      { field: 'moleculeType', equal: 'ligand' },
+      { field: 'mappedChain', oneOf: ['mapped', 'partner'] },
+      { field: 'secondaryStructure', equal: 'helix' },
+      { field: 'moleculeType', oneOf: ['protein', 'DNA', 'unknown'] },
+      { field: 'residueName', equal: 'XYZ' },
+    ]),
+  ).toEqual([
+    'filter[0].equal names "ligand", which moleculeType never reads; it reads protein, DNA, RNA, PNA, saccharide, water, ion, lipid, other, unknown',
+    'filter[1].oneOf names "partner", which mappedChain never reads; it reads mapped, ligand, other',
+    'filter[2].equal names "helix", which secondaryStructure never reads; it reads alphaHelix, threeTenHelix, piHelix, betaStrand, turn, bend, coil, dna, rna, carbohydrate',
+  ])
 })
 
 test('valid is refused on a field every residue has, and beside another test', () => {
@@ -266,22 +301,15 @@ test('valid is refused on a column a default fills', () => {
   ])
 })
 
-test('a source field in a filter with no lookup giving it says how to get one', () => {
-  expect(filterProblems([{ field: 'clinvarPathogenicCount', gte: 1 }])).toEqual(
-    [
-      'filter[0].field is residue or chain, not "clinvarPathogenicCount": clinvarPathogenicCount is the column of a lookup of ClinVar, which the view lacks; color by clinvarPathogenicCount, or write that lookup in transform',
-    ],
-  )
+test('a field only the color reads is refused with the reason', () => {
   expect(
-    filterProblems([{ field: 'alphaMissense', gte: 0.5 }], 'filter', [
-      'alphaMissense',
+    filterProblems([
+      { field: 'structure', equal: 'structure-1' },
+      { field: 'alignmentDomain', equal: 'PF00870' },
     ]),
-  ).toEqual([])
-})
-
-test('a color field in a filter is named as one', () => {
-  expect(filterProblems([{ field: 'plddt', gte: 70 }])).toEqual([
-    'filter[0].field is residue or chain, not "plddt": plddt is a color field, which a filter does not read',
+  ).toEqual([
+    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
+    'filter[1].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "alignmentDomain": alignmentDomain is a color field, which a filter does not read',
   ])
 })
 
@@ -359,5 +387,18 @@ test('valid is refused on a distinct column, which reads 0 where no feature fall
     ),
   ).toEqual([
     'filter[0].valid is refused: a distinct reads 0 where no feature falls, so valid tells only whether a residue aligns to the transcript; test equal: 0 for the residues with no feature',
+  ])
+})
+
+test('equal beside oneOf is a line of its own, not a filter problem, and a number beside text alike is none', () => {
+  const filter = [
+    { field: 'chain', equal: 'A', oneOf: ['A', 'B'] },
+    { field: 'chain', equal: 'C', oneOf: ['A'] },
+    { field: 'af', equal: 5, oneOf: ['5'] },
+  ]
+  expect(filterProblems(filter.slice(0, 2))).toEqual([])
+  expect(filterPairLines([{ filter }], 'structures', 2)).toEqual([
+    'structures[2].filter[0] writes equal "A" beside a oneOf listing it: both must pass, so the oneOf adds nothing; write equal alone',
+    'structures[2].filter[1] writes equal "C" beside a oneOf not listing it: both must pass, so no value does; write one of them',
   ])
 })

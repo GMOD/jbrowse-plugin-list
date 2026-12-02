@@ -37,7 +37,10 @@ async function fieldValues(
 ): Promise<FieldValues> {
   const values = placedValues(structures)
   const numbers = values.filter(v => typeof v === 'number')
-  return field === 'chain' || field === 'residueName' || field === 'bFactor'
+  return field === 'chain' ||
+    field === 'residueName' ||
+    field === 'bFactor' ||
+    field === 'residue'
     ? (await loadMolstar()).structureFieldValues(
         field,
         structures.map(s => s.molstarStructure),
@@ -64,17 +67,26 @@ export function proteinColorThemeParams(
     entityId = '',
     levels = [],
     representationType = '',
+    placed = 'color',
+    confidence = 'registry',
+    structureId = '',
   }: {
     revision: number
     entityId?: string
     levels?: readonly string[]
     representationType?: string
+    placed?: string
+    confidence?: 'registry' | 'yes' | 'no'
+    structureId?: string
   },
 ) {
   return {
     revision,
     entityId,
     levels,
+    placed,
+    confidence,
+    structureId,
     mark: domainMarkOf(representationType),
     ...(resolved.kind === 'field'
       ? { field: resolved.field, paint: resolved.paint }

@@ -221,15 +221,48 @@ describe('colorNotices', () => {
   it('- names a field that is no protein field or lookup column', () => {
     const s = setting({ field: 'mean_score' })
     expect(colorNotices(s, viewPresets(s))[0]).toMatch(
-      /"mean_score" is none of the view's fields \(plddt, .*, exon, alphaMissense, clinvarPathogenicCount\)/,
+      /"mean_score" is none of the view's fields \(plddt, .*, exon, residue, position, alphaMissense, clinvarPathogenicCount\)/,
     )
   })
 
-  it('- notes the one member the view does not read yet, an ordinal scheme', () => {
+  it('- reads position, the transcript position, as a field of the view', () => {
+    const s = setting({ field: 'position' })
+    expect(colorNotices(s, viewPresets(s))).toEqual([])
+  })
+
+  it('- reads a categorical scheme on an ordinal scale, with or without a domain', () => {
+    for (const scale of [
+      { scheme: 'set2' },
+      { scheme: 'okabeito', domain: ['A', 'B'] },
+    ]) {
+      const s = setting({ field: 'chain', scale })
+      expect(colorNotices(s, viewPresets(s))).toEqual([])
+    }
+  })
+
+  it("- gives the host's notice for a ramp on an ordinal scale with no domain", () => {
     const s = setting({ field: 'chain', scale: { scheme: 'reds' } })
-    expect(colorNotices(s, viewPresets(s))).toContain(
-      'encoding.color.scale.scheme: the protein view deals an ordinal scale its palette for now, and reads no scheme there',
-    )
+    expect(colorNotices(s, viewPresets(s))).toEqual([
+      expect.stringMatching(
+        /^encoding\.color\.scale\.scheme: an ordinal scale samples a ramp once per domain value.*name a categorical scheme \(tableau10, /,
+      ),
+    ])
+  })
+
+  it("- gives the host's notice for a categorical scheme on a ramp or threshold", () => {
+    for (const scale of [
+      { type: 'linear', scheme: 'tableau10' },
+      { type: 'threshold', domain: [50], scheme: 'dark2' },
+    ]) {
+      const s = setting({ field: 'plddt', scale })
+      expect(colorNotices(s, viewPresets(s))).toEqual([
+        expect.stringMatching(
+          new RegExp(
+            `^encoding\\.color\\.scale\\.scheme: ${scale.scheme} is a categorical scheme, which an ordinal scale paints with, and a ${scale.type} scale reads a ramp`,
+          ),
+        ),
+      ])
+    }
   })
 
   it('- reads a scheme on a ramp, whether the scale is written or the field’s own', () => {
@@ -309,7 +342,7 @@ describe('lookup columns and the view’s fields', () => {
     ])
   })
 
-  it('- refuses a column named residue, the filter’s author residue number', () => {
+  it('- refuses a column named residue, the author residue number the view reads as a field', () => {
     expect(
       settingRefusals({
         transform: [
@@ -317,13 +350,13 @@ describe('lookup columns and the view’s fields', () => {
         ],
       }),
     ).toEqual([
-      "transform[0] names a column residue, which a structure's filter reads as the author residue number; give it another name with `as` or `fields`",
+      'transform[0] names a column residue, the author residue number, which the view reads as one of its fields; give it another name with `as` or `fields`',
     ])
   })
 
   it('- refuses a column named position, the lookup’s key space', () => {
     const refusal =
-      'transform[0] names a column position, which keys a lookup by 1-based transcript position; give it another name with `as` or `fields`'
+      "transform[0] names a column position, the view's field of the 1-based transcript position, which keys a lookup's rows; give it another name with `as` or `fields`"
     expect(
       settingRefusals({
         transform: [
@@ -451,12 +484,12 @@ describe('lookup columns and the view’s fields', () => {
     ])
   })
 
-  it('- refuses a missingLabel that is no string', () => {
+  it('- refuses a legend.invalid that is no string', () => {
     expect(
       settingRefusals({
-        encoding: { color: { field: 'chain', legend: { missingLabel: 3 } } },
+        encoding: { color: { field: 'chain', legend: { invalid: 3 } } },
       }),
-    ).toEqual(['encoding.color.legend.missingLabel is a string'])
+    ).toEqual(['encoding.color.legend.invalid is a string'])
   })
 })
 

@@ -1,15 +1,23 @@
 import { resolveStructureUrl, structureDisplayLabel } from 'p2s_mapper'
 
-import { checkedFigure } from './markProblems'
+import { checkedFigure, drawsNothing, figurePart } from './markProblems'
+import { storedDistance } from './measurements'
+import {
+  filterPairLines,
+  liftChains,
+  transformPairLines,
+} from './residueFilter'
+import { storedMark } from './residueMarks'
+import { storedSurface } from './surface'
 
 import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
 import type { LookupStep } from './color/setting'
-import type { FIGURE_KEYS } from './markProblems'
-import type { DistanceMeasurement } from './measurements'
+import type { FIGURE_KEYS, FigurePart } from './markProblems'
+import type { DistanceMeasurementInput } from './measurements'
 import type { StructureFilter } from './residueFilter'
-import type { ResidueMark } from './residueMarks'
+import type { ResidueMarkInput } from './residueMarks'
 import type { SavedCamera } from './savedCamera'
-import type { ProteinSurface } from './surface'
+import type { ProteinSurfaceInput } from './surface'
 import type { SimpleFeatureSerialized } from '@jbrowse/core/util'
 import type {
   AlignmentAlgorithm,
@@ -56,15 +64,19 @@ export interface ProteinStructureSpec {
   alignmentImported?: boolean
   // mmCIF entity id the transcript maps to; chosen by alignment when absent
   mappedEntityId?: string
-  // drawn in Mol* or not; a hidden structure stays mapped and superposed
-  hidden?: boolean
+  // drawn in Mol* or not, as `surface.show` is; a structure left out stays
+  // mapped and superposed. Absent draws it
+  show?: boolean
   // what Mol* builds: absent for the first biological assembly, an assembly id
   // ('2') for another, or 'deposited' for every chain the file holds
   assembly?: string
-  // author chain ids to draw, the rest left out; absent draws every chain
+  // author chain ids to draw, the rest left out; absent draws every chain.
+  // A shorthand: the view stores it as `{ field: 'chain', oneOf: chains }` in
+  // front of `filter`
   chains?: string[]
-  // which residues of those chains to draw, as a list of field predicates on
-  // `residue` (auth_seq_id) and `chain` (auth_asym_id). A residue draws only
+  // which residues of those chains to draw, as a list of field predicates
+  // over the residue table: `residue` (auth_seq_id), `chain` (auth_asym_id),
+  // the residue's own properties and the lookup columns. A residue draws only
   // where every predicate holds and `chains` keeps its chain; absent draws
   // every residue
   filter?: StructureFilter
@@ -92,11 +104,11 @@ export interface ProteinViewSpec {
   transform?: readonly LookupStep[]
   alignmentAlgorithm?: AlignmentAlgorithm
   camera?: SavedCamera
-  surface?: ProteinSurface
-  distances?: DistanceMeasurement[]
-  marks?: ResidueMark[]
-  silhouettes?: boolean
-  occlusion?: boolean
+  surface?: ProteinSurfaceInput
+  distances?: DistanceMeasurementInput[]
+  marks?: ResidueMarkInput[]
+  silhouettes?: FigurePart | boolean
+  occlusion?: FigurePart | boolean
 }
 
 /** The figure properties of a view, which applyFigure sets at runtime. */
@@ -132,14 +144,40 @@ export function defaultDisplayName(structures: ProteinStructureSpec[]) {
  * handed to `session.addView('ProteinView', ...)`. Every launch path funnels
  * through here so they can't drift into different subsets of the same view.
  * Throws on a mark or distance the spec's own structures cannot carry, which a
- * saved session's snapshot would only drop.
+ * saved session's snapshot would only drop, and on a predicate's `equal`
+ * beside `oneOf`, which a saved session draws with a notice.
  */
 export function proteinViewSnapshot(spec: ProteinViewSpec) {
-  const { structures, ...view } = spec
-  checkedFigure({ marks: view.marks, distances: view.distances }, structures)
+  const {
+    structures,
+    silhouettes,
+    occlusion,
+    marks,
+    distances,
+    surface,
+    ...view
+  } = spec
+  checkedFigure(
+    { marks, distances },
+    structures.map(liftChains),
+    { liftsPlural: true, drops: drawsNothing },
+    [
+      ...filterPairLines(structures, 'structures'),
+      ...transformPairLines(view.transform),
+    ],
+  )
   return {
     type: 'ProteinView' as const,
     ...view,
+    ...(marks === undefined ? {} : { marks: marks.map(storedMark) }),
+    ...(distances === undefined
+      ? {}
+      : { distances: distances.map(storedDistance) }),
+    ...(surface === undefined ? {} : { surface: storedSurface(surface) }),
+    ...(silhouettes === undefined
+      ? {}
+      : { silhouettes: figurePart(silhouettes) }),
+    ...(occlusion === undefined ? {} : { occlusion: figurePart(occlusion) }),
     structures: structures.map(structure => ({
       ...structure,
       userProvidedTranscriptSequence:

@@ -1,11 +1,19 @@
 import { colord } from '@jbrowse/core/util/colord'
 
 import {
+  schemeLapColors,
+  schemePalettes,
+} from '../../vendor/jbrowse-color/categoricalSchemes'
+import {
   SCHEME_STOPS,
   rampDomain,
   sampleColorRamp,
 } from '../../vendor/jbrowse-color/colorRamp'
-import { DEFAULT_COLOR_SCHEME } from '../../vendor/jbrowse-color/colorSchemes'
+import { isCategoricalScheme } from '../../vendor/jbrowse-color/colorScale'
+import {
+  COLOR_SCHEMES,
+  DEFAULT_COLOR_SCHEME,
+} from '../../vendor/jbrowse-color/colorSchemes'
 import { scaleExtent } from '../../vendor/jbrowse-color/quantileExtent'
 import { RAMP_LUT_ENTRIES } from '../../vendor/jbrowse-color/rampLutEntries'
 import { rampMidT } from '../../vendor/jbrowse-color/rampMidT'
@@ -17,6 +25,7 @@ import {
 } from '../../vendor/jbrowse-color/thresholdScale'
 
 import type { ColorRampStop } from '../../vendor/jbrowse-color/colorRamp'
+import type { CategoricalSchemeName } from '../../vendor/jbrowse-color/colorScale'
 import type { ColorSchemeName } from '../../vendor/jbrowse-color/colorSchemes'
 
 export interface Ramp {
@@ -199,13 +208,27 @@ export function rampEnds(
   )
 }
 
-export function thresholdColors(intervals: number, ramp: Ramp) {
-  const listed =
-    ramp.range && ramp.range.length > 0
-      ? ramp.range.map(hexOf)
-      : ramp.scheme
-        ? sampledRamp(ramp, intervals)
-        : []
+function filledRange(range: readonly string[], sampled: readonly string[]) {
+  return Array.from(
+    { length: Math.max(range.length, sampled.length) },
+    (_, i) => range[i] ?? sampled[i]!,
+  )
+}
+
+/**
+ * Each interval's color, as the host's `schemeRange` and `thresholdPalette`
+ * give it: the listed `range` color, else the scheme sampled once per
+ * interval the domain writes, else the default ramp's sample.
+ */
+export function thresholdColors(
+  intervals: number,
+  { range = [], scheme, reverse }: Ramp,
+  written: number,
+) {
+  const listed = filledRange(
+    range.map(hexOf),
+    scheme && written > 0 ? sampledRamp({ scheme, reverse }, written + 1) : [],
+  )
   return sampledRamp({}, intervals).map((fill, i) => listed[i] ?? fill)
 }
 
@@ -228,7 +251,11 @@ export function thresholdPaint({
   return {
     type: 'threshold',
     cuts,
-    colors: thresholdColors(labels.length, { range, scheme, reverse }),
+    colors: thresholdColors(
+      labels.length,
+      { range, scheme, reverse },
+      domain.length,
+    ),
     names: labels.map((label, i) => names[i] ?? label),
     descending,
     invalid,
@@ -236,7 +263,7 @@ export function thresholdPaint({
 }
 
 // as the host's dealRowColors: listed values their range entry, the rest
-// first seen first the spare range and then the row palette, or `unknown`
+// first seen first the spare range and then `deck`, or `unknown`
 export function dealColors(
   order: Iterable<string>,
   {
@@ -244,6 +271,7 @@ export function dealColors(
     range,
     unknown,
   }: { domain: readonly string[]; range: readonly string[]; unknown?: string },
+  deck: (position: number) => string = rowPaletteColorAt,
 ) {
   const colors = new Map<string, string>()
   domain.forEach((value, i) => {
@@ -259,9 +287,7 @@ export function dealColors(
       if (unknown === undefined) {
         colors.set(
           value,
-          next < spare.length
-            ? spare[next]!
-            : rowPaletteColorAt(next - spare.length),
+          next < spare.length ? spare[next]! : deck(next - spare.length),
         )
         next++
       } else if (unknown !== '') {
@@ -272,6 +298,48 @@ export function dealColors(
   return colors
 }
 
+export function rampSchemeOf(scheme: string | undefined) {
+  return COLOR_SCHEMES.find(name => name === scheme)
+}
+
+/**
+ * An ordinal scale's colors in domain order, as the host's `schemeRange`
+ * gives them: each `range` color, and where the list runs out a categorical
+ * scheme's own colors, turned round by `reverse`, or a ramp sampled once per
+ * domain value.
+ */
+function ordinalRange(
+  domain: readonly string[],
+  range: readonly string[],
+  scheme: string | undefined,
+  reverse: boolean | undefined,
+) {
+  const ramp = rampSchemeOf(scheme)
+  return filledRange(
+    range,
+    isCategoricalScheme(scheme)
+      ? reverse
+        ? schemePalettes[scheme].toReversed()
+        : schemePalettes[scheme]
+      : ramp && domain.length > 0
+        ? sampledRamp({ scheme: ramp, reverse }, domain.length)
+        : [],
+  )
+}
+
+/**
+ * What a value past `range` is dealt under a categorical scheme: the scheme's
+ * colors `range` does not hold, then their re-lit laps, as the host's
+ * `categoricalColorScale` continues past them.
+ */
+function schemeDeck(scheme: CategoricalSchemeName, range: readonly string[]) {
+  const held = new Set(range.map(color => color.toLowerCase()))
+  const laps = schemeLapColors(scheme).filter(
+    color => !held.has(color.toLowerCase()),
+  )
+  return (position: number) => laps[position % laps.length]!
+}
+
 /**
  * The key names every value a closed vocabulary lists, else only the values
  * met; a value `unknown` paints joins its one row.
@@ -280,7 +348,9 @@ export function ordinalPaint(
   observed: readonly string[],
   {
     domain = [],
-    range = [],
+    range: written = [],
+    scheme,
+    reverse,
     names = [],
     unknown,
     missing,
@@ -289,6 +359,8 @@ export function ordinalPaint(
   }: {
     domain?: readonly string[]
     range?: readonly string[]
+    scheme?: string
+    reverse?: boolean
     names?: readonly string[]
     unknown?: string
     missing?: string
@@ -297,7 +369,12 @@ export function ordinalPaint(
   },
 ): OrdinalPaint {
   const order = [...new Set([...domain, ...observed])]
-  const colors = dealColors(order, { domain, range, unknown })
+  const range = ordinalRange(domain, written, scheme, reverse)
+  const colors = dealColors(
+    order,
+    { domain, range, unknown },
+    isCategoricalScheme(scheme) ? schemeDeck(scheme, range) : undefined,
+  )
   const own = new Set(
     unknown === undefined
       ? colors.keys()

@@ -5,6 +5,7 @@ import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import Structure from './structureModel'
 
+import type { FilterMark } from './residueMarks'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
 // hg19 spells chr11 as 11
@@ -39,6 +40,9 @@ const TestParent = types
   .views(() => ({
     get alignmentAlgorithm() {
       return 'needleman_wunsch' as const
+    },
+    filterMarksOn(): readonly FilterMark[] {
+      return []
     },
     get molstarPluginContext() {
       return undefined

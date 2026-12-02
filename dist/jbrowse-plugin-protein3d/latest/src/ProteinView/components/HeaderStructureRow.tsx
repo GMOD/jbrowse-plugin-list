@@ -81,9 +81,10 @@ const StructureRow = observer(function StructureRow({
     label,
     alignmentQuality: quality,
     statusMessage,
-    hidden,
+    show,
     superposition,
   } = structure
+  const hidden = !show
   const superposedBy = superpositionChip(superposition)
   const several = model.structures.length > 1
   const switchable = model.showAlignment && several
@@ -219,7 +220,7 @@ const StructureRow = observer(function StructureRow({
             aria-label={hidden ? `Show ${label}` : `Hide ${label}`}
             aria-pressed={hidden}
             onClick={() => {
-              structure.setHidden(!hidden)
+              structure.setShow(hidden)
             }}
             sx={{ p: 0.25 }}
           >

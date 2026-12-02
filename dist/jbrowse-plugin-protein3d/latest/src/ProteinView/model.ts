@@ -13,7 +13,7 @@ import {
 import { domainLegend } from './alignmentDomains'
 import { syncSiteSticks } from './alignmentSites'
 import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
-import { liftColor, storedColorSetting } from './color/liftColor'
+import { fieldsRead, liftColor, storedColorSetting } from './color/liftColor'
 import { colorKeyOf, viewPresets } from './color/resolve'
 import {
   checkedColorSetting,
@@ -34,9 +34,21 @@ import { applyFigureStyle } from './figureStyle'
 import { makeSelectionFramer, structuresSettled } from './frameSelection'
 import loadMolstar from './loadMolstar'
 import { makeLociChannel } from './lociChannel'
+import { thicknessNotices } from './markEncoding'
 import { markLegend } from './markLegend'
-import { checkedFigureChange, checkedStoredFigure } from './markProblems'
-import { measurementNotices, syncMeasurements } from './measurements'
+import {
+  checkedFigureChange,
+  checkedStoredFigure,
+  droppedOnLoad,
+  markProblems,
+  figurePart,
+  partDrawn,
+} from './markProblems'
+import {
+  measurementNotices,
+  storedDistance,
+  syncMeasurements,
+} from './measurements'
 import { defaultDisplayName } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import {
@@ -44,14 +56,26 @@ import {
   reportFigureNotices,
   reportPluginFailure,
 } from './reportPluginFailure'
-import { checkedStructureFilters, filterProblems } from './residueFilter'
-import { syncResidueMarks, unmatchedMarkNotices } from './residueMarks'
+import {
+  checkedStructureFilters,
+  filterPairLines,
+  filterProblems,
+  pairNotices,
+  transformPairLines,
+} from './residueFilter'
+import {
+  drawsOn,
+  isFilterMark,
+  storedMark,
+  syncResidueMarks,
+  unmatchedMarkNotices,
+} from './residueMarks'
 import { applySavedCamera, keepSavedCamera, liveCamera } from './savedCamera'
 import {
   highlightCameraSnapshot,
   syncSessionHighlightMarks,
 } from './sessionHighlights'
-import { showLoading } from './showLoading'
+import { countedPaint, showLoading } from './showLoading'
 import {
   type PersistedSetting,
   type PersistedSettings,
@@ -61,20 +85,21 @@ import {
 } from './storedSettings'
 import { makeStructureLoader } from './structureLoader'
 import Structure from './structureModel'
-import { drawOnlyColumnResidues } from './structurePipeline'
+import { drawOnlyTableResidues } from './structurePipeline'
 import { makeStructureSuperposer } from './structureSuperposer'
 import { setStructuresHidden } from './structureVisibility'
-import { syncSurfaces } from './surface'
+import { storedSurface, syncSurfaces } from './surface'
 import { errorMessage } from './util'
 import { attachViewInteractions } from './viewInteractions'
 
 import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
 import type { PaintedColor } from './applyColorTheme'
 import type { ColorSetting, LookupStep } from './color/setting'
+import type { FigurePart } from './markProblems'
 import type { DistanceMeasurement } from './measurements'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
 import type { FigureNoticeKind } from './reportPluginFailure'
-import type { ResidueMark } from './residueMarks'
+import type { FilterMark, MarkColorKey, ResidueMark } from './residueMarks'
 import type { SavedCamera } from './savedCamera'
 import type { JBrowsePluginProteinStructureModel } from './structureModel'
 import type { SuperpositionKey } from './structureSuperposer'
@@ -93,17 +118,23 @@ function noPaintedColor(): PaintedColor | undefined {
   return undefined
 }
 
+const NO_MARK_KEYS: readonly MarkColorKey[] = []
+
+// a filter mark with no `structure` draws on every structure, so a removal
+// leaves it as it is
 function withoutStructure<T extends { structure?: number }>(
   entries: readonly T[],
   removed: number,
 ) {
   return entries.flatMap(entry => {
-    const index = entry.structure ?? 0
-    return index === removed
-      ? []
-      : index > removed
-        ? [{ ...entry, structure: index - 1 }]
-        : [entry]
+    const index = entry.structure ?? ('filter' in entry ? undefined : 0)
+    return index === undefined
+      ? [entry]
+      : index === removed
+        ? []
+        : index > removed
+          ? [{ ...entry, structure: index - 1 }]
+          : [entry]
   })
 }
 
@@ -271,22 +302,30 @@ function stateModelFactory() {
         distances: types.frozen<DistanceMeasurement[] | undefined>(),
         /**
          * #property
-         * sites drawn on their own as spheres, sticks or a cartoon, on any
-         * chain (see ResidueMark): a partner's residue, a ligand, a pocket, a
-         * partner protein
+         * sites, or the residues a filter passes, drawn on their own as
+         * spheres, sticks, a cartoon or text (see ResidueMark): a partner's
+         * residue, a ligand, a pocket, a partner protein, every pathogenic
+         * residue
          */
         marks: types.frozen<ResidueMark[] | undefined>(),
         /**
          * #property
-         * silhouettes around every object, for a figure (see applyFigureStyle)
+         * what a saved session's marks and distances lost on load, one line
+         * each for the banner; never saved
          */
-        silhouettes: false,
+        droppedOnLoad: types.frozen<readonly string[]>([]),
         /**
          * #property
-         * ambient occlusion, darkening crevices and folds, for a figure (see
+         * silhouettes around every object, a part (see FigurePart,
          * applyFigureStyle)
          */
-        occlusion: false,
+        silhouettes: types.frozen<FigurePart | undefined>(),
+        /**
+         * #property
+         * ambient occlusion, darkening crevices and folds, a part (see
+         * applyFigureStyle)
+         */
+        occlusion: types.frozen<FigurePart | undefined>(),
         /**
          * #property
          */
@@ -345,26 +384,39 @@ function stateModelFactory() {
         encoding?: unknown
         transform?: unknown
       } & Record<string, unknown>) => {
-        const lifted = liftColor({ color, colorScheme, encoding, transform })
+        const read = fieldsRead(snapshot)
+        const lifted = liftColor(
+          { color, colorScheme, encoding, transform },
+          read,
+        )
+        const structures = checkedStructureFilters(
+          snapshot.structures,
+          columnNamesOf(lifted.transform),
+          valuedColumnsOf(lifted.transform),
+        )
         return withStoredSettings(
           {
-            ...checkedStoredFigure(
-              snapshot,
-              checkedStructureFilters(
-                snapshot.structures,
-                columnNamesOf(lifted.transform),
-                valuedColumnsOf(lifted.transform),
-              ),
-            ),
+            ...checkedStoredFigure({ ...snapshot, structures }, structures, {
+              columns: columnNamesOf(lifted.transform),
+              valued: valuedColumnsOf(lifted.transform),
+            }),
             displayName:
               snapshot.displayName ??
               defaultDisplayName(snapshot.structures ?? []),
-            ...storedColorSetting({ color, colorScheme, encoding, transform }),
+            droppedOnLoad: droppedOnLoad(
+              { marks: snapshot.marks, distances: snapshot.distances },
+              structures.length,
+            ),
+            ...storedColorSetting(
+              { color, colorScheme, encoding, transform },
+              read,
+            ),
           },
           readStoredSettings(),
         )
       },
     )
+    .postProcessSnapshot(({ droppedOnLoad: _dropped, ...snapshot }) => snapshot)
     .volatile(() => ({
       /**
        * #volatile
@@ -422,6 +474,12 @@ function stateModelFactory() {
        * reorder nor a removal recolors the rest
        */
       dealtStructureIds: NO_STRUCTURE_IDS,
+      /**
+       * #volatile
+       * the keys of the filter marks colored by a field, as the last sync
+       * of the marks resolved them
+       */
+      markColorKeys: NO_MARK_KEYS,
     }))
 
     .actions(self => ({
@@ -496,6 +554,12 @@ function stateModelFactory() {
       setPaintedColor(color: PaintedColor | undefined) {
         self.paintedColor = color
       },
+      /**
+       * #action
+       */
+      setMarkColorKeys(keys: readonly MarkColorKey[]) {
+        self.markColorKeys = keys
+      },
 
       /**
        * #action
@@ -503,17 +567,27 @@ function stateModelFactory() {
        * color object lifts. Throws on a setting it cannot paint.
        */
       setColor(color: unknown) {
-        const { encoding, transform } = checkedColorSetting(liftColor(color))
+        const { encoding, transform } = checkedColorSetting(
+          liftColor(color, fieldsRead(self)),
+        )
         const columns = lookupColumns(transform).map(column => column.name)
         const valued = valuedColumnsOf(transform)
-        const problems = self.structures.flatMap((structure, i) =>
-          filterProblems(
-            structure.filter,
-            `structures[${i}].filter`,
+        const problems = [
+          ...self.structures.flatMap((structure, i) =>
+            filterProblems(
+              structure.filter,
+              `structures[${i}].filter`,
+              columns,
+              valued,
+            ),
+          ),
+          ...markProblems(self.marks, self.structures, {
+            freshlyWritten: false,
             columns,
             valued,
-          ),
-        )
+          }),
+          ...transformPairLines(transform, self.transform),
+        ]
         if (problems.length > 0) {
           throw new Error(problems.join('; '))
         }
@@ -543,10 +617,29 @@ function stateModelFactory() {
        * #action
        * Adds a structure at runtime (e.g. the Add-structure dialog). Takes the
        * full declarative spec so a dialog-added structure is a first-class
-       * citizen, identical to one hydrated from a launch snapshot.
+       * citizen, identical to one hydrated from a launch snapshot: its
+       * `chains` and `filter` are checked as a snapshot's are, a filter field
+       * naming a source adds its lookup to `transform`, and a structure that
+       * does not read is refused whole.
        */
       addStructure(structure: ProteinStructureSpec) {
-        self.structures.push(Structure.create(structure))
+        const { transform } = checkedColorSetting(
+          liftColor(
+            { encoding: self.encoding, transform: self.transform },
+            fieldsRead({ structures: [structure] }),
+          ),
+        )
+        const checked = checkedStructureFilters(
+          [structure],
+          columnNamesOf(transform),
+          valuedColumnsOf(transform),
+          self.structures.length,
+          filterPairLines([structure], 'structures', self.structures.length),
+        )
+        if (transform !== self.transform) {
+          self.transform = transform
+        }
+        self.structures.push(...checked.map(spec => Structure.create(spec)))
       },
       /**
        * #action
@@ -601,33 +694,50 @@ function stateModelFactory() {
        * #action
        * Sets the figure properties `change` names, checked as a snapshot's
        * are, and leaves the rest; a key given as undefined clears it. Refuses
-       * the whole change, with every reason, if any of it does not read.
+       * the whole change, with every reason, if any of it does not read. A
+       * mark that reads a field naming a source adds its lookup to
+       * `transform`, as the color's field does.
        */
       applyFigure(change: ProteinFigure) {
-        const figure = checkedFigureChange(change, self.structures)
+        const { transform } = checkedColorSetting(
+          liftColor(
+            { encoding: self.encoding, transform: self.transform },
+            fieldsRead({ marks: change.marks }),
+          ),
+        )
+        const figure = checkedFigureChange(change, self.structures, {
+          columns: lookupColumns(transform).map(column => column.name),
+          valued: valuedColumnsOf(transform),
+        })
+        if (transform !== self.transform) {
+          self.transform = transform
+        }
         if (Object.hasOwn(figure, 'camera')) {
           self.camera = figure.camera
         }
         if (Object.hasOwn(figure, 'surface')) {
-          self.surface = figure.surface
+          self.surface = figure.surface && storedSurface(figure.surface)
         }
         if (Object.hasOwn(figure, 'marks')) {
-          self.marks = figure.marks
+          self.marks = figure.marks?.map(storedMark)
         }
         if (Object.hasOwn(figure, 'distances')) {
-          self.distances = figure.distances
+          self.distances = figure.distances?.map(storedDistance)
         }
         if (
           Object.hasOwn(figure, 'marks') ||
           Object.hasOwn(figure, 'distances')
         ) {
           self.dismissedFigureNotices = []
+          if (self.droppedOnLoad.length > 0) {
+            self.droppedOnLoad = []
+          }
         }
         if (Object.hasOwn(figure, 'silhouettes')) {
-          self.silhouettes = figure.silhouettes === true
+          self.silhouettes = figurePart(figure.silhouettes)
         }
         if (Object.hasOwn(figure, 'occlusion')) {
-          self.occlusion = figure.occlusion === true
+          self.occlusion = figurePart(figure.occlusion)
         }
       },
     }))
@@ -639,6 +749,17 @@ function stateModelFactory() {
        */
       get tracksCompact() {
         return trackHeightOf(self) < NORMAL_TRACK_HEIGHT
+      },
+      /**
+       * #method
+       * The filter marks that draw on `structure`: those naming it, and those
+       * naming no structure
+       */
+      filterMarksOn(structure: unknown): readonly FilterMark[] {
+        const j = self.structures.findIndex(s => s === structure)
+        return (self.marks ?? [])
+          .filter(isFilterMark)
+          .filter(mark => drawsOn(mark, j))
       },
       /**
        * #getter
@@ -762,39 +883,46 @@ function stateModelFactory() {
                 confidence: !!s.structureConfidence,
               })),
             )
-            const narrowing = self.structures.flatMap(structure =>
-              structure.filterColumnResidues
+            const narrowing = self.structures.flatMap(structure => {
+              const table = structure.residueTable
+              return table
                 ? [
                     {
                       structure,
                       molstarStructures: structure.molstarStructures,
-                      chains: structure.chains,
                       filter: structure.filter,
-                      columns: structure.filterColumnResidues,
+                      table,
                     },
                   ]
-                : [],
-            )
+                : []
+            })
             if (molstarPluginContext && structures.length > 0) {
               const run = ++colorRun
               self.countPaint(1)
               colorQueue = colorQueue
                 .then(async () => {
-                  await drawOnlyColumnResidues({
+                  const keys = await drawOnlyTableResidues({
                     plugin: molstarPluginContext,
                     structures: narrowing.flatMap(
-                      ({ molstarStructures, chains, filter, columns }) =>
+                      ({ molstarStructures, filter, table }) =>
                         molstarStructures.map(molstarStructure => ({
                           molstarStructure,
-                          chains,
                           filter,
-                          columns,
+                          table,
                         })),
                     ),
                   })
                   const molstar = await loadMolstar()
                   for (const { structure, molstarStructures } of narrowing) {
                     if (isAlive(structure)) {
+                      structure.setFilterResidueKeys(
+                        new Map(
+                          molstarStructures.flatMap(m => {
+                            const passing = keys.get(m)
+                            return passing ? [[m, passing] as const] : []
+                          }),
+                        ),
+                      )
                       structure.setDrawnResidueIds(
                         drawnResidueIds(
                           molstarPluginContext,
@@ -850,9 +978,8 @@ function stateModelFactory() {
                 sites: s.alignmentDomainStatus?.placedSites,
                 color,
                 levels: s.alignmentDomainStatus?.domains?.color.domain,
-                chains: s.chains,
                 filter: s.filter,
-                columns: s.filterColumnResidues,
+                residueKeys: s.filterResidueKeys.get(molstarStructure),
               })),
             )
             if (plugin && structures.length > 0) {
@@ -875,9 +1002,8 @@ function stateModelFactory() {
               s.molstarStructures.map(molstarStructure => ({
                 molstarStructure,
                 marks: s.sessionHighlightMarks,
-                chains: s.chains,
                 filter: s.filter,
-                columns: s.filterColumnResidues,
+                residueKeys: s.filterResidueKeys.get(molstarStructure),
               })),
             )
             const seeded = self.structures.some(s => s.seededSelection)
@@ -956,11 +1082,13 @@ function stateModelFactory() {
           autorun(() => {
             const plugin = self.molstarPluginContext
             for (const s of self.structures) {
-              const { hidden, molstarStructures: structures } = s
+              const { show, molstarStructures: structures } = s
               if (plugin && structures.length > 0) {
-                setStructuresHidden({ plugin, structures, hidden }).catch(
-                  reportPluginFailure(self, plugin),
-                )
+                setStructuresHidden({
+                  plugin,
+                  structures,
+                  hidden: !show,
+                }).catch(reportPluginFailure(self, plugin))
               }
             }
           }),
@@ -1006,21 +1134,44 @@ function stateModelFactory() {
         )
 
         // The declared residue marks, on the structures that have loaded. An
-        // unloaded structure still syncs, so its notices clear with it
+        // unloaded structure still syncs, so its notices clear with it. A
+        // filter mark waits for the fields it reads on each structure
+        let marksRun = 0
         addDisposer(
           self,
           autorun(() => {
             const plugin = self.molstarPluginContext
             const marks = self.marks ?? []
-            const structures = self.structures.map(s => s.molstarStructures)
+            const structures = self.structures.map((s, j) => ({
+              molstarStructures: s.molstarStructures,
+              filter: s.filter,
+              tables: marks.map(mark =>
+                isFilterMark(mark) && drawsOn(mark, j)
+                  ? s.markTable(mark)
+                  : undefined,
+              ),
+            }))
+            const color = {
+              transform: self.transform,
+              presets: self.colorPresets,
+            }
             if (plugin && structures.length > 0) {
-              syncResidueMarks({ plugin, structures, marks })
-                .then(unmatched => {
+              const run = ++marksRun
+              countedPaint(self, () =>
+                syncResidueMarks({ plugin, structures, marks, color }),
+              )
+                .then(({ unmatched, notices, keys }) => {
                   reportFigureNotices(
                     self,
                     plugin,
                     'marks',
-                  )(unmatchedMarkNotices(unmatched, structures.length))
+                  )([
+                    ...unmatchedMarkNotices(unmatched, structures.length),
+                    ...notices,
+                  ])
+                  if (run === marksRun && isAlive(self)) {
+                    self.setMarkColorKeys(keys)
+                  }
                 })
                 .catch(reportPluginFailure(self, plugin))
             }
@@ -1038,7 +1189,10 @@ function stateModelFactory() {
             if (plugin) {
               loadMolstar()
                 .then(({ Color }) => {
-                  applyFigureStyle(plugin, Color, { silhouettes, occlusion })
+                  applyFigureStyle(plugin, Color, {
+                    silhouettes: partDrawn(silhouettes),
+                    occlusion: partDrawn(occlusion),
+                  })
                 })
                 .catch(reportPluginFailure(self, plugin))
             }
@@ -1083,6 +1237,13 @@ function stateModelFactory() {
           ...self.notices,
           ...[
             ...colorNotices(self.colorSetting, self.colorPresets),
+            ...self.droppedOnLoad,
+            ...thicknessNotices(self.marks, self.distances),
+            ...pairNotices({
+              structures: self.structures,
+              marks: self.marks,
+              transform: self.transform,
+            }),
             ...self.figureNotices.marks,
             ...self.figureNotices.distances,
           ].filter(n => !self.dismissedFigureNotices.includes(n)),
@@ -1197,9 +1358,7 @@ function stateModelFactory() {
         const exons = self.structures.find(
           s => s.transcriptExons,
         )?.transcriptExons
-        const shown = self.structures.filter(
-          s => s.loadedToMolstar && !s.hidden,
-        )
+        const shown = self.structures.filter(s => s.loadedToMolstar && s.show)
         return painted?.kind === 'field'
           ? colorKeyOf(painted, {
               noValue:

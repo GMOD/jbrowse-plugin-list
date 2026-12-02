@@ -1,9 +1,13 @@
 import loadMolstar from './loadMolstar'
-import { encodedColor, encodedThickness } from './markEncoding'
+import {
+  encodedColor,
+  encodedThickness,
+  storedLineEncoding,
+} from './markEncoding'
 import { parseSite, siteExpression } from './residueSpec'
 import { serialPerPlugin } from './serialPerPlugin'
 
-import type { LineEncoding } from './markEncoding'
+import type { LineEncoding, LineEncodingInput } from './markEncoding'
 import type * as MolstarExports from './molstarExports'
 import type { Site } from './residueSpec'
 import type {
@@ -30,6 +34,23 @@ export interface DistanceMeasurement {
   b: string
   structure?: number
   encoding?: LineEncoding
+}
+
+/** A distance as written, a bare number `strokeWidth` included. */
+export interface DistanceMeasurementInput extends Omit<
+  DistanceMeasurement,
+  'encoding'
+> {
+  encoding?: LineEncodingInput
+}
+
+export function storedDistance({
+  encoding,
+  ...rest
+}: DistanceMeasurementInput): DistanceMeasurement {
+  return encoding === undefined
+    ? rest
+    : { ...rest, encoding: storedLineEncoding(encoding) }
 }
 
 export interface MeasurementResult {

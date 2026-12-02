@@ -3,7 +3,6 @@ import {
   presetOf,
   withPreset,
 } from '../../vendor/jbrowse-color/colorScale'
-import { COLOR_SCHEMES } from '../../vendor/jbrowse-color/colorSchemes'
 import { featureFilterLabel } from '../featureFields'
 import {
   NO_VALUE_CSS,
@@ -11,6 +10,7 @@ import {
   ordinalPaint,
   rampEnds,
   rampKeyColors,
+  rampSchemeOf,
   thresholdPaint,
 } from './paint'
 import {
@@ -18,6 +18,7 @@ import {
   PROTEIN_FIELDS,
   PROTEIN_FIELD_PRESETS,
   isProteinField,
+  presetsUnderScheme,
 } from './presets'
 import {
   DEFAULT_VALUES_COLUMN,
@@ -146,15 +147,11 @@ export type ResolvedColor =
       field: string
       paint: ScalePaint
       title: string
-      missingLabel?: string
+      invalidLabel?: string
     }
 
 function strings(list: readonly unknown[] | undefined) {
   return (list ?? []).filter(entry => typeof entry === 'string')
-}
-
-function schemeOf(scheme: string | undefined) {
-  return COLOR_SCHEMES.find(name => name === scheme)
 }
 
 function rampScaleOf(type: string) {
@@ -171,7 +168,7 @@ function scalePaint(
   const scale = color.scale ?? {}
   const ramp = {
     range: strings(scale.range),
-    scheme: schemeOf(scale.scheme),
+    scheme: rampSchemeOf(scale.scheme),
     reverse: scale.reverse,
   }
   const names = strings(scale.names)
@@ -190,6 +187,8 @@ function scalePaint(
     ? ordinalPaint(observed, {
         domain,
         range: ramp.range,
+        scheme: scale.scheme,
+        reverse: scale.reverse,
         names,
         unknown: scale.unknown,
         missing: preset.missing,
@@ -219,10 +218,11 @@ function scalePaint(
 /** Undefined while the color names no field and no value: Mol*'s own. */
 export function resolvedColor(
   setting: ColorSetting,
-  presets: FieldPresets,
+  fieldPresets: FieldPresets,
   values: FieldValues = {},
 ): ResolvedColor | undefined {
   const written = setting.encoding.color
+  const presets = presetsUnderScheme(written, fieldPresets)
   const field = written?.field
   const color = written && field ? withPreset(written, presets) : written
   const type = color?.scale?.type ?? fieldScaleOf(presets, field ?? '')
@@ -242,7 +242,7 @@ export function resolvedColor(
           color.legend?.title ??
           preset.legend?.title ??
           (isProteinField(field) ? PROTEIN_FIELDS[field] : field),
-        missingLabel: color.legend?.missingLabel,
+        invalidLabel: color.legend?.invalid,
       }
     : color?.value
       ? { kind: 'value', color: hexOf(color.value) }
@@ -336,7 +336,7 @@ function tableKey(
 }
 
 export function colorKeyOf(
-  { paint, title, missingLabel }: Extract<ResolvedColor, { kind: 'field' }>,
+  { paint, title, invalidLabel }: Extract<ResolvedColor, { kind: 'field' }>,
   {
     noValue = false,
     groupLabel,
@@ -348,7 +348,7 @@ export function colorKeyOf(
   const noValueEntry =
     noValue || paint.invalid
       ? {
-          label: missingLabel ?? '(no value)',
+          label: invalidLabel ?? '(no value)',
           color: paint.invalid ?? NO_VALUE_CSS,
         }
       : undefined

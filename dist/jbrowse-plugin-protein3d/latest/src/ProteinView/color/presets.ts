@@ -1,4 +1,9 @@
-import type { FieldPresets } from '../../vendor/jbrowse-color/colorScale'
+import { presetOf } from '../../vendor/jbrowse-color/colorScale'
+
+import type {
+  ColorSlots,
+  FieldPresets,
+} from '../../vendor/jbrowse-color/colorScale'
 
 /**
  * Mol*'s residue-name, secondary-structure and molecule-type colors and
@@ -73,7 +78,7 @@ export const MOLSTAR_DEFAULT_MOLECULE_TYPE_COLOR = '#ffff99'
 
 export const PLDDT_COLORS = ['#ff7d45', '#ffdb13', '#65cbf3', '#0053d6']
 
-const MOLECULE_TYPE_DOMAIN = [
+export const MOLECULE_TYPE_DOMAIN = [
   ...Object.keys(MOLSTAR_MOLECULE_TYPE_COLORS),
   'lipid',
   'other',
@@ -107,6 +112,13 @@ export const FIELD_ENDS: Partial<
 
 export function isProteinField(field: unknown): field is ProteinField {
   return typeof field === 'string' && Object.hasOwn(PROTEIN_FIELDS, field)
+}
+
+/** The fields the color reads off the residues itself: the menu's, the
+ * author residue number and the transcript position, which a launch or a
+ * session names. */
+export function isColorField(field: unknown) {
+  return isProteinField(field) || field === 'residue' || field === 'position'
 }
 
 /**
@@ -216,4 +228,28 @@ export const PROTEIN_FIELD_PRESETS = {
     legend: { title: 'Domains from the alignment' },
   },
   exon: { scale: { type: 'ordinal' }, legend: { title: 'Exon' } },
+  residue: { scale: { type: 'linear' }, legend: { title: 'Residue number' } },
+  position: {
+    scale: { type: 'linear' },
+    legend: { title: 'Transcript position' },
+  },
 } as const satisfies FieldPresets & Record<ProteinField, unknown>
+
+/**
+ * `presets` with the color's field's preset `range` left out where the color
+ * writes a `scheme` and no `range`: the scheme the reader asked for wins over
+ * the preset's default colors, as a written `range` would.
+ */
+export function presetsUnderScheme(
+  color: ColorSlots | undefined,
+  presets: FieldPresets,
+): FieldPresets {
+  const field = color?.field ?? ''
+  const preset = presetOf(presets, field)
+  const { range, ...scale } = preset.scale
+  return range?.length &&
+    color?.scale?.scheme !== undefined &&
+    !color.scale.range?.length
+    ? { ...presets, [field]: { ...preset, scale } }
+    : presets
+}

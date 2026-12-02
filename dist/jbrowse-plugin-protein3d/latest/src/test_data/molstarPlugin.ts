@@ -1,3 +1,4 @@
+import { liftChains } from '../ProteinView/residueFilter'
 import { loadStructure } from '../ProteinView/structurePipeline'
 import { caOnlyMmcif } from './molstarStructure'
 import { POCKET_MMCIF, shiftedPocket } from './pocketStructure'
@@ -15,7 +16,8 @@ export async function loadCaOnly(
     models?: number
     assemblies?: TestAssembly[]
     assembly?: string
-    /** the author chains drawn, as a spec's `chains` */
+    /** the author chains drawn, as a spec's `chains`, which lifts to a
+     * `chain` predicate in front of `filter` */
     drawChains?: string[]
     filter?: StructureFilter
   },
@@ -24,8 +26,8 @@ export async function loadCaOnly(
     plugin,
     data: caOnlyMmcif(chains, options),
     assembly: options?.assembly,
-    chains: options?.drawChains,
-    filter: options?.filter,
+    filter: liftChains({ chains: options?.drawChains, filter: options?.filter })
+      .filter,
   })
 }
 

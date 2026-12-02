@@ -14,6 +14,45 @@ export interface ResidueValuesStatus {
 }
 
 /**
+ * Each residue of the mapped entity the alignment places on the transcript's
+ * protein, valued by its 1-based position there, the position a `values`
+ * lookup keys its rows by, placed through the same map. Waits, with no
+ * message, for the alignment, unless `alignmentFailure` says it will not come.
+ */
+export function transcriptPositionStatus({
+  alignmentFailure,
+  entity,
+  mapper,
+}: {
+  alignmentFailure?: string
+  entity: { entityId: string; seqIds: readonly number[] } | undefined
+  mapper: CoordinateMapper | undefined
+}): ResidueValuesStatus {
+  const placed =
+    entity && mapper
+      ? placeValues(
+          new Map(
+            Object.keys(mapper.maps.transcriptSeqToStructureSeqPosition).map(
+              key => [Number(key), Number(key) + 1],
+            ),
+          ),
+          pos => mapper.transcriptToStructure(transcriptPos(pos)),
+          entity,
+        )
+      : undefined
+  return !placed
+    ? alignmentFailure === undefined
+      ? {}
+      : { message: alignmentFailure }
+    : placed.byLabelSeqId.size > 0
+      ? { placed }
+      : {
+          message:
+            "The alignment places none of this structure's residues on the transcript",
+        }
+}
+
+/**
  * The values a session gives by residue, counted on the transcript's protein,
  * placed on the mapped entity through the structure's alignment to that
  * transcript, each residue the session gives none taking `fallback`. Waits,

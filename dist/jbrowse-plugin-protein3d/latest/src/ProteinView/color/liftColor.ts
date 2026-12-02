@@ -136,21 +136,99 @@ function settingsOf(input: unknown): {
           : {}
 }
 
+function predicateFields(filter: unknown) {
+  return Array.isArray(filter)
+    ? filter.flatMap(p => (isRecord(p) ? [p.field] : []))
+    : []
+}
+
 /**
- * A color field that named a source, `alphaMissense` or
- * `clinvarPathogenicCount`, as the lookup step it stands for, when no step
- * gives a column of that name: the color then reads the step's column.
+ * The fields a view's structure filters and marks read besides its color: each
+ * predicate's, and each mark color's.
  */
-function withSourceStep(settings: { encoding?: unknown; transform?: unknown }) {
+export function fieldsRead({
+  structures,
+  marks,
+}: {
+  structures?: unknown
+  marks?: unknown
+}) {
+  return [
+    ...(Array.isArray(structures)
+      ? structures.flatMap(s => (isRecord(s) ? predicateFields(s.filter) : []))
+      : []),
+    ...(Array.isArray(marks)
+      ? marks.flatMap(mark =>
+          isRecord(mark)
+            ? [
+                ...predicateFields(mark.filter),
+                ...(isRecord(mark.encoding) && isRecord(mark.encoding.color)
+                  ? [mark.encoding.color.field]
+                  : []),
+              ]
+            : [],
+        )
+      : []),
+  ]
+}
+
+/**
+ * Each field that named a source, `alphaMissense` or `clinvarPathogenicCount`,
+ * the color's first and then each one `read` lists, as the lookup step it
+ * stands for, when no step gives a column of that name: the color, a filter
+ * and a mark then read the step's column.
+ */
+function withSourceSteps(
+  settings: { encoding?: unknown; transform?: unknown },
+  read: readonly unknown[],
+) {
   const { encoding, transform = [] } = settings
   const field =
     isRecord(encoding) && isRecord(encoding.color)
       ? encoding.color.field
       : undefined
-  return isSourceColor(field) &&
-    Array.isArray(transform) &&
-    !columnNamesOf(transform).includes(field)
-    ? { encoding, transform: [...transform, SOURCE_COLORS[field].step] }
+  const missing = [...new Set([field, ...read])]
+    .filter(isSourceColor)
+    .filter(source => !columnNamesOf(transform).includes(source))
+  return missing.length > 0 && Array.isArray(transform)
+    ? {
+        encoding,
+        transform: [
+          ...transform,
+          ...missing.map(source => SOURCE_COLORS[source].step),
+        ],
+      }
+    : settings
+}
+
+function withInvalid({ missingLabel, ...legend }: Record<string, unknown>) {
+  return { ...legend, invalid: missingLabel }
+}
+
+/**
+ * A field color's 2.x `legend.missingLabel` as `legend.invalid`, the key's
+ * name for the residues `scale.invalid` colors. One written beside an
+ * `invalid` stays for the check to refuse by name.
+ */
+export function liftedLegend(color: unknown) {
+  return isRecord(color) &&
+    isRecord(color.legend) &&
+    Object.hasOwn(color.legend, 'missingLabel') &&
+    !Object.hasOwn(color.legend, 'invalid')
+    ? { ...color, legend: withInvalid(color.legend) }
+    : color
+}
+
+function withLiftedLegend(settings: {
+  encoding?: unknown
+  transform?: unknown
+}) {
+  const { encoding } = settings
+  return isRecord(encoding) && encoding.color !== undefined
+    ? {
+        ...settings,
+        encoding: { ...encoding, color: liftedLegend(encoding.color) },
+      }
     : settings
 }
 
@@ -158,10 +236,11 @@ function withSourceStep(settings: { encoding?: unknown; transform?: unknown }) {
  * The one reader of older spellings. Takes the settings, `{ encoding,
  * transform }` or a flat `color` or `colorScheme`, or a color alone: a bare
  * channel, which holds a `value` or a `scale` object, or a flat color. A
- * field that named a source becomes a lookup of it (`withSourceStep`).
+ * field that named a source becomes a lookup of it (`withSourceSteps`), the
+ * color's and each one `read` lists, which a filter or a mark reads.
  */
-export function liftColor(input: unknown) {
-  return withSourceStep(settingsOf(input))
+export function liftColor(input: unknown, read: readonly unknown[] = []) {
+  return withSourceSteps(withLiftedLegend(settingsOf(input)), read)
 }
 
 /**
@@ -169,8 +248,11 @@ export function liftColor(input: unknown) {
  * lookup steps stay when they read on their own, since a structure's filter
  * may test their columns.
  */
-export function storedColorSetting(snapshot: unknown) {
-  const lifted = liftColor(snapshot)
+export function storedColorSetting(
+  snapshot: unknown,
+  read: readonly unknown[] = [],
+) {
+  const lifted = liftColor(snapshot, read)
   return settingRefusals(lifted).length === 0
     ? checkedColorSetting(lifted)
     : settingRefusals({ transform: lifted.transform }).length === 0
