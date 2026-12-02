@@ -1,6 +1,19 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import stateModelFactory from '../MsaViewPanel/model';
 import LaunchMsaViewExtensionPointF from './index';
-async function launch(args) {
+vi.mock('@jbrowse/core/util', async (importOriginal) => ({
+    ...(await importOriginal()),
+    getSession: () => ({ views: [], hovered: undefined }),
+}));
+vi.mock('../MsaViewPanel/msaDataStore', () => ({
+    cleanupOldData: vi.fn(async () => { }),
+    generateDataStoreId: vi.fn(),
+    retrieveMsaData: vi.fn(),
+    storeMsaData: vi.fn(async () => true),
+}));
+async function launch(args, create = () => ({
+    id: 'view-1',
+})) {
     let run;
     LaunchMsaViewExtensionPointF({
         addToExtensionPoint(_name, cb) {
@@ -11,11 +24,20 @@ async function launch(args) {
     const session = {
         async launchView(_type, snapshot) {
             added.push(snapshot);
-            return { id: 'view-1' };
+            return create(snapshot);
         },
     };
     await run({ session, ...args });
     return added[0];
+}
+async function launchedView(args) {
+    const views = [];
+    await launch(args, snapshot => {
+        const view = stateModelFactory().create({ ...snapshot, type: 'MsaView' });
+        views.push(view);
+        return view;
+    });
+    return views[0];
 }
 test('inline data carries no init, which the panel would read as a launch in flight', async () => {
     const snapshot = await launch({ data: { msa: '>a\nMEEP' } });
@@ -119,9 +141,63 @@ test('highlights, region and column tracks expand onto the query row', async () 
         {
             id: 'clinvar',
             name: 'ClinVar',
-            kind: 'bar',
+            mark: 'bar',
             row: 'Human',
             values: [0, 0, 2, 1],
         },
+    ]);
+});
+const msa = '>Human\nMEEPQSDPSV\n>Mouse\nMEE-QSDPSV\n';
+test('a launch in the 12.0 spellings, naming plugin keys, opens with no notice', async () => {
+    const view = await launchedView({
+        data: { msa },
+        query: 'Human',
+        displayName: 'p53',
+        connectedViewId: 'lgv1',
+        querySeqOffset: 3,
+        domainsOnGenome: true,
+        zoomToBaseLevel: true,
+        embeddedMode: false,
+        placement: 'stack',
+        allowedGappyness: 80,
+        highlights: [3],
+        residues: {
+            encoding: { fill: { scale: { scheme: 'percent_identity_dynamic' } } },
+        },
+        nodes: { show: false },
+        labels: { align: 'right' },
+        branches: { lengths: false },
+        tracks: { conservation: { show: false } },
+    });
+    expect(view.labelsAlign).toBe('right');
+    expect(view.nodesShown).toBe(false);
+    expect(view.branchLengths).toBe(false);
+    expect(view.notices).toEqual([]);
+});
+test('an 11.x-spelled launch opens as before and notes each 11.x key', async () => {
+    const view = await launchedView({
+        data: { msa },
+        residueColor: { scale: { scheme: 'percent_identity_dynamic' } },
+        drawNodeBubbles: false,
+        labelsAlignRight: true,
+        showBranchLen: false,
+    });
+    expect(view.residues).toEqual({
+        encoding: { fill: { scale: { scheme: 'percent_identity_dynamic' } } },
+    });
+    expect(view.labelsAlign).toBe('right');
+    expect(view.nodesShown).toBe(false);
+    expect(view.branchLengths).toBe(false);
+    expect(view.notices).toEqual([
+        'residueColor',
+        'drawNodeBubbles',
+        'labelsAlignRight',
+        'showBranchLen',
+    ].map(key => `${key} is react-msaview 11's spelling, which the view read as its 12.0 one; docs/launching.md lists the 12.0 parameters`));
+});
+test('a launch key nothing reads is a notice', async () => {
+    const view = await launchedView({ data: { msa }, colourScheme: 'clustal' });
+    expect(view.notices).toEqual([
+        'colourScheme is no property of the view, so nothing reads it',
     ]);
 });

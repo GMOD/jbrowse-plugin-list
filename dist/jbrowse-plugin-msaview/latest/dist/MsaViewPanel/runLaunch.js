@@ -13,7 +13,7 @@ import { isAbortError } from '../utils/fetch';
  * A search asking for 1000 hits clears that cap on its own.
  */
 function buildTree(self) {
-    if (self.rows.length < 2) {
+    if (self.rowSequences.length < 2) {
         return;
     }
     try {

@@ -1,3 +1,4 @@
+import { isMsaView } from '../MsaViewPanel/isMsaView';
 import { launchMsaView } from '../utils/launchMsaView';
 /**
  * `msa` and `tree` onto the plugin's own sources, so a url still goes through
@@ -15,7 +16,7 @@ function withLongSources({ msa, tree, ...args }) {
         : args.data;
     return {
         ...args,
-        data: data,
+        data,
         ...(msa && !inlineMsa ? { msaFileLocation: { uri: msa } } : {}),
         ...(tree && !inlineTree ? { treeFileLocation: { uri: tree } } : {}),
         querySeqName: args.querySeqName ?? args.query,
@@ -49,8 +50,9 @@ export default function LaunchMsaViewExtensionPointF(pluginManager) {
             querySeqName,
         };
         const { expandSpec } = await import('react-msaview');
-        await launchMsaView(session, {
-            ...expandSpec({ ...rest, query }),
+        const spec = expandSpec({ ...rest, query });
+        const view = await launchMsaView(session, {
+            ...spec,
             ...(searchParams ? { blastParams: searchParams } : {}),
             data,
             ...(treeFileLocation
@@ -63,6 +65,14 @@ export default function LaunchMsaViewExtensionPointF(pluginManager) {
                 : {}),
             ...(Object.values(init).some(v => v !== undefined) ? { init } : {}),
         });
+        if (isMsaView(view) && view.snapshotInput) {
+            const read = new Set(view.snapshotInput.keys);
+            for (const [key, value] of Object.entries(spec)) {
+                if (key !== 'placement' && value !== undefined && !read.has(key)) {
+                    view.addWarning(`${key} is react-msaview 11's spelling, which the view read as its 12.0 one; docs/launching.md lists the 12.0 parameters`);
+                }
+            }
+        }
         return args;
     });
 }

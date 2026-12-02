@@ -1,3 +1,4 @@
+import { isMsaView } from '../MsaViewPanel/isMsaView'
 import { launchMsaView } from '../utils/launchMsaView'
 
 import type { BlastParams, OrthologParams } from '../MsaViewPanel/model'
@@ -5,14 +6,20 @@ import type { MsaViewPlacement } from '../utils/workspaces'
 import type PluginManager from '@jbrowse/core/PluginManager'
 import type { AbstractSessionModel } from '@jbrowse/core/util'
 import type {
+  Branches,
   Clade,
   ColumnTrackShorthand,
-  Encoding,
+  FacetSpec,
+  FeatureEncodingSpec,
   HighlightShorthand,
+  Labels,
+  Nodes,
+  Overview,
   RegionShorthand,
-  ResidueColor,
   ResidueMapping,
+  Residues,
   RowPanelSpec,
+  Rows,
 } from 'react-msaview'
 
 interface LaunchMsaViewArgs {
@@ -46,14 +53,15 @@ interface LaunchMsaViewArgs {
    */
   domainsOnGenome?: boolean
   displayName?: string
-  residueColor?: ResidueColor
+  residues?: Residues
   colWidth?: number
   rowHeight?: number
   treeAreaWidth?: number
   treeWidth?: number
-  drawNodeBubbles?: boolean
-  labelsAlignRight?: boolean
-  showBranchLen?: boolean
+  nodes?: Nodes
+  labels?: Labels
+  branches?: Branches
+  overview?: Overview
   querySeqName?: string
   /**
    * Transcript residues before the query row's first residue, for a row that
@@ -83,11 +91,13 @@ interface LaunchMsaViewArgs {
    * docs/layers.md. A bare `{ uri }` is enough for the two filehandles.
    */
   clades?: Clade[]
-  encodings?: Encoding[]
+  encoding?: FeatureEncodingSpec
+  rows?: Rows
+  facet?: FacetSpec
   rowPanels?: RowPanelSpec[]
   relativeTo?: string
   residueMappings?: ResidueMapping[]
-  trackHeights?: Record<string, number>
+  tracks?: Record<string, { show?: boolean; height?: number }>
   turnedOffFeatures?: Record<string, boolean>
   gffFilehandle?: { uri: string }
   treeMetadataFilehandle?: { uri: string }
@@ -153,7 +163,7 @@ function withLongSources({ msa, tree, ...args }: LaunchMsaViewArgs) {
       : args.data
   return {
     ...args,
-    data: data as LaunchMsaViewArgs['data'],
+    data,
     ...(msa && !inlineMsa ? { msaFileLocation: { uri: msa } } : {}),
     ...(tree && !inlineTree ? { treeFileLocation: { uri: tree } } : {}),
     querySeqName: args.querySeqName ?? args.query,
@@ -209,8 +219,9 @@ export default function LaunchMsaViewExtensionPointF(
         querySeqName,
       }
       const { expandSpec } = await import('react-msaview')
-      await launchMsaView(session, {
-        ...expandSpec({ ...rest, query }),
+      const spec = expandSpec({ ...rest, query })
+      const view = await launchMsaView(session, {
+        ...spec,
         ...(searchParams ? { blastParams: searchParams } : {}),
         data,
         ...(treeFileLocation
@@ -223,6 +234,16 @@ export default function LaunchMsaViewExtensionPointF(
           : {}),
         ...(Object.values(init).some(v => v !== undefined) ? { init } : {}),
       })
+      if (isMsaView(view) && view.snapshotInput) {
+        const read = new Set(view.snapshotInput.keys)
+        for (const [key, value] of Object.entries(spec)) {
+          if (key !== 'placement' && value !== undefined && !read.has(key)) {
+            view.addWarning(
+              `${key} is react-msaview 11's spelling, which the view read as its 12.0 one; docs/launching.md lists the 12.0 parameters`,
+            )
+          }
+        }
+      }
 
       return args
     },

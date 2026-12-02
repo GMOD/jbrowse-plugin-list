@@ -3,7 +3,6 @@ import { getSession } from '@jbrowse/core/util';
 import { launchMsaView } from '../../utils/launchMsaView';
 /** how a view whose alignment the plugin builds opens */
 export const builtAlignmentLook = {
-    drawNodeBubbles: true,
     colWidth: 10,
     rowHeight: 12,
 };

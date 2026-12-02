@@ -189,8 +189,8 @@ export function abortDomainLoad(self) {
     domainLoads.delete(self);
 }
 export function autoLoadProteinDomains(self) {
-    const { rows, domainsRequested, annotations, rowData } = self;
-    if (rows.length > 0 &&
+    const { rowSequences, domainsRequested, annotations, rowData } = self;
+    if (rowSequences.length > 0 &&
         annotations.length === 0 &&
         !domainsRequested &&
         Object.values(rowData).some(row => row?.Accession)) {

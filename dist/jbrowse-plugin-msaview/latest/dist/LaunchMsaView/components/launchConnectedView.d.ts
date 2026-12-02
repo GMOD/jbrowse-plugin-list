@@ -3,7 +3,6 @@ import type { Feature } from '@jbrowse/core/util';
 import type { LinearGenomeViewModel } from '@jbrowse/plugin-linear-genome-view';
 /** how a view whose alignment the plugin builds opens */
 export declare const builtAlignmentLook: {
-    drawNodeBubbles: boolean;
     colWidth: number;
     rowHeight: number;
 };
