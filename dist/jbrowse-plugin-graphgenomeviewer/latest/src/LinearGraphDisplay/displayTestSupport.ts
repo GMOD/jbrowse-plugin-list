@@ -1079,3 +1079,16 @@ export function crossesEdge(
       }),
   )
 }
+
+// Where a track draws, and whether framing it by the cut instead moves it
+export function frameMakesNoDifference(pane: LinearGraphDisplayModel) {
+  const asView = placement(pane)
+  pane.setFrame('cut')
+  const asCut = placement(pane)
+  pane.setFrame('view')
+  return (
+    asView.scale === asCut.scale &&
+    asView.translateX === asCut.translateX &&
+    asView.translateY === asCut.translateY
+  )
+}

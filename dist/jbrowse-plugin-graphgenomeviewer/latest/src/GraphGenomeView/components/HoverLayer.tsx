@@ -38,7 +38,11 @@ export default observer(function HoverLayer({
     <canvas
       ref={setCanvas}
       data-testid="graph-hover-layer"
-      style={{ ...hoverLayerStyle, clipPath: model.drawingClip }}
+      style={{
+        ...hoverLayerStyle,
+        clipPath: model.drawingClip,
+        maskImage: model.drawingMask,
+      }}
     />
   )
 })

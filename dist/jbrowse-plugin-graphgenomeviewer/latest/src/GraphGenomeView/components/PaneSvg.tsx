@@ -23,6 +23,7 @@ import {
   swatchWidth,
   walkKeyRow,
 } from '../legendSections'
+import { PANE_RULE_CSS } from '../pane/paneBase'
 
 import type { LegendRow } from '../legendSections'
 import type { GraphPaneModel } from '../model'
@@ -216,7 +217,10 @@ function Keys({
   const boxWidth =
     rows.reduce((max, r) => Math.max(max, r.width), -Infinity) + pad * 2
   const boxHeight = rows.reduce((sum, r) => sum + r.height, 0) + pad
-  const left = model.paneWidth - LEGEND_INSET_PX - boxWidth + pad
+  const left =
+    (model.showsKeyRule
+      ? model.drawingWidth + LEGEND_INSET_PX
+      : model.paneWidth - LEGEND_INSET_PX - boxWidth) + pad
   const top = LEGEND_INSET_PX + model.referenceStripZonePx
   const placed: { row: KeyRow; y: number }[] = []
   let y = top + pad / 2 + pitch / 2 + 4
@@ -414,13 +418,15 @@ export default function PaneSvg({
   const tubeMap = !!model.layoutResult?.tubeMap
   const opts = { rasterizeLayers: rasterize }
   const clipId = `${idPrefix}-drawing-clip`
-  const clipped = model.drawingClip !== undefined
+  const clipped = model.followsWindow
+  const clipWidth = model.showsKeyRule ? model.drawingWidth : width
+  const clipTop = model.drawingCut?.top ?? 0
   return (
     <g data-testid="graph-pane-svg">
       {clipped ? (
         <defs>
           <clipPath id={clipId}>
-            <rect width={model.drawingWidth} height={height} />
+            <rect width={clipWidth} height={height - clipTop} y={clipTop} />
           </clipPath>
         </defs>
       ) : null}
@@ -458,6 +464,15 @@ export default function PaneSvg({
           </>
         )}
       </g>
+      {model.showsKeyRule ? (
+        <line
+          data-testid="graph-key-rule"
+          x1={clipWidth + 0.5}
+          x2={clipWidth + 0.5}
+          y2={height}
+          stroke={PANE_RULE_CSS}
+        />
+      ) : null}
       {model.referenceStripShown ? (
         <PaintLayer
           width={width}

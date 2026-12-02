@@ -42,8 +42,11 @@ test('a force drawing is placed by its window alone: a pan only slides it, a zoo
   expect(pane.scale / scale).toBeCloseTo(2, 1)
 })
 
-test('a held cut is never refitted to a view it does not cover: a jump far along slides it away with the ruler until the new cut lands, and a jump to another sequence shows none of it', async () => {
-  const { view, pane, holdCuts } = await forceGraph({ paths: true })
+test('framed by the whole cut, a held cut is never refitted to a view it does not cover: a jump far along slides it away with the ruler until the new cut lands, and a jump to another sequence shows none of it', async () => {
+  const { view, pane, holdCuts } = await forceGraph({
+    paths: true,
+    display: { frame: 'cut' },
+  })
   const { scale, translateY } = pane
   const { left, right } = pane.fitPads
   const usable = pane.drawingWidth - left - right
@@ -144,6 +147,7 @@ test('a force track saved after a pan inside its held cut reopens on the same cu
   expect(reopened.cutFoldBelowBp).toBe(pane.cutFoldBelowBp)
   expect(subgraphCalls(env)).toEqual(subgraphCalls(panned))
   expect(reopened.nodePositions).toEqual(pane.nodePositions)
+  expect(reopened.framesView).toBe(true)
   expect(reopened.scale).toBeCloseTo(pane.scale, 9)
   expect(reopened.translateX).toBeCloseTo(pane.translateX, 6)
   expect(reopened.translateY).toBeCloseTo(pane.translateY, 6)

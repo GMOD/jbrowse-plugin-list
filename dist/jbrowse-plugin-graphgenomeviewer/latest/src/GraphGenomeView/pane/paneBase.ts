@@ -46,6 +46,7 @@ export const MIN_CANVAS_HEIGHT = 160
 // labels and the gene ink are near-black.
 export const PAPER: [number, number, number, number] = [1, 1, 1, 1]
 export const PAPER_CSS = 'rgb(255, 255, 255)'
+export const PANE_RULE_CSS = '#b3b3b3'
 // The thinnest a fit draws a tube map's tubes
 export const MIN_FIT_TUBE_PX = 5
 

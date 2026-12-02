@@ -115,7 +115,7 @@ export const GraphPane = withLaunchActions
   .views(self => ({
     get liveKeyView() {
       return keyedView(self, self.axisScale, {
-        paneWidth: self.drawingClip ? self.drawingWidth : self.paneWidth,
+        paneWidth: self.showsKeyRule ? self.drawingWidth : self.paneWidth,
         canvasHeight: self.canvasHeight,
         referenceStripZonePx: self.referenceStripZonePx,
       })
@@ -262,21 +262,26 @@ export const GraphPane = withLaunchActions
   }))
   // The labels, placed once the frame is settled (labelFrameSettled). Under
   // a key in a band above the drawing they keep out of that band, where
-  // bandage-core would keep them out of a column the key does not take.
+  // bandage-core would keep them out of a column the key does not take. A
+  // drawing cut at the key's column places them inside the cut, so none is
+  // cut by the rule.
   .views(self => ({
     get overlayLabels() {
       const band = self.keyBandTop
+      const cut = self.showsKeyRule
       return self.labelFrameSettled
         ? layoutLabels(
-            band === undefined
+            band === undefined && !cut
               ? self
               : new Proxy(self, {
                   get: (model, key): unknown =>
                     key === 'legendSize'
                       ? NO_LEGEND
-                      : key === 'referenceStripZonePx'
-                        ? band - FIT_PADDING
-                        : Reflect.get(model, key),
+                      : key === 'paneWidth' && cut
+                        ? model.drawingWidth
+                        : key === 'referenceStripZonePx' && band !== undefined
+                          ? band - FIT_PADDING
+                          : Reflect.get(model, key),
                 }),
           )
         : NO_LABELS

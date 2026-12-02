@@ -7,6 +7,7 @@ import { trackHeightConfigSchemaFields } from '@jbrowse/display-kit/trackHeightC
 
 import { graphFacetConfigSchema } from './graphFacetConfigSchema'
 import { DEFAULT_EXTENT, EXTENT_VALUES } from '../GraphGenomeView/extent'
+import { DEFAULT_FRAME, FRAME_VALUES } from '../GraphGenomeView/frame'
 import { HOVER_HIGHLIGHT_VALUES } from '../GraphGenomeView/hoverHighlight'
 import {
   DEFAULT_KEY_PLACEMENT,
@@ -209,13 +210,30 @@ export function configSchemaFactory() {
         model: lenientSlotEnum(EXTENT_VALUES, DEFAULT_EXTENT),
         defaultValue: DEFAULT_EXTENT,
       },
+      /**
+       * #slot
+       * what a force drawing sized `fit` is scaled to. `view`: the reference
+       * in view, and every variant and link whose place on the reference
+       * touches the view, fit the track whole, together with some of the
+       * graph on either side of the view, more of it the nearer it lies; the
+       * scale changes smoothly as the view pans and zooms, and the rest runs
+       * on past the track's edges. `cut`: the whole stretch fetched around
+       * the view fits the track's height, at one scale while the view pans
+       * inside it. Tracks sized `fixed` or `grow`, facet panels, a reversed
+       * region and a view of several regions always draw as `cut`
+       */
+      frame: {
+        type: 'stringEnum',
+        model: lenientSlotEnum(FRAME_VALUES, DEFAULT_FRAME),
+        defaultValue: DEFAULT_FRAME,
+      },
       ...trackHeightConfigSchemaFields({
         defaultHeight: 520,
         height: 'the height of the track the graph is drawn in',
       }),
       ...heightModeConfigSchemaFields({
         heightMode:
-          "how a force drawing the view's window places meets the track's height: `fit` shrinks the cut to the track's height, less what hangs off the reference by one end, which may run past the top or bottom with a mark where it does; `grow` does the same into `growMaxHeight` and grows the track to hold it; `fixed` shrinks only the reference the window shows to the track's height, holds it whole and marks where what hangs off it runs past the top or bottom",
+          "how a force drawing the view's window places meets the track's height: `fit` scales the graph to the track as `frame` says, and what hangs off the reference by one end may run past the top or bottom; `grow` fits the whole stretch fetched around the view into `growMaxHeight` and grows the track to hold it; `fixed` scales only the reference the window shows to the track's height and holds it whole, and the rest may run past the track's edges",
         growMaxHeight: 'the tallest `grow` makes the track, in px',
         defaultHeightMode: DEFAULT_TRACK_FIT,
       }),

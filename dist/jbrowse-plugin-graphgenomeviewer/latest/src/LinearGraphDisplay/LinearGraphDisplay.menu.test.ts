@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 
 import { nodeInk } from '@jbrowse/bandage-core/nodeWidths'
+import { REFERENCE_STRIP_PX } from '@jbrowse/bandage-core/referenceStrip'
 import { LAUNCH_LABEL } from '@jbrowse/core/ui'
 import { applyPatch, getType, onAction } from '@jbrowse/mobx-state-tree'
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch'
@@ -312,17 +313,22 @@ test("the linear view's SVG export draws the graph through the screen's transfor
   ).toContain('data-testid="graph-pane-svg"')
 })
 
-test('the SVG export clips a drawing placed by its window at the key column, as the screen does', async () => {
-  const { pane } = await forceGraph()
-  pane.setLegendSize({ width: 120, height: 40 })
-  const markup = renderToStaticMarkup(
-    (await pane.renderSvg()) as React.ReactElement,
-  )
-  const id = `graph-${pane.id}-drawing-clip`
-  expect(markup).toContain(
-    `<clipPath id="${id}"><rect width="${pane.drawingWidth}"`,
-  )
-  expect(markup).toContain(`clip-path="url(#${id})"`)
+test("the linear view's SVG export cuts a drawing placed by its window at the key's column and draws the rule there, as the screen does", async () => {
+  for (const frame of ['view', 'cut']) {
+    const { pane } = await forceGraph({ display: { frame } })
+    pane.setLegendSize({ width: 120, height: 40 })
+    const markup = renderToStaticMarkup(
+      (await pane.renderSvg()) as React.ReactElement,
+    )
+    const id = `graph-${pane.id}-drawing-clip`
+    expect(markup).toContain(
+      `<clipPath id="${id}"><rect width="${pane.drawingWidth}" height="${pane.canvasHeight - REFERENCE_STRIP_PX}" y="${REFERENCE_STRIP_PX}"`,
+    )
+    expect(markup).toContain(`clip-path="url(#${id})"`)
+    expect(markup).toContain(
+      `data-testid="graph-key-rule" x1="${pane.drawingWidth + 0.5}"`,
+    )
+  }
 })
 
 test('the SVG export greys what lies outside an open bubble, as the screen does', async () => {

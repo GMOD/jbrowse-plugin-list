@@ -30,7 +30,10 @@ import {
   referenceReach,
   shownBounds,
 } from '@jbrowse/bandage-core/pipeline'
-import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
+import {
+  REFERENCE_STRIP_PX,
+  REFERENCE_STRIP_ZONE_PX,
+} from '@jbrowse/bandage-core/referenceStrip'
 import { buildGeometry } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { layoutGeometryInputs } from '@jbrowse/bandage-core/renderer/geometryInputs'
 import {
@@ -45,9 +48,11 @@ import {
   GENE_ROW_PX,
   tubeMapGeneRows,
 } from '@jbrowse/bandage-core/tubeMap/genes'
+import { baseEdgeCurves } from '@jbrowse/bandage-core/util/edgeCurves'
 import { contains, padded } from '@jbrowse/bandage-core/viewport'
 import { walkPosition } from '@jbrowse/bandage-core/walkKey'
 
+import { DEFAULT_FRAME } from '../frame'
 import { cutRuleOf, hostBlocks, hostWindow, paneWindow } from '../host'
 import { measureReadout } from '../readoutMeasure'
 import { sectionHeadersPx, sectionPlacement } from '../walkRowGroups'
@@ -64,11 +69,14 @@ import {
   paneViewportOf,
   sameAxis,
 } from './paneBase'
+import { frameLinks, frameParts, viewFrame } from './viewFrame'
 import { trackedDpr } from '../trackedDpr'
 import { positionsWithout } from '../viewWindow'
 
 import type { BuildView } from './paneBase'
+import type { FrameParts } from './viewFrame'
 import type { SubgraphRegion } from '../../GetSubgraph'
+import type { Frame } from '../frame'
 import type { FacetGrid, FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type {
   GeneGaps,
@@ -92,7 +100,80 @@ function heldLayoutOf(
     segments: drawnSegments(graph, layout),
     counted,
     reference: referenceSegments(profile),
+    parts: frameParts(graph, layout, profile, counted),
+    region,
+    // as it landed, since a morph then moves the positions in place
+    landed: structuredClone({
+      nodes: layout.nodePositions,
+      routes: layout.deletionRoutes,
+    }),
   }
+}
+
+const FRAME_SCALE_STEP = 1 / 64
+
+const steppedScale = (scale: number) =>
+  2 ** (Math.round(Math.log2(scale) / FRAME_SCALE_STEP) * FRAME_SCALE_STEP)
+
+interface FrameInputs {
+  parts: FrameParts
+  graph: Graph
+  landed: {
+    nodes: LayoutResult['nodePositions']
+    routes: LayoutResult['deletionRoutes']
+  }
+  deletions: Map<number, string[]> | undefined
+  stranded: boolean | undefined
+}
+
+// A held layout's frame parts with its links curved at one scale, for each
+// set of what the curves depend on: the whole stretch's scale pinned, and the
+// last few frame scales, so neither a pan nor a zoom within a step curves
+// anything again
+interface Curved {
+  pinned?: { scale: number; parts: FrameParts }
+  recent: Map<number, FrameParts>
+}
+const curvedParts = new WeakMap<FrameInputs, Curved>()
+const CURVED_KEPT = 4
+
+const curve = (inputs: FrameInputs, scale: number) =>
+  frameLinks(
+    inputs.parts,
+    baseEdgeCurves(
+      inputs.landed.nodes,
+      inputs.graph,
+      { scaleX: scale, scaleY: scale },
+      inputs.deletions,
+      0,
+      inputs.landed.routes,
+      inputs.stranded,
+    ),
+  )
+
+function framedPartsAt(inputs: FrameInputs, scale: number, pin: boolean) {
+  const kept = curvedParts.get(inputs) ?? {
+    recent: new Map<number, FrameParts>(),
+  }
+  curvedParts.set(inputs, kept)
+  const found = pin
+    ? kept.pinned?.scale === scale
+      ? kept.pinned.parts
+      : undefined
+    : kept.recent.get(scale)
+  const curved = found ?? curve(inputs, scale)
+  if (!found && pin) {
+    kept.pinned = { scale, parts: curved }
+  }
+  if (!found && !pin) {
+    kept.recent.set(scale, curved)
+    for (const old of kept.recent.keys()) {
+      if (kept.recent.size > CURVED_KEPT) {
+        kept.recent.delete(old)
+      }
+    }
+  }
+  return curved
 }
 
 const landedLayouts = new WeakMap<
@@ -235,12 +316,14 @@ export const withFitViews = withHostViews
     // key, so its last measured size is stale; a tube map of reads keys
     // marks that come and go with the fit's scale, so a column for them would
     // refit the drawing it is measured from.
+    // A pane too narrow to hold both lets the key lie over the drawing, as
+    // it does without a column
     get keyColumnPx() {
-      return self.facetPanels ||
-        self.tubeMapReads ||
-        self.keyPlacement !== 'column'
-        ? 0
-        : keyColumnPx({ legendSize: this.framedLegendSize })
+      const column =
+        self.facetPanels || self.tubeMapReads || self.keyPlacement !== 'column'
+          ? 0
+          : keyColumnPx({ legendSize: this.framedLegendSize })
+      return column < self.paneWidth ? column : 0
     },
     get framedLegendSize() {
       return self.keyFrame ?? self.legendSize
@@ -499,7 +582,7 @@ export const withFitViews = withHostViews
         )
       )
     },
-    get followsWindow() {
+    get placedByWindow() {
       const layout = self.layoutResult
       return (
         this.snapsHostCut &&
@@ -507,8 +590,26 @@ export const withFitViews = withHostViews
         !!layout &&
         !layout.referenceAxis &&
         !layout.pixelRows &&
-        !layout.tubeMap &&
-        !self.facetsWalks
+        !layout.tubeMap
+      )
+    },
+    get followsWindow() {
+      return this.placedByWindow && !self.facetsWalks
+    },
+    // What a fitted drawing the window places is framed by: the whole cut, or
+    // the part in view. A track says.
+    get frame(): Frame {
+      return DEFAULT_FRAME
+    },
+    // A frame has one view to take where the linear view displays one
+    // region, wherever a pan takes it; facet panels each name the whole walk
+    // they draw, so they fit it
+    get framesView() {
+      return (
+        this.frame === 'view' &&
+        this.trackFit === 'fit' &&
+        this.followsWindow &&
+        self.host?.displayedRegions.length === 1
       )
     },
     // How a drawing the window places meets the pane's height (core's
@@ -550,6 +651,55 @@ export const withFitViews = withHostViews
     get heldWindow() {
       const { host } = self
       return host && this.followsWindow ? hostWindow(host) : undefined
+    },
+    // The frame of the held layout, at the cut it was laid out for, while the
+    // view shows some of that cut. A view wholly past it, waiting on its own
+    // cut, slides the held drawing away with the ruler, as under `cut`. Its
+    // links are curved first at the whole cut's scale, whose bows and
+    // hairpins, sized in px, reach further than at any larger one, then again
+    // at the scale that frame gives, to within a step of FRAME_SCALE_STEP
+    get viewFrame() {
+      const held = this.framesView ? this.heldLayout : undefined
+      const region = held?.region
+      const seen = this.heldWindow
+      const inputs = this.frameInputs
+      const first = this.heldScale
+      const frameAt = (scale: number, pin: boolean) =>
+        inputs && region && seen
+          ? viewFrame(
+              framedPartsAt(inputs, steppedScale(scale), pin),
+              region,
+              seen,
+              { width: this.drawingWidth, height: this.canvasHeight },
+              this.followPads,
+            )
+          : undefined
+      const rough =
+        held &&
+        region &&
+        first !== undefined &&
+        seen?.refName === region.refName &&
+        seen.start < region.end &&
+        seen.end > region.start
+          ? frameAt(first, true)
+          : undefined
+      return rough ? frameAt(rough.scale, false) : undefined
+    },
+    // What the links are curved from: the held layout as it landed, since a
+    // morph then moves the positions in place
+    get frameInputs() {
+      const { graph, layoutResult } = self
+      const landed = this.heldLayout?.landed
+      const parts = this.heldLayout?.parts
+      return graph && layoutResult && landed && parts
+        ? {
+            parts,
+            graph,
+            landed,
+            deletions: self.deletionEdgeIndexes,
+            stranded: layoutResult.stranded,
+          }
+        : undefined
     },
     get viewSpan() {
       return this.heldWindow?.span
@@ -630,7 +780,7 @@ export const withFitViews = withHostViews
       const seen = this.heldWindow
       const bounds = this.heldBounds
       const held = this.heldLayout
-      const followed = this.followedTransform
+      const followed = this.viewFrame ?? this.followedTransform
       const placed =
         seen && followed && held && bounds && clipsToReference(this.trackFit)
           ? {
@@ -664,9 +814,31 @@ export const withFitViews = withHostViews
           }
         : placed
     },
+    // A drawing the window places is cut at the key's column, where a rule
+    // divides it from the key, and at the reference strip's lower edge, so a
+    // line that runs off does so at an edge the reader sees and nothing is
+    // drawn under the key or through the strip
+    get showsKeyRule() {
+      return this.followsWindow && this.keyColumnPx > 0
+    },
+    get drawingCut() {
+      const top = self.referenceStripShown ? REFERENCE_STRIP_PX : 0
+      const right = this.showsKeyRule ? self.paneWidth - this.drawingWidth : 0
+      return this.followsWindow && (top > 0 || right > 0)
+        ? { top, right }
+        : undefined
+    },
+    // The key's column cut by a clip, which also takes it out of hit testing;
+    // the strip's band by a mask, which leaves the strip's hover and click to
+    // the canvas's handlers under it
     get drawingClip() {
-      return this.followsWindow
-        ? `inset(0px ${self.paneWidth - this.drawingWidth}px 0px 0px)`
+      const right = this.drawingCut?.right ?? 0
+      return right > 0 ? `inset(0px ${right}px 0px 0px)` : undefined
+    },
+    get drawingMask() {
+      const top = this.drawingCut?.top ?? 0
+      return top > 0
+        ? `linear-gradient(to bottom, transparent ${top}px, black ${top}px)`
         : undefined
     },
     // Where the fit puts the drawing, beside the key, or undefined until
@@ -924,16 +1096,20 @@ export const withFitViews = withHostViews
     },
     // The drawing as a standalone SVG with its genes, its lifted walks' keys,
     // facet panels and the strip of walk rows; see figureSvg. A track's is
-    // the scene its pane shows: the drawing beside the key at the track's
-    // height, framed as the screen frames it. A view's own pane fits it.
+    // the scene its pane shows, framed as the screen frames it and cut where
+    // the screen cuts it, its key above. A view's own pane fits it.
     figure() {
       const { graph, layoutResult } = self
       const framed = !!self.host && !self.facetGrid
+      const top = self.drawingCut?.top ?? 0
+      const shown = self.screenTransform
       return graph && layoutResult && !this.figureUnavailable
         ? figureSvg(graph, layoutResult, {
-            width: framed ? self.drawingWidth : self.paneWidth,
-            height: framed ? self.canvasHeight : self.paneCeiling,
-            frame: framed ? self.screenTransform : undefined,
+            width: self.showsKeyRule ? self.drawingWidth : self.paneWidth,
+            height: framed ? self.canvasHeight - top : self.paneCeiling,
+            frame: framed
+              ? { ...shown, translateY: shown.translateY - top }
+              : undefined,
             walks: self.walkLayers,
             facet: self.facetSpec,
             colorScheme: self.effectiveColorScheme,

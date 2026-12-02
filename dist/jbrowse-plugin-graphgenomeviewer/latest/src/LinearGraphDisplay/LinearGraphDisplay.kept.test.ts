@@ -1,5 +1,3 @@
-import { createElement } from 'react'
-
 import {
   cutScale,
   referenceScale,
@@ -7,11 +5,12 @@ import {
 } from '@jbrowse/bandage-core/pipeline'
 import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
 import { TRACK_FIT_LABELS, grownHeight } from '@jbrowse/bandage-core/trackFit'
+import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { waitFor } from '@testing-library/react'
-import { renderToStaticMarkup } from 'react-dom/server'
 
 import {
   ASM,
+  CONTIG,
   REF,
   SETTLE_MS,
   WIDTH_PX,
@@ -19,14 +18,17 @@ import {
   crossesEdge,
   fakeRenderer,
   forceGraph,
+  frameMakesNoDifference,
+  placement,
+  screenExtent,
+  screenXOf,
   shownGraph,
   wait,
   windowInk,
   windowReferenceInk,
 } from './displayTestSupport'
 import { FOLD_PX } from './model'
-import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
-import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
+import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
 import {
   HOLD_TIMES,
   hostWindow,
@@ -149,31 +151,6 @@ test("a drawing its window places and fits to the track sits centred between the
   expect(y0).toBeGreaterThan(top + 1)
 })
 
-test('a drawing placed by its window is clipped at the key column on its canvas, its hover layer and its overlays alike', async () => {
-  const { pane } = await forceGraph()
-  pane.setLegendSize({ width: 120, height: 40 })
-  await wait(0)
-  const clip = `clip-path:${pane.drawingClip}`
-  const tagOf = (markup: string, testId: string) =>
-    new RegExp(`<[a-z]+ [^>]*data-testid="${testId}"[^>]*>`).exec(markup)?.[0]
-  const canvas = renderToStaticMarkup(
-    createElement(GraphCanvas, {
-      model: pane,
-      handle: { canvasRef: () => {}, canvas: null },
-    }),
-  )
-  expect(tagOf(canvas, 'graph-genome-canvas')).toContain(clip)
-  expect(tagOf(canvas, 'graph-hover-layer')).toContain(clip)
-  const overlay = renderToStaticMarkup(
-    createElement(PaneSvgLayer, {
-      model: pane,
-      zIndex: 2,
-      testId: 'an-overlay',
-    }),
-  )
-  expect(tagOf(overlay, 'an-overlay')).toContain(clip)
-})
-
 test('a force track restored with a viewport of its own is placed by its window once its cut lands, not where the session left the drawing', async () => {
   const { view } = createEnvironment({ paths: true })
   view.zoomTo(60_000 / WIDTH_PX)
@@ -206,23 +183,57 @@ test('a force track restored with a viewport of its own is placed by its window 
   })
 })
 
-test("the track's sizing is its heightMode slot, fit unless set, and the track menu switches it", async () => {
+test("the track's sizing is its heightMode and frame slots, fit around the view unless set, and the Track sizing menu's one list switches both, into the track's config where a saved session keeps them", async () => {
   const { pane } = await forceGraph()
-  expect(pane.heightMode).toBe('fit')
-  expect(pane.trackFit).toBe('fit')
-  const sizing = pane
-    .trackMenuItems()
-    .find(item => 'label' in item && item.label === 'Track sizing') as
-    | { subMenu: (MenuItem & { label: string; onClick: () => void })[] }
-    | undefined
-  expect(sizing?.subMenu.map(item => item.label)).toEqual([
-    TRACK_FIT_LABELS.fit,
-    TRACK_FIT_LABELS.grow,
-    TRACK_FIT_LABELS.fixed,
+  const sizing = () =>
+    (
+      pane
+        .trackMenuItems()
+        .find(item => 'label' in item && item.label === 'Track sizing') as {
+        subMenu: (MenuItem & {
+          label: string
+          checked: boolean
+          onClick: () => void
+        })[]
+      }
+    ).subMenu
+  const checked = () =>
+    sizing()
+      .filter(i => i.checked)
+      .map(i => i.label)
+  expect(sizing().map(i => i.label)).toEqual(TRACK_SIZINGS.map(s => s.label))
+  expect(TRACK_SIZINGS.map(s => [s.fit, s.frame])).toEqual([
+    ['fit', 'view'],
+    ['fit', 'cut'],
+    ['grow', undefined],
+    ['fixed', undefined],
   ])
-  sizing!.subMenu[2]!.onClick()
-  expect(pane.heightMode).toBe('fixed')
-  expect(pane.trackFit).toBe('fixed')
+  expect(pane.heightMode).toBe('fit')
+  expect(pane.frame).toBe('view')
+  expect(pane.framesView).toBe(true)
+  expect(checked()).toEqual([TRACK_SIZINGS[0]!.label])
+  sizing()[1]!.onClick()
+  expect([pane.heightMode, pane.frame, pane.framesView]).toEqual([
+    'fit',
+    'cut',
+    false,
+  ])
+  expect(getSnapshot(pane.configuration)).toMatchObject({ frame: 'cut' })
+  expect(checked()).toEqual([TRACK_SIZINGS[1]!.label])
+  sizing()[3]!.onClick()
+  expect([pane.heightMode, pane.trackFit, pane.framesView]).toEqual([
+    'fixed',
+    'fixed',
+    false,
+  ])
+  expect(checked()).toEqual([TRACK_FIT_LABELS.fixed])
+  sizing()[0]!.onClick()
+  expect([pane.heightMode, pane.frame, pane.framesView]).toEqual([
+    'fit',
+    'view',
+    true,
+  ])
+  expect(checked()).toEqual([TRACK_SIZINGS[0]!.label])
 })
 
 test('by default a cut taller than the track is fitted to its 520 px, and only what hangs off the reference by one end may run past an edge', async () => {
@@ -282,6 +293,131 @@ test("a drawing taller than a fixed track keeps the window's reference between t
   )
   pane.setHeightMode('fit')
   expect(crossesEdge(pane)).toBe(false)
+})
+
+test("a fitted track framed by the view draws it larger than one framed by the cut, follows a pan and shrinks at no zoom in inside the cut, with one fetch and one layout, and holds the window's own reference whole at each", async () => {
+  const opened = async (frame: string) =>
+    forceGraph({
+      zigzag: 4,
+      loopInside: true,
+      paths: 'unfoldable',
+      display: { heightMode: 'fit', frame },
+    })
+  const whole = await opened('cut')
+  const { view, pane, cuts, layouts, panTo } = await opened('view')
+  const layout = pane.layoutResult
+  const cut = pane.cutRegion
+  const { top, bottom } = pane.fitPads
+  const expectHeld = () => {
+    const ink = windowReferenceInk(pane)
+    expect(ink.y0).toBeGreaterThanOrEqual(top - 1e-6)
+    expect(ink.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
+    expect(pane.layoutResult).toBe(layout)
+    expect(pane.cutRegion).toEqual(cut)
+  }
+  expect(pane.scale).toBeGreaterThan(whole.pane.scale)
+  expectHeld()
+  for (const start of [1_006_000, 1_012_000, 994_000, 1_000_000]) {
+    await panTo(start)
+    expectHeld()
+  }
+  for (const span of [54_000, 48_000]) {
+    const before = pane.scale
+    view.zoomTo(span / WIDTH_PX, WIDTH_PX / 2)
+    expect(pane.scale).toBeGreaterThanOrEqual(before)
+    await wait(SETTLE_MS)
+    expectHeld()
+  }
+  expect(cuts).toHaveLength(1)
+  expect(layouts()).toBe(1)
+}, 30_000)
+
+test('framed by the view, a track sized grow or fixed draws as one framed by the whole cut', async () => {
+  for (const heightMode of ['grow', 'fixed']) {
+    const { pane } = await forceGraph({
+      zigzag: 4,
+      loopInside: true,
+      paths: 'unfoldable',
+      display: { heightMode },
+    })
+    expect(pane.trackFit).toBe(heightMode)
+    expect(pane.framesView).toBe(false)
+    expect(frameMakesNoDifference(pane)).toBe(true)
+  }
+}, 30_000)
+
+test('framed by the view, facet panels, a view of two regions and a flipped view draw as framed by the whole cut', async () => {
+  const faceted = await forceGraph({
+    paths: true,
+    display: {
+      facet: { field: 'walk' },
+      walks: [
+        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
+        { walk: 'HG1', color: { value: '#d95f02' } },
+      ],
+    },
+  })
+  expect(faceted.pane.facetPanels).toHaveLength(2)
+  expect(faceted.pane.framesView).toBe(false)
+  expect(frameMakesNoDifference(faceted.pane)).toBe(true)
+
+  const { view, pane } = await forceGraph({ paths: true })
+  expect(pane.framesView).toBe(true)
+  view.setDisplayedRegions([
+    { refName: REF, start: 0, end: 1_020_000, assemblyName: ASM },
+    { refName: REF, start: 1_020_000, end: CONTIG, assemblyName: ASM },
+  ])
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(990_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(view.dynamicBlocks.contentBlocks).toHaveLength(2)
+  expect(pane.followsWindow).toBe(true)
+  expect(pane.framesView).toBe(false)
+  expect(frameMakesNoDifference(pane)).toBe(true)
+  for (const start of [940_000, 970_000, 1_000_000, 1_030_000]) {
+    view.scrollTo(start / view.bpPerPx)
+    await wait(SETTLE_MS)
+    expect(pane.framesView).toBe(false)
+  }
+  expect(view.dynamicBlocks.contentBlocks).toHaveLength(1)
+
+  const flipped = await forceGraph({ paths: true })
+  flipped.view.horizontallyFlip()
+  await wait(SETTLE_MS)
+  expect(flipped.pane.framesView).toBe(false)
+  expect(frameMakesNoDifference(flipped.pane)).toBe(true)
+}, 30_000)
+
+test("framed by the view, a view running past the held cut frames the cut's last view-width until its own cut lands, and one wholly past it slides the held drawing away with the ruler", async () => {
+  const { view, pane } = await forceGraph({ paths: true })
+  const cut = pane.graphRegion!
+  const at = (start: number) => {
+    view.scrollTo(start / view.bpPerPx)
+    return placement(pane)
+  }
+  const shown = hostWindow(pane.host!)!
+  const width = shown.end - shown.start
+  const last = at(cut.end - width)
+  expect(at(cut.end - width / 2)).toEqual(last)
+  const past = at(cut.end + width)
+  expect(pane.graphRegion).toEqual(cut)
+  expect(pane.viewFrame).toBeUndefined()
+  expect(past).toMatchObject(pane.followedTransform!)
+  expect(screenExtent(pane).x1).toBeLessThan(0)
+})
+
+test("framed by the view, a view past its sequence's start holds the reference in view whole inside the pads", async () => {
+  const { view, pane } = await forceGraph({ windowStart: 0 })
+  const { top, bottom, left } = pane.fitPads
+  for (const px of [0, 50, 100]) {
+    view.scrollTo(-px)
+    await wait(SETTLE_MS)
+    expect(pane.viewFrame).toBeDefined()
+    const ink = windowReferenceInk(pane)
+    expect(ink.y0).toBeGreaterThanOrEqual(top - 1e-6)
+    expect(ink.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
+    expect(screenXOf(pane, 0)).toBeGreaterThanOrEqual(left - 1e-6)
+  }
 })
 
 test("a fixed track whose reference zigzags taller than the track draws it at the largest scale that keeps the reference any view-width window shows inside, and holds the window's own whole at every pan", async () => {
@@ -424,6 +560,9 @@ test('a pan past a held cut morphs into the fresh layout of the new cut: its fir
     }
   }
   expect(pane.morphing).toBe(false)
+  expect(pane.framesView).toBe(true)
+  expect(pane.heldLayout?.region).toEqual(pane.graphRegion)
+  expect(placement(pane)).toMatchObject(pane.viewFrame!)
   const landed = structuredClone(pane.nodePositions)
   vi.unstubAllGlobals()
   const cold = await forceGraph({

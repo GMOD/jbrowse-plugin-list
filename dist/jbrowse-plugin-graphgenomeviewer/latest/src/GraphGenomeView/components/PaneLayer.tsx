@@ -50,6 +50,7 @@ export const PaneSvgLayer = observer(function PaneSvgLayer({
         ...paneLayerStyle(zIndex, overflow),
         userSelect: pansWithDrawing ? 'none' : undefined,
         clipPath: model.drawingClip,
+        maskImage: model.drawingMask,
       }}
       width={model.paneWidth}
       height={model.canvasHeight}

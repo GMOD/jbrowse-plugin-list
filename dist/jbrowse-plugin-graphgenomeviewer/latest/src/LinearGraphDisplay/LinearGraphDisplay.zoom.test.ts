@@ -81,8 +81,11 @@ test("the reference at the window's centre is drawn at the track's centre at eve
   expect(cuts).toHaveLength(1)
 })
 
-test("a view past its sequence's start draws the reference's start where the ruler puts bp 0, so a pan there slides the drawing as one inside does", async () => {
-  const { view, pane, cuts } = await forceGraph({ windowStart: 0 })
+test("framed by the whole cut, a view past its sequence's start draws the reference's start where the ruler puts bp 0, so a pan there slides the drawing as one inside does", async () => {
+  const { view, pane, cuts } = await forceGraph({
+    windowStart: 0,
+    display: { frame: 'cut' },
+  })
   const { left, right } = pane.fitPads
   const usable = pane.drawingWidth - left - right
   for (const px of [0, 50, 100]) {
