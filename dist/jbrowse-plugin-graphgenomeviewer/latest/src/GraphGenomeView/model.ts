@@ -117,7 +117,7 @@ export const GraphPane = withLaunchActions
       return keyedView(self, self.axisScale, {
         paneWidth: self.showsKeyRule ? self.drawingWidth : self.paneWidth,
         canvasHeight: self.canvasHeight,
-        referenceStripZonePx: self.referenceStripZonePx,
+        referenceStripZonePx: self.drawingCut?.top ?? self.referenceStripZonePx,
       })
     },
     get keyView() {

@@ -402,3 +402,19 @@ test("a track's Figure export is the scene its pane shows: the drawing to the ke
     expect(drawnAt.some(d => svg.includes(d))).toBe(true)
   }
 })
+
+test("framed by the view, the key reads the marks drawn from the strip's lower edge to the rule, where the drawing is cut", async () => {
+  const { pane } = await forceGraph()
+  pane.setLegendSize({ width: 120, height: 40 })
+  await wait(SETTLE_MS)
+  expect(pane.framesView).toBe(true)
+  const view = pane.liveKeyView
+  expect(view.minY * pane.scaleY + pane.translateY).toBeCloseTo(
+    REFERENCE_STRIP_PX,
+    6,
+  )
+  expect(view.maxX * pane.scaleX + pane.translateX).toBeCloseTo(
+    pane.drawingWidth,
+    6,
+  )
+})

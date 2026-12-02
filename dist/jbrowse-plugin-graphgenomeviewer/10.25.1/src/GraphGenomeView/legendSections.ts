@@ -670,13 +670,14 @@ export function walkKeyRow(model: GraphPaneModel, walk: LiftedWalk) {
 }
 
 // The faceted pane's one key line under its panels: each panel's title keys
-// its walk, so this keys only what every panel greys, the skips and what the
-// panels leave undrawn
+// its walk, so this keys only what every panel greys, the skips, the tips of
+// lines that lead out of what was loaded, and what the panels leave undrawn
 export function facetKeyRows(model: GraphPaneModel) {
   return model.facetPanels
     ? [
         ...keyRowsOf(model, 'walks'),
         ...keyRowsOf(model, 'skips'),
+        ...keyRowsOf(model, 'line-ends'),
         ...keyRowsOf(model, 'too-small'),
       ]
     : []
@@ -701,6 +702,7 @@ export function legendSections(model: GraphPaneModel): LegendSection[] {
       ? [core('graph-link-legend', 'links', 'Marks')]
       : []),
     core('graph-deletion-legend', 'skips', 'Marks'),
+    core('graph-line-end-legend', 'line-ends', 'Marks'),
     core('graph-not-shown-legend', 'not-shown', 'Marks'),
     core('graph-gene-legend', 'exon', 'Marks'),
     core('graph-too-small-legend', 'too-small', 'Marks'),

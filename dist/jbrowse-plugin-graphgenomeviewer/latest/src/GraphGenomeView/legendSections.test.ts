@@ -143,6 +143,19 @@ test('a plain link is keyed in a graph with walks, and a graph without walks kee
   expect(rowsOf(keyModel(rgfa), 'graph-link-legend')).toBeUndefined()
 })
 
+test('a tip drawn where a line leads outside the loaded region has its key row among the marks, and none drawn has none', () => {
+  const drawn = keyModel(DEPTHS, { marks: { ...MARKS, lineEnds: true } })
+  expect(drawn.graphKey.map(section => section.id)).toContain('line-ends')
+  expect(rowsOf(drawn, 'graph-line-end-legend')).toMatchObject([
+    { swatch: { kind: 'lineEnd' } },
+  ])
+  expect(
+    legendSections(drawn).find(s => s.testid === 'graph-line-end-legend')
+      ?.group,
+  ).toBe('Marks')
+  expect(rowsOf(keyModel(DEPTHS), 'graph-line-end-legend')).toBeUndefined()
+})
+
 test('colour keys are square chips, unlike the thickness bars', () => {
   const model = keyModel(
     { name: 'off', nodes: [node('x', 1)], edges: [] },
