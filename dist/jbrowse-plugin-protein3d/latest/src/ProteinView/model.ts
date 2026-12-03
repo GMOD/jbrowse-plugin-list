@@ -789,20 +789,22 @@ function stateModelFactory() {
        * #getter
        * The color menu's checkbox for the mark that draws the alignment's
        * sites as side chains, offered while the view holds it or colors by
-       * the alignment's domains, and disabled while a step of the session's
-       * own gives `alignmentSite`, which the mark would draw instead
+       * the alignment's domains; unchecked, it is disabled while a step of
+       * the session's own gives `alignmentSite`, which the mark would draw
+       * instead, and checked it always takes the mark away
        */
       get alignmentSitesToggle() {
-        const checked = (self.marks ?? []).some(isAlignmentSitesMark)
-        return checked || self.encoding.color?.field === 'alignmentDomain'
-          ? writtenColumns(self.transform).includes('alignmentSite')
-            ? {
-                checked: false,
-                disabled:
-                  "The session's own alignmentSite column holds its values, not the alignment's sites",
-              }
-            : { checked }
-          : undefined
+        return (self.marks ?? []).some(isAlignmentSitesMark)
+          ? { checked: true }
+          : self.encoding.color?.field === 'alignmentDomain'
+            ? writtenColumns(self.transform).includes('alignmentSite')
+              ? {
+                  checked: false,
+                  disabled:
+                    "The session's own alignmentSite column holds its values, not the alignment's sites",
+                }
+              : { checked: false }
+            : undefined
       },
       /**
        * #getter

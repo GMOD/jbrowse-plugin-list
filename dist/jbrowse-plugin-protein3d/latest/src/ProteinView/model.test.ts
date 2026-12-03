@@ -1220,6 +1220,22 @@ test("the color menu keeps a session's own alignmentSite column a mark reads, an
   expect(notifyError).not.toHaveBeenCalled()
 })
 
+test('the sites checkbox takes away the mark a session holds over its own alignmentSite column', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'chain' } },
+    transform: [
+      { type: 'lookup', from: { values: { 3: 'mine' } }, as: 'alignmentSite' },
+    ],
+    marks: [ALIGNMENT_SITES_MARK],
+  })
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+  view.toggleAlignmentSites()
+  expect(view.marks).toEqual([])
+  expect(view.alignmentSitesToggle).toBeUndefined()
+})
+
 test('the toggle takes away every copy of the sites mark a saved session holds', () => {
   const view = ProteinView.create({
     type: 'ProteinView',

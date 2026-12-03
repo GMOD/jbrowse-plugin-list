@@ -1,6 +1,7 @@
 import {
   DEFAULT_VALUES_COLUMN,
   colorColumn,
+  columnNamesOf,
   isMsaLookup,
   isSourceLookup,
   isTrackLookup,
@@ -43,15 +44,24 @@ function columnNameOf(op: LookupOp, field: string) {
   return op === 'count' ? 'count' : `${op}_${field.replaceAll('.', '_')}`
 }
 
+function unreadName(name: string, read: readonly string[]) {
+  let candidate = name
+  for (let i = 2; read.includes(candidate); i++) {
+    candidate = `${name}_${i}`
+  }
+  return candidate
+}
+
 /**
  * The setting the genome-track dialog writes: a lookup of the track, its
  * reduction the color's field. It takes the place of the one column the
- * color read from a track, or from a named source unless a structure's filter
- * or a mark reads it (`filtered`), and leaves the view's other lookups and
- * columns, bar one that gives the same column. The same track keeps the filter written on it and the score
- * field it read, unless the dialog asked for one, and on the same scale the
- * color's members, a threshold its colors and names only while the cuts make
- * as many intervals.
+ * color read from a track or a named source unless a structure's filter or a
+ * mark reads it (`filtered`), and leaves the view's other lookups and
+ * columns, bar an unread one that gives the same column; a read one keeps its
+ * name and the new column takes the next free `_2`, `_3`. The same track
+ * keeps the filter written on it and the score field it read, unless the
+ * dialog asked for one, and on the same scale the color's members, a
+ * threshold its colors and names only while the cuts make as many intervals.
  */
 export function trackColorSetting(
   setting: ColorSetting,
@@ -82,7 +92,14 @@ export function trackColorSetting(
   const field =
     scoreField ??
     (sameTrack && stat !== 'count' ? sameTrack.aggregate.field : undefined)
-  const name = columnNameOf(stat, field ?? 'score')
+  const replaced =
+    column && column.kind !== 'values' && !filtered.includes(column.name)
+      ? column.name
+      : undefined
+  const name = unreadName(
+    columnNameOf(stat, field ?? 'score'),
+    filtered.filter(read => columnNamesOf(setting.transform).includes(read)),
+  )
   const aggregate: LookupAggregate =
     stat === 'count'
       ? { op: stat, as: name }
@@ -90,12 +107,6 @@ export function trackColorSetting(
   const sameBands =
     cuts !== undefined && sameScale?.scale?.range?.length === cuts.length + 1
   const filter = sameTrack?.step.from.filter
-  const replaced =
-    column?.kind === 'track' ||
-    ((column?.kind === 'source' || column?.kind === 'msa') &&
-      !filtered.includes(column.name))
-      ? column.name
-      : undefined
   return {
     encoding: {
       color: {

@@ -157,6 +157,76 @@ describe('trackColorSetting', () => {
     ])
   })
 
+  it('- keeps the track lookup the color read while a mark reads its column', () => {
+    const chosen: { trackId: string; stat: LookupOp } = {
+      trackId: 'cv',
+      stat: 'mean',
+    }
+    expect(trackColorSetting(sge, chosen).transform).toEqual([
+      {
+        type: 'lookup',
+        from: { trackId: 'cv' },
+        ops: [{ op: 'mean', field: 'score', as: 'mean_score' }],
+      },
+    ])
+    const read = trackColorSetting(sge, { ...chosen, filtered: ['mean_score'] })
+    expect(read.encoding.color?.field).toBe('mean_score_2')
+    expect(read.transform).toEqual([
+      sge.transform[0],
+      {
+        type: 'lookup',
+        from: { trackId: 'cv' },
+        ops: [{ op: 'mean', field: 'score', as: 'mean_score_2' }],
+      },
+    ])
+  })
+
+  it('- names its column past one of the same name a filter reads', () => {
+    const counted = checkedColorSetting({
+      encoding: { color: { field: 'plddt' } },
+      transform: [
+        {
+          type: 'lookup',
+          from: { trackId: 'cv' },
+          ops: [{ op: 'count', as: 'count' }],
+        },
+        {
+          type: 'lookup',
+          from: { trackId: 'gnomad' },
+          ops: [{ op: 'count', as: 'count_2' }],
+        },
+      ],
+    })
+    const chosen: { trackId: string; stat: LookupOp } = {
+      trackId: 'sge',
+      stat: 'count',
+    }
+    expect(
+      trackColorSetting(counted, {
+        ...chosen,
+        filtered: ['count', 'count_2'],
+      }),
+    ).toEqual({
+      encoding: { color: { field: 'count_3' } },
+      transform: [
+        ...counted.transform,
+        {
+          type: 'lookup',
+          from: { trackId: 'sge' },
+          ops: [{ op: 'count', as: 'count_3' }],
+        },
+      ],
+    })
+    expect(trackColorSetting(counted, chosen).transform).toEqual([
+      counted.transform[1],
+      {
+        type: 'lookup',
+        from: { trackId: 'sge' },
+        ops: [{ op: 'count', as: 'count' }],
+      },
+    ])
+  })
+
   it('- drops the named-source lookup the color read, unless a structure filter tests its column', () => {
     const lifted = colorSettingOf({ field: 'alphaMissense' })
     const chosen: { trackId: string; stat: LookupOp } = {
