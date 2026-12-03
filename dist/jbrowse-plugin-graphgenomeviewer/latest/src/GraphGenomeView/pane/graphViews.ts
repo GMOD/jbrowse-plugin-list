@@ -71,6 +71,11 @@ import { getTrackName } from '@jbrowse/core/util/tracks'
 import { computed } from 'mobx'
 
 import { TUBE_MAP_MODES, dependOn, paneBase } from './paneBase'
+import {
+  BANDAGE_NODE_SIZE,
+  DEFAULT_GRAPH_DRAWING,
+  THREAD_NODE_SIZE,
+} from '../../graphDrawing'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
 import {
   canonicalAssemblyName,
@@ -93,7 +98,7 @@ import { layersOf } from '../graphLayers'
 import { isLinearHost } from '../host'
 import { DEFAULT_KEY_PLACEMENT } from '../keyPlacement'
 import { domainOfColor, schemeOfColor } from '../nodeColor'
-import { nodeSizeOf } from '../nodeSize'
+import { nodeSizeOf, sizeUnstated } from '../nodeSize'
 import {
   REPEAT_ADAPTER_TYPES,
   pickRepeatTrack,
@@ -122,6 +127,7 @@ import {
 
 import type { ScreenTransform } from './keepInView'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
+import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
 import type { Band } from '../../sitesDrawn'
 import type { GraphLayers } from '../graphLayers'
@@ -254,6 +260,7 @@ export interface GraphGrammar {
   sites?: Sites
   walks?: WalkLayer[]
   lineEnds?: LineEnds
+  drawing?: GraphDrawing
 }
 
 type TubeColorKind = 'value' | 'tinted' | 'role' | 'path'
@@ -367,16 +374,36 @@ export const withGraphViews = paneBase
           : this.nodeWidth
         return width === 'walks' ? bandOf(this.chosenSite) : 'plain'
       },
+      get chosenDrawing(): GraphDrawing {
+        return self.grammar.drawing ?? DEFAULT_GRAPH_DRAWING
+      },
+      // the size stated, else Bandage's own where the drawing is Bandage's,
+      // and thick threads for a graph with walks the drawing folds to
+      // threads, folded at this zoom or not, so a zoom across the fold keeps
+      // the thickness
+      get markSize() {
+        const unstated = sizeUnstated(self.grammar.size)
+        return nodeSizeOf(
+          unstated && this.chosenDrawing === 'bandage'
+            ? BANDAGE_NODE_SIZE
+            : unstated &&
+                this.chosenDrawing === 'threads' &&
+                layoutModeByValue(this.chosenLayoutMode).drawsNodes &&
+                self.graph?.paths?.length
+              ? THREAD_NODE_SIZE
+              : self.grammar.size,
+        )
+      },
       // Node thickness by depth, Bandage's own device; see NODE_WIDTHS
       get nodeWidth(): NodeWidth {
-        return nodeSizeOf(self.grammar.size).width
+        return this.markSize.width
       },
       get contigThickness() {
-        return nodeSizeOf(self.grammar.size).px
+        return this.markSize.px
       },
       // Link thickness by the walks taking it; see EDGE_WIDTHS
       get linkWidth(): EdgeWidth {
-        return nodeSizeOf(self.grammar.size).links
+        return this.markSize.links
       },
       get layerSet() {
         return layersOf(self.grammar.layers)
@@ -597,6 +624,11 @@ export const withGraphViews = paneBase
     // splits and a hovered lane row's walk is lifted over
     get modeDrawsNodes() {
       return layoutModeByValue(self.chosenLayoutMode).drawsNodes
+    },
+    // Whether a cut with walks folds to threads, as every layout drawing
+    // nodes does unless the drawing is Bandage's
+    get foldsToThreads() {
+      return this.modeDrawsNodes && self.chosenDrawing === 'threads'
     },
     // The walks picked, or while none is, those of the lane row hovered
     get liftedWalkLayers(): WalkLayer[] {

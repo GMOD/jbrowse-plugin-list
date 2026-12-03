@@ -14,6 +14,8 @@ import {
   KEY_PLACEMENT_VALUES,
 } from '../GraphGenomeView/keyPlacement'
 import { lenientSlotEnum } from '../GraphGenomeView/lenientEnum'
+import { DEFAULT_NODE_SIZE } from '../GraphGenomeView/nodeSize'
+import { DEFAULT_GRAPH_DRAWING, GRAPH_DRAWING_VALUES } from '../graphDrawing'
 import { DEFAULT_LINE_ENDS, LINE_ENDS_VALUES } from '../lineEnds'
 import { DEFAULT_LINKS_DRAWN, LINKS_DRAWN_VALUES } from '../linksDrawn'
 import { DEFAULT_SITES, SITES_VALUES } from '../sitesDrawn'
@@ -85,7 +87,7 @@ export function configSchemaFactory() {
        */
       size: {
         type: 'frozen',
-        defaultValue: { field: 'walks', value: 6, links: 'walks' },
+        defaultValue: DEFAULT_NODE_SIZE,
         plot: true,
       },
       /**
@@ -168,6 +170,19 @@ export function configSchemaFactory() {
         type: 'stringEnum',
         model: lenientSlotEnum(LINKS_DRAWN_VALUES, DEFAULT_LINKS_DRAWN),
         defaultValue: DEFAULT_LINKS_DRAWN,
+      },
+      /**
+       * #slot
+       * what a layout that draws nodes draws of a walk file: `threads`, the
+       * differences too small for the zoom folded into the reference and one
+       * line per route the haplotypes take; or `bandage`, the variation graph
+       * itself as Bandage draws it, every node at 12 px where `size` is left
+       * at its default, cut from only the stretch around the view
+       */
+      drawing: {
+        type: 'stringEnum',
+        model: lenientSlotEnum(GRAPH_DRAWING_VALUES, DEFAULT_GRAPH_DRAWING),
+        defaultValue: DEFAULT_GRAPH_DRAWING,
       },
       /**
        * #slot

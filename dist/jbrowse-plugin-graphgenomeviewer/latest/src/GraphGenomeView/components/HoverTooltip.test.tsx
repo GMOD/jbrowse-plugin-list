@@ -416,6 +416,48 @@ test("a folded node's hover states its length and span, how many haplotypes walk
   expect(container.textContent).not.toMatch(/a~c|rank|folded into it|depth/)
 })
 
+test("a Bandage graph's node hovers as a folded node does: its length, and the haplotypes whose walks step it, with no node id, depth or rank, where its layout draws nodes", () => {
+  const node = {
+    id: '163281828',
+    name: '163281828',
+    length: 1024,
+    depth: 3,
+    stable: {
+      refName: 'HG00099#1#JBHDWO010000057.1',
+      start: 31_941_662,
+      rank: 1,
+    },
+  }
+  const paths = [
+    { name: 'GRCh38#0#chr1', nodeIds: ['l+', 'r+'] },
+    { name: 'HG00099#1#JBHDWO010000057.1', nodeIds: ['l+', node.id, 'r+'] },
+    { name: 'HG01109#1#JBHDWO0100003.1', nodeIds: ['l+', node.id, 'r+'] },
+  ]
+  const modelIn = (modeDrawsNodes: boolean) =>
+    foldedModel(node, [node, ...flanks], paths, {
+      chosenDrawing: 'bandage',
+      modeDrawsNodes,
+      graph: {
+        name: 'cut',
+        nodes: [node, ...flanks],
+        edges: [],
+        paths,
+        referencePath: 'GRCh38#0#chr1',
+      },
+    })
+  const { container } = render(
+    <HoverTooltip model={modelIn(true)} chip={undefined} />,
+  )
+  expect(tipLines(container)).toEqual([
+    '1,024 bp',
+    '2 haplotypes',
+    'HG00099#1, HG01109#1',
+  ])
+  expect(container.textContent).not.toMatch(/163281828|rank|depth/)
+  const rows = render(<HoverTooltip model={modelIn(false)} chip={undefined} />)
+  expect(rows.container.textContent).toMatch(/depth 3\.0/)
+})
+
 test("a named site's hover ends with its name's lines, after what the fold says of it", () => {
   const node = {
     id: 's+',

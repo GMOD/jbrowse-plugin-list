@@ -60,6 +60,7 @@ import type { HostWindow } from '../GraphGenomeView/host'
 import type { KeyPlacement } from '../GraphGenomeView/keyPlacement'
 import type { GraphGrammar } from '../GraphGenomeView/pane/graphViews'
 import type { LaunchGraphGenomeViewArgs } from '../LaunchGraphGenomeView'
+import type { GraphDrawing } from '../graphDrawing'
 import type { LinksDrawn } from '../linksDrawn'
 import type { Band } from '../sitesDrawn'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
@@ -154,6 +155,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       overLimit: new Set<string>(),
       // the fold cutFoldBp rounds, as the view asked for it
       cutWantBp: unknownWant(),
+      // the drawing the cut on its rung was made for
+      cutDrawing: undefined as GraphDrawing | undefined,
     }))
     .views(self => ({
       get grammar(): GraphGrammar {
@@ -174,6 +177,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           links: getConf(self, 'links'),
           lineEnds: getConf(self, 'lineEnds'),
           sites: getConf(self, 'sites'),
+          drawing: getConf(self, 'drawing'),
           walks: getConf(self, 'walks'),
         }
         /* eslint-enable @typescript-eslint/no-unsafe-assignment */
@@ -258,7 +262,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
       // Whether a graph with walks drawn whole stays whole at a fold of
       // `wantBp`: under the size walks fold to threads from, where graph-fold
-      // refused the cut, or on a layout that draws each walk itself. Nothing
+      // refused the cut, or where nothing folds to threads, as in a layout
+      // that draws each walk itself or Bandage's drawing. Nothing
       // is known of a cut in flight, so its own fold decides
       walksStayWhole(wantBp: number) {
         return (
@@ -268,7 +273,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           (wantBp < THREAD_FOLD_MIN_BP ||
             self.foldRefusal !== undefined ||
             self.graph.reads !== undefined ||
-            !layoutModeByValue(self.chosenLayoutMode).drawsNodes)
+            !self.foldsToThreads)
         )
       },
       // Whether a zoom has moved far enough from the one the drawing was
@@ -328,7 +333,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
     }))
     .views(self => ({
       // The wide snapped cut, else the snapped cut, else the window: a cut
-      // past the bp cap or found over the node limit is passed over
+      // past the bp cap or found over the node limit is passed over. Bandage's
+      // drawing, unfolded, takes no wide cut, which would run over the limit
       cutFor(seen: HostWindow) {
         const cap = self.capFor(self.tierAt(seen.bpPerPx))
         const takes = (region: SubgraphRegion) =>
@@ -337,7 +343,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           !self.overLimit.has(self.overLimitKey(region, seen))
         const wide = snappedCut(seen, HOLD_TIMES)
         const snapped = snappedCut(seen)
-        return takes(wide)
+        return self.chosenDrawing !== 'bandage' && takes(wide)
           ? { region: wide, rung: 'wide' as const }
           : takes(snapped)
             ? { region: snapped, rung: 'snapped' as const }
@@ -462,6 +468,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         setSubgraphHaplotypes,
         setLinks,
         setSites,
+        setDrawing,
         setBand,
         setLengthTicks,
       } = self
@@ -477,6 +484,10 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         },
         setSites(sites: Sites) {
           setSites(sites)
+          self.dense = undefined
+        },
+        setDrawing(drawing: GraphDrawing) {
+          setDrawing(drawing)
           self.dense = undefined
         },
         setBand(band: Band) {
@@ -555,6 +566,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         const { region, rung } = self.cutFor(seen)
         self.cutRegion = region
         self.cutRung = rung
+        self.cutDrawing = self.chosenDrawing
         self.cutWantBp = self.wantedFoldBp(rung, seen)
         self.cutFoldBp = Math.round(self.cutWantBp)
         self.recuts++
@@ -630,11 +642,25 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         // Cut the region again with the current options, or the window on
         // screen where a refused cut left no region
         recut() {
-          if (self.cutRegion) {
+          const seen = self.settledWindow
+          if (self.cutRegion && !this.rungOutgrown(seen)) {
             this.reload()
-          } else if (self.settledWindow) {
-            this.settleOn(self.settledWindow)
+          } else if (seen) {
+            self.cutRegion = undefined
+            this.settleOn(seen)
           }
+        },
+        // Whether the drawing changed since the held cut took its rung, and
+        // the ladder now gives another, so the window is cut anew rather
+        // than the held region again
+        rungOutgrown(seen: HostWindow | undefined) {
+          return (
+            seen !== undefined &&
+            snaps(self.cutRung) &&
+            self.cutDrawing !== undefined &&
+            self.cutDrawing !== self.chosenDrawing &&
+            self.cutFor(seen).rung !== self.cutRung
+          )
         },
         relayoutFrom(from: LayoutModeValue) {
           const seen = self.host ? hostWindow(self.host) : undefined

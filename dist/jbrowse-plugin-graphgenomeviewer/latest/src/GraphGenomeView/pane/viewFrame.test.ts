@@ -215,6 +215,68 @@ test('a link whose skipped stretch meets the window is whole as its drawn curve 
   expect(insidePads(frameAt(curved, 3000), drawn)).toBe(false)
 })
 
+test('a link drawn as a band of lifted lanes is whole in the pads by half the band either side of its centre line', () => {
+  const pieces = Array.from({ length: 160 }, (_, i) => {
+    const bp0 = i * 25
+    const bp1 = bp0 + 25
+    const a = curled(bp0)
+    const b = curled(bp1)
+    return { bp0, bp1, x0: a.x, x1: b.x, y0: a.y, y1: b.y }
+  })
+  const reference = (id: string, start: number, length: number) => ({
+    id,
+    name: id,
+    length,
+    depth: 1,
+    stable: { refName: 'chr1', start, rank: 0 },
+  })
+  const graph: Graph = {
+    name: 'g',
+    nodes: [reference('r1', 0, 1500), reference('r2', 1600, 2400)],
+    edges: [{ from: 'r1', to: 'r2', fromStrand: '+', toStrand: '+' }],
+  }
+  const parts = frameParts(
+    graph,
+    { nodePositions: { r1: [curled(0)], r2: [curled(4000)] } },
+    { pieces, ends: [] },
+    new Set(['r1', 'r2']),
+  )
+  const from = curled(1500)
+  const to = curled(1600)
+  const bow = {
+    x0: from.x,
+    y0: from.y,
+    cx0: 900,
+    cy0: -700,
+    cx1: 900,
+    cy1: -700,
+    x1: to.x,
+    y1: to.y,
+  }
+  const curved = frameLinks(parts, new Map([[0, [bow]]]))
+  const band = 30
+  const framed = (bandPx: number) =>
+    viewFrame(curved, CUT, windowAt(1000), BOX, PADS, bandPx)!
+  // the bow's far tip, pushed out by half the band
+  const reach = (t: { scale: number }) => {
+    const tip = { x: -Infinity, y: Infinity }
+    for (let i = 0; i <= 64; i++) {
+      const u = i / 64
+      const v = 1 - u
+      const x = v * v * v * bow.x0 + 3 * v * u * 900 + u * u * u * bow.x1
+      const y = v * v * v * bow.y0 + 3 * v * u * -700 + u * u * u * bow.y1
+      tip.x = Math.max(tip.x, x)
+      tip.y = Math.min(tip.y, y)
+    }
+    return [
+      { x: tip.x + band / 2 / t.scale, y: tip.y },
+      { x: tip.x, y: tip.y - band / 2 / t.scale },
+    ]
+  }
+  expect(insidePads(framed(band), reach(framed(band)))).toBe(true)
+  expect(insidePads(framed(0), reach(framed(0)))).toBe(false)
+})
+
 test("an allele deeper than the flank search takes its neighbour's stretch, as the counted nodes do, so it and every link along the chain is held", () => {
   const chain = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10']
   const graph: Graph = {

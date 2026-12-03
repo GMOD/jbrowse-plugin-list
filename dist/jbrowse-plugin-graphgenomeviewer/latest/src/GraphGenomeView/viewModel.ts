@@ -8,6 +8,7 @@ import { graphTrackChoices } from './graphTrackChoices'
 import { HOVER_HIGHLIGHT_VALUES } from './hoverHighlight'
 import { lenientMaybeEnum, lenientOptionalEnum } from './lenientEnum'
 import { GraphPane, fileName, formatSpanBp } from './model'
+import { GRAPH_DRAWING_VALUES } from '../graphDrawing'
 import {
   canonicalRegion,
   showTrackInLinearView,
@@ -59,6 +60,8 @@ export default function stateModelFactory() {
         links: lenientMaybeEnum(LINKS_DRAWN_VALUES),
         // unset is tip
         lineEnds: lenientMaybeEnum(LINE_ENDS_VALUES),
+        // unset is threads
+        drawing: lenientMaybeEnum(GRAPH_DRAWING_VALUES),
         walks: types.maybe(types.frozen<WalkLayer[]>()),
       }),
     )
@@ -75,6 +78,7 @@ export default function stateModelFactory() {
           hover: self.hover,
           links: self.links,
           lineEnds: self.lineEnds,
+          drawing: self.drawing,
           walks: self.walks,
         }
       },

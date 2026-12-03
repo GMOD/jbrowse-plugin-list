@@ -38,12 +38,14 @@ interface Point {
   y: number
 }
 
-// A drawn extent and the stretch of the reference it belongs to
+// A drawn extent and the stretch of the reference it belongs to; a link's
+// is its centre line, which the lanes of lifted walks draw beside
 interface PlacedBox {
   start: number
   end: number
   low: Point
   high: Point
+  link?: true
 }
 
 interface LinkSpan {
@@ -189,7 +191,14 @@ export function frameLinks(
   const linked = parts.links.flatMap(({ edge, start, end }) => {
     const drawn = curves.get(edge) ?? []
     return drawn.length > 0
-      ? [{ start, end, ...boxOf(drawn.flatMap(curveSamples)) }]
+      ? [
+          {
+            start,
+            end,
+            ...boxOf(drawn.flatMap(curveSamples)),
+            link: true as const,
+          },
+        ]
       : []
   })
   return { ...parts, boxes: [...parts.boxes, ...linked], links: [] }
@@ -218,6 +227,7 @@ interface Reach {
   high: number
   drawn: number
   away: number
+  band: number
 }
 
 function reachAt(
@@ -226,6 +236,7 @@ function reachAt(
   pxPerBp: number,
   axis: Axis,
   scale: number,
+  linkBandPx: number,
 ): Reach {
   const ease = FRAME_EASE[axis]
   let low = Infinity
@@ -234,20 +245,25 @@ function reachAt(
   let highDrawn = 0
   let lowAway = 0
   let highAway = 0
+  let lowBand = 0
+  let highBand = 0
   for (const list of marks) {
     for (const box of list) {
       const away = pxPerBp * bpOutside(window, box.start, box.end)
-      const l = box.low[axis] * scale + ease * away
-      const h = box.high[axis] * scale - ease * away
+      const band = box.link ? linkBandPx / 2 : 0
+      const l = box.low[axis] * scale - band + ease * away
+      const h = box.high[axis] * scale + band - ease * away
       if (l < low) {
         low = l
         lowDrawn = box.low[axis]
         lowAway = away
+        lowBand = band
       }
       if (h > high) {
         high = h
         highDrawn = box.high[axis]
         highAway = away
+        highBand = band
       }
     }
   }
@@ -256,6 +272,7 @@ function reachAt(
     high,
     drawn: highDrawn - lowDrawn,
     away: ease * (lowAway + highAway),
+    band: lowBand + highBand,
   }
 }
 
@@ -269,12 +286,13 @@ function scaleInto(
   pxPerBp: number,
   axis: Axis,
   room: number,
+  linkBandPx: number,
 ) {
   let scale = clampZoom(Infinity)
-  let reach = reachAt(marks, window, pxPerBp, axis, scale)
+  let reach = reachAt(marks, window, pxPerBp, axis, scale, linkBandPx)
   for (let i = 0; i < MOST_STEPS && reach.high - reach.low > room + 1e-6; i++) {
-    scale = (room + reach.away) / reach.drawn
-    reach = reachAt(marks, window, pxPerBp, axis, scale)
+    scale = Math.max(0, room + reach.away - reach.band) / reach.drawn
+    reach = reachAt(marks, window, pxPerBp, axis, scale, linkBandPx)
   }
   return scale
 }
@@ -306,6 +324,7 @@ export function viewFrame(
     padRight: number
     padBottom: number
   },
+  linkBandPx = 0,
 ) {
   const roomX = box.width - pads.padLeft - pads.padRight
   const roomY = box.height - pads.padTop - pads.padBottom
@@ -314,11 +333,11 @@ export function viewFrame(
   const marks = [parts.boxes, windowEnds(parts, framed)]
   if (parts.boxes.length > 0 && roomX > 0 && roomY > 0) {
     const scale = Math.min(
-      scaleInto(marks, framed, pxPerBp, 'x', roomX),
-      scaleInto(marks, framed, pxPerBp, 'y', roomY),
+      scaleInto(marks, framed, pxPerBp, 'x', roomX, linkBandPx),
+      scaleInto(marks, framed, pxPerBp, 'y', roomY, linkBandPx),
     )
-    const x = reachAt(marks, framed, pxPerBp, 'x', scale)
-    const y = reachAt(marks, framed, pxPerBp, 'y', scale)
+    const x = reachAt(marks, framed, pxPerBp, 'x', scale, linkBandPx)
+    const y = reachAt(marks, framed, pxPerBp, 'y', scale, linkBandPx)
     return {
       scale,
       translateX: pads.padLeft + (roomX - x.low - x.high) / 2,

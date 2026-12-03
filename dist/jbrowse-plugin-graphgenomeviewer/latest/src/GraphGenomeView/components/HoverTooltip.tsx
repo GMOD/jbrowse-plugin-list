@@ -53,8 +53,8 @@ function labelled({ label, readout }: Readout) {
   )
 }
 
-// A folded node's hover, in bandage-core's words: its length and where it
-// lies, how many haplotypes walk it and who
+// A folded node's hover, and a Bandage graph's node's, in bandage-core's
+// words: its length and where it lies, how many haplotypes walk it and who
 function foldedNodeTip(
   model: GraphPaneModel,
   node: GraphNode,
@@ -134,7 +134,10 @@ function hoverTip(
             </>
           ),
         }
-      : model.graph?.threadFold
+      : model.graph?.threadFold ||
+          (model.chosenDrawing === 'bandage' &&
+            model.modeDrawsNodes &&
+            model.graph?.paths?.length)
         ? { body: foldedNodeTip(model, node, genesLine) }
         : {
             body: (

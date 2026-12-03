@@ -22,6 +22,11 @@ import {
   WALK_MENU_ITEMS,
 } from './paneBase'
 import { withRenderingActions } from './renderingActions'
+import {
+  GRAPH_DRAWINGS,
+  GRAPH_DRAWING_LABEL,
+  graphDrawingName,
+} from '../../graphDrawing'
 import { walkIndexed } from '../../graphTrackConfig'
 import { graphLaunchMenuItems } from '../../launchFromGraph/graphMenuItems'
 import {
@@ -591,8 +596,21 @@ export const withLaunchActions = withRenderingActions
     },
     linksMenuItems(): MenuItem[] {
       const adapter = self.sourceAdapter
+      const threadsOnly = 'Only haplotype threads fold sites'
       return adapter && walkIndexed(adapter)
         ? [
+            {
+              label: `${GRAPH_DRAWING_LABEL}: ${graphDrawingName(self.chosenDrawing)}`,
+              icon: HubIcon,
+              disabled: !self.modeDrawsNodes,
+              disabledHelpText:
+                'This layout draws each haplotype as its own path',
+              subMenu: radioItems(
+                GRAPH_DRAWINGS,
+                self.chosenDrawing,
+                self.setDrawing,
+              ),
+            },
             {
               label: LINKS_DRAWN_LABEL,
               icon: LinkIcon,
@@ -604,24 +622,23 @@ export const withLaunchActions = withRenderingActions
             {
               label: SITES_LABEL,
               icon: LinkIcon,
-              disabled: !self.modeDrawsNodes,
-              disabledHelpText:
-                'This layout draws each haplotype as its own path',
+              disabled: !self.foldsToThreads,
+              disabledHelpText: threadsOnly,
               subMenu: radioItems(SITES, self.chosenSites, self.setSites),
             },
             {
               label: BAND_LABEL,
               icon: LinkIcon,
-              disabled: !self.modeDrawsNodes || self.chosenSites === 'open',
+              disabled: !self.foldsToThreads || self.chosenSites === 'open',
               disabledHelpText:
-                'Only a collapsed site draws as a band, in a layout that draws nodes',
+                'Only a collapsed site of haplotype threads draws as a band',
               subMenu: radioItems(BANDS, self.chosenBand, self.setBand),
             },
             {
               type: 'checkbox' as const,
               label: TICKS_LABEL,
               checked: !!self.chosenSite.ticks,
-              disabled: !self.modeDrawsNodes || self.chosenSites === 'open',
+              disabled: !self.foldsToThreads || self.chosenSites === 'open',
               helpText:
                 'A tick across a collapsed site at each length its haplotypes have',
               onClick: () => {
@@ -632,9 +649,8 @@ export const withLaunchActions = withRenderingActions
               type: 'checkbox' as const,
               label: REPEAT_NAMES_LABEL,
               checked: self.repeatNames,
-              disabled: !self.modeDrawsNodes,
-              disabledHelpText:
-                'This layout draws each haplotype as its own path',
+              disabled: !self.foldsToThreads,
+              disabledHelpText: threadsOnly,
               helpText:
                 "Name a collapsed site by the RepeatMasker family covering more than half of one haplotype's own sequence there",
               onClick: () => {

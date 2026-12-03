@@ -23,13 +23,14 @@ import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { BANDS } from '../../sitesDrawn'
 import { withLayer } from '../graphLayers'
 import { colorOfScheme } from '../nodeColor'
-import { sizeOf } from '../nodeSize'
+import { nodeSizeOf, sizeOf } from '../nodeSize'
 import { foldedCut } from '../threadFoldCut'
 
 import type { GraphGrammar } from './graphViews'
 import type { ScreenTransform } from './keepInView'
 import type { MorphEntering } from './morph'
 import type { BuildView, HoveredTube, TubeMapRoutes } from './paneBase'
+import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
 import type { Band } from '../../sitesDrawn'
 import type { GraphLayer } from '../graphLayers'
@@ -171,6 +172,9 @@ export const withSettingActions = withTubeMapViews
     setSites(sites: Sites) {
       self.writeGrammar({ sites })
     },
+    setDrawing(drawing: GraphDrawing) {
+      self.writeGrammar({ drawing })
+    },
     // the band menu's preset, keeping the site's ticks
     setBand(band: Band) {
       const preset = BANDS.find(option => option.value === band)?.site
@@ -238,7 +242,7 @@ export const withSettingActions = withTubeMapViews
           anchored.reads ? 0 : self.cutFoldBelowBp,
           {
             region: self.graphRegion,
-            threads: self.modeDrawsNodes,
+            threads: self.foldsToThreads,
             sites: self.chosenSites,
             openSites: self.openSites,
           },
@@ -262,11 +266,13 @@ export const withSettingActions = withTubeMapViews
     setMaxGraphNodes(limit: number) {
       self.maxGraphNodes = limit
     },
+    // the thickness the track states, never the drawing's own default, so a
+    // width picked under one drawing does not fix another's thickness
     setNodeWidth(width: NodeWidth) {
       self.writeGrammar({
         size: sizeOf({
           width,
-          px: self.contigThickness,
+          px: nodeSizeOf(self.grammar.size).px,
           links: self.linkWidth,
         }),
       })
@@ -275,7 +281,7 @@ export const withSettingActions = withTubeMapViews
       self.writeGrammar({
         size: sizeOf({
           width: self.nodeWidth,
-          px: self.contigThickness,
+          px: nodeSizeOf(self.grammar.size).px,
           links,
         }),
       })

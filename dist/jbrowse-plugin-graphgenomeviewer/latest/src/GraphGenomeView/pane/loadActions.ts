@@ -137,9 +137,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // the node cap is a drawing's cost
   function assertDrawable(graph: Graph) {
     if (graph.nodes.length > self.maxGraphNodes) {
-      const ways = layoutModeByValue('walkrows').available(graph)
-        ? 'Pick Layout → Walk rows, zoom in to a smaller region'
-        : 'Zoom in to a smaller region'
+      const ways =
+        self.chosenDrawing === 'bandage' && graph.paths?.length
+          ? 'Pick Drawing → Haplotype threads, which folds what this zoom cannot show, zoom in to a smaller region'
+          : layoutModeByValue('walkrows').available(graph)
+            ? 'Pick Layout → Walk rows, zoom in to a smaller region'
+            : 'Zoom in to a smaller region'
       throw new DrawLimitError(
         `Graph too large to draw: ${graph.nodes.length.toLocaleString()} nodes (limit ${self.maxGraphNodes.toLocaleString()}). ${ways}, or raise the node limit in Graph settings.`,
       )
@@ -451,7 +454,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     return {
       ...foldedCut(anchored, withReads ? 0 : foldBelowBp, {
         region,
-        threads: self.modeDrawsNodes,
+        threads: self.foldsToThreads,
         sites: self.chosenSites,
         openSites: self.openSites,
         encoding: { site: foldedSiteEncoding(self.chosenSite) },
@@ -1057,6 +1060,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
           foldBelowBp,
           self.referencePath,
           self.modeDrawsNodes,
+          self.foldsToThreads,
         ])
         let cut = keep && !readsOf ? keptCuts.get(key) : undefined
         if (!cut) {
@@ -1091,7 +1095,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
             !self.referencePath &&
             !opts.walkRows &&
             !opts.expand?.length &&
-            foldsThreads(foldBelowBp ?? 0, self.modeDrawsNodes)
+            foldsThreads(foldBelowBp ?? 0, self.foldsToThreads)
           const fetched = (yield fetchCut(
             asRuns ? { ...opts, foldRuns: true } : opts,
           )) as string | WalkCut | RunsCut

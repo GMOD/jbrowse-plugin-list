@@ -469,6 +469,7 @@ test("a never-folded graph's nodes are hit as wide as they are drawn, whatever w
   const { pane } = await forceGraph({
     paths: 'twins',
     windowBp: (WIDTH_PX * (THREAD_FOLD_MIN_BP - 10)) / FOLD_PX,
+    display: { size: 6 },
   })
   pane.liftWalks([REF, 'HG1', 'HG2'])
   const id = pane.graph!.nodes[0]!.id

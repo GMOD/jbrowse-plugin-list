@@ -20,6 +20,7 @@ import {
   walkRowsExtent,
 } from '@jbrowse/bandage-core/layout/walkRowLayout'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
+import { MIN_WALK_LANE_PX, countLanes } from '@jbrowse/bandage-core/nodeWidths'
 import {
   countedNodes,
   drawingBounds,
@@ -672,6 +673,7 @@ export const withFitViews = withHostViews
               seen,
               { width: this.drawingWidth, height: this.canvasHeight },
               this.followPads,
+              this.liftBandPx,
             )
           : undefined
       const rough =
@@ -684,6 +686,15 @@ export const withFitViews = withHostViews
           ? frameAt(first, true)
           : undefined
       return rough ? frameAt(rough.scale, false) : undefined
+    },
+    // How wide the lanes of the lifted walks lie side by side, in px, which a
+    // link's drawing spreads across its centre line
+    get liftBandPx() {
+      const walks = self.walkLift?.walks ?? []
+      return walks.length === 0
+        ? 0
+        : (countLanes(walks)?.band ??
+            Math.max(self.contigThickness, walks.length * MIN_WALK_LANE_PX))
     },
     // What the links are curved from: the held layout as it landed, since a
     // morph then moves the positions in place

@@ -22,6 +22,18 @@ export type NodeSize =
 
 const DEFAULT_PX = 6
 
+export const DEFAULT_NODE_SIZE: NodeSize = {
+  field: 'walks',
+  value: DEFAULT_PX,
+  links: 'walks',
+}
+
+// Whether `size` states nothing but the default, as a config left alone does
+export const sizeUnstated = (size: unknown) =>
+  size === undefined ||
+  JSON.stringify(nodeSizeOf(size)) ===
+    JSON.stringify(nodeSizeOf(DEFAULT_NODE_SIZE))
+
 export interface MarkSize {
   width: NodeWidth
   px: number
