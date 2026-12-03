@@ -98,7 +98,7 @@ export function modificationSummaryLine({
 }
 
 interface ColoredView {
-  resolvedResidues: { fill?: { field: string } }
+  requestedCellsFilledBy: CellsFilledBy
   setCellsFilledBy: (by: CellsFilledBy) => void
 }
 
@@ -106,7 +106,7 @@ export function modificationMenu(
   summary: ModificationSummary,
   view: ColoredView,
 ) {
-  const alone = view.resolvedResidues.fill?.field === 'feature'
+  const alone = view.requestedCellsFilledBy === 'marks'
   const fillBy = (by: CellsFilledBy) => () => {
     view.setCellsFilledBy(by)
   }

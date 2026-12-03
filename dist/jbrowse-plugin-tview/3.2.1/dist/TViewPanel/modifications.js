@@ -65,7 +65,7 @@ export function modificationSummaryLine({ shown, dropped, unplaced, }) {
     ].join(', ');
 }
 export function modificationMenu(summary, view) {
-    const alone = view.resolvedResidues.fill?.field === 'feature';
+    const alone = view.requestedCellsFilledBy === 'marks';
     const fillBy = (by) => () => {
         view.setCellsFilledBy(by);
     };

@@ -583,6 +583,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     clearNodeState(): void;
     setTreeRoot(root?: import("react-msaview").TreeRoot): void;
     setTreeOrder(order: import("react-msaview").TreeOrder): void;
+    setRowSort(sort?: import("react-msaview").RowSort[]): void;
     setRows(rows?: import("react-msaview").Rows): void;
     setShowOnly(node?: string): void;
     setData(data: {
@@ -849,6 +850,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly typeFilteredAnnotations: import("react-msaview").Annotation[];
     readonly filteredAnnotations: import("react-msaview").Annotation[];
     readonly markFeatures: import("react-msaview").Annotation[][];
+    readonly requestedCellsFilledBy: import("react-msaview").CellsFilledBy;
     readonly cellsFilledBy: import("react-msaview").CellsFilledBy;
     readonly annotationsByRow: Record<string, import("react-msaview").Annotation[]>;
 } & {
@@ -864,6 +866,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly blocks2d: (readonly [number, number])[];
     readonly wheelZooming: boolean;
     readonly isLoading: boolean;
+    readonly liftedSpellings: import("react-msaview").LiftedSpelling[];
     readonly unreadSnapshotKeys: string[];
     readonly unknownTrackWarnings: string[];
     readonly hiddenMarkWarnings: string[];

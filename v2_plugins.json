@@ -304,14 +304,14 @@
         "alignment"
       ],
       "license": "MIT",
-      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.2.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-      "integrity": "sha384-qTRvGvPbVkeYSuBdJ31v8SkRp45BTS4nljc7+rN8WzgS87/whKu+r2Vx/sdPbAOn",
+      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.2.1/dist/jbrowse-plugin-tview.umd.production.min.js",
+      "integrity": "sha384-o/qXdDbpHg4CIUDFfttab1VxmlvktDADcOOG7hNKgtEu4uE2yAbbwqKQR1MN6oJg",
       "versions": [
         {
-          "pluginVersion": "3.2.0",
+          "pluginVersion": "3.2.1",
           "jbrowseRange": ">=5.0.0",
-          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.2.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-          "integrity": "sha384-qTRvGvPbVkeYSuBdJ31v8SkRp45BTS4nljc7+rN8WzgS87/whKu+r2Vx/sdPbAOn"
+          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.2.1/dist/jbrowse-plugin-tview.umd.production.min.js",
+          "integrity": "sha384-o/qXdDbpHg4CIUDFfttab1VxmlvktDADcOOG7hNKgtEu4uE2yAbbwqKQR1MN6oJg"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-tview/latest/dist/jbrowse-plugin-tview.umd.production.min.js"

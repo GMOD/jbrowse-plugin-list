@@ -12,11 +12,7 @@ export declare function modificationName(type: string): string;
 export declare function modificationAnnotations({ rows, types, row, residue, type, prob, }: TviewModifications): Annotation[];
 export declare function modificationSummaryLine({ shown, dropped, unplaced, }: ModificationSummary): string;
 interface ColoredView {
-    resolvedResidues: {
-        fill?: {
-            field: string;
-        };
-    };
+    requestedCellsFilledBy: CellsFilledBy;
     setCellsFilledBy: (by: CellsFilledBy) => void;
 }
 export declare function modificationMenu(summary: ModificationSummary, view: ColoredView): {

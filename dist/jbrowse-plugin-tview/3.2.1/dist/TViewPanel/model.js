@@ -337,10 +337,7 @@ export default function stateModelFactory() {
             this.setModifications(result.modifications);
             self.data.setTree(undefined);
             self.setRowData(result.rowData);
-            self.setRows({
-                ...self.rows,
-                sort: bySubject ? [BY_COPIES, BY_CLUSTER] : [BY_CLUSTER],
-            });
+            self.setRowSort(bySubject ? [BY_COPIES, BY_CLUSTER] : [BY_CLUSTER]);
             self.setFacet({
                 field: 'sample',
                 sort: [REFERENCE, ...result.samples],
