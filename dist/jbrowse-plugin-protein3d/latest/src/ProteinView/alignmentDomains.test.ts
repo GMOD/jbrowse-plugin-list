@@ -363,7 +363,7 @@ test('says why a column stays empty, and waits for the alignment', () => {
     'No transcript to place alignment domains on',
   )
   expect(status({ naming: literalNaming }).message).toBe(
-    "None of the alignment's domains fall on this transcript",
+    "The alignment's features and this transcript share no sequence name: the features lie on 11, 12, the transcript on chr11",
   )
   expect(
     status(
@@ -388,8 +388,28 @@ test('a column the alignment leaves empty is quiet; one with no transcript or no
   expect(status({ connectedViewId: undefined }).quiet).toBe(true)
   expect(status({ connectedViewId: 'other' }).quiet).toBe(true)
   expect(status({ views: views.slice(0, 1) }).quiet).toBe(true)
-  expect(siteless([{ field: 'kind', equal: 'motif' }]).quiet).toBe(true)
-  expect(status({ naming: literalNaming }).quiet).toBe(true)
+  expect(siteless([{ field: 'kind', equal: 'motif' }]).quiet).toBeUndefined()
+  expect(status({ naming: literalNaming }).quiet).toBeUndefined()
+  expect(
+    status({
+      views: [
+        {
+          type: 'MsaView',
+          connectedViewId: 'lgv',
+          connectedDomains: {
+            ...domains,
+            features: domains.features.map(f => ({
+              ...f,
+              regions: [{ refName: '11', start: 300, end: 400 }],
+            })),
+          },
+        },
+      ],
+    }),
+  ).toMatchObject({
+    message: "None of the alignment's domains fall on this transcript",
+    quiet: true,
+  })
   expect(
     status({ transcriptToStructure: toStructure({ 99: 0 }) }),
   ).toMatchObject({ pending: false, quiet: true })
@@ -623,4 +643,50 @@ describe('the overview rows', () => {
       },
     ])
   })
+})
+
+test("no feature passing the filter is quiet only for a lifted layer's kind; a field no feature carries and a session's own filter are not", () => {
+  const domainOnly = [
+    {
+      id: 'msa',
+      type: 'MsaView',
+      connectedViewId: 'lgv',
+      connectedDomains: {
+        ...domains,
+        features: domains.features.filter(f => f.kind === 'domain'),
+      },
+    },
+  ]
+  const own = (filter: MsaLookup['from']['filter']) =>
+    status({}, { ...alignmentSite.step, from: { source: 'msa', filter } })
+  expect(status({ views: domainOnly }, alignmentSite.step)).toMatchObject({
+    message: 'The connected alignment shows no feature where kind = site',
+    quiet: true,
+  })
+  expect(own([{ field: 'shape', equal: 'Zinc finger' }])).toEqual({
+    pending: false,
+    message:
+      "The connected alignment's features carry no field shape; they carry accession, name, kind",
+    severity: 'error',
+  })
+  expect(own([{ field: 'kind', equal: 'motif' }])).toEqual({
+    pending: false,
+    message: 'The connected alignment shows no feature where kind = motif',
+  })
+  expect(own([{ field: 'kind', oneOf: ['motif'] }]).quiet).toBeUndefined()
+  expect(
+    own([
+      { field: 'kind', equal: 'site' },
+      { field: 'name', equal: 'zinc finger' },
+    ]).quiet,
+  ).toBeUndefined()
+  expect(
+    status(
+      { connectedViewId: 'other' },
+      {
+        ...alignmentSite.step,
+        from: { source: 'msa', filter: [{ field: 'shape', equal: 'x' }] },
+      },
+    ).quiet,
+  ).toBe(true)
 })

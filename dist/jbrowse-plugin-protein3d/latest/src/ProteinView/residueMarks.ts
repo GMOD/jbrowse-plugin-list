@@ -228,9 +228,9 @@ export interface MarkTable {
   /** why the column the mark's color reads cannot be read, which draws the
    * mark in the no-value grey */
   colorFailure?: string
-  /** whether a column it reads is empty as a matter of course, so drawing
-   * nothing is no news */
-  quiet?: boolean
+  /** the columns its filter tests that are empty as a matter of course, so
+   * drawing nothing for want of them alone is no news */
+  quietFields?: readonly string[]
 }
 
 /** A view structure as its marks read it: its Mol* structures, one per model
@@ -343,6 +343,20 @@ export function syncResidueMarks({
       residuesPassing,
     } = molstar
     revision++
+    const emptiedByQuietColumns = async (
+      molstarStructures: readonly Structure[],
+      filter: readonly FilterPredicate[],
+      { quietFields = [], table }: MarkTable,
+    ) => {
+      const rest = filter.filter(p => !quietFields.includes(p.field))
+      return table && rest.length < filter.length
+        ? (
+            await Promise.all(
+              molstarStructures.map(s => residuesPassing(s, rest, table)),
+            )
+          ).some(passing => passing.size > 0)
+        : false
+    }
     const atom = (name: string) =>
       MS.core.rel.eq([MS.ammp('label_atom_id'), name])
     const sidechain = MS.core.logic.or([
@@ -410,7 +424,7 @@ export function syncResidueMarks({
       if (isFilterMark(mark)) {
         const marked: Marked[] = []
         let ready = false
-        let quiet = false
+        let loud = false
         for (const [
           j,
           { molstarStructures, filter, tables },
@@ -423,7 +437,8 @@ export function syncResidueMarks({
             )
           } else if (loaded && read?.table) {
             ready = true
-            quiet ||= read.quiet === true
+            const drawn = marked.length
+            const predicates = [...(filter ?? []), ...mark.filter]
             if (read.colorFailure !== undefined) {
               notices.push(
                 `marks[${index}] colors by ${String(colorFieldOf(mark))}, which draws grey on ${onWhich(j, structures.length)}: ${read.colorFailure}`,
@@ -432,11 +447,7 @@ export function syncResidueMarks({
             for (const structure of molstarStructures) {
               const root = structureRootCell(plugin, molstar, structure)
               const passing = root
-                ? await residuesPassing(
-                    structure,
-                    [...(filter ?? []), ...mark.filter],
-                    read.table,
-                  )
+                ? await residuesPassing(structure, predicates, read.table)
                 : new Set<number>()
               if (root && passing.size > 0) {
                 marked.push({
@@ -447,9 +458,16 @@ export function syncResidueMarks({
                 })
               }
             }
+            loud ||=
+              marked.length === drawn &&
+              !(await emptiedByQuietColumns(
+                molstarStructures,
+                predicates,
+                read,
+              ))
           }
         }
-        if (ready && !quiet && marked.length === 0) {
+        if (ready && loud && marked.length === 0) {
           notices.push(
             `marks[${index}]'s filter passes no residue ${structures.length > 1 ? 'the structures draw' : 'the structure draws'}`,
           )

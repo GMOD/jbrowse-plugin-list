@@ -425,7 +425,7 @@ test('a filter mark over a column its source leaves empty as a matter of course 
       structures: [
         {
           molstarStructures: structures,
-          tables: [{ ...CONFIDENT, quiet: true }],
+          tables: [{ ...CONFIDENT, quietFields: ['alignmentSite'] }],
         },
       ],
       marks: [
@@ -439,6 +439,66 @@ test('a filter mark over a column its source leaves empty as a matter of course 
     })
     expect(markedResidues(plugin)).toEqual({})
     expect(notices).toEqual([])
+  })
+})
+
+test('a filter mark over an empty column still says it passes nothing where the rest of its filter passes nothing, or another structure draws nothing for another reason', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    const quiet: MarkTable = { ...CONFIDENT, quietFields: ['alignmentDomain'] }
+    const domains: MarkTable = {
+      pending: false,
+      table: {
+        ...CONFIDENT.table,
+        placed: {
+          alignmentDomain: {
+            entityId: '1',
+            byLabelSeqId: new Map([[1, 'cd08925']]),
+          },
+        },
+      },
+    }
+    const typo: FilterMark = {
+      mark: 'stick',
+      filter: [{ field: 'alignmentDomain', equal: 'cd0876' }],
+    }
+    const a = await loadCaOnly(plugin, twoChains)
+    const b = await loadCaOnly(plugin, twoChains)
+    const twoStructures = await syncResidueMarks({
+      plugin,
+      structures: [
+        { molstarStructures: a.structures, tables: [domains] },
+        { molstarStructures: b.structures, tables: [quiet] },
+      ],
+      marks: [typo],
+      labels: false,
+    })
+    expect(twoStructures.notices).toEqual([
+      "marks[0]'s filter passes no residue the structures draw",
+    ])
+    const bothQuiet = await syncResidueMarks({
+      plugin,
+      structures: [
+        { molstarStructures: a.structures, tables: [quiet] },
+        { molstarStructures: b.structures, tables: [quiet] },
+      ],
+      marks: [typo],
+      labels: false,
+    })
+    expect(bothQuiet.notices).toEqual([])
+    const restPassesNothing = await syncResidueMarks({
+      plugin,
+      structures: [{ molstarStructures: a.structures, tables: [quiet] }],
+      marks: [
+        {
+          mark: 'stick',
+          filter: [...typo.filter, { field: 'plddt', lt: 10 }],
+        },
+      ],
+      labels: false,
+    })
+    expect(restPassesNothing.notices).toEqual([
+      "marks[0]'s filter passes no residue the structure draws",
+    ])
   })
 })
 

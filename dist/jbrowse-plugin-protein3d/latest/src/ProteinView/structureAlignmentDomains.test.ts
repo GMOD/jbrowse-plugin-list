@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest'
 import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
 import { ALIGNMENT_SITES_MARK } from './color/liftColor'
+import { SOURCE_COLORS } from './color/sources'
 import Structure from './structureModel'
 
 import type { ConnectedDomain } from './alignmentDomains'
@@ -41,15 +42,20 @@ const LOADED_STRUCTURES = [
   await parseStructure([{ asym: 'A', entity: '1', residues: ['MET'] }]),
 ]
 
+const SITES_MARK_ONLY: readonly FilterMark[] = [ALIGNMENT_SITES_MARK]
+
 const TestParent = types
   .model({ structures: types.array(Structure) })
-  .volatile(() => colorParentOf({ field: 'domain' }))
-  .views(() => ({
+  .volatile(() => ({
+    ...colorParentOf({ field: 'domain' }),
+    marks: SITES_MARK_ONLY,
+  }))
+  .views(self => ({
     get alignmentAlgorithm() {
       return 'needleman_wunsch' as const
     },
-    filterMarksOn(): readonly FilterMark[] {
-      return [ALIGNMENT_SITES_MARK]
+    filterMarksOn() {
+      return self.marks
     },
     get molstarPluginContext() {
       return undefined
@@ -61,6 +67,9 @@ const TestParent = types
     },
     addNotice(e: unknown) {
       throw e
+    },
+    setMarks(marks: readonly FilterMark[]) {
+      self.marks = marks
     },
   }))
 
@@ -234,7 +243,7 @@ test("a domain-only alignment draws no sites and says nothing about them, while 
   })
   expect(structure.markTable(ALIGNMENT_SITES_MARK)).toMatchObject({
     pending: false,
-    quiet: true,
+    quietFields: ['alignmentSite'],
   })
   expect(structure.markTable(ALIGNMENT_SITES_MARK).failure).toBeUndefined()
   const colored = structure.markTable({
@@ -260,4 +269,52 @@ test("a domain-only alignment draws no sites and says nothing about them, while 
   expect(filtered.structure.statusMessage).toBe(
     'The filter on alignmentSite draws nothing: The connected alignment shows no feature where kind = site',
   )
+})
+
+test("a step of the session's own that passes no feature fails a mark reading it, naming a field no feature carries, and is quiet while the alignment shows nothing", () => {
+  const { parent, structure, msa } = setup()
+  const zinc = (filter: StructureFilter) => ({
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [
+      SOURCE_COLORS.alignmentSite.step,
+      {
+        type: 'lookup',
+        from: { source: 'msa', filter },
+        ops: [{ op: 'smallest', field: 'name', as: 'zinc' }],
+      },
+    ],
+  })
+  const mark: FilterMark = {
+    mark: 'stick',
+    filter: [{ field: 'zinc', valid: true }],
+  }
+  parent.setMarks([ALIGNMENT_SITES_MARK, mark])
+  runInAction(() => {
+    msa.connectedDomains = {
+      features: [{ ...outer, fields: { type: 'Globin' } }],
+      color,
+    }
+  })
+  parent.setColor(zinc([{ field: 'shape', equal: 'Zinc finger' }]))
+  expect(structure.markTable(mark).failure).toBe(
+    "The filter on zinc draws nothing: The connected alignment's features carry no field shape; they carry accession, name, kind, type",
+  )
+  expect(structure.variantEffectStatuses.zinc?.severity).toBe('error')
+  expect(structure.markTable(ALIGNMENT_SITES_MARK)).toMatchObject({
+    pending: false,
+    quietFields: ['alignmentSite'],
+  })
+
+  parent.setColor(zinc([{ field: 'type', equal: 'Zinc finger' }]))
+  expect(structure.markTable(mark).failure).toBe(
+    'The filter on zinc draws nothing: The connected alignment shows no feature where type = Zinc finger',
+  )
+
+  runInAction(() => {
+    msa.connectedDomains = undefined
+  })
+  expect(structure.markTable(mark)).toMatchObject({
+    pending: false,
+    quietFields: ['zinc'],
+  })
 })

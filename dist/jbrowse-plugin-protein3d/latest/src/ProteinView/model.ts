@@ -19,6 +19,7 @@ import {
   liftColor,
   storedColorSetting,
   withLiftedMarks,
+  writtenColumns,
 } from './color/liftColor'
 import { colorKeyOf, viewPresets } from './color/resolve'
 import {
@@ -788,13 +789,31 @@ function stateModelFactory() {
        * #getter
        * The color menu's checkbox for the mark that draws the alignment's
        * sites as side chains, offered while the view holds it or colors by
-       * the alignment's domains
+       * the alignment's domains, and disabled while a step of the session's
+       * own gives `alignmentSite`, which the mark would draw instead
        */
       get alignmentSitesToggle() {
         const checked = (self.marks ?? []).some(isAlignmentSitesMark)
         return checked || self.encoding.color?.field === 'alignmentDomain'
-          ? { checked }
+          ? writtenColumns(self.transform).includes('alignmentSite')
+            ? {
+                checked: false,
+                disabled:
+                  "The session's own alignmentSite column holds its values, not the alignment's sites",
+              }
+            : { checked }
           : undefined
+      },
+      /**
+       * #getter
+       * The steps giving a column a structure's filter or a mark reads, which
+       * the color menu keeps under whatever color it picks
+       */
+      get stepsReadBesideColor() {
+        const read = fieldsRead(self)
+        return self.transform.filter(step =>
+          columnNamesOf([step]).some(name => read.includes(name)),
+        )
       },
       /**
        * #getter
@@ -870,7 +889,7 @@ function stateModelFactory() {
         const marks = self.marks ?? []
         try {
           self.applyFigure({
-            marks: self.alignmentSitesToggle?.checked
+            marks: marks.some(isAlignmentSitesMark)
               ? marks.filter(mark => !isAlignmentSitesMark(mark))
               : [...marks, ALIGNMENT_SITES_MARK],
           })

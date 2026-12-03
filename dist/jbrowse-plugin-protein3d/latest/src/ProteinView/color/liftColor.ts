@@ -245,7 +245,7 @@ function withLiftedLegend(settings: {
 }
 
 /** The columns of the steps the lift did not write, those of no `msa` source */
-function writtenColumns(transform: unknown) {
+export function writtenColumns(transform: unknown) {
   return columnNamesOf(
     Array.isArray(transform)
       ? transform.filter(

@@ -81,7 +81,7 @@ const ColorMenu = observer(function ColorMenu({
     if (field !== model.encoding.color?.field) {
       model.chooseColor({
         encoding: field ? { color: { field } } : {},
-        transform: [],
+        transform: model.stepsReadBesideColor,
       })
     }
     setAnchorEl(null)
@@ -130,6 +130,7 @@ const ColorMenu = observer(function ColorMenu({
         {model.alignmentSitesToggle ? (
           <MenuItem
             dense
+            disabled={model.alignmentSitesToggle.disabled !== undefined}
             onClick={() => {
               model.toggleAlignmentSites()
               setAnchorEl(null)
@@ -143,7 +144,9 @@ const ColorMenu = observer(function ColorMenu({
                 disableRipple
               />
             </ListItemIcon>
-            <ListItemText>Sites from the alignment as side chains</ListItemText>
+            <ListItemText secondary={model.alignmentSitesToggle.disabled}>
+              Sites from the alignment as side chains
+            </ListItemText>
           </MenuItem>
         ) : null}
         <MenuItem

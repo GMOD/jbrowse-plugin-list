@@ -15,7 +15,9 @@ import { placeValues } from './variantEffects'
 
 import type { MsaLookup, MsaAggregate } from './color/setting'
 import type { AlignmentScale } from './color/sources'
+import type { FeatureFilter } from './featureFields'
 import type { GenomeNaming } from './util'
+import type { StatusSeverity } from './variantEffectStatus'
 import type { CoordinateMapper } from 'p2s_mapper'
 
 export type DomainKind = 'domain' | 'site'
@@ -315,6 +317,39 @@ export function smallestByTranscriptPos(
   return byPos
 }
 
+interface EmptyColumn {
+  message: string
+  quiet?: true
+  severity?: StatusSeverity
+}
+
+const quiet = true
+
+/** The fields the alignment's features carry: the contract's own members,
+ * then each one `fields` holds */
+function carriedFields(features: readonly ConnectedDomain[]) {
+  return [
+    ...new Set([
+      'accession',
+      'name',
+      'kind',
+      ...features.flatMap(f => Object.keys(f.fields)).toSorted(),
+    ]),
+  ]
+}
+
+/** Whether a step's filter is one the lift writes, `kind` `domain` or `site`
+ * alone: an alignment with none of that kind is a common sight */
+function isKindLayer(filter: FeatureFilter) {
+  const [only, ...rest] = filter
+  return (
+    rest.length === 0 &&
+    only?.field === 'kind' &&
+    (only.equal === 'domain' || only.equal === 'site') &&
+    Object.values(only).filter(v => v !== undefined).length === 2
+  )
+}
+
 /**
  * Where an `msa` lookup column stands on a structure: the column's values
  * placed on the mapped entity, or why it stays empty. Reads the first
@@ -322,8 +357,11 @@ export function smallestByTranscriptPos(
  * so it follows the alignment as its features change. Waits, with no
  * message, for the structure's alignment to the transcript unless
  * `alignmentFailure` says it will not come. An alignment that is not there,
- * shows nothing, or shows nothing the step passes on this structure leaves
- * the column `quiet`: empty as a matter of course, not a failure.
+ * shows nothing, has none of the kind a lifted step reads, or shows nothing
+ * the step passes on this structure leaves the column `quiet`: empty as a
+ * matter of course, not a failure. A filter on a field no feature carries,
+ * a step of the session's own that passes no feature, or features on no
+ * sequence the transcript's name canonicalizes to, is not quiet.
  */
 export function msaColumnStatus({
   views,
@@ -359,36 +397,63 @@ export function msaColumnStatus({
     mapping && passing.length > 0
       ? placeOnTranscript(passing, mapping, naming)
       : []
-  const message = !connectedViewId
-    ? 'No genome view to read alignment domains through'
+  const featureRefNames = [
+    ...new Set(passing.flatMap(f => f.regions.map(r => r.refName))),
+  ]
+  const transcriptRefName = mapping
+    ? naming.canonicalRefName(mapping.refName)
+    : undefined
+  const sharesRefName = featureRefNames.some(
+    r => naming.canonicalRefName(r) === transcriptRefName,
+  )
+  const carried = carriedFields(domains?.features ?? [])
+  const unknown = filter.find(p => !carried.includes(p.field))?.field
+  const empty: EmptyColumn | undefined = !connectedViewId
+    ? { message: 'No genome view to read alignment domains through', quiet }
     : alignments === 0
-      ? "No alignment is connected to this structure's genome view"
+      ? {
+          message: "No alignment is connected to this structure's genome view",
+          quiet,
+        }
       : !domains
-        ? 'The connected alignment shows no domains'
+        ? { message: 'The connected alignment shows no domains', quiet }
         : !mapping
-          ? 'No transcript to place alignment domains on'
-          : passing.length === 0
-            ? `The connected alignment shows no feature where ${featureFilterLabel(filter)}`
-            : placed.length === 0
-              ? "None of the alignment's domains fall on this transcript"
-              : undefined
+          ? { message: 'No transcript to place alignment domains on' }
+          : passing.length === 0 && unknown !== undefined
+            ? {
+                message: `The connected alignment's features carry no field ${unknown}; they carry ${carried.join(', ')}`,
+                severity: 'error',
+              }
+            : passing.length === 0
+              ? {
+                  message: `The connected alignment shows no feature where ${featureFilterLabel(filter)}`,
+                  ...(isKindLayer(filter) ? { quiet } : {}),
+                }
+              : placed.length === 0 && !sharesRefName
+                ? {
+                    message: `The alignment's features and this transcript share no sequence name: the features lie on ${featureRefNames.join(', ')}, the transcript on ${mapping.refName}`,
+                  }
+                : placed.length === 0
+                  ? {
+                      message:
+                        "None of the alignment's domains fall on this transcript",
+                      quiet,
+                    }
+                  : undefined
   const values =
-    message === undefined && entity && transcriptToStructure
+    empty === undefined && entity && transcriptToStructure
       ? placeValues(
           smallestByTranscriptPos(placed, aggregate.field),
           pos => transcriptToStructure(transcriptPos(pos)),
           entity,
         )
       : undefined
-  const noTranscript = domains !== undefined && !mapping
-  return message !== undefined
-    ? noTranscript
-      ? { pending: false, message }
-      : { pending: false, message, quiet: true }
+  return empty
+    ? { pending: false, ...empty }
     : values
       ? values.byLabelSeqId.size > 0
         ? { pending: false, placed: values }
-        : { pending: false, placed: values, quiet: true }
+        : { pending: false, placed: values, quiet }
       : { pending: alignmentFailure === undefined, message: alignmentFailure }
 }
 

@@ -1937,8 +1937,8 @@ const Structure = types
      * fields, its color field's and this structure's filter's, once each is
      * known, or why a field its filter tests cannot be read, which draws the
      * mark nothing here. A field empty as a matter of course, such as an
-     * alignment's sites where it shows none, is no failure: the mark is
-     * `quiet` and draws what passes.
+     * alignment's sites where it shows none, is no failure: the mark names it
+     * in `quietFields` and draws what passes.
      */
     markTable(mark: FilterMark): MarkTable {
       const tested = tablePredicates(mark.filter).map(p => p.field)
@@ -1953,9 +1953,9 @@ const Structure = types
         name,
         self.tableFieldStatus(name),
       ])
-      const quiet = statuses.some(
-        ([name, status]) => tested.includes(name) && status.quiet,
-      )
+      const quietFields = statuses
+        .filter(([name, status]) => tested.includes(name) && status.quiet)
+        .map(([name]) => name)
       const failure = statuses.find(
         ([name, status]) =>
           tested.includes(name) && status.message && !status.quiet,
@@ -1971,7 +1971,7 @@ const Structure = types
           ? { pending: true }
           : {
               pending: false,
-              ...(quiet ? { quiet } : {}),
+              ...(quietFields.length > 0 ? { quietFields } : {}),
               ...(colorFailure === undefined ? {} : { colorFailure }),
               table: {
                 entityId: self.mappedEntity?.entityId ?? '',

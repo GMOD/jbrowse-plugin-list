@@ -14,6 +14,7 @@ import { PERSISTED_SETTINGS } from './storedSettings'
 
 import type { ValuesMapLookup } from './color/setting'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
+import type { FilterMark } from './residueMarks'
 import type { PersistedSetting, PersistedSettings } from './storedSettings'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
@@ -1179,6 +1180,43 @@ test("the alignment's sites checkbox holds one mark however its keys are ordered
   reloaded.toggleAlignmentSites()
   expect(reloaded.alignmentSitesToggle).toEqual({ checked: false })
   expect(reloaded.marks).toEqual([])
+  expect(notifyError).not.toHaveBeenCalled()
+})
+
+test("the color menu keeps a session's own alignmentSite column a mark reads, and the sites checkbox is disabled over it", () => {
+  const own: ValuesMapLookup = {
+    type: 'lookup',
+    from: { values: { 3: 'mine' } },
+    as: 'alignmentSite',
+  }
+  const mine: FilterMark = {
+    mark: 'sphere',
+    filter: [{ field: 'alignmentSite', valid: true }],
+  }
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [own],
+    marks: [mine],
+  })
+  expect(view.transform).toEqual([own, SOURCE_COLORS.alignmentDomain.step])
+  expect(view.alignmentSitesToggle).toEqual({
+    checked: false,
+    disabled:
+      "The session's own alignmentSite column holds its values, not the alignment's sites",
+  })
+  const menuPicks = (field: string) => {
+    view.chooseColor({
+      encoding: { color: { field } },
+      transform: view.stepsReadBesideColor,
+    })
+  }
+  menuPicks('chain')
+  expect(view.transform).toEqual([own])
+  menuPicks('alignmentDomain')
+  expect(view.transform).toEqual([own, SOURCE_COLORS.alignmentDomain.step])
+  expect(view.marks).toEqual([mine])
   expect(notifyError).not.toHaveBeenCalled()
 })
 
