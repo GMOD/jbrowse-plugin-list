@@ -494,9 +494,68 @@ test('a mark definition with a member other than type, or no type, is refused by
       [{}],
     ),
   ).toEqual([
-    'marks[0].mark.size is not a member of a mark, which takes type',
+    'marks[0].mark.size is not a member of a mark, which takes type and atoms',
     'marks[1].mark.type is one of sphere, stick, cartoon, text, not undefined',
     'marks[2].mark is one of sphere, stick, cartoon, text, not "ball"',
+  ])
+})
+
+test("a sphere or stick mark draws each residue's atoms or its side chain, by its definition's atoms", () => {
+  const filter = [{ field: 'plddt', lt: 50 }]
+  expect(
+    checkedFigure(
+      {
+        marks: [
+          { site: 'A:1', mark: { type: 'stick', atoms: 'sidechain' } },
+          { filter, mark: { type: 'sphere', atoms: 'all' } },
+        ],
+      },
+      [{}],
+    ),
+  ).toEqual({
+    marks: [
+      { site: 'A:1', mark: { type: 'stick', atoms: 'sidechain' } },
+      { filter, mark: 'sphere' },
+    ],
+  })
+  expect(
+    markProblems(
+      [
+        { site: 'A:1', mark: { type: 'cartoon', atoms: 'sidechain' } },
+        { site: 'A:2', mark: { type: 'stick', atoms: 'backbone' } },
+        {
+          site: 'A:3',
+          mark: { type: 'text', atoms: 'sidechain' },
+          encoding: { text: { value: 'x' } },
+        },
+      ],
+      [{}],
+    ),
+  ).toEqual([
+    'marks[0].mark.atoms is refused on a cartoon mark: atoms picks what a sphere or stick mark draws of each residue',
+    'marks[1].mark.atoms is one of all, sidechain, not "backbone"',
+    'marks[2].mark.atoms is refused on a text mark: atoms picks what a sphere or stick mark draws of each residue',
+  ])
+})
+
+test('a cartoon or text mark refuses atoms whatever its value, all included', () => {
+  expect(
+    markProblems(
+      [
+        { site: 'A:1', mark: { type: 'cartoon', atoms: 'all' } },
+        { site: 'A:2', mark: { type: 'cartoon', atoms: 'backbone' } },
+        {
+          site: 'A:3',
+          mark: { type: 'text', atoms: 'all' },
+          encoding: { text: { value: 'x' } },
+        },
+      ],
+      [{}],
+    ),
+  ).toEqual([
+    'marks[0].mark.atoms is refused on a cartoon mark: atoms picks what a sphere or stick mark draws of each residue',
+    'marks[1].mark.atoms is refused on a cartoon mark: atoms picks what a sphere or stick mark draws of each residue',
+    'marks[2].mark.atoms is refused on a text mark: atoms picks what a sphere or stick mark draws of each residue',
   ])
 })
 
@@ -1019,7 +1078,7 @@ test('a filter mark colors by a field through the view color’s channel, and a 
   ).toEqual([
     'marks[2].encoding.color.scale.type is one of ordinal, linear, log, symlog, threshold',
     'marks[2].encoding.color.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not "gnomad"',
-    "marks[3].encoding.color.field is refused: alignmentDomain colors the view alone, whose layers draw the alignment's domains and sites",
+    'marks[3].encoding.color.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not "alignmentDomain"',
     'marks[4].legend is refused beside a color field, whose key encoding.color.legend titles',
     "marks[6].encoding.color.name is refused beside a field: a field color's key is its legend, such as { field, legend: { title } }",
   ])

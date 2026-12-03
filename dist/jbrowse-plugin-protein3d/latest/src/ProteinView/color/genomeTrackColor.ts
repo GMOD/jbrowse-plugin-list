@@ -1,6 +1,7 @@
 import {
   DEFAULT_VALUES_COLUMN,
   colorColumn,
+  isMsaLookup,
   isSourceLookup,
   isTrackLookup,
 } from './setting'
@@ -20,18 +21,22 @@ function withoutColumns(
     ? step.ops.some(op => !names.includes(op.as))
       ? [{ ...step, ops: step.ops.filter(op => !names.includes(op.as)) }]
       : []
-    : 'fields' in step
-      ? step.fields.some(field => !names.includes(field))
-        ? [
-            {
-              ...step,
-              fields: step.fields.filter(field => !names.includes(field)),
-            },
-          ]
+    : isMsaLookup(step)
+      ? step.ops.some(op => !names.includes(op.as))
+        ? [{ ...step, ops: step.ops.filter(op => !names.includes(op.as)) }]
         : []
-      : names.includes(step.as ?? DEFAULT_VALUES_COLUMN)
-        ? []
-        : [step]
+      : 'fields' in step
+        ? step.fields.some(field => !names.includes(field))
+          ? [
+              {
+                ...step,
+                fields: step.fields.filter(field => !names.includes(field)),
+              },
+            ]
+          : []
+        : names.includes(step.as ?? DEFAULT_VALUES_COLUMN)
+          ? []
+          : [step]
 }
 
 function columnNameOf(op: LookupOp, field: string) {
@@ -87,7 +92,8 @@ export function trackColorSetting(
   const filter = sameTrack?.step.from.filter
   const replaced =
     column?.kind === 'track' ||
-    (column?.kind === 'source' && !filtered.includes(column.name))
+    ((column?.kind === 'source' || column?.kind === 'msa') &&
+      !filtered.includes(column.name))
       ? column.name
       : undefined
   return {

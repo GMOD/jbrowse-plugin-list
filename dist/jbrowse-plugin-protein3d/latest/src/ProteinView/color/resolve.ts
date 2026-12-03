@@ -25,7 +25,7 @@ import {
   lookupColumns,
   valuesByPosition,
 } from './setting'
-import { sourcePreset } from './sources'
+import { msaPreset, sourcePreset } from './sources'
 
 import type {
   FieldPreset,
@@ -39,12 +39,7 @@ import type {
   LookupColumn,
   TrackLookup,
 } from './setting'
-
-export interface AlignmentDomainLevels {
-  domain: readonly string[]
-  range: readonly string[]
-  names: readonly string[]
-}
+import type { AlignmentScale } from './sources'
 
 function lookupTitle(
   step: TrackLookup,
@@ -62,6 +57,7 @@ function lookupTitle(
 function columnPreset(
   column: LookupColumn,
   trackName: (trackId: string) => string,
+  alignmentScale: (field: string) => AlignmentScale | undefined,
 ): FieldPreset {
   return column.kind === 'track'
     ? {
@@ -76,34 +72,37 @@ function columnPreset(
       }
     : column.kind === 'source'
       ? sourcePreset(column.step, column.aggregate)
-      : {
-          scale: {
-            type: [
-              ...valuesByPosition(column.step, column.name).values(),
-              column.step.default,
-            ].some(value => typeof value === 'string')
-              ? 'ordinal'
-              : 'linear',
-          },
-          legend: {
-            title:
-              column.name === DEFAULT_VALUES_COLUMN
-                ? 'Residue values'
-                : column.name,
-          },
-        }
+      : column.kind === 'msa'
+        ? msaPreset(column.step, column.aggregate, alignmentScale)
+        : {
+            scale: {
+              type: [
+                ...valuesByPosition(column.step, column.name).values(),
+                column.step.default,
+              ].some(value => typeof value === 'string')
+                ? 'ordinal'
+                : 'linear',
+            },
+            legend: {
+              title:
+                column.name === DEFAULT_VALUES_COLUMN
+                  ? 'Residue values'
+                  : column.name,
+            },
+          }
 }
 
 /** A lookup column's preset wins over a host preset of the same name. */
 export function viewPresets(
   setting: ColorSetting,
   {
-    alignmentDomains,
+    alignmentScale = () => undefined,
     exonTitle,
     structures = [],
     trackName = trackId => trackId,
   }: {
-    alignmentDomains?: AlignmentDomainLevels
+    /** the scale the connected alignment deals a field of its features */
+    alignmentScale?: (field: string) => AlignmentScale | undefined
     exonTitle?: string
     structures?: readonly { id: string; label: string }[]
     trackName?: (trackId: string) => string
@@ -111,14 +110,10 @@ export function viewPresets(
 ): FieldPresets {
   const columns = lookupColumns(setting.transform).map(column => [
     column.name,
-    columnPreset(column, trackName),
+    columnPreset(column, trackName, alignmentScale),
   ])
   return {
     ...PROTEIN_FIELD_PRESETS,
-    alignmentDomain: {
-      scale: { type: 'ordinal', ...alignmentDomains },
-      legend: { title: 'Domains from the alignment' },
-    },
     exon: {
       scale: { type: 'ordinal' },
       legend: { title: exonTitle ?? 'Exon' },

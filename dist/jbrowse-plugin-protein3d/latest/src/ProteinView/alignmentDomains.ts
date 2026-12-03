@@ -1,43 +1,24 @@
 /**
- * The connected alignment's domains on a structure, in grammar-of-graphics
- * terms:
- *
- * - data: jbrowse-plugin-msaview's `connectedDomains.features`, one per
- *   accession, each a set of genome regions
- * - filter and layer: `kind` splits the data into two layers. Layer 1 draws
- *   `kind == 'domain'` with the cartoon mark, layer 2 `kind == 'site'` with
- *   the sticks mark, on side chains only, over the cartoon
- * - mark: a backbone mark (cartoon, trace) takes the domain color, and an
- *   atom mark (sticks, spheres, lines) the site color where a site covers the
- *   residue, so a site's residue has one color wherever its atoms draw, the
- *   Mol* preset's ligand environment included
- * - color channel: msaview's one categorical color object over `accession`,
- *   whose scale maps each `domain` entry to the `range` color at its index
- * - guide: the header legend, one group per layer, and the overview's rows,
- *   each named from the color object's `names`
- *
- * Within a layer, draw order puts the smaller entry on top, so a residue two
- * domains cover shows the smaller. A site never hides its domain, since the
- * two layers use different marks.
+ * The connected alignment's features on a structure. jbrowse-plugin-msaview's
+ * `connectedDomains` is the data, one feature per accession with its genome
+ * regions, its `kind` and the fields the alignment's marks read, and its
+ * `connectedMarks` the color objects those marks paint through. A lookup of
+ * the `msa` source places a field of the smallest feature over each residue
+ * through the genome (region → transcript residue → structure residue), live
+ * as the alignment changes; the overview's rows read the features as they
+ * are.
  */
 import { transcriptPos } from 'p2s_mapper'
 
+import { featureFilterLabel, passesPredicate } from './featureFields'
 import { placeValues } from './variantEffects'
 
+import type { MsaLookup, MsaAggregate } from './color/setting'
+import type { AlignmentScale } from './color/sources'
 import type { GenomeNaming } from './util'
-import type { PlacedValues } from './variantEffects'
 import type { CoordinateMapper } from 'p2s_mapper'
 
 export type DomainKind = 'domain' | 'site'
-
-export type DomainMark = 'backbone' | 'atoms'
-
-const ATOM_MARKS = new Set(['ball-and-stick', 'spacefill', 'line', 'point'])
-
-/** The mark a Mol* representation type draws, for the color it takes */
-export function domainMarkOf(representationType: string): DomainMark {
-  return ATOM_MARKS.has(representationType) ? 'atoms' : 'backbone'
-}
 
 interface GenomeRegion {
   refName: string
@@ -56,6 +37,9 @@ export interface ConnectedDomain {
   kind: DomainKind
   /** 0-based half-open, one per exon piece, in the transcript's spelling */
   regions: readonly GenomeRegion[]
+  /** the value of each field an alignment mark reads, such as `type`, from
+   * msaview's `fields` member */
+  fields: Readonly<Record<string, string>>
 }
 
 /**
@@ -68,9 +52,17 @@ export interface DomainColor {
   names: readonly string[]
 }
 
+/** A field an alignment mark colors by, in the colors it dealt */
+export interface MarkScale extends AlignmentScale {
+  field: string
+}
+
 export interface ConnectedDomains {
   features: readonly ConnectedDomain[]
   color: DomainColor
+  /** msaview 5.23.0's marks' field colors, in drawing order; undefined from
+   * an msaview that sends none */
+  markScales?: readonly MarkScale[]
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -97,6 +89,11 @@ function featureOf(value: unknown): ConnectedDomain | undefined {
     name: value.name,
     accession: value.accession,
     kind: value.kind === 'site' ? 'site' : 'domain',
+    fields: Object.fromEntries(
+      Object.entries(isRecord(value.fields) ? value.fields : {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === 'string',
+      ),
+    ),
     regions: value.regions.filter(
       (r): r is GenomeRegion =>
         isRecord(r) &&
@@ -105,6 +102,35 @@ function featureOf(value: unknown): ConnectedDomain | undefined {
         typeof r.end === 'number',
     ),
   }
+}
+
+function markScaleOf(mark: unknown): MarkScale | undefined {
+  const color =
+    isRecord(mark) && isRecord(mark.encoding) && isRecord(mark.encoding.color)
+      ? mark.encoding.color
+      : {}
+  const scale = isRecord(color.scale) ? color.scale : {}
+  const domain = strings(scale.domain)
+  const range = strings(scale.range)
+  const title = isRecord(color.legend) ? color.legend.title : undefined
+  return typeof color.field === 'string' && domain && range
+    ? {
+        field: color.field,
+        scale: { domain, range, names: strings(scale.names) ?? domain },
+        ...(typeof title === 'string' ? { title } : {}),
+      }
+    : undefined
+}
+
+/**
+ * The field colors of msaview's `connectedMarks`, each a categorical scale
+ * pinned to what the alignment dealt; a ramp or a constant gives none.
+ * Undefined from an msaview that sends no `connectedMarks`.
+ */
+export function readMarkScales(value: unknown) {
+  return Array.isArray(value)
+    ? value.flatMap(mark => markScaleOf(mark) ?? [])
+    : undefined
 }
 
 /**
@@ -118,8 +144,7 @@ function featureOf(value: unknown): ConnectedDomain | undefined {
  *   `kind`, read as domains
  *
  * Undefined for anything else and for no features. An accession past the end
- * of `range` has no color, so the reader drops it from `domain` and its
- * feature is not drawn.
+ * of `range` has no color, so the reader drops it from `domain`.
  */
 export function readConnectedDomains(
   value: unknown,
@@ -177,6 +202,13 @@ interface MsaViewLike {
   type: string
   connectedViewId?: string
   connectedDomains?: unknown
+  connectedMarks?: unknown
+}
+
+function withMarkScales(view: MsaViewLike): ConnectedDomains | undefined {
+  const read = readConnectedDomains(view.connectedDomains)
+  const markScales = read ? readMarkScales(view.connectedMarks) : undefined
+  return read && markScales ? { ...read, markScales } : read
 }
 
 /**
@@ -194,32 +226,57 @@ export function connectedAlignmentDomains(
     : []
   let domains: ConnectedDomains | undefined
   for (const view of alignments) {
-    domains ??= readConnectedDomains(view.connectedDomains)
+    domains ??= withMarkScales(view)
   }
   return { alignments: alignments.length, domains }
 }
 
-/** A feature on the transcript, with its index into the color object's domain */
+/**
+ * The scale the alignment deals a field of its features: the accession's
+ * one color object, else the first mark coloring by a field of `fields`. A
+ * mark coloring by a `kind` or `name` of its own colors values the
+ * contract's members do not hold, so those two have none.
+ */
+export function alignmentScaleOf(domains: ConnectedDomains | undefined) {
+  return (field: string): AlignmentScale | undefined => {
+    const { domain, range, names } = domains?.color ?? {}
+    return field === 'accession'
+      ? domain && range && names
+        ? { scale: { domain, range, names } }
+        : undefined
+      : field === 'name' || field === 'kind'
+        ? undefined
+        : domains?.markScales?.find(m => m.field === field)
+  }
+}
+
+/** A feature's value for a field an alignment lookup reads: the contract's
+ * own member, else the one `fields` carries */
+export function featureValue(feature: ConnectedDomain, field: string) {
+  return field === 'accession'
+    ? feature.accession
+    : field === 'name'
+      ? feature.name
+      : field === 'kind'
+        ? feature.kind
+        : feature.fields[field]
+}
+
+/** A feature on the transcript */
 export interface PlacedDomain {
   feature: ConnectedDomain
-  index: number
   /** 0-based transcript residues with a base of their codon in a region */
   positions: ReadonlySet<number>
 }
 
-/**
- * Each feature on the transcript through `g2p`. A feature the color object's
- * domain leaves out has no color and is left out, as is one off the
- * transcript.
- */
+/** Each feature on the transcript through `g2p`, less one off it. */
 export function placeOnTranscript(
-  { features, color }: ConnectedDomains,
+  features: readonly ConnectedDomain[],
   mapping: { g2p: Record<number, number>; refName: string },
   { canonicalRefName }: GenomeNaming,
 ): PlacedDomain[] {
   const refName = canonicalRefName(mapping.refName)
   return features.flatMap(feature => {
-    const index = color.domain.indexOf(feature.accession)
     const positions = new Set<number>()
     for (const region of feature.regions) {
       if (canonicalRefName(region.refName) === refName) {
@@ -231,55 +288,53 @@ export function placeOnTranscript(
         }
       }
     }
-    return index === -1 || positions.size === 0
-      ? []
-      : [{ feature, index, positions }]
+    return positions.size === 0 ? [] : [{ feature, positions }]
   })
 }
 
 /**
- * One layer's color index for each transcript residue it covers. Draw order
- * runs largest first, so the smaller of two entries covering a residue is on
- * top.
+ * The value the smallest feature over each transcript residue gives `field`,
+ * so where two overlap the smaller draws on top, as in the alignment. Size is
+ * the residues a feature covers on the transcript, a tie going to the later.
  */
-export function layerByTranscriptPos(
+export function smallestByTranscriptPos(
   placed: readonly PlacedDomain[],
-  kind: DomainKind,
+  field: string,
 ) {
-  const byPos = new Map<number, number>()
-  for (const { index, positions } of placed
-    .filter(p => p.feature.kind === kind)
-    .toSorted((a, b) => b.positions.size - a.positions.size)) {
-    for (const pos of positions) {
-      byPos.set(pos, index)
+  const byPos = new Map<number, string>()
+  for (const { feature, positions } of placed.toSorted(
+    (a, b) => b.positions.size - a.positions.size,
+  )) {
+    const value = featureValue(feature, field)
+    if (value !== undefined) {
+      for (const pos of positions) {
+        byPos.set(pos, value)
+      }
     }
   }
   return byPos
 }
 
-export interface AlignmentDomainStatus {
-  domains?: ConnectedDomains
-  /** layer 1, the cartoon: each residue's index into `color.domain` */
-  placed?: PlacedValues
-  /** layer 2, the side-chain sticks */
-  placedSites?: PlacedValues
-  /** why the structure stays grey */
-  message?: string
-}
-
 /**
- * The domains of the first alignment connected to the structure's genome view
- * that shows any, placed on the mapped entity through the genome: region →
- * transcript residue (`g2p`) → structure residue, one layer per kind. Waits,
- * with no message, for the structure's alignment to the transcript.
+ * Where an `msa` lookup column stands on a structure: the column's values
+ * placed on the mapped entity, or why it stays empty. Reads the first
+ * alignment connected to the structure's genome view that shows any domain,
+ * so it follows the alignment as its features change. Waits, with no
+ * message, for the structure's alignment to the transcript unless
+ * `alignmentFailure` says it will not come. An alignment that is not there,
+ * shows nothing, or shows nothing the step passes on this structure leaves
+ * the column `quiet`: empty as a matter of course, not a failure.
  */
-export function alignmentDomainStatus({
+export function msaColumnStatus({
   views,
   connectedViewId,
   mapping,
   naming,
   entity,
   transcriptToStructure,
+  alignmentFailure,
+  step,
+  aggregate,
 }: {
   views: readonly MsaViewLike[]
   connectedViewId: string | undefined
@@ -288,41 +343,53 @@ export function alignmentDomainStatus({
   naming: GenomeNaming
   entity: { entityId: string; seqIds: readonly number[] } | undefined
   transcriptToStructure: CoordinateMapper['transcriptToStructure'] | undefined
-}): AlignmentDomainStatus {
+  alignmentFailure?: string
+  step: MsaLookup
+  aggregate: MsaAggregate
+}) {
   const { alignments, domains } = connectedAlignmentDomains(
     views,
     connectedViewId,
   )
-  if (!connectedViewId) {
-    return { message: 'No genome view to read alignment domains through' }
-  }
-  if (alignments === 0) {
-    return {
-      message: "No alignment is connected to this structure's genome view",
-    }
-  }
-  if (!domains) {
-    return { message: 'The connected alignment shows no domains' }
-  }
-  if (!mapping) {
-    return { domains, message: 'No transcript to place alignment domains on' }
-  }
-  const placed = placeOnTranscript(domains, mapping, naming)
-  if (placed.length === 0) {
-    return {
-      domains,
-      message: "None of the alignment's domains fall on this transcript",
-    }
-  }
-  const layer = (kind: DomainKind) =>
-    entity && transcriptToStructure
+  const filter = step.from.filter ?? []
+  const passing = (domains?.features ?? []).filter(feature =>
+    filter.every(p => passesPredicate(featureValue(feature, p.field), p)),
+  )
+  const placed =
+    mapping && passing.length > 0
+      ? placeOnTranscript(passing, mapping, naming)
+      : []
+  const message = !connectedViewId
+    ? 'No genome view to read alignment domains through'
+    : alignments === 0
+      ? "No alignment is connected to this structure's genome view"
+      : !domains
+        ? 'The connected alignment shows no domains'
+        : !mapping
+          ? 'No transcript to place alignment domains on'
+          : passing.length === 0
+            ? `The connected alignment shows no feature where ${featureFilterLabel(filter)}`
+            : placed.length === 0
+              ? "None of the alignment's domains fall on this transcript"
+              : undefined
+  const values =
+    message === undefined && entity && transcriptToStructure
       ? placeValues(
-          layerByTranscriptPos(placed, kind),
+          smallestByTranscriptPos(placed, aggregate.field),
           pos => transcriptToStructure(transcriptPos(pos)),
           entity,
         )
       : undefined
-  return { domains, placed: layer('domain'), placedSites: layer('site') }
+  const noTranscript = domains !== undefined && !mapping
+  return message !== undefined
+    ? noTranscript
+      ? { pending: false, message }
+      : { pending: false, message, quiet: true }
+    : values
+      ? values.byLabelSeqId.size > 0
+        ? { pending: false, placed: values }
+        : { pending: false, placed: values, quiet: true }
+      : { pending: alignmentFailure === undefined, message: alignmentFailure }
 }
 
 /** A run of residues that sit in consecutive alignment columns */
@@ -363,7 +430,11 @@ export function domainRows({
   structureToAlignment: CoordinateMapper['structureToAlignment']
 }): DomainRow[] {
   const { color } = domains
-  return placeOnTranscript(domains, mapping, naming)
+  return placeOnTranscript(domains.features, mapping, naming)
+    .flatMap(placed => {
+      const index = color.domain.indexOf(placed.feature.accession)
+      return index === -1 ? [] : [{ ...placed, index }]
+    })
     .toSorted((a, b) => a.index - b.index)
     .flatMap(({ feature, index, positions }) => {
       const cells = [...positions]
@@ -408,34 +479,4 @@ export function domainRows({
           ]
         : []
     })
-}
-
-export interface DomainLegendGroup {
-  title: string
-  entries: { label: string; color: string }[]
-}
-
-/**
- * The legend of the alignment domains, one group per layer in the domain's
- * order: domains drawn as cartoon, then sites drawn as side chains, each in
- * the color the view paints it
- */
-export function domainLegend(
-  { features, color }: ConnectedDomains,
-  colorOf: (accession: string) => string | undefined,
-): DomainLegendGroup[] {
-  const kindOf = new Map(features.map(f => [f.accession, f.kind]))
-  const group = (kind: DomainKind, title: string) => ({
-    title,
-    entries: color.domain.flatMap((accession, i) => {
-      const painted = colorOf(accession)
-      return kindOf.get(accession) === kind && painted
-        ? [{ label: color.names[i] ?? accession, color: painted }]
-        : []
-    }),
-  })
-  return [
-    group('domain', 'Domains (cartoon)'),
-    group('site', 'Sites (side chains)'),
-  ].filter(g => g.entries.length > 0)
 }

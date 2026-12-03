@@ -1,8 +1,30 @@
-import { fieldsRead, liftColor, storedColorSetting } from './liftColor'
+import {
+  ALIGNMENT_SITES_MARK,
+  fieldsRead,
+  liftColor,
+  storedColorSetting,
+} from './liftColor'
 import { checkedColorSetting } from './setting'
 import { SOURCE_COLORS } from './sources'
 
 describe('liftColor', () => {
+  it("- leaves a column of the user's named alignmentSite alone: no sites mark over it and no second step", () => {
+    const own = {
+      type: 'lookup',
+      from: { values: { '1': 'catalytic' } },
+      as: 'alignmentSite',
+    }
+    expect(
+      liftColor({
+        encoding: { color: { field: 'alignmentDomain' } },
+        transform: [own],
+      }),
+    ).toEqual({
+      encoding: { color: { field: 'alignmentDomain' } },
+      transform: [own, SOURCE_COLORS.alignmentDomain.step],
+    })
+  })
+
   it('- passes the channel spelling through', () => {
     const setting = {
       encoding: { color: { field: 'chain', scale: { unknown: '#ccc' } } },
@@ -128,7 +150,11 @@ describe('liftColor', () => {
   it('- lifts colorScheme names and the domain field', () => {
     expect(liftColor({ colorScheme: 'alignment-domains' })).toEqual({
       encoding: { color: { field: 'alignmentDomain' } },
-      transform: [],
+      transform: [
+        SOURCE_COLORS.alignmentDomain.step,
+        SOURCE_COLORS.alignmentSite.step,
+      ],
+      marks: [ALIGNMENT_SITES_MARK],
     })
     expect(liftColor({ colorScheme: 'nonsense' })).toEqual({
       encoding: {},

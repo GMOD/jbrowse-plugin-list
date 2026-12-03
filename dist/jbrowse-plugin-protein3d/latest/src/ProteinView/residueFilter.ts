@@ -58,8 +58,6 @@ type HeldField = keyof typeof HELD_FIELDS
 const COLOR_ONLY: Record<string, string> = {
   structure:
     "structure is a color field: a structure's filter reads its own residues, and a mark names its structure with structure",
-  alignmentDomain:
-    'alignmentDomain is a color field, which a filter does not read',
 }
 
 /**

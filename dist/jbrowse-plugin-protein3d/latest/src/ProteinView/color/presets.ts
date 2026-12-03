@@ -99,7 +99,6 @@ export const PROTEIN_FIELDS = {
   bFactor: 'B-factor / uncertainty',
   moleculeType: 'Molecule type',
   mappedChain: 'Mapped chain',
-  alignmentDomain: 'Domains from the alignment',
   exon: 'Exon',
 } as const
 
@@ -124,8 +123,7 @@ export function isColorField(field: unknown) {
 /**
  * Each field's preset in the host's form: the scale it paints through while
  * `scale.type` is unset, and the members that scale and its key read while
- * the color leaves them unwritten. `alignmentDomain`'s values and colors are
- * the connected alignment's, which the view fills in (`viewPresets`).
+ * the color leaves them unwritten.
  */
 export const PROTEIN_FIELD_PRESETS = {
   plddt: {
@@ -222,10 +220,6 @@ export const PROTEIN_FIELD_PRESETS = {
     },
     legend: { title: 'Mapped chain' },
     closed: true,
-  },
-  alignmentDomain: {
-    scale: { type: 'ordinal' },
-    legend: { title: 'Domains from the alignment' },
   },
   exon: { scale: { type: 'ordinal' }, legend: { title: 'Exon' } },
   residue: { scale: { type: 'linear' }, legend: { title: 'Residue number' } },

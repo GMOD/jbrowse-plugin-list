@@ -14,12 +14,14 @@ import {
   filterProblemsOfAnyColumn,
   narrowsWithinChains,
 } from './residueFilter'
-import { DEFAULT_MARK_COLOR } from './residueMarks'
+import { DEFAULT_MARK_COLOR, MARK_ATOMS } from './residueMarks'
 import { parseSite } from './residueSpec'
 
 import type { FilterPredicate } from './residueFilter'
 
 const MARK_TYPES = ['sphere', 'stick', 'cartoon', 'text']
+
+const ATOM_MARK_TYPES = ['sphere', 'stick']
 
 // the plural names 2.x wrote, which a saved session and a launch lift
 const SINGULAR_MARKS: Readonly<Record<string, string>> = {
@@ -40,16 +42,39 @@ function shown(value: unknown) {
     : JSON.stringify(value)
 }
 
-/** A mark written as the host's mark definition, `{ type }`, as the type its
- * bare string is shorthand for. One with another member stays for the check
- * to refuse by name. */
+/** A mark written as the host's mark definition, `{ type }`, or `{ type,
+ * atoms: 'all' }` on a sphere or stick, as the type its bare string is
+ * shorthand for. One with another member stays, for the check to read or
+ * refuse by name. */
 function withMarkType(entry: Record<string, unknown>) {
   const { mark } = entry
+  const { type, atoms, ...rest } = isRecord(mark) ? mark : {}
   return isRecord(mark) &&
-    typeof mark.type === 'string' &&
-    Object.keys(mark).length === 1
-    ? { ...entry, mark: mark.type }
+    typeof type === 'string' &&
+    (atoms === undefined ||
+      (atoms === 'all' && ATOM_MARK_TYPES.includes(type))) &&
+    Object.keys(rest).length === 0
+    ? { ...entry, mark: type }
     : entry
+}
+
+/** The geometry a mark names, written bare or as the host's definition. */
+function markTypeName(mark: unknown) {
+  return isRecord(mark) ? mark.type : mark
+}
+
+function atomsProblems(where: string, type: unknown, atoms: unknown) {
+  return atoms === undefined
+    ? []
+    : typeof type === 'string' && !ATOM_MARK_TYPES.includes(type)
+      ? [
+          `${where}.mark.atoms is refused on a ${type} mark: atoms picks what a sphere or stick mark draws of each residue`,
+        ]
+      : !MARK_ATOMS.some(a => a === atoms)
+        ? [
+            `${where}.mark.atoms is one of ${MARK_ATOMS.join(', ')}, not ${shown(atoms)}`,
+          ]
+        : []
 }
 
 function markTypeProblems(where: string, mark: Record<string, unknown>) {
@@ -58,12 +83,12 @@ function markTypeProblems(where: string, mark: Record<string, unknown>) {
     ? [
         ...unreadMembers(
           type,
-          ['type'],
+          ['type', 'atoms'],
           `${where}.mark`,
-          'a member of a mark, which takes type',
+          'a member of a mark, which takes type and atoms',
         ),
         ...(typeof type.type === 'string' && MARK_TYPES.includes(type.type)
-          ? []
+          ? atomsProblems(where, type.type, type.atoms)
           : [
               `${where}.mark.type is one of ${MARK_TYPES.join(', ')}, not ${shown(type.type)}`,
             ]),
@@ -167,18 +192,14 @@ function fieldColorProblems(
         ...settingRefusals({ encoding: { color: { ...channel, field } } }).map(
           problem => `${where}.${problem}`,
         ),
-        ...(field === 'alignmentDomain'
-          ? [
-              `${where}.encoding.color.field is refused: alignmentDomain colors the view alone, whose layers draw the alignment's domains and sites`,
-            ]
-          : typeof field !== 'string' ||
-              isColorField(field) ||
-              columns === undefined ||
-              columns.includes(field)
-            ? []
-            : [
-                `${where}.encoding.color.field is a field of the view or a lookup column${columns.length > 0 ? ` (${columns.join(', ')})` : ''}, not ${JSON.stringify(field)}`,
-              ]),
+        ...(typeof field !== 'string' ||
+        isColorField(field) ||
+        columns === undefined ||
+        columns.includes(field)
+          ? []
+          : [
+              `${where}.encoding.color.field is a field of the view or a lookup column${columns.length > 0 ? ` (${columns.join(', ')})` : ''}, not ${JSON.stringify(field)}`,
+            ]),
       ]
 }
 
@@ -216,7 +237,7 @@ function encodingProblems(
   columns?: readonly string[],
 ) {
   const { text, ...channels } = isRecord(entry.encoding) ? entry.encoding : {}
-  const writes = entry.mark === 'text'
+  const writes = markTypeName(entry.mark) === 'text'
   return [
     ...('color' in entry
       ? [`${where}.color is now encoding: { color: { value: '#2e9e6b' } }`]
@@ -230,7 +251,7 @@ function encodingProblems(
       ? textProblems(where, text)
       : thickness === 'size' && text !== undefined
         ? [
-            `${where}.encoding.text is refused: a ${String(entry.mark ?? 'sphere')} mark writes no text; add a text mark at the same site, such as ${TEXT_EXAMPLE}`,
+            `${where}.encoding.text is refused: a ${String(markTypeName(entry.mark) ?? 'sphere')} mark writes no text; add a text mark at the same site, such as ${TEXT_EXAMPLE}`,
           ]
         : []),
     ...channelProblems(

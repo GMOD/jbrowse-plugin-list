@@ -5,8 +5,8 @@ import type { Model, Structure } from 'molstar/lib/mol-model/structure'
 // theme looks its values up here by the Mol* model a residue belongs to. A
 // superposed structure keeps its units' models, and an ensemble has one model
 // per structure, so each model of every load is registered on its own.
-/** the values the view's color reads (`color`), the alignment domains' second
- * layer (`alignment-sites`), or a filter mark's color field (markPlacedKey) */
+/** the values the view's color reads (`color`), or a filter mark's color
+ * field (markPlacedKey) */
 export type PlacedValueKey = string
 
 const registry = new Map<

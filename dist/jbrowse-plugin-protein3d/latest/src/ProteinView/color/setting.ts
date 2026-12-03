@@ -16,8 +16,11 @@ import {
 } from './presets'
 import {
   LOOKUP_SOURCE_NAMES,
+  MSA_SOURCE,
   SOURCE_COLORS,
   isLookupSource,
+  msaFieldProblems,
+  msaFilterProblems,
   sourceFieldProblems,
   sourceFilterProblems,
 } from './sources'
@@ -58,6 +61,25 @@ export interface SourceLookup {
   ops: readonly LookupAggregate[]
 }
 
+/** The one reduction of the connected alignment's features: the value the
+ * smallest feature covering a residue gives `field`, the feature drawn on
+ * top where several overlap. */
+export const MSA_OPS = ['smallest'] as const
+
+export interface MsaAggregate {
+  op: (typeof MSA_OPS)[number]
+  field: string
+  as: string
+}
+
+/** The features the connected MSA view draws on its query row, read live
+ * as the view changes rather than fetched once. */
+export interface MsaLookup {
+  type: 'lookup'
+  from: { source: typeof MSA_SOURCE; filter?: FeatureFilter }
+  ops: readonly MsaAggregate[]
+}
+
 export type ResidueValue = number | string
 
 export const DEFAULT_VALUES_COLUMN = 'value'
@@ -85,7 +107,7 @@ export interface ValuesRowsLookup {
 
 export type ValuesLookup = ValuesMapLookup | ValuesRowsLookup
 
-export type LookupStep = TrackLookup | SourceLookup | ValuesLookup
+export type LookupStep = TrackLookup | SourceLookup | MsaLookup | ValuesLookup
 
 /** The host's channel, with the key's name for the residues `scale.invalid`
  * colors: the scale gives their color and the legend their name. */
@@ -108,7 +130,11 @@ export function isTrackLookup(step: LookupStep): step is TrackLookup {
 }
 
 export function isSourceLookup(step: LookupStep): step is SourceLookup {
-  return 'source' in step.from
+  return 'source' in step.from && step.from.source !== MSA_SOURCE
+}
+
+export function isMsaLookup(step: LookupStep): step is MsaLookup {
+  return 'source' in step.from && step.from.source === MSA_SOURCE
 }
 
 export type LookupColumn =
@@ -124,6 +150,7 @@ export type LookupColumn =
       step: SourceLookup
       aggregate: LookupAggregate
     }
+  | { kind: 'msa'; name: string; step: MsaLookup; aggregate: MsaAggregate }
   | { kind: 'values'; name: string; step: ValuesLookup }
 
 export function lookupColumns(
@@ -144,9 +171,22 @@ export function lookupColumns(
             step,
             aggregate,
           }))
-        : 'fields' in step
-          ? step.fields.map(name => ({ kind: 'values', name, step }))
-          : [{ kind: 'values', name: step.as ?? DEFAULT_VALUES_COLUMN, step }],
+        : isMsaLookup(step)
+          ? step.ops.map(aggregate => ({
+              kind: 'msa',
+              name: aggregate.as,
+              step,
+              aggregate,
+            }))
+          : 'fields' in step
+            ? step.fields.map(name => ({ kind: 'values', name, step }))
+            : [
+                {
+                  kind: 'values',
+                  name: step.as ?? DEFAULT_VALUES_COLUMN,
+                  step,
+                },
+              ],
   )
 }
 
@@ -313,6 +353,7 @@ function describeOp({ op, field }: Record<string, unknown>) {
 }
 
 interface OpReading {
+  ops: readonly string[]
   /** what a count counts */
   noun: string
   example: string
@@ -321,6 +362,7 @@ interface OpReading {
 }
 
 const TRACK_READING: OpReading = {
+  ops: LOOKUP_OPS,
   noun: 'features',
   example: "{ op: 'max', field: 'INFO.AF', as: 'af' }",
   distinctExample: "{ op: 'distinct', field: 'ALT', as: 'alleles' }",
@@ -332,8 +374,17 @@ const TRACK_READING: OpReading = {
         ],
 }
 
+const MSA_READING: OpReading = {
+  ops: MSA_OPS,
+  noun: 'features',
+  example: "{ op: 'smallest', field: 'accession', as: 'domain' }",
+  distinctExample: "{ op: 'smallest', field: 'accession', as: 'domain' }",
+  fieldProblems: (_op, field, where) => msaFieldProblems(field, where),
+}
+
 function sourceReading(source: LookupSource): OpReading {
   return {
+    ops: LOOKUP_OPS,
     noun: 'records',
     example: "{ op: 'distinct', field: 'substitution', as: 'variants' }",
     distinctExample:
@@ -351,9 +402,9 @@ function aggregateProblems(
   return !isRecord(aggregate)
     ? [`${where} is an object, such as ${reading.example}`]
     : [
-        ...(LOOKUP_OPS.some(op => op === aggregate.op)
+        ...(reading.ops.some(op => op === aggregate.op)
           ? []
-          : [`${where}.op is one of ${LOOKUP_OPS.join(', ')}`]),
+          : [`${where}.op is one of ${reading.ops.join(', ')}`]),
         ...(aggregate.op === 'count' && aggregate.field !== undefined
           ? [
               `${where}.field is refused: count counts ${reading.noun} and reads none`,
@@ -492,23 +543,33 @@ function stepProblems(step: unknown, i: number) {
             : featureFilterProblems(step.from.filter, `${where}.from.filter`)),
           ...opsProblems(step, where, TRACK_READING),
         ]
-      : step.from.source !== undefined
+      : step.from.source === MSA_SOURCE
         ? [
             ...unreadProblems('source', step, step.from, where),
-            ...(isLookupSource(step.from.source)
-              ? [
-                  ...sourceFilterProblems(
-                    step.from.source,
-                    step.from.filter,
-                    `${where}.from.filter`,
-                  ),
-                  ...opsProblems(step, where, sourceReading(step.from.source)),
-                ]
-              : [
-                  `${where}.from.source is one of ${LOOKUP_SOURCE_NAMES.join(', ')}, not ${JSON.stringify(step.from.source)}`,
-                ]),
+            ...msaFilterProblems(step.from.filter, `${where}.from.filter`),
+            ...opsProblems(step, where, MSA_READING),
           ]
-        : valuesProblems(step, step.from, where)
+        : step.from.source !== undefined
+          ? [
+              ...unreadProblems('source', step, step.from, where),
+              ...(isLookupSource(step.from.source)
+                ? [
+                    ...sourceFilterProblems(
+                      step.from.source,
+                      step.from.filter,
+                      `${where}.from.filter`,
+                    ),
+                    ...opsProblems(
+                      step,
+                      where,
+                      sourceReading(step.from.source),
+                    ),
+                  ]
+                : [
+                    `${where}.from.source is one of ${[...LOOKUP_SOURCE_NAMES, MSA_SOURCE].join(', ')}, not ${JSON.stringify(step.from.source)}`,
+                  ]),
+            ]
+          : valuesProblems(step, step.from, where)
 }
 
 export function columnNamesOf(transform: unknown) {

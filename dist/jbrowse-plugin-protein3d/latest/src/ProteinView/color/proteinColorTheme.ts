@@ -33,7 +33,6 @@ import { atomicLocationReader } from '../themeLocation'
 import { NO_VALUE_CSS, constantPaint, cssPainterOf } from './paint'
 import { PROTEIN_COLOR_THEME } from './themeNames'
 
-import type { DomainMark } from '../alignmentDomains'
 import type { PlacedValues } from '../variantEffects'
 import type { ScalePaint } from './paint'
 import type { Model, Structure } from 'molstar/lib/mol-model/structure'
@@ -48,17 +47,14 @@ export type Reader = (l: StructureElement.Location) => unknown
 /**
  * What a field reads beside the structure: the mapped entity, whether a
  * model's B-factors are model confidence, the values a placed field (exon, a
- * lookup column) puts on the mapped entity, and the alignment domains'
- * accessions and layer.
+ * lookup column) puts on the mapped entity.
  */
 export interface ReaderContext {
   entityId: string
   confident: (model: Model) => boolean
   placed: (model: Model) => PlacedValues<number | string> | undefined
-  levels: readonly string[]
   /** the id the `structure` field reads a model by */
   structureOf: (model: Model) => string | undefined
-  mark: DomainMark
 }
 
 // also the fixed grey of a location the field says nothing about, which
@@ -210,26 +206,6 @@ function placedReader(placedOf: ReaderContext['placed']): Reader {
   }
 }
 
-function alignmentDomainReader({
-  levels,
-  mark,
-  placed,
-}: ReaderContext): Reader {
-  const domainAt = placedReader(placed)
-  const siteAt = placedReader(model => placedValuesOf('alignment-sites', model))
-  const indexAt: Reader =
-    mark === 'atoms'
-      ? l => {
-          const site = siteAt(l)
-          return typeof site === 'number' ? site : domainAt(l)
-        }
-      : domainAt
-  return l => {
-    const index = indexAt(l)
-    return typeof index === 'number' ? levels[index] : index
-  }
-}
-
 /**
  * One field's value at a location, the same for the color and for a
  * structure's or a mark's `filter`, so the two never disagree on a residue.
@@ -265,9 +241,7 @@ export function fieldReader(
                       ? hydrophobicityOf
                       : field === 'mappedChain'
                         ? mappedChainReader(context.entityId)
-                        : field === 'alignmentDomain'
-                          ? alignmentDomainReader(context)
-                          : placedReader(context.placed)
+                        : placedReader(context.placed)
 }
 
 // The view's color reads a model's confidence and id from the registry its
@@ -281,10 +255,8 @@ function colorContext(props: PD.Values<Params>): ReaderContext {
         ? carriesConfidence
         : () => props.confidence === 'yes',
     placed: model => placedValuesOf(props.placed, model),
-    levels: props.levels,
     structureOf: model =>
       props.structureId === '' ? structureIdOf(model) : props.structureId,
-    mark: props.mark,
   }
 }
 
@@ -337,15 +309,6 @@ const Params = {
   ),
   /** the id the `structure` field reads, a mark's; empty reads the registry */
   structureId: PD.Text('', { isHidden: true }),
-  levels: PD.Value<readonly string[]>([], { isHidden: true }),
-  mark: PD.Select<DomainMark>(
-    'backbone',
-    [
-      ['backbone', 'Backbone'],
-      ['atoms', 'Atoms'],
-    ],
-    { isHidden: true },
-  ),
 }
 
 type Params = typeof Params

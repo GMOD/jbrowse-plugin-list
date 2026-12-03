@@ -1,4 +1,3 @@
-import { domainMarkOf } from './alignmentDomains'
 import { constantPaint } from './color/paint'
 import { resolvedColor } from './color/resolve'
 import { proteinColorThemeOf } from './color/themeNames'
@@ -19,7 +18,6 @@ export interface ColoredStructure {
   entityId?: string
   structureId?: string
   placedValues?: PlacedValues<number | string>
-  placedSites?: PlacedValues
   /** whether its B-factors are model confidence */
   confidence?: boolean
 }
@@ -65,16 +63,12 @@ export function proteinColorThemeParams(
   {
     revision,
     entityId = '',
-    levels = [],
-    representationType = '',
     placed = 'color',
     confidence = 'registry',
     structureId = '',
   }: {
     revision: number
     entityId?: string
-    levels?: readonly string[]
-    representationType?: string
     placed?: string
     confidence?: 'registry' | 'yes' | 'no'
     structureId?: string
@@ -83,11 +77,9 @@ export function proteinColorThemeParams(
   return {
     revision,
     entityId,
-    levels,
     placed,
     confidence,
     structureId,
-    mark: domainMarkOf(representationType),
     ...(resolved.kind === 'field'
       ? { field: resolved.field, paint: resolved.paint }
       : { field: '', paint: constantPaint(resolved.color) }),
@@ -102,15 +94,12 @@ async function recolor({
   plugin,
   setting,
   presets,
-  levels,
   exons = [],
   structures,
 }: {
   plugin: PluginContext
   setting: ColorSetting
   presets: FieldPresets
-  /** the alignment domains' accessions, which placed indices name */
-  levels?: readonly string[]
   /** the transcript's exon numbers, dealt in order */
   exons?: readonly string[]
   structures: readonly ColoredStructure[]
@@ -138,15 +127,11 @@ async function recolor({
     entityId,
     structureId,
     placedValues,
-    placedSites,
     confidence = false,
   } of structures) {
     registerConfidence(molstarStructure, confidence)
     registerPlacedValues('color', molstarStructure, placedValues)
     registerStructureId(molstarStructure, structureId)
-    if (field === 'alignmentDomain') {
-      registerPlacedValues('alignment-sites', molstarStructure, placedSites)
-    }
     const cell = structureRootCell(plugin, molstar, molstarStructure)
     const representations = cell
       ? structureRepresentations(plugin, molstar, cell)
@@ -168,13 +153,7 @@ async function recolor({
           molstarStructure,
           prev.type.name,
           resolved ? proteinColorThemeOf(field ?? '') : undefined,
-          resolved &&
-            proteinColorThemeParams(resolved, {
-              revision,
-              entityId,
-              levels,
-              representationType: prev.type.name,
-            }),
+          resolved && proteinColorThemeParams(resolved, { revision, entityId }),
         )
       })
       recolored++

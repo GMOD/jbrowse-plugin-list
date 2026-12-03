@@ -8,9 +8,21 @@ import {
   columnNamesOf,
   settingRefusals,
 } from './setting'
-import { SOURCE_COLORS, isSourceColor } from './sources'
+import { MSA_SOURCE, SOURCE_COLORS, isSourceColor } from './sources'
 
+import type { FilterMark } from '../residueMarks'
 import type { LookupAggregate } from './setting'
+
+/**
+ * The alignment's sites as 3.0's `alignmentDomain` drew them over the
+ * domains it colored the cartoon by: sticks on each site residue's side
+ * chain, colored by the accession of the smallest site there.
+ */
+export const ALIGNMENT_SITES_MARK: FilterMark = {
+  mark: { type: 'stick', atoms: 'sidechain' },
+  filter: [{ field: 'alignmentSite', valid: true }],
+  encoding: { color: { field: 'alignmentSite' } },
+}
 
 /** The `colorScheme` names 1.35 and earlier wrote, by the field each colors. */
 const COLOR_SCHEME_FIELDS: Record<string, string | undefined> = {
@@ -232,15 +244,90 @@ function withLiftedLegend(settings: {
     : settings
 }
 
+/** The columns of the steps the lift did not write, those of no `msa` source */
+function writtenColumns(transform: unknown) {
+  return columnNamesOf(
+    Array.isArray(transform)
+      ? transform.filter(
+          step =>
+            !(isRecord(step) && isRecord(step.from)) ||
+            step.from.source !== MSA_SOURCE,
+        )
+      : transform,
+  )
+}
+
+/**
+ * The marks 3.0's `alignmentDomain` drew beside its color: a color reading
+ * the field with no lookup step giving it draws the alignment's sites too,
+ * unless a step of the session's own gives a column named `alignmentSite`.
+ */
+function alignmentSiteMarks({
+  encoding,
+  transform,
+}: {
+  encoding?: unknown
+  transform?: unknown
+}) {
+  return isRecord(encoding) &&
+    isRecord(encoding.color) &&
+    encoding.color.field === 'alignmentDomain' &&
+    !columnNamesOf(transform).includes('alignmentDomain') &&
+    !writtenColumns(transform).includes('alignmentSite')
+    ? [ALIGNMENT_SITES_MARK]
+    : []
+}
+
 /**
  * The one reader of older spellings. Takes the settings, `{ encoding,
  * transform }` or a flat `color` or `colorScheme`, or a color alone: a bare
  * channel, which holds a `value` or a `scale` object, or a flat color. A
  * field that named a source becomes a lookup of it (`withSourceSteps`), the
- * color's and each one `read` lists, which a filter or a mark reads.
+ * color's and each one `read` lists, which a filter or a mark reads. A color
+ * of `alignmentDomain` with no step giving it is 3.0's, which also drew the
+ * alignment's sites: `marks` holds the mark that draws them now, for the
+ * caller to add.
  */
 export function liftColor(input: unknown, read: readonly unknown[] = []) {
-  return withSourceSteps(withLiftedLegend(settingsOf(input)), read)
+  const settings = withLiftedLegend(settingsOf(input))
+  const marks = alignmentSiteMarks(settings)
+  return {
+    ...withSourceSteps(settings, [...read, ...fieldsRead({ marks })]),
+    ...(marks.length > 0 ? { marks } : {}),
+  }
+}
+
+function definedKeys(record: Record<string, unknown>) {
+  return Object.keys(record).filter(key => record[key] !== undefined)
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return Array.isArray(a) || Array.isArray(b)
+    ? Array.isArray(a) &&
+        Array.isArray(b) &&
+        a.length === b.length &&
+        a.every((item, i) => sameValue(item, b[i]))
+    : isRecord(a) && isRecord(b)
+      ? definedKeys(a).length === definedKeys(b).length &&
+        definedKeys(a).every(key => sameValue(a[key], b[key]))
+      : a === b
+}
+
+/** Whether a mark, as stored or as written in any key order, is the one
+ * that draws the alignment's sites as side chains. */
+export function isAlignmentSitesMark(mark: unknown) {
+  return sameValue(mark, ALIGNMENT_SITES_MARK)
+}
+
+/** `marks` with the lifted mark at the end unless it holds the sites mark
+ * already, so the marks written keep the index a problem names them by. */
+export function withLiftedMarks<T>(
+  marks: T[] | undefined,
+  lifted: readonly FilterMark[] = [],
+) {
+  return lifted.length > 0 && !(marks ?? []).some(isAlignmentSitesMark)
+    ? [...(marks ?? []), ...lifted]
+    : marks
 }
 
 /**

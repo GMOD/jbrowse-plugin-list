@@ -62,9 +62,7 @@ function tableContext(table: ResidueTable, field: string): ReaderContext {
     entityId: table.entityId,
     confident: () => table.confidence,
     placed: () => table.placed[field],
-    levels: [],
     structureOf: () => table.structureId,
-    mark: 'backbone',
   }
 }
 

@@ -221,7 +221,7 @@ describe('colorNotices', () => {
   it('- names a field that is no protein field or lookup column', () => {
     const s = setting({ field: 'mean_score' })
     expect(colorNotices(s, viewPresets(s))[0]).toMatch(
-      /"mean_score" is none of the view's fields \(plddt, .*, exon, residue, position, alphaMissense, clinvarPathogenicCount\)/,
+      /"mean_score" is none of the view's fields \(plddt, .*, exon, residue, position, alphaMissense, clinvarPathogenicCount, alignmentDomain, alignmentSite\)/,
     )
   })
 
@@ -512,7 +512,7 @@ describe('a lookup of a named source', () => {
       ]),
     ).toEqual([])
     expect(refusals({ source: 'gnomad' }, [{ op: 'count', as: 'n' }])).toEqual([
-      'transform[0].from.source is one of clinvar, alphaMissense, not "gnomad"',
+      'transform[0].from.source is one of clinvar, alphaMissense, msa, not "gnomad"',
     ])
     expect(
       refusals({ source: 'clinvar', viewId: 'msa' }, [
@@ -520,6 +520,26 @@ describe('a lookup of a named source', () => {
       ]),
     ).toEqual([
       'transform[0].from.viewId is not a member of a lookup of a named source',
+    ])
+  })
+
+  it("- reads the connected alignment's features by any field, a residue taking the smallest feature's value", () => {
+    expect(
+      refusals({ source: 'msa', filter: [{ field: 'kind', equal: 'site' }] }, [
+        { op: 'smallest', field: 'accession', as: 'site' },
+        { op: 'smallest', field: 'type', as: 'type' },
+      ]),
+    ).toEqual([])
+    expect(
+      refusals({ source: 'msa', filter: [{ field: 'kind', equal: 'motif' }] }, [
+        { op: 'count', as: 'n' },
+        { op: 'smallest', as: 'x' },
+      ]),
+    ).toEqual([
+      'transform[0].from.filter[0] tests kind for "motif", which the connected alignment never writes; it takes domain, site',
+      'transform[0].ops[0].op is one of smallest',
+      'transform[0].ops[0] is { op: "smallest" } with no field: name the feature field it reads, such as accession',
+      'transform[0].ops[1] is { op: "smallest" } with no field: name the feature field it reads, such as accession',
     ])
   })
 

@@ -1,5 +1,5 @@
 import type { GenomeRegion, SeqPosModel } from './msaCoordToGenomeCoord';
-import type { Annotation } from 'react-msaview';
+import type { AlignmentMark, Annotation, ColorChannel, ColorScale, FeatureEncodingSpec, FeatureFilter, SharedScale } from 'react-msaview';
 export type DomainKind = 'domain' | 'site';
 /** One accession the alignment draws on the query row. */
 export interface ConnectedDomain {
@@ -17,6 +17,11 @@ export interface ConnectedDomain {
      * transcript's refName spelling
      */
     regions: GenomeRegion[];
+    /**
+     * the value its first feature gives each field an alignment mark reads,
+     * such as `type`; absent where it gives none
+     */
+    fields?: Record<string, string>;
 }
 /** A categorical color channel, spelt as a JBrowse display's `encoding.color`. */
 export interface DomainColor {
@@ -32,6 +37,27 @@ export interface ConnectedDomains {
     features: ConnectedDomain[];
     color: DomainColor;
 }
+/**
+ * The color object one alignment mark paints through: a field's, its
+ * categorical scale pinned to the values and colors the alignment dealt and
+ * a ramp as written, or one color
+ */
+export type ConnectedColor = {
+    field: string;
+    scale: ColorScale;
+    legend: {
+        title: string;
+    };
+} | {
+    value: string;
+};
+/** One alignment mark, in drawing order */
+export interface ConnectedMark {
+    filter?: FeatureFilter[];
+    encoding: {
+        color: ConnectedColor;
+    };
+}
 export declare function annotationKind(featureType: string | undefined): DomainKind;
 export interface DomainSource extends SeqPosModel {
     showDomains: boolean;
@@ -46,6 +72,12 @@ export interface DomainSource extends SeqPosModel {
             fill: string;
         }>;
     }[];
+    /** the alignment's marks, in drawing order */
+    alignmentMarks: readonly Pick<AlignmentMark, 'filter' | 'encoding'>[];
+    /** the color a mark naming none paints through */
+    encoding?: FeatureEncodingSpec;
+    /** the scale a mark's field color resolves to, shared with its legend */
+    scaleOf: (channel: ColorChannel, table: 'features') => SharedScale;
 }
 /**
  * The genome regions under the query row's residues `positions`, 0-based
@@ -58,3 +90,9 @@ export declare function residuesToGenomeRegions(model: SeqPosModel, positions: I
  * one drawn. Empty while the domain overlay is off.
  */
 export declare function connectedDomains(model: DomainSource): ConnectedDomains;
+/**
+ * The alignment's marks while the overlay is on, each with the color object
+ * it paints through: its own `encoding.color`, else the view's top-level one,
+ * else the accession palette over the query row's features it draws
+ */
+export declare function connectedMarks(model: DomainSource): ConnectedMark[];

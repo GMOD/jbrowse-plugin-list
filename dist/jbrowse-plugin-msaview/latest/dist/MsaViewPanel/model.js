@@ -4,7 +4,7 @@ import { addDisposer, getSnapshot, types } from '@jbrowse/mobx-state-tree';
 import { autorun } from 'mobx';
 import { MSAModelF } from 'react-msaview';
 import { abortDomainLoad, autoLoadProteinDomains, launchAwaitsTranscript, launchBlastIfNeeded, launchOrthologsIfNeeded, loadStoredData, observeProteinHighlights, processInit, runCleanup, storeDataToIndexedDB, showDomainsOnGenomeIfAsked, syncGenomeHoverToMsaColumn, } from './afterCreateAutoruns';
-import { connectedDomains } from './connectedDomains';
+import { connectedDomains, connectedMarks } from './connectedDomains';
 import { displayedRefName } from './displayedRefName';
 import { domainTrackConf } from './domainTrack';
 import { isLaunching } from './isLaunching';
@@ -264,6 +264,15 @@ export default function stateModelFactory() {
          */
         get connectedDomains() {
             return connectedDomains(self);
+        },
+        /**
+         * #getter
+         * cross-plugin contract: the alignment's marks, each with the color
+         * object it paints through, which jbrowse-plugin-protein3d reads to
+         * color a structure by a field the alignment colors its features by
+         */
+        get connectedMarks() {
+            return connectedMarks(self);
         },
     }))
         .views(self => ({

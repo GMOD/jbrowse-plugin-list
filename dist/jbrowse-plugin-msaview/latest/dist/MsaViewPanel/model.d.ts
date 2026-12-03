@@ -1,7 +1,7 @@
 export type { MSAFormat } from 'msa-parsers';
 import type { BlastDatabase, MsaAlgorithm, PhmmerDatabase } from '../LaunchMsaView/components/BlastQuery/consts';
 import type { UnirefIdentity } from '../utils/unirefHomologs';
-import type { ConnectedDomains } from './connectedDomains';
+import type { ConnectedDomains, ConnectedMark } from './connectedDomains';
 import type { MsaDataPayload } from './msaDataStore';
 import type { MafRegion, MsaViewInitState } from './types';
 import type { TranscriptRef } from './util';
@@ -1228,6 +1228,13 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
      * jbrowse-plugin-protein3d reads it to draw them on the structure
      */
     readonly connectedDomains: ConnectedDomains;
+    /**
+     * #getter
+     * cross-plugin contract: the alignment's marks, each with the color
+     * object it paints through, which jbrowse-plugin-protein3d reads to
+     * color a structure by a field the alignment colors its features by
+     */
+    readonly connectedMarks: ConnectedMark[];
 } & {
     /**
      * #getter

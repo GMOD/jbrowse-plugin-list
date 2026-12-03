@@ -13,6 +13,7 @@ import {
 } from './presets'
 import { colorKeyOf, resolvedColor, viewPresets } from './resolve'
 import { checkedColorSetting, colorNotices } from './setting'
+import { SOURCE_COLORS } from './sources'
 
 import type { ColorSetting } from './setting'
 
@@ -427,6 +428,55 @@ describe('a named source column', () => {
     ).toEqual({
       scale: { type: 'linear' },
       legend: { title: 'ClinVar (records per residue)' },
+    })
+  })
+})
+
+describe('a column of the connected alignment', () => {
+  const scale = {
+    domain: ['cd00876', 'switchII'],
+    range: ['#8fb3d9', '#e6a157'],
+    names: ['P-loop NTPase', 'switch II'],
+  }
+  function presetOf(ops: readonly object[], field: string) {
+    const setting = checkedColorSetting({
+      encoding: { color: { field } },
+      transform: [{ type: 'lookup', from: { source: 'msa' }, ops }],
+    })
+    return viewPresets(setting, {
+      alignmentScale: read => (read === 'accession' ? { scale } : undefined),
+    })[field]
+  }
+
+  it('- paints in the colors the alignment deals, titled as the named color reading the same', () => {
+    const setting = checkedColorSetting({
+      encoding: { color: { field: 'alignmentDomain' } },
+      transform: [SOURCE_COLORS.alignmentDomain.step],
+    })
+    expect(
+      viewPresets(setting, { alignmentScale: () => ({ scale }) })
+        .alignmentDomain,
+    ).toEqual({
+      scale: { type: 'ordinal', ...scale },
+      legend: { title: 'Domains from the alignment' },
+    })
+  })
+
+  it('- is otherwise titled by the field it reads, and dealt where the alignment deals nothing', () => {
+    expect(
+      presetOf(
+        [{ op: 'smallest', field: 'accession', as: 'feature' }],
+        'feature',
+      ),
+    ).toEqual({
+      scale: { type: 'ordinal', ...scale },
+      legend: { title: 'accession from the alignment' },
+    })
+    expect(
+      presetOf([{ op: 'smallest', field: 'type', as: 'type' }], 'type'),
+    ).toEqual({
+      scale: { type: 'ordinal' },
+      legend: { title: 'type from the alignment' },
     })
   })
 })

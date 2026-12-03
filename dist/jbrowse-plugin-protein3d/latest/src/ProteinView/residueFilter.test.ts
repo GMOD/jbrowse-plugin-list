@@ -303,13 +303,9 @@ test('valid is refused on a column a default fills', () => {
 
 test('a field only the color reads is refused with the reason', () => {
   expect(
-    filterProblems([
-      { field: 'structure', equal: 'structure-1' },
-      { field: 'alignmentDomain', equal: 'PF00870' },
-    ]),
+    filterProblems([{ field: 'structure', equal: 'structure-1' }]),
   ).toEqual([
     'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
-    'filter[1].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "alignmentDomain": alignmentDomain is a color field, which a filter does not read',
   ])
 })
 

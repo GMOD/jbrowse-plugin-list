@@ -4,13 +4,12 @@ import type { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 import type { StateObjectCell, StateSelection } from 'molstar/lib/mol-state'
 
-export const SITES_TAG = 'jbrowse-alignment-sites'
 export const SESSION_HIGHLIGHTS_TAG = 'jbrowse-session-highlights'
 export const RESIDUE_MARKS_TAG = 'jbrowse-residue-marks'
 
 // drawn in their own colors over the structure, so the view's color and the
 // fade around a labelled highlight leave them alone
-const MARK_TAGS = [SITES_TAG, SESSION_HIGHLIGHTS_TAG, RESIDUE_MARKS_TAG]
+const MARK_TAGS = [SESSION_HIGHLIGHTS_TAG, RESIDUE_MARKS_TAG]
 
 /**
  * The state cell a Mol* structure was built in, read from the live state

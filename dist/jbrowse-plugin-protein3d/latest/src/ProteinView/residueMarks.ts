@@ -54,7 +54,7 @@ export { RESIDUE_MARKS_TAG } from './structureCells'
 export interface SiteMark {
   site: string
   structure?: number
-  mark?: MarkGeometry
+  mark?: MarkDef
   encoding?: MarkEncoding
 }
 
@@ -68,7 +68,7 @@ export interface SiteMark {
 export interface FilterMark {
   filter: FilterPredicate[]
   structure?: number
-  mark?: MarkGeometry
+  mark?: MarkDef
   encoding?: FilterMarkEncoding
 }
 
@@ -90,19 +90,39 @@ export interface TextMark {
 
 export type MarkGeometry = 'sphere' | 'stick' | 'cartoon'
 
+/**
+ * Which atoms of each residue an atom mark (sphere, stick) draws: `all`, or
+ * `sidechain`, the side chain with the CA it meets the backbone at and
+ * proline's N, Mol*'s "Sidechain with Trace", so sticks over a cartoon reach
+ * out of it rather than doubling its backbone.
+ */
+export const MARK_ATOMS = ['all', 'sidechain'] as const
+
+export type MarkAtoms = (typeof MARK_ATOMS)[number]
+
+/** A mark's geometry as stored: the type, or the host's mark definition
+ * where it says more than the type. */
+export type MarkDef =
+  | MarkGeometry
+  | { type: 'sphere' | 'stick'; atoms: 'sidechain' }
+
 export type ResidueMark = GeometryMark | TextMark
 
 /** A mark type as written: the type, or the host's mark definition
  * `{ type }`, whose bare string is the shorthand. */
 export type MarkTypeInput<T extends string> = T | { type: T }
 
+export type MarkDefInput =
+  | MarkGeometry
+  | { type: MarkGeometry; atoms?: MarkAtoms }
+
 export interface SiteMarkInput extends Omit<SiteMark, 'mark' | 'encoding'> {
-  mark?: MarkTypeInput<MarkGeometry>
+  mark?: MarkDefInput
   encoding?: MarkEncodingInput
 }
 
 export interface FilterMarkInput extends Omit<FilterMark, 'mark' | 'encoding'> {
-  mark?: MarkTypeInput<MarkGeometry>
+  mark?: MarkDefInput
   encoding?: { color?: FilterMarkEncoding['color']; size?: ThicknessInput }
 }
 
@@ -125,10 +145,23 @@ function isTextMarkInput(
   return mark.mark !== undefined && markTypeOf(mark.mark) === 'text'
 }
 
+function storedMarkDef(mark: MarkDefInput): MarkDef {
+  return typeof mark === 'string'
+    ? mark
+    : mark.atoms === 'sidechain' && mark.type !== 'cartoon'
+      ? { type: mark.type, atoms: 'sidechain' }
+      : mark.type
+}
+
+/** The geometry a mark draws */
+export function geometryOf(mark: MarkDef | undefined) {
+  return typeof mark === 'object' ? mark.type : mark
+}
+
 function storedSiteMark({ mark, encoding, ...rest }: SiteMarkInput): SiteMark {
   return {
     ...rest,
-    ...(mark === undefined ? {} : { mark: markTypeOf(mark) }),
+    ...(mark === undefined ? {} : { mark: storedMarkDef(mark) }),
     ...(encoding === undefined
       ? {}
       : { encoding: storedMarkEncoding(encoding) }),
@@ -142,7 +175,7 @@ function storedFilterMark({
 }: FilterMarkInput): FilterMark {
   return {
     ...rest,
-    ...(mark === undefined ? {} : { mark: markTypeOf(mark) }),
+    ...(mark === undefined ? {} : { mark: storedMarkDef(mark) }),
     ...(encoding === undefined
       ? {}
       : { encoding: storedMarkEncoding(encoding) }),
@@ -195,6 +228,9 @@ export interface MarkTable {
   /** why the column the mark's color reads cannot be read, which draws the
    * mark in the no-value grey */
   colorFailure?: string
+  /** whether a column it reads is empty as a matter of course, so drawing
+   * nothing is no news */
+  quiet?: boolean
 }
 
 /** A view structure as its marks read it: its Mol* structures, one per model
@@ -299,6 +335,7 @@ export function syncResidueMarks({
       StateSelection,
       StructureSelection,
       StateTransforms,
+      ProteinBackboneAtoms,
       createStructureColorThemeParams,
       createStructureRepresentationParams,
       registerPlacedValues,
@@ -306,6 +343,23 @@ export function syncResidueMarks({
       residuesPassing,
     } = molstar
     revision++
+    const atom = (name: string) =>
+      MS.core.rel.eq([MS.ammp('label_atom_id'), name])
+    const sidechain = MS.core.logic.or([
+      MS.core.logic.not([
+        MS.core.set.has([
+          MS.set(...ProteinBackboneAtoms),
+          MS.ammp('label_atom_id'),
+        ]),
+      ]),
+      atom('CA'),
+      MS.core.logic.and([
+        MS.core.rel.eq([MS.ammp('auth_comp_id'), 'PRO']),
+        atom('N'),
+      ]),
+    ])
+    const atomsOf = (mark: GeometryMark) =>
+      typeof mark.mark === 'object' ? { 'atom-test': sidechain } : {}
     const update = plugin.state.data.build()
     for (const cell of plugin.state.data.select(
       StateSelection.Generators.root.subtree().withTag(RESIDUE_MARKS_TAG),
@@ -323,7 +377,7 @@ export function syncResidueMarks({
       theme?: ReturnType<typeof createStructureColorThemeParams>,
     ) => {
       const shape = markRepresentation(
-        mark.mark,
+        geometryOf(mark.mark),
         encodedThickness(mark.encoding?.size),
       )
       const params = createStructureRepresentationParams(plugin, structure, {
@@ -356,6 +410,7 @@ export function syncResidueMarks({
       if (isFilterMark(mark)) {
         const marked: Marked[] = []
         let ready = false
+        let quiet = false
         for (const [
           j,
           { molstarStructures, filter, tables },
@@ -368,6 +423,7 @@ export function syncResidueMarks({
             )
           } else if (loaded && read?.table) {
             ready = true
+            quiet ||= read.quiet === true
             if (read.colorFailure !== undefined) {
               notices.push(
                 `marks[${index}] colors by ${String(colorFieldOf(mark))}, which draws grey on ${onWhich(j, structures.length)}: ${read.colorFailure}`,
@@ -393,7 +449,7 @@ export function syncResidueMarks({
             }
           }
         }
-        if (ready && marked.length === 0) {
+        if (ready && !quiet && marked.length === 0) {
           notices.push(
             `marks[${index}]'s filter passes no residue ${structures.length > 1 ? 'the structures draw' : 'the structure draws'}`,
           )
@@ -439,6 +495,7 @@ export function syncResidueMarks({
             {
               expression: MS.struct.generator.atomGroups({
                 'residue-test': residueKeyTest(MS, passing),
+                ...atomsOf(mark),
               }),
               label: `marks[${index}]`,
             },
@@ -446,7 +503,7 @@ export function syncResidueMarks({
               ? createStructureColorThemeParams(
                   plugin,
                   structure,
-                  markRepresentation(mark.mark, 1).type,
+                  markRepresentation(geometryOf(mark.mark), 1).type,
                   proteinColorThemeOf(field),
                   proteinColorThemeParams(resolved, {
                     revision,
@@ -477,7 +534,13 @@ export function syncResidueMarks({
               const root = structureRootCell(plugin, molstar, structure)
               if (root) {
                 drawMark(mark, root, structure, {
-                  expression: siteExpression(MS, site),
+                  expression:
+                    typeof mark.mark === 'object'
+                      ? MS.struct.modifier.intersectBy({
+                          0: siteExpression(MS, site),
+                          by: MS.struct.generator.atomGroups(atomsOf(mark)),
+                        })
+                      : siteExpression(MS, site),
                   label: mark.site,
                 })
               }

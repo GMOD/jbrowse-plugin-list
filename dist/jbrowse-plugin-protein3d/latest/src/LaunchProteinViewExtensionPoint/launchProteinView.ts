@@ -3,7 +3,7 @@ import { coerceAlignmentAlgorithm } from 'p2s_mapper'
 import { describeMissingStructure } from '../LaunchProteinView/resolveGeneLaunch'
 import { maybeLaunchSideBySide } from '../LaunchProteinView/utils/sideBySide'
 import { addProteinView } from '../ProteinView/addProteinView'
-import { liftColor } from '../ProteinView/color/liftColor'
+import { liftColor, withLiftedMarks } from '../ProteinView/color/liftColor'
 import { checkedColorSetting } from '../ProteinView/color/setting'
 import { proteinViewSnapshot } from '../ProteinView/proteinViewSpec'
 import { resolveDatasetStructures } from './datasetLaunch'
@@ -26,7 +26,8 @@ import type { AbstractSessionModel } from '@jbrowse/core/util'
 /**
  * The settings as the view takes them: the algorithm coerced to the model's
  * enumeration, and the color checked, lifted where an older spec writes a
- * flat `color` or a `colorScheme` name. Throws on a color it refuses.
+ * flat `color` or a `colorScheme` name, with the mark a 3.0 `alignmentDomain`
+ * color drew its sites by. Throws on a color it refuses.
  */
 export function launchViewSettings({
   alignmentAlgorithm,
@@ -37,8 +38,12 @@ export function launchViewSettings({
   ...settings
 }: LaunchViewSettings) {
   const lifted = liftColor({ color, colorScheme, encoding, transform })
+  const marks = Array.isArray(settings.marks)
+    ? withLiftedMarks(settings.marks, lifted.marks)
+    : (lifted.marks ?? settings.marks)
   return {
     ...settings,
+    ...(marks === undefined ? {} : { marks }),
     alignmentAlgorithm:
       alignmentAlgorithm === undefined
         ? undefined

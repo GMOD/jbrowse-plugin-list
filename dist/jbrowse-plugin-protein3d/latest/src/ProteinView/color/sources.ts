@@ -1,14 +1,21 @@
 import { isRecord } from '../../LaunchProteinView/utils/isRecord'
 import { CLINVAR_CATEGORIES } from '../clinVar'
-import { featureFilterLabel } from '../featureFields'
+import { featureFilterLabel, isFeatureFieldName } from '../featureFields'
 import { predicateListProblems } from '../fieldPredicates'
 
 import type { FieldPreset } from '../../vendor/jbrowse-color/colorScale'
 import type { FeatureFilter } from '../featureFields'
 import type { PredicateGrammar } from '../fieldPredicates'
-import type { LookupAggregate, SourceLookup } from './setting'
+import type {
+  LookupAggregate,
+  MsaAggregate,
+  MsaLookup,
+  SourceLookup,
+} from './setting'
 
 export const LOOKUP_SOURCE_NAMES = ['clinvar', 'alphaMissense'] as const
+
+export const MSA_SOURCE = 'msa'
 
 export type LookupSource = (typeof LOOKUP_SOURCE_NAMES)[number]
 
@@ -81,12 +88,12 @@ function grammarOf(source: LookupSource): PredicateGrammar {
 }
 
 function closedValueProblems(
-  source: LookupSource,
+  { name, fields }: SourceSpec,
   predicate: unknown,
   where: string,
 ) {
   const { field, equal, oneOf } = isRecord(predicate) ? predicate : {}
-  const values = sourceField(source, field)?.values
+  const values = Object.entries(fields).find(([f]) => f === field)?.[1].values
   const listed: unknown[] = [
     ...(equal === undefined ? [] : [equal]),
     ...(Array.isArray(oneOf) ? oneOf : []),
@@ -94,7 +101,7 @@ function closedValueProblems(
   const unknown = listed.filter(v => !values?.some(value => value === v))
   return values && unknown.length > 0
     ? [
-        `${where} tests ${String(field)} for ${unknown.map(v => JSON.stringify(v)).join(', ')}, which ${sourceName(source)} never writes; it takes ${values.join(', ')}`,
+        `${where} tests ${String(field)} for ${unknown.map(v => JSON.stringify(v)).join(', ')}, which ${name} never writes; it takes ${values.join(', ')}`,
       ]
     : []
 }
@@ -109,8 +116,60 @@ export function sourceFilterProblems(
   return problems.length > 0 || !Array.isArray(filter)
     ? problems
     : filter.flatMap((predicate, i) =>
-        closedValueProblems(source, predicate, `${where}[${i}]`),
+        closedValueProblems(
+          LOOKUP_SOURCES[source],
+          predicate,
+          `${where}[${i}]`,
+        ),
       )
+}
+
+/**
+ * The fields of the connected alignment's features: its own three, and any
+ * other a mark of the alignment reads, such as `type`, which its features
+ * carry as names.
+ */
+const MSA_SPEC: SourceSpec = {
+  name: 'the connected alignment',
+  fields: {
+    accession: { kind: 'string' },
+    name: { kind: 'string' },
+    kind: { kind: 'string', values: ['domain', 'site'] },
+  },
+  example: "{ field: 'kind', equal: 'site' }",
+}
+
+const MSA_FIELDS = `a field of the connected alignment's features (${Object.keys(MSA_SPEC.fields).join(', ')}, or one its marks read)`
+
+const MSA_GRAMMAR: PredicateGrammar = {
+  kindOf: field => (isFeatureFieldName(field) ? 'string' : undefined),
+  alwaysValued: field =>
+    Object.hasOwn(MSA_SPEC.fields, field)
+      ? `every feature of the connected alignment has a ${field}`
+      : undefined,
+  fields: MSA_FIELDS,
+  example: MSA_SPEC.example,
+}
+
+/** What is wrong with an `msa` lookup's `filter`, one line each. */
+export function msaFilterProblems(filter: unknown, where: string) {
+  const problems = predicateListProblems(filter, where, MSA_GRAMMAR)
+  return problems.length > 0 || !Array.isArray(filter)
+    ? problems
+    : filter.flatMap((predicate, i) =>
+        closedValueProblems(MSA_SPEC, predicate, `${where}[${i}]`),
+      )
+}
+
+/** What is wrong with the feature field an `msa` lookup's op reads. */
+export function msaFieldProblems(field: unknown, where: string) {
+  return field === undefined
+    ? [
+        `${where} is { op: "smallest" } with no field: name the feature field it reads, such as accession`,
+      ]
+    : isFeatureFieldName(field)
+      ? []
+      : [`${where}.field is ${MSA_FIELDS}, not ${JSON.stringify(field)}`]
 }
 
 const SCORE_OPS = ['mean', 'max', 'min']
@@ -153,10 +212,21 @@ const AM_SCORE_SCALE: FieldPreset['scale'] = {
   names: ['Likely benign', 'Likely pathogenic'],
 }
 
+function alignmentLayer(kind: 'domain' | 'site', as: string): MsaLookup {
+  return {
+    type: 'lookup',
+    from: { source: MSA_SOURCE, filter: [{ field: 'kind', equal: kind }] },
+    ops: [{ op: 'smallest', field: 'accession', as }],
+  }
+}
+
 /**
- * The colors the menu offers by name, each a lookup of a source and the
- * scale and title the field had before it was one: a bare `{ field }` naming
- * one lifts to its step (`liftColor`).
+ * The colors read by name, each a lookup of a source and the scale and title
+ * the field had before it was one: a bare `{ field }` naming one lifts to its
+ * step (`liftColor`). The alignment's two layers read its features by
+ * `kind`, each residue taking the accession of the smallest one over it; the
+ * alignment's own colors for them come with the connected view
+ * (`msaPreset`).
  */
 export const SOURCE_COLORS = {
   alphaMissense: {
@@ -195,9 +265,25 @@ export const SOURCE_COLORS = {
       legend: { title: 'ClinVar pathogenic variants' },
     },
   },
+  alignmentDomain: {
+    label: 'Domains from the alignment',
+    step: alignmentLayer('domain', 'alignmentDomain'),
+    preset: {
+      scale: { type: 'ordinal' },
+      legend: { title: 'Domains from the alignment' },
+    },
+  },
+  alignmentSite: {
+    label: 'Sites from the alignment',
+    step: alignmentLayer('site', 'alignmentSite'),
+    preset: {
+      scale: { type: 'ordinal' },
+      legend: { title: 'Sites from the alignment' },
+    },
+  },
 } satisfies Record<
   string,
-  { label: string; step: SourceLookup; preset: FieldPreset }
+  { label: string; step: SourceLookup | MsaLookup; preset: FieldPreset }
 >
 
 export type SourceColorField = keyof typeof SOURCE_COLORS
@@ -211,9 +297,9 @@ function filterKey(filter: FeatureFilter | undefined) {
 }
 
 function readsAs(
-  step: SourceLookup,
-  aggregate: LookupAggregate,
-  named: SourceLookup,
+  step: SourceLookup | MsaLookup,
+  aggregate: LookupAggregate | MsaAggregate,
+  named: SourceLookup | MsaLookup,
 ) {
   const [op] = named.ops
   return (
@@ -258,4 +344,41 @@ export function sourcePreset(
       },
     }
   )
+}
+
+/** An ordinal scale the connected alignment deals, and its key's title. */
+export interface AlignmentScale {
+  scale: {
+    domain: readonly string[]
+    range: readonly string[]
+    names: readonly string[]
+  }
+  title?: string
+}
+
+/**
+ * An `msa` column's preset: an ordinal scale in the colors the alignment
+ * deals the field it reads, titled as the named color reading the same, else
+ * as the alignment's key titles the field.
+ */
+export function msaPreset(
+  step: MsaLookup,
+  aggregate: MsaAggregate,
+  alignmentScale: (field: string) => AlignmentScale | undefined,
+): FieldPreset {
+  const named = Object.values(SOURCE_COLORS).find(color =>
+    readsAs(step, aggregate, color.step),
+  )
+  const dealt = alignmentScale(aggregate.field)
+  const where = step.from.filter?.length
+    ? ` where ${featureFilterLabel(step.from.filter)}`
+    : ''
+  return {
+    scale: { type: 'ordinal', ...dealt?.scale },
+    legend: {
+      title:
+        named?.preset.legend.title ??
+        `${dealt?.title ?? aggregate.field} from the alignment${where}`,
+    },
+  }
 }

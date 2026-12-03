@@ -4,15 +4,19 @@ import { describe, expect, test } from 'vitest'
 import { literalNaming } from '../test_data/naming'
 import { toAlignment, toStructure } from '../test_data/positionLookups'
 import {
-  alignmentDomainStatus,
-  domainLegend,
+  alignmentScaleOf,
+  connectedAlignmentDomains,
   domainRows,
-  layerByTranscriptPos,
+  featureValue,
+  msaColumnStatus,
   placeOnTranscript,
   readConnectedDomains,
+  smallestByTranscriptPos,
 } from './alignmentDomains'
+import { SOURCE_COLORS } from './color/sources'
 
 import type { ConnectedDomains } from './alignmentDomains'
+import type { MsaLookup } from './color/setting'
 import type { GenomeNaming } from './util'
 
 // A minus-strand transcript like HBB's, two coding exons on chr11. Translation
@@ -43,6 +47,7 @@ const domains: ConnectedDomains = {
       name: 'Hb beta-like',
       accession: 'cd08925',
       kind: 'domain',
+      fields: {},
       // residues 2-5, across the intron
       regions: [
         { refName: '11', start: 103, end: 109 },
@@ -53,6 +58,7 @@ const domains: ConnectedDomains = {
       name: 'tetramer interface',
       accession: 'cd08925:tetramer',
       kind: 'site',
+      fields: {},
       // residues 1, 3 and 4
       regions: [
         { refName: '11', start: 106, end: 109 },
@@ -64,6 +70,7 @@ const domains: ConnectedDomains = {
       name: 'heme binding site',
       accession: 'cd08925:heme',
       kind: 'site',
+      fields: {},
       // residue 4, plus one base of residue 1's codon
       regions: [
         { refName: '11', start: 106, end: 109 },
@@ -74,6 +81,7 @@ const domains: ConnectedDomains = {
       name: 'elsewhere',
       accession: 'x',
       kind: 'domain',
+      fields: {},
       regions: [{ refName: '12', start: 100, end: 212 }],
     },
   ],
@@ -84,52 +92,45 @@ const domains: ConnectedDomains = {
   },
 }
 
-describe('two layers, one per kind', () => {
-  const placed = placeOnTranscript(domains, mapping, naming)
+describe('one value per residue, the smallest feature on top', () => {
+  const placed = (kind: string) =>
+    placeOnTranscript(
+      domains.features.filter(f => f.kind === kind),
+      mapping,
+      naming,
+    )
 
-  test('the cartoon layer holds the domains alone, under every site', () => {
-    expect(layerByTranscriptPos(placed, 'domain')).toEqual(
+  test('the domains alone, under every site', () => {
+    expect(smallestByTranscriptPos(placed('domain'), 'accession')).toEqual(
       new Map([
-        [2, 0],
-        [3, 0],
-        [4, 0],
-        [5, 0],
+        [2, 'cd08925'],
+        [3, 'cd08925'],
+        [4, 'cd08925'],
+        [5, 'cd08925'],
       ]),
     )
   })
 
-  test('the sticks layer holds the sites, the smaller drawn on top where two meet', () => {
-    expect(layerByTranscriptPos(placed, 'site')).toEqual(
+  test('the sites, the smaller drawn on top where two meet', () => {
+    expect(smallestByTranscriptPos(placed('site'), 'accession')).toEqual(
       new Map([
-        [1, 2],
-        [3, 1],
-        [4, 2],
+        [1, 'cd08925:heme'],
+        [3, 'cd08925:tetramer'],
+        [4, 'cd08925:heme'],
       ]),
     )
   })
 
   test('draw order follows size, not the order the features arrive in', () => {
-    const reversed = placeOnTranscript(
-      { ...domains, features: domains.features.toReversed() },
-      mapping,
-      naming,
-    )
-    expect(layerByTranscriptPos(reversed, 'site')).toEqual(
-      layerByTranscriptPos(placed, 'site'),
-    )
+    expect(
+      smallestByTranscriptPos(placed('site').toReversed(), 'accession'),
+    ).toEqual(smallestByTranscriptPos(placed('site'), 'accession'))
   })
 
   test('the two spellings of a chromosome meet only through the assembly', () => {
-    expect(placeOnTranscript(domains, mapping, literalNaming)).toEqual([])
-  })
-
-  test('a feature the color domain leaves out has no color and is not drawn', () => {
-    const color = { ...domains.color, domain: ['cd08925'] }
-    expect(
-      placeOnTranscript({ ...domains, color }, mapping, naming).map(
-        p => p.feature.accession,
-      ),
-    ).toEqual(['cd08925'])
+    expect(placeOnTranscript(domains.features, mapping, literalNaming)).toEqual(
+      [],
+    )
   })
 })
 
@@ -179,12 +180,14 @@ describe('readConnectedDomains', () => {
           name: 'Hb beta-like',
           accession: 'cd08925',
           kind: 'domain',
+          fields: {},
           regions: [{ refName: '11', start: 103, end: 109 }],
         },
         {
           name: 'heme binding site',
           accession: 'cd08925:heme',
           kind: 'domain',
+          fields: {},
           regions: [{ refName: '11', start: 106, end: 109 }],
         },
       ],
@@ -232,6 +235,54 @@ describe('readConnectedDomains', () => {
     ).toEqual(['#F8766D', '#7CAE00'])
   })
 
+  test("reads the fields msaview 5.23.0's features carry for the alignment's marks, as names, from their own member", () => {
+    const [feature] = readConnectedDomains({
+      ...domains,
+      features: [
+        {
+          ...domains.features[2],
+          note: 'flat',
+          fields: { type: 'Site', kind: 'catalytic', score: 3 },
+        },
+      ],
+    })!.features
+    expect(feature!.fields).toEqual({ type: 'Site', kind: 'catalytic' })
+    expect(feature!.kind).toBe('site')
+  })
+
+  test("a field named like the contract's own reads the contract's member, never a mark's scale for the feature's own field", () => {
+    const read = connectedAlignmentDomains(
+      [
+        {
+          type: 'MsaView',
+          connectedViewId: 'lgv',
+          connectedDomains: {
+            ...domains,
+            features: domains.features.map(f => ({
+              ...f,
+              fields: { kind: 'catalytic' },
+            })),
+          },
+          connectedMarks: [
+            {
+              encoding: {
+                color: {
+                  field: 'kind',
+                  scale: { domain: ['catalytic'], range: ['#d00'] },
+                },
+              },
+            },
+          ],
+        },
+      ],
+      'lgv',
+    ).domains
+    expect(read?.features.map(f => featureValue(f, 'kind'))).toEqual(
+      domains.features.map(f => f.kind),
+    )
+    expect(alignmentScaleOf(read)('kind')).toBeUndefined()
+  })
+
   test('no features, or no color object, is nothing', () => {
     expect(readConnectedDomains([])).toBeUndefined()
     expect(readConnectedDomains({ ...domains, features: [] })).toBeUndefined()
@@ -255,56 +306,50 @@ const views = [
   },
 ]
 
-test("places each layer on the mapped entity through the structure's alignment", () => {
+const { alignmentDomain, alignmentSite } = SOURCE_COLORS
+
+function status(
+  over: Partial<Parameters<typeof msaColumnStatus>[0]> = {},
+  step: MsaLookup = alignmentDomain.step,
+) {
   // the crystal lacks residue 0 and starts at label_seq_id 1
-  const transcriptToStructure = toStructure({
-    1: 0,
-    2: 1,
-    3: 2,
-    4: 3,
-    5: 4,
-    6: 5,
-  })
-  const status = alignmentDomainStatus({
+  return msaColumnStatus({
     views,
     connectedViewId: 'lgv',
     mapping,
     naming,
     entity: { entityId: '1', seqIds: [1, 2, 3, 4, 5, 6] },
-    transcriptToStructure,
+    transcriptToStructure: toStructure({ 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5 }),
+    step,
+    aggregate: step.ops[0]!,
+    ...over,
   })
-  expect(status.domains).toEqual(domains)
-  expect(status.message).toBeUndefined()
-  expect(status.placed).toEqual({
+}
+
+test("places each layer's accessions on the mapped entity through the structure's alignment", () => {
+  expect(status()).toEqual({
+    pending: false,
+    placed: {
+      entityId: '1',
+      byLabelSeqId: new Map([
+        [2, 'cd08925'],
+        [3, 'cd08925'],
+        [4, 'cd08925'],
+        [5, 'cd08925'],
+      ]),
+    },
+  })
+  expect(status({}, alignmentSite.step).placed).toEqual({
     entityId: '1',
     byLabelSeqId: new Map([
-      [2, 0],
-      [3, 0],
-      [4, 0],
-      [5, 0],
-    ]),
-  })
-  expect(status.placedSites).toEqual({
-    entityId: '1',
-    byLabelSeqId: new Map([
-      [1, 2],
-      [3, 1],
-      [4, 2],
+      [1, 'cd08925:heme'],
+      [3, 'cd08925:tetramer'],
+      [4, 'cd08925:heme'],
     ]),
   })
 })
 
-test('says why a structure stays grey', () => {
-  const status = (over: Partial<Parameters<typeof alignmentDomainStatus>[0]>) =>
-    alignmentDomainStatus({
-      views,
-      connectedViewId: 'lgv',
-      mapping,
-      naming,
-      entity: { entityId: '1', seqIds: [1] },
-      transcriptToStructure: toStructure({ 0: 0 }),
-      ...over,
-    })
+test('says why a column stays empty, and waits for the alignment', () => {
   expect(status({ connectedViewId: undefined }).message).toBe(
     'No genome view to read alignment domains through',
   )
@@ -320,12 +365,142 @@ test('says why a structure stays grey', () => {
   expect(status({ naming: literalNaming }).message).toBe(
     "None of the alignment's domains fall on this transcript",
   )
-  // the alignment to the transcript is still on its way
+  expect(
+    status(
+      {},
+      {
+        ...alignmentDomain.step,
+        from: { source: 'msa', filter: [{ field: 'kind', equal: 'motif' }] },
+      },
+    ).message,
+  ).toBe('The connected alignment shows no feature where kind = motif')
   expect(status({ transcriptToStructure: undefined })).toEqual({
-    domains,
-    placed: undefined,
-    placedSites: undefined,
+    pending: true,
   })
+  expect(
+    status({ transcriptToStructure: undefined, alignmentFailure: 'no chain' }),
+  ).toEqual({ pending: false, message: 'no chain' })
+})
+
+test('a column the alignment leaves empty is quiet; one with no transcript or no alignment to the structure is not', () => {
+  const siteless = (filter: readonly { field: string; equal: string }[]) =>
+    status({}, { ...alignmentSite.step, from: { source: 'msa', filter } })
+  expect(status({ connectedViewId: undefined }).quiet).toBe(true)
+  expect(status({ connectedViewId: 'other' }).quiet).toBe(true)
+  expect(status({ views: views.slice(0, 1) }).quiet).toBe(true)
+  expect(siteless([{ field: 'kind', equal: 'motif' }]).quiet).toBe(true)
+  expect(status({ naming: literalNaming }).quiet).toBe(true)
+  expect(
+    status({ transcriptToStructure: toStructure({ 99: 0 }) }),
+  ).toMatchObject({ pending: false, quiet: true })
+  expect(status({ mapping: undefined }).quiet).toBeUndefined()
+  expect(
+    status({ transcriptToStructure: undefined, alignmentFailure: 'no chain' })
+      .quiet,
+  ).toBeUndefined()
+  expect(status().quiet).toBeUndefined()
+})
+
+test('reads the first connected alignment that shows domains, and no view after it', () => {
+  const reads: string[] = []
+  const view = (id: string, connectedDomains: unknown) => ({
+    type: 'MsaView',
+    connectedViewId: 'lgv',
+    get connectedDomains() {
+      reads.push(`${id} domains`)
+      return connectedDomains
+    },
+    get connectedMarks() {
+      reads.push(`${id} marks`)
+      return []
+    },
+  })
+  const { domains: read } = connectedAlignmentDomains(
+    [
+      view('empty', { features: [], color: domains.color }),
+      view('first', domains),
+      view('second', domains),
+    ],
+    'lgv',
+  )
+  expect(read?.features).toHaveLength(domains.features.length)
+  expect(reads).toEqual(['empty domains', 'first domains', 'first marks'])
+})
+
+test("a field of the alignment's marks reads through their colors, the accession through its one color object", () => {
+  const read = connectedAlignmentDomains(
+    [
+      {
+        type: 'MsaView',
+        connectedViewId: 'lgv',
+        connectedDomains: {
+          ...domains,
+          features: domains.features.map(f => ({
+            ...f,
+            fields: { type: f.kind },
+          })),
+        },
+        connectedMarks: [
+          {
+            encoding: {
+              color: {
+                field: 'type',
+                scale: { domain: ['domain', 'site'], range: ['#aaa', '#d00'] },
+                legend: { title: 'Feature type' },
+              },
+            },
+          },
+          { encoding: { color: { value: '#000' } } },
+        ],
+      },
+    ],
+    'lgv',
+  ).domains
+  const scaleOf = alignmentScaleOf(read)
+  expect(scaleOf('type')).toEqual({
+    field: 'type',
+    scale: {
+      domain: ['domain', 'site'],
+      range: ['#aaa', '#d00'],
+      names: ['domain', 'site'],
+    },
+    title: 'Feature type',
+  })
+  expect(scaleOf('accession')).toEqual({ scale: domains.color })
+  expect(scaleOf('name')).toBeUndefined()
+  expect(alignmentScaleOf(domains)('type')).toBeUndefined()
+  expect(
+    status(
+      {
+        views: [
+          {
+            type: 'MsaView',
+            connectedViewId: 'lgv',
+            connectedDomains: {
+              ...domains,
+              features: domains.features.map(f => ({
+                ...f,
+                fields: { type: f.kind },
+              })),
+            },
+          },
+        ],
+      },
+      {
+        type: 'lookup',
+        from: { source: 'msa' },
+        ops: [{ op: 'smallest', field: 'type', as: 'type' }],
+      },
+    ).placed?.byLabelSeqId,
+  ).toEqual(
+    new Map([
+      [1, 'site'],
+      [2, 'domain'],
+      [3, 'site'],
+      [4, 'site'],
+      [5, 'domain'],
+    ]),
+  )
 })
 
 describe('the overview rows', () => {
@@ -349,6 +524,7 @@ describe('the overview rows', () => {
         name: 'domain',
         accession: 'd',
         kind: 'domain',
+        fields: {},
         regions: [
           { refName: '11', start: 100, end: 110 },
           { refName: '11', start: 200, end: 211 },
@@ -358,6 +534,7 @@ describe('the overview rows', () => {
         name: 'site',
         accession: 's',
         kind: 'site',
+        fields: {},
         regions: [
           { refName: '11', start: 205, end: 208 },
           { refName: '11', start: 200, end: 202 },
@@ -446,26 +623,4 @@ describe('the overview rows', () => {
       },
     ])
   })
-})
-
-test('the legend is one group per layer, in the color domain order, in the painted colors', () => {
-  const { domain, range } = domains.color
-  expect(
-    domainLegend(domains, accession => range[domain.indexOf(accession)]),
-  ).toEqual([
-    {
-      title: 'Domains (cartoon)',
-      entries: [
-        { label: 'Hb beta-like', color: '#F8766D' },
-        { label: 'x', color: 'blue' },
-      ],
-    },
-    {
-      title: 'Sites (side chains)',
-      entries: [
-        { label: 'tetramer interface', color: '#7CAE00' },
-        { label: 'heme binding site', color: 'rgb(0, 191, 196)' },
-      ],
-    },
-  ])
 })

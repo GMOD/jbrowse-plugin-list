@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 
 import { parseStructure } from '../test_data/molstarStructure'
 import { trackColorSetting } from './color/genomeTrackColor'
+import { ALIGNMENT_SITES_MARK, isAlignmentSitesMark } from './color/liftColor'
 import { resolvedColor } from './color/resolve'
 import { SOURCE_COLORS } from './color/sources'
 import { COMPACT_TRACK_HEIGHT, NORMAL_TRACK_HEIGHT } from './constants'
@@ -1102,6 +1103,108 @@ test('a filter or a mark that names a source lifts its lookup into transform, on
     ],
   })
   expect(view.transform).toEqual([amStep, clinVarStep])
+})
+
+test("3.0's alignmentDomain color lifts to the alignment's two lookups and the mark drawing its sites, after the marks written", () => {
+  const { alignmentDomain, alignmentSite } = SOURCE_COLORS
+  const written = { site: 'A:1', mark: 'sphere' } as const
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'alignmentDomain' } },
+    marks: [written],
+  })
+  expect(view.transform).toEqual([alignmentDomain.step, alignmentSite.step])
+  expect(view.marks).toEqual([written, ALIGNMENT_SITES_MARK])
+  expect(getSnapshot(ProteinView.create(getSnapshot(view)))).toEqual(
+    getSnapshot(view),
+  )
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+
+  // the menu's other colors keep the mark and the lookup it reads
+  view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
+  expect(view.marks).toEqual([written, ALIGNMENT_SITES_MARK])
+  expect(view.transform).toEqual([alignmentSite.step])
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+
+  view.toggleAlignmentSites()
+  expect(view.marks).toEqual([written])
+  expect(view.alignmentSitesToggle).toBeUndefined()
+
+  // the menu's entry draws the sites again, once
+  view.chooseColor({
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [],
+  })
+  view.chooseColor({
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [],
+  })
+  expect(view.marks).toEqual([written, ALIGNMENT_SITES_MARK])
+  expect(view.transform).toEqual([alignmentDomain.step, alignmentSite.step])
+  view.toggleAlignmentSites()
+  expect(view.alignmentSitesToggle).toEqual({ checked: false })
+  view.toggleAlignmentSites()
+  expect(view.marks).toEqual([written, ALIGNMENT_SITES_MARK])
+  expect(notifyError).not.toHaveBeenCalled()
+})
+
+test("the alignment's sites checkbox holds one mark however its keys are ordered, through off, on, another color and a reload", () => {
+  const sitesMarks = (marks: readonly unknown[] | undefined) =>
+    (marks ?? []).filter(m => isAlignmentSitesMark(m)).length
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'alignmentDomain' } },
+  })
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+  view.toggleAlignmentSites()
+  expect(view.alignmentSitesToggle).toEqual({ checked: false })
+  expect(sitesMarks(view.marks)).toBe(0)
+  view.toggleAlignmentSites()
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+  expect(sitesMarks(view.marks)).toBe(1)
+  view.toggleAlignmentSites()
+  expect(view.alignmentSitesToggle).toEqual({ checked: false })
+  expect(sitesMarks(view.marks)).toBe(0)
+  view.toggleAlignmentSites()
+  view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
+  view.chooseColor({
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [],
+  })
+  expect(sitesMarks(view.marks)).toBe(1)
+  const reloaded = ProteinView.create(getSnapshot(view))
+  expect(sitesMarks(reloaded.marks)).toBe(1)
+  reloaded.toggleAlignmentSites()
+  expect(reloaded.alignmentSitesToggle).toEqual({ checked: false })
+  expect(reloaded.marks).toEqual([])
+  expect(notifyError).not.toHaveBeenCalled()
+})
+
+test('the toggle takes away every copy of the sites mark a saved session holds', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'alignmentDomain' } },
+    transform: [
+      SOURCE_COLORS.alignmentDomain.step,
+      SOURCE_COLORS.alignmentSite.step,
+    ],
+    marks: [
+      ALIGNMENT_SITES_MARK,
+      { site: 'A:1', mark: 'sphere' },
+      {
+        encoding: { color: { field: 'alignmentSite' } },
+        filter: [{ valid: true, field: 'alignmentSite' }],
+        mark: { atoms: 'sidechain', type: 'stick' },
+      },
+    ],
+  })
+  expect(view.alignmentSitesToggle).toEqual({ checked: true })
+  view.toggleAlignmentSites()
+  expect(view.marks).toEqual([{ site: 'A:1', mark: 'sphere' }])
+  expect(view.alignmentSitesToggle).toEqual({ checked: false })
 })
 
 test('a color that drops a column a mark’s filter or color reads is refused', () => {

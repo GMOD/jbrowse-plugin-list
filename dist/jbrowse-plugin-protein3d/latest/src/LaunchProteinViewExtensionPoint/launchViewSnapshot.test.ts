@@ -1,8 +1,11 @@
 import { expect, test } from 'vitest'
 
+import { ALIGNMENT_SITES_MARK } from '../ProteinView/color/liftColor'
 import { SOURCE_COLORS } from '../ProteinView/color/sources'
 import { launchViewSettings, withGeneModel } from './launchProteinView'
 import { normalizeLaunch } from './normalizeLaunch'
+
+import type { FilterMarkInput } from '../ProteinView/residueMarks'
 
 test('every view setting a launch names reaches the view', () => {
   const snapshot = launchViewSettings({
@@ -54,6 +57,39 @@ test('an old colorScheme name or flat color lifts to the channel, an unknown nam
   const bare = launchViewSettings({})
   expect(bare.encoding).toBeUndefined()
   expect(bare.alignmentAlgorithm).toBeUndefined()
+})
+
+test("a launch's alignmentDomain color draws the alignment's sites after the marks it writes", () => {
+  const written = { site: 'A:1', mark: 'sphere' } as const
+  expect(
+    launchViewSettings({
+      encoding: { color: { field: 'alignmentDomain' } },
+      marks: [written],
+    }),
+  ).toMatchObject({
+    transform: [
+      SOURCE_COLORS.alignmentDomain.step,
+      SOURCE_COLORS.alignmentSite.step,
+    ],
+    marks: [written, ALIGNMENT_SITES_MARK],
+  })
+  expect(
+    launchViewSettings({ colorScheme: 'alignment-domains' }).marks,
+  ).toEqual([ALIGNMENT_SITES_MARK])
+})
+
+test('a launch writing the sites mark in another key order beside an alignmentDomain color holds it once', () => {
+  const written: FilterMarkInput = {
+    encoding: { color: { field: 'alignmentSite' } },
+    filter: [{ valid: true, field: 'alignmentSite' }],
+    mark: { atoms: 'sidechain', type: 'stick' },
+  }
+  expect(
+    launchViewSettings({
+      encoding: { color: { field: 'alignmentDomain' } },
+      marks: [written],
+    }).marks,
+  ).toEqual([written])
 })
 
 test('the channel spelling reaches the view as written', () => {

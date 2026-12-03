@@ -73,3 +73,17 @@ test('a structure with a transcript draws no panel until it is aligned', () => {
   renderHeader('MKAA')
   expect(screen.queryByTestId('protein-alignment-panel')).toBeNull()
 })
+
+test("the color menu names the alignment's domains and toggles the mark drawing its sites", () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+    encoding: { color: { field: 'alignmentDomain' } },
+  })
+  render(createElement(ProteinViewHeader, { model: view }))
+  fireEvent.click(screen.getByLabelText('Color by: Domains from the alignment'))
+  const sites = screen.getByText('Sites from the alignment as side chains')
+  expect(screen.getByRole('checkbox', { checked: true })).toBeTruthy()
+  fireEvent.click(sites)
+  expect(view.marks).toEqual([])
+})
