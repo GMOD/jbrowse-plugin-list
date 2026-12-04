@@ -1,94 +1,90 @@
-import { LAYOUT_ENGINE_VALUES } from '@jbrowse/bandage-core/layoutEngines'
-import { LAYOUT_MODE_VALUES } from '@jbrowse/bandage-core/layoutModes'
 import { BaseViewModel } from '@jbrowse/core/pluggableElementTypes/models'
 import { getSession, isViewContainer } from '@jbrowse/core/util'
 import { isAlive, types } from '@jbrowse/mobx-state-tree'
 
 import { graphTrackChoices } from './graphTrackChoices'
-import { HOVER_HIGHLIGHT_VALUES } from './hoverHighlight'
-import { lenientMaybeEnum, lenientOptionalEnum } from './lenientEnum'
 import { GraphPane, fileName, formatSpanBp } from './model'
-import { GRAPH_DRAWING_VALUES } from '../graphDrawing'
+import { ggvSpec } from '../graphSpec/hostSpec'
+import { specWith } from '../graphSpec/specPath'
+import { GraphSpecType, declaredOnly, specRead } from '../graphSpec/specType'
 import {
   canonicalRegion,
   showTrackInLinearView,
 } from '../launchFromGraph/launchFromGraph'
-import { LINE_ENDS_VALUES } from '../lineEnds'
-import { LINKS_DRAWN_VALUES } from '../linksDrawn'
 
-import type { GraphLayers } from './graphLayers'
-import type { NodeColor } from './nodeColor'
-import type { NodeSize } from './nodeSize'
 import type { SubgraphRegion } from '../GetSubgraph'
-import type { GraphGrammar, GraphRows } from './pane/graphViews'
-import type { FacetInput } from '@jbrowse/bandage-core/facetGrid'
+import type { SpecPath } from '../graphSpec/specPath'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
-import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 import type { FileLocation } from '@jbrowse/core/util/types'
-import type { Instance } from '@jbrowse/mobx-state-tree'
+import type { Instance, SnapshotIn } from '@jbrowse/mobx-state-tree'
 
 export default function stateModelFactory() {
-  return types
-    .compose(
-      'GraphGenomeView',
-      BaseViewModel,
-      GraphPane,
-      types.model({
-        type: types.literal('GraphGenomeView'),
-        // a whole GFA the view loads on attach, kept so the source round-trips
-        // through a session snapshot
-        gfaLocation: types.maybe(types.frozen<FileLocation>()),
-        // the reference window the file or the cut was stated beside
-        loadedRegion: types.maybe(types.frozen<SubgraphRegion>()),
-        // A session track the view cuts `loadedRegion` from once, as 4.0
-        // sessions and the docs' figure specs state it. Following the linear
-        // view is the track's job (LinearGraphDisplay).
-        loadedTrackId: types.optional(types.string, ''),
-        // unset is force
-        layoutMode: lenientMaybeEnum(LAYOUT_MODE_VALUES),
-        // Which engine draws the force layout: Bandage's FMMM, or the stress
-        // layout, which reads the reference straight. See LAYOUT_ENGINES.
-        layoutEngine: lenientOptionalEnum(LAYOUT_ENGINE_VALUES, 'fmmm'),
-        color: types.maybe(types.frozen<NodeColor>()),
-        size: types.maybe(types.frozen<NodeSize>()),
-        layers: types.maybe(types.frozen<GraphLayers>()),
-        facet: types.maybe(types.frozen<FacetInput>()),
-        rows: types.maybe(types.frozen<GraphRows>()),
-        // unset is nodes
-        hover: lenientMaybeEnum(HOVER_HIGHLIGHT_VALUES),
-        links: lenientMaybeEnum(LINKS_DRAWN_VALUES),
-        // unset is tip
-        lineEnds: lenientMaybeEnum(LINE_ENDS_VALUES),
-        // unset is threads
-        drawing: lenientMaybeEnum(GRAPH_DRAWING_VALUES),
-        walks: types.maybe(types.frozen<WalkLayer[]>()),
-      }),
+  const base = types.compose(
+    'GraphGenomeView',
+    BaseViewModel,
+    GraphPane,
+    types.model({
+      /**
+       * #property
+       * the view's type, `GraphGenomeView`
+       */
+      type: types.literal('GraphGenomeView'),
+      /**
+       * #property
+       * a whole GFA the view loads on attach, kept so the source round-trips
+       * through a session snapshot
+       */
+      gfaLocation: types.maybe(types.frozen<FileLocation>()),
+      /**
+       * #property
+       * the reference window the file or the cut was stated beside
+       */
+      loadedRegion: types.maybe(types.frozen<SubgraphRegion>()),
+      /**
+       * #property
+       * a session track the view cuts `loadedRegion` from once, as 4.0
+       * sessions and the docs' figure specs state it. Following the linear
+       * view is the track's job (LinearGraphDisplay)
+       */
+      loadedTrackId: types.optional(types.string, ''),
+      /**
+       * #property
+       * how the graph is drawn, a whole bandage-core graph spec, read through
+       * core's reader; unset, GGV's defaults
+       */
+      spec: types.optional(GraphSpecType, () => ggvSpec({})),
+    }),
+  )
+  return base
+    .preProcessSnapshot((snap: SnapshotIn<typeof base>) =>
+      specRead(
+        declaredOnly('GraphGenomeView', Object.keys(base.properties), snap),
+      ),
     )
     .views(self => ({
-      get grammar(): GraphGrammar {
-        return {
-          layoutMode: self.layoutMode,
-          layoutEngine: self.layoutEngine,
-          encoding: { color: self.color },
-          size: self.size,
-          layers: self.layers,
-          facet: self.facet,
-          rows: self.rows,
-          hover: self.hover,
-          links: self.links,
-          lineEnds: self.lineEnds,
-          drawing: self.drawing,
-          walks: self.walks,
-        }
+      get hostSpec() {
+        return self.spec
+      },
+      // Ceiling on the drawing pane, in css px, for a session or a figure
+      // that wants a shorter one than the drawing asks for. Unset means the
+      // built-in MAX_CANVAS_HEIGHT.
+      //
+      // Why this is a knob rather than a smaller default: the pane is as
+      // tall as the drawing's own aspect ratio (see canvasHeight), which is
+      // right, but one very long node in a cut of short ones makes that
+      // aspect ratio all arc: the HPRC CHM13 figure draws a 142 kb allele
+      // among sub-kb backbone segments, pins the 600 px ceiling and spends
+      // most of it on the loop. Lowering the ceiling scales the whole
+      // drawing down, the trade that figure wants and the wrong default for
+      // a graph whose height carries information.
+      get paneHeight() {
+        return self.spec.height
       },
     }))
     .actions(self => ({
-      writeGrammar({ encoding, ...settings }: GraphGrammar) {
-        Object.assign(
-          self,
-          encoding ? { ...settings, color: encoding.color } : settings,
-        )
+      writeSpec(path: SpecPath, value: unknown) {
+        self.spec = specWith(self.spec, path, value, self.samplesUrl)
       },
     }))
     .volatile(() => ({
@@ -173,7 +169,12 @@ export default function stateModelFactory() {
           )
         } else {
           self.markCut()
-          return self.cutSubgraph(adapter, region, self.cutOptions)
+          return self.cutSubgraph(
+            adapter,
+            region,
+            self.cutOptions,
+            self.statedCutFoldBp,
+          )
         }
         return undefined
       }

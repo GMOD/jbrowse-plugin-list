@@ -60,18 +60,24 @@ export function launchViewSettings({
 export interface LaunchArgs extends LaunchViewSettings, ProteinStructureSpec {
   session: AbstractSessionModel
   structures?: LaunchStructure[]
-  // a gene name, looked up in the assembly's text search index; alone it
-  // launches the gene's AlphaFold model beside a genome view on the gene
+  /**
+   * a gene name, looked up in the assembly's text search index; alone it
+   * launches the gene's AlphaFold model beside a genome view on the gene
+   */
   gene?: string
-  // a dataset of the config's protein3d.datasets, whose structure listed
-  // under `transcriptId`, else `gene`, the launch opens
+  /**
+   * a dataset of the config's protein3d.datasets, whose structure listed under
+   * `transcriptId`, else `gene`, the launch opens
+   */
   datasetId?: string
   transcriptId?: string
-  // 'chr17:7674220 C>T' or 'chr17:7674220', placed on the transcript
+  /** 'chr17:7674220 C>T' or 'chr17:7674220', placed on the transcript */
   variant?: string
   connectedView?: ConnectedViewSpec
-  // place a connectedView this launch creates beside the protein view;
-  // unset, the launch dialog's stored preference decides
+  /**
+   * place a connectedView this launch creates beside the protein view; unset,
+   * the launch dialog's stored preference decides
+   */
   sideBySide?: boolean
 }
 

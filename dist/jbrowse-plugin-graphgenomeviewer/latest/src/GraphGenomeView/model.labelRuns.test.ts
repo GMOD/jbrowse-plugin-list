@@ -8,8 +8,9 @@ import { fakeRenderer } from './modelTestSupport'
 import { VIEWPORT_DEBOUNCE_MS } from './pane/paneBase'
 import { READ_WAIT_MS } from './pane/renderingActions'
 import stateModelFactory from './viewModel'
+import { ggvSpec } from '../graphSpec/hostSpec'
 
-import type { GraphLayers } from './graphLayers'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { LabelLayoutSource } from '@jbrowse/bandage-core/labelLayout'
 
 const runs = vi.hoisted(() => ({ onLaidOutGraph: 0 }))
@@ -156,12 +157,11 @@ function picture(model: Model, labels: Model['overlayLabels']) {
   }
 }
 
-async function settledView(layers?: GraphLayers) {
+async function settledView(spec: GraphSpec = {}) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: ggvSpec({ ...spec, layout: { mode: 'auto' } }),
     loadedTrackId: 'graph',
-    ...(layers ? { layers } : {}),
   })
   model.setWidth(1200)
   model.startRenderingBackend(fakeRenderer())
@@ -191,7 +191,9 @@ async function settledView(layers?: GraphLayers) {
 }
 
 test('a settled view lays its labels out once on the laid-out graph', async () => {
-  const { model, runs, labels } = await settledView({ lengths: true })
+  const { model, runs, labels } = await settledView({
+    labels: { lengths: { show: true } },
+  })
   expect(runs).toBe(1)
   // the picture the labels laid out again until nothing moved settled on
   expect(picture(model, labels)).toEqual({
@@ -211,7 +213,7 @@ test('a settled view lays its labels out once on the laid-out graph', async () =
 // a rebuild that folds what the last one folded leaves the halos and the
 // labels as they were
 test('a settled view with bubble halos shown lays its labels out once', async () => {
-  const { model, runs } = await settledView({ bubbles: true })
+  const { model, runs } = await settledView({ bubbles: { show: true } })
   expect(model.bubbleHalos.length).toBeGreaterThan(0)
   expect(runs).toBe(1)
 })
@@ -262,7 +264,7 @@ test('a read that never lands holds the labels back no longer than READ_WAIT_MS 
   reads.haplotype = () => new Promise<never>(() => {})
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -298,7 +300,7 @@ test('a gene track read again on a settled view keeps the labels it does not tou
 })
 
 test("a sample filter that reads the rows' genes again leaves the placed labels in place", async () => {
-  const { model } = await settledView({ walkStrip: true })
+  const { model } = await settledView({ rows: { show: true } })
   const rowReads = () => model.walkGeneReads?.reads.map(read => read.row)
   expect(rowReads()).toEqual(['HG00097#1#CM1'])
   const { seen, stop } = chipsSeen(model)
@@ -318,7 +320,7 @@ test('a view closed while a read is on its way is not written to when the read l
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -342,7 +344,7 @@ test('a view closed while a read is on its way is not written to when the read l
 function cutView() {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -362,7 +364,7 @@ test("labels landed before the key is measured wait for the key's measure, and a
   const model = cutView()
   // no length labels, so the key's line for them does not grow the pane past
   // its least height once measured, which lays the labels out a second time
-  model.setLayer('lengths', false)
+  model.setShown(['labels', 'lengths'], false)
   const legendAtLayout: unknown[] = []
   const stopLabels = reaction(
     () => model.overlayLabels,

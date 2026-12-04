@@ -1,6 +1,7 @@
 import { lazy } from 'react'
 import type { ReactNode } from 'react'
 
+import { FOLD_PX, THREAD_FOLD_MIN_BP } from '@jbrowse/bandage-core/foldedCut'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
 import { grownHeight } from '@jbrowse/bandage-core/trackFit'
 import {
@@ -45,7 +46,9 @@ import {
 } from '../GraphGenomeView/host'
 import { GraphPane, formatSpanBp } from '../GraphGenomeView/model'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
-import { THREAD_FOLD_MIN_BP } from '../GraphGenomeView/threadFoldCut'
+import { configSpec } from '../graphSpec/configSpec'
+import { ggvSpec } from '../graphSpec/hostSpec'
+import { viewSpecOf } from '../graphSpec/viewSpec'
 import {
   configHaplotypes,
   cutsByHaplotype,
@@ -57,14 +60,13 @@ import type { LinearGraphDisplayConfigModel } from './configSchema'
 import type { SubgraphRegion, SubgraphTier } from '../GetSubgraph'
 import type { Frame } from '../GraphGenomeView/frame'
 import type { HostWindow } from '../GraphGenomeView/host'
-import type { KeyPlacement } from '../GraphGenomeView/keyPlacement'
-import type { GraphGrammar } from '../GraphGenomeView/pane/graphViews'
 import type { LaunchGraphGenomeViewArgs } from '../LaunchGraphGenomeView'
 import type { GraphDrawing } from '../graphDrawing'
+import type { SpecPath } from '../graphSpec/specPath'
 import type { LinksDrawn } from '../linksDrawn'
-import type { Band } from '../sitesDrawn'
+import type { SiteWidthField } from '../sitesDrawn'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
-import type { Sites } from '@jbrowse/bandage-core/types'
+import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { ExportSvgDisplayOptions } from '@jbrowse/display-kit/types'
 import type { Instance, SnapshotOut } from '@jbrowse/mobx-state-tree'
@@ -87,13 +89,6 @@ function paneSettings(pane: Instance<typeof paneBase>) {
       .map(key => [key, pane[key as keyof typeof pane]]),
   ) as PaneSettings
 }
-
-// A variant under this many of the linear view's pixels folds into the
-// reference before layout, so the drawing gains detail as the view zooms in.
-// It is the width `gfa-to-tabix build` gives a backbone node at the zoom a
-// graph hands over to its coarse tier, so a tier folded at its handover draws
-// what the fine cut drew just below it.
-export const FOLD_PX = 10
 
 // The linear view's bp per px past which a coarse tier is cut: its own
 // `aboveBpPerPx`, else the zoom at which the fine cut folds what the tier did
@@ -159,31 +154,22 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       cutDrawing: undefined as GraphDrawing | undefined,
     }))
     .views(self => ({
-      get grammar(): GraphGrammar {
-        /* eslint-disable @typescript-eslint/no-unsafe-assignment -- core reads a frozen slot as any */
-        return {
-          layoutMode: getConf(self, 'layoutMode'),
-          layoutEngine: getConf(self, 'layoutEngine'),
-          encoding: getConf(self, 'encoding'),
-          size: getConf(self, 'size'),
-          layers: getConf(self, 'layers'),
-          facet: {
-            field: getConf(self, ['facet', 'field']),
-            sort: getConf(self, ['facet', 'sort']),
-            columns: getConf(self, ['facet', 'columns']),
-          },
-          rows: getConf(self, 'rows'),
-          hover: getConf(self, 'hover'),
-          links: getConf(self, 'links'),
-          lineEnds: getConf(self, 'lineEnds'),
-          sites: getConf(self, 'sites'),
-          drawing: getConf(self, 'drawing'),
-          walks: getConf(self, 'walks'),
-        }
-        /* eslint-enable @typescript-eslint/no-unsafe-assignment */
+      // the config's graph spec, its slots as written
+      get configSpecRead() {
+        return configSpec(self.configuration, self.samplesUrl)
       },
-      get keyPlacement(): KeyPlacement {
-        return getConf(self, 'key')
+      // the config's spec, whole: what it states over GGV's defaults, so it
+      // draws the same in any host it is shared to
+      get hostSpec() {
+        return ggvSpec(this.configSpecRead.spec)
+      },
+      get specProblems() {
+        return this.configSpecRead.problems
+      },
+      // what the config states that the grammar refuses, drawn without it,
+      // in DisplayChrome's corner
+      get notices() {
+        return this.specProblems.map(p => `${p.path} ${p.message}`)
       },
       // the window last settled on, so a pan redraws what it leaves out only
       // once it ends
@@ -299,10 +285,11 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       wantedFoldBp(rung: CutRung | undefined, seen: HostWindow | undefined) {
         const bpPerPx = seen?.bpPerPx ?? self.host?.bpPerPx ?? 0
         return (
+          self.statedCutFoldBp ??
           FOLD_PX *
-          (seen && self.snapsHostCut && snaps(rung)
-            ? (bpPerPx * snapLevel(seen.span)) / seen.span
-            : bpPerPx)
+            (seen && self.snapsHostCut && snaps(rung)
+              ? (bpPerPx * snapLevel(seen.span)) / seen.span
+              : bpPerPx)
         )
       },
       // Whether the fold a cut holds still serves a view that wants
@@ -464,34 +451,34 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
     }))
     .actions(self => {
       const {
-        setSubgraphContext,
+        setSubgraphHops,
         setSubgraphHaplotypes,
         setLinks,
-        setSites,
+        setSitesOpen,
         setDrawing,
-        setBand,
+        setSiteWidth,
         setLengthTicks,
       } = self
       return {
         // a refused cut may fit under other options
-        setSubgraphContext(hops: number) {
-          setSubgraphContext(hops)
+        setSubgraphHops(hops: number) {
+          setSubgraphHops(hops)
           self.dense = undefined
         },
         setLinks(links: LinksDrawn) {
           setLinks(links)
           self.dense = undefined
         },
-        setSites(sites: Sites) {
-          setSites(sites)
+        setSitesOpen(open: boolean) {
+          setSitesOpen(open)
           self.dense = undefined
         },
         setDrawing(drawing: GraphDrawing) {
           setDrawing(drawing)
           self.dense = undefined
         },
-        setBand(band: Band) {
-          setBand(band)
+        setSiteWidth(field: SiteWidthField) {
+          setSiteWidth(field)
           self.dense = undefined
         },
         setLengthTicks(on: boolean) {
@@ -517,21 +504,17 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       }
     })
     .actions(self => ({
-      // Into the config, so a share link, Edit plot and Reset track
-      // settings all see it
-      writeGrammar(settings: GraphGrammar) {
-        for (const [slot, value] of Object.entries(settings)) {
-          setConf(self, slot as keyof GraphGrammar, value)
-        }
+      // Into the config, whose slots nest as the spec does, so a share
+      // link, Edit plot and Reset track settings all see it
+      writeSpec(path: SpecPath, value: unknown) {
+        const conf: AnyConfigurationModel = self.configuration
+        setConf(conf, [...path], value)
       },
       setFrame(frame: Frame) {
         setConf(self, 'frame', frame)
       },
       setDense(window: SubgraphRegion | undefined) {
         self.dense = window
-      },
-      setMaxRegionBp(bp: number) {
-        self.maxRegionBp = bp
       },
       // Cut `cutRegion` again with the current options. A coarse cut hops as
       // a fine one does, since a tier is the same graph folded.
@@ -925,7 +908,6 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         }
         const start = Math.floor(seen.start)
         const end = Math.ceil(seen.end)
-        const { encoding, ...grammar } = self.grammar
         return {
           ...paneSettings(self),
           loadedTrackId: trackId,
@@ -935,11 +917,11 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             start,
             end,
           },
-          subgraphHaplotypes: self.cutHaplotypes,
-          maxRegionBp: Math.max(self.maxRegionBp, end - start),
-          ...grammar,
-          color: encoding?.color,
-          layoutMode: self.chosenLayoutMode,
+          spec: viewSpecOf(self.hostSpec, {
+            haplotypes: self.cutHaplotypes,
+            bp: Math.max(self.maxRegionBp, end - start),
+            mode: self.chosenLayoutMode,
+          }),
           connectedViewId: self.host?.id,
         } satisfies GraphViewSpec
       },

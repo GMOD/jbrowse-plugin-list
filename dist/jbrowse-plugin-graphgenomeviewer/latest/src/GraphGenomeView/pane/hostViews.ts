@@ -67,8 +67,8 @@ export const withHostViews = withWalkRowViews
     // the folded variants, as ticks on the tubes of the walks carrying them
     get tubeMapDeviations() {
       const drawing = self.layoutResult?.tubeMap
-      return drawing?.coarse
-        ? deviationMarks(drawing, drawing.coarse.deviations)
+      return drawing?.fold
+        ? deviationMarks(drawing, drawing.fold.deviations)
         : []
     },
     // the reference boxes a linear view's connectors tie to its bp, which
@@ -110,13 +110,17 @@ export const withHostViews = withWalkRowViews
   .views(self => ({
     // greyed outside an open bubble, as the drawing is
     get referenceStripBlocks() {
-      const { graph } = self
-      if (!self.showReferenceStrip || !self.referenceStripApplies || !graph) {
+      const { graph, resolvedSpec } = self
+      if (
+        !self.showReferenceStrip ||
+        !self.referenceStripApplies ||
+        !graph ||
+        !resolvedSpec
+      ) {
         return []
       }
       const blocks = referenceStripBlocks(graph, {
-        colorScheme: self.effectiveColorScheme,
-        referenceRamp: self.referenceRamp,
+        spec: resolvedSpec,
         walks: self.walkLift?.walks,
       })
       const focus = self.walkLift ? undefined : self.openBubbleFocus

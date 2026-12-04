@@ -6,6 +6,7 @@ import { reaction } from 'mobx'
 import { fakeRenderer } from './modelTestSupport'
 import stateModelFactory from './viewModel'
 import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
+import { ggvSpec } from '../graphSpec/hostSpec'
 import { hoverInRegion } from '../hoverSync/lgvHover'
 
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
@@ -101,7 +102,7 @@ const ON_NA20809 = {
 function createView(snapshot: Record<string, unknown> = {}) {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     ...snapshot,
   } as never)
 }
@@ -125,7 +126,7 @@ function attachedView(snapshot: Record<string, unknown> = {}) {
   return types.model({ view: stateModelFactory() }).create({
     view: {
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
       ...snapshot,
@@ -181,7 +182,10 @@ test('the key counts the haplotypes the cut was asked for that it holds no walk 
   const model = createView({
     loadedTrackId: TRACK.trackId,
     loadedRegion: ON_HG38,
-    subgraphHaplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'],
+    spec: {
+      layout: { mode: 'auto' },
+      data: { haplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'] },
+    },
   })
   await model.load()
   model.startRenderingBackend(fakeRenderer())
@@ -215,7 +219,10 @@ test('the note on haplotypes with no walk counts the ones the drawing on screen 
   const model = createView({
     loadedTrackId: TRACK.trackId,
     loadedRegion: ON_HG38,
-    subgraphHaplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'],
+    spec: {
+      layout: { mode: 'auto' },
+      data: { haplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'] },
+    },
   })
   await model.load()
   model.startRenderingBackend(fakeRenderer())
@@ -518,7 +525,7 @@ describe('canceling and retrying', () => {
         ? Promise.resolve(tables)
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
-    const model = attachedView({ layoutMode: 'walkrows' })
+    const model = attachedView({ spec: { layout: { mode: 'walkrows' } } })
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
@@ -544,7 +551,7 @@ describe('canceling and retrying', () => {
         ? Promise.resolve(cutOf(tables))
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
-    const model = attachedView({ layoutMode: 'tubemap' })
+    const model = attachedView({ spec: { layout: { mode: 'tubemap' } } })
     await vi.waitFor(() => {
       expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
     })
@@ -566,7 +573,7 @@ describe('canceling and retrying', () => {
         ? Promise.resolve(cutOf(tables))
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
-    const model = attachedView({ layoutMode: 'tubemap' })
+    const model = attachedView({ spec: { layout: { mode: 'tubemap' } } })
     const layouts: unknown[] = []
     reaction(
       () => model.layoutResult,
@@ -604,12 +611,12 @@ describe('canceling and retrying', () => {
         ? Promise.resolve(tables)
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
-    const model = attachedView({ layoutMode: 'walkrows' })
+    const model = attachedView({ spec: { layout: { mode: 'walkrows' } } })
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
     expect(model.expandedWalks).toEqual([])
-    model.setLayer('walkRibbons', true)
+    model.setShown(['rows', 'ribbons'], true)
     expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
   })
 
@@ -638,7 +645,7 @@ describe('canceling and retrying', () => {
         ].join('\n'),
       ),
     )
-    const model = attachedView({ layoutMode: 'walkrows' })
+    const model = attachedView({ spec: { layout: { mode: 'walkrows' } } })
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
@@ -751,7 +758,7 @@ describe('reads', () => {
           : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createView({
-      layoutMode: 'tubemap',
+      spec: { layout: { mode: 'tubemap' } },
       loadedTrackId: READS_TRACK.trackId,
       loadedRegion: ON_HG38,
     })
@@ -778,8 +785,8 @@ describe('reads', () => {
     expect(model.readsShown).toEqual({ shown: 1, total: 3 })
     expect(model.layoutResult?.tubeMap?.layout.reads).toHaveLength(1)
     // the reads take the reds and blues, so the boxes stay clear
-    model.setColorScheme('reference-position')
-    expect(model.effectiveColorScheme).toBe('uniform')
+    model.setNodeColor('position')
+    expect(model.drawnColorPreset?.value).toBe('uniform')
     expect(model.tubeMapNodeColors).toBeUndefined()
     expect(model.colorSchemeLock?.value).toBe('By strand')
   })
@@ -793,11 +800,72 @@ describe('reads', () => {
     expect(model.tubeMapReads).toBe(true)
     model.setFacet('sample')
     await model.recomputeLayout()
-    model.setColorScheme('reference-position')
+    model.setNodeColor('position')
     expect(model.layoutResult?.tubeMapPanels).toHaveLength(2)
     expect(model.tubeMapReads).toBe(false)
     expect(model.colorSchemeLock).toBeUndefined()
-    expect(model.effectiveColorScheme).toBe('reference-position')
+    expect(model.drawnColorPreset?.value).toBe('position')
+  })
+
+  const LONG = 'ACGT'.repeat(100)
+
+  async function splitBySample(gfa: string) {
+    const model = await cutWithReads(
+      () => Promise.resolve({ records: [], total: 0 }),
+      gfa,
+    )
+    model.setWidth(800)
+    const whole = model.tubeMapKeys.backwards
+    model.setFacet('sample')
+    await model.recomputeLayout()
+    expect(model.layoutResult?.tubeMapPanels?.length).toBeGreaterThan(1)
+    return { whole, split: model.tubeMapKeys.backwards }
+  }
+
+  test('a tube map split into panels keys the heads a walk running a reference node backwards draws in its panel', async () => {
+    const shown = await splitBySample(
+      PATHS.replace('P\talt', 'P\tA#1#c')
+        .replace('S\t2\tA', `S\t2\t${LONG}`)
+        .concat(
+          '\nL\t1\t+\t2\t-\t0M\nL\t2\t-\t4\t+\t0M\nP\tB#1#c\t1+,2-,4+\t*',
+        ),
+    )
+    expect(shown).toEqual({ whole: true, split: true })
+  })
+
+  test('a tube map with its arrows switched off keys no heads', async () => {
+    const model = await cutWithReads(
+      () => Promise.resolve({ records: [], total: 0 }),
+      PATHS.replace('P\talt', 'P\tA#1#c')
+        .replace('S\t2\tA', `S\t2\t${LONG}`)
+        .concat(
+          '\nL\t1\t+\t2\t-\t0M\nL\t2\t-\t4\t+\t0M\nP\tB#1#c\t1+,2-,4+\t*',
+        ),
+    )
+    model.setWidth(800)
+    expect(model.tubeArrows).toBe(true)
+    expect(model.tubeMapKeys.backwards).toBe(true)
+    model.setTubeArrows(false)
+    await model.recomputeLayout()
+    expect(model.tubeArrows).toBe(false)
+    expect(model.statedSpec.tubes?.arrows).toEqual({ show: false })
+    expect(model.tubeMapKeys.backwards).toBe(false)
+    model.setTubeArrows(true)
+    expect(model.statedSpec.tubes?.arrows).toBeUndefined()
+  })
+
+  // the whole map turns node 3 round for the two walks that read it backwards,
+  // so the third runs it right to left; each panel lays its walk out alone
+  test("a tube map split into panels keys the heads its panels draw, not the whole map's", async () => {
+    const shown = await splitBySample(
+      PATHS.replace('P\talt\t1+,3+,4+', 'P\tA#1#c\t1+,3-,4+')
+        .replace('S\t3\tG', `S\t3\t${LONG}`)
+        .concat(
+          '\nL\t1\t+\t3\t-\t0M\nL\t3\t-\t4\t+\t0M',
+          '\nP\tB#1#c\t1+,3-,4+\t*\nP\tC#1#c\t1+,3+,4+\t*',
+        ),
+    )
+    expect(shown).toEqual({ whole: true, split: false })
   })
 
   // the reads take the reds and blues, so the tubes keep their greys, which
@@ -851,8 +919,10 @@ describe('reads', () => {
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createView({
-      layoutMode: 'tubemap',
-      color: { field: 'position' },
+      spec: {
+        layout: { mode: 'tubemap' },
+        nodes: { encoding: { color: { field: 'position' } } },
+      },
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
     })
@@ -897,8 +967,10 @@ describe('reads', () => {
               : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
       )
       const model = createView({
-        layoutMode,
-        color: { field: 'position' },
+        spec: {
+          layout: { mode: layoutMode },
+          nodes: { encoding: { color: { field: 'position' } } },
+        },
         loadedTrackId: TRACK.trackId,
         loadedRegion: ON_HG38,
       })
@@ -933,7 +1005,7 @@ describe('reads', () => {
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createView({
-      layoutMode: 'tubemap',
+      spec: { layout: { mode: 'tubemap' } },
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
     })
@@ -971,7 +1043,7 @@ describe('reads', () => {
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createView({
-      layoutMode: 'tubemap',
+      spec: ggvSpec({ layout: { mode: 'tubemap' } }),
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
     })
@@ -1141,7 +1213,7 @@ describe("a lifted walk's samples sheet colour", () => {
       ].join('\n'),
     )
     const model = createView({
-      layoutMode: 'force',
+      spec: { layout: { mode: 'force' } },
       loadedTrackId: SHEET_TRACK.trackId,
       loadedRegion: ON_HG38,
     })

@@ -10,6 +10,7 @@ import {
 import { deviationMarks } from '@jbrowse/bandage-core/tubeMap/deviations'
 import {
   drawTubeMapHighlight,
+  drawsBackwardsHeads,
   mismatchOnScreen,
   mismatchesLegible,
   tubeMapMismatchAt,
@@ -158,7 +159,8 @@ export const withTubeMapViews = withFitViews
       const { field } = self.facetSetting
       return panels.map(panel => {
         const drawing = panel.result.tubeMap
-        const { graph, coarse } = drawing
+        const { graph, fold } = drawing
+        const spec = self.resolvedSpec
         return {
           panel,
           label:
@@ -166,14 +168,11 @@ export const withTubeMapViews = withFitViews
             (field === 'walk' ? self.walkLabel(panel.paths[0]!) : panel.key),
           picture: tubeMapPicture(drawing),
           tubeColors: self.tubeColorsOf(graph, drawing.pathColors),
-          nodeColors: self.tubeMapNodeColors
-            ? tubeMapNodeColors(
-                graph,
-                self.effectiveColorScheme,
-                self.referenceRamp,
-              )
-            : undefined,
-          deviations: coarse ? deviationMarks(drawing, coarse.deviations) : [],
+          nodeColors:
+            self.tubeMapNodeColors && spec
+              ? tubeMapNodeColors(graph, spec)
+              : undefined,
+          deviations: fold ? deviationMarks(drawing, fold.deviations) : [],
         }
       })
     },
@@ -219,7 +218,7 @@ export const withTubeMapViews = withFitViews
         return undefined
       }
       const node = this.hoveredMember ?? id
-      const laid = self.layoutResult?.tubeMap?.coarse?.graph ?? self.graph
+      const laid = self.layoutResult?.tubeMap?.fold?.graph ?? self.graph
       const laidNode = laid?.nodes.find(n => n.id === node)
       return pictures.map(({ panel }) => {
         const drawing = panel.result.tubeMap
@@ -362,14 +361,25 @@ export const withTubeMapViews = withFitViews
     const sameJson = (a: unknown, b: unknown) =>
       JSON.stringify(a) === JSON.stringify(b)
     const marksInView = computed(
-      () =>
-        mismatchKindsShown(
-          self.layoutResult?.tubeMapPanels !== undefined
-            ? undefined
-            : self.tubeMapPicture,
-          self.tubeMapFrame,
-          self.paneWidth,
-        ),
+      () => {
+        const split = self.layoutResult?.tubeMapPanels !== undefined
+        const width = self.paneWidth
+        const picture = self.tubeMapPicture
+        const frame = self.tubeMapFrame
+        return {
+          ...mismatchKindsShown(split ? undefined : picture, frame, width),
+          backwards: split
+            ? (self.tubeMapPanelViews ?? []).some(
+                v =>
+                  v.bottom >= 0 &&
+                  v.titleTop <= self.canvasHeight &&
+                  drawsBackwardsHeads(v.picture, { ...v.frame, width }),
+              )
+            : picture !== undefined &&
+              frame !== undefined &&
+              drawsBackwardsHeads(picture, { ...frame, width }),
+        }
+      },
       { equals: sameJson },
     )
     const keys = computed(

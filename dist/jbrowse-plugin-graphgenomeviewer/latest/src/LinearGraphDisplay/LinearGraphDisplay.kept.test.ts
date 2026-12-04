@@ -1,3 +1,4 @@
+import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
 import {
   cutScale,
   referenceScale,
@@ -27,7 +28,6 @@ import {
   windowInk,
   windowReferenceInk,
 } from './displayTestSupport'
-import { FOLD_PX } from './model'
 import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
 import {
   HOLD_TIMES,
@@ -69,7 +69,7 @@ test("a width that moves an rGFA cut's fold by less than twice holds the cut and
 test('a cut kept under other cut options is fetched again, not shown from the four kept', async () => {
   const { pane, cuts, panTo } = await forceGraph()
   await panTo(2_000_000)
-  pane.setSubgraphContext(3)
+  pane.setSubgraphHops(3)
   await panTo(1_000_000)
   expect(pane.cutRegion).toMatchObject({ start: 950_272 })
   expect(cuts.filter(c => c.region.start === 950_272).map(c => c.hops)).toEqual(
@@ -122,7 +122,7 @@ test('a snapped cut found over the node limit stands for its own region, tier, f
   await wait(SETTLE_MS)
   expect(snappedHere()).toEqual(deep)
   expect(asked(deep.start)).toBe(2)
-  pane.setSubgraphContext(3)
+  pane.setSubgraphHops(3)
   await panTo(1_000_000)
   await panTo(1_620_000)
   expect(asked(deep.start)).toBe(3)
@@ -160,7 +160,7 @@ test('a force track restored with a viewport of its own is placed by its window 
     {},
     {
       type: 'LinearGraphDisplay',
-      layoutMode: 'force',
+      layout: { mode: 'force' },
       cutRegion: {
         refName: REF,
         assemblyName: ASM,
@@ -352,8 +352,13 @@ test('framed by the view, facet panels, a view of two regions and a flipped view
     display: {
       facet: { field: 'walk' },
       walks: [
-        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
-        { walk: 'HG1', color: { value: '#d95f02' } },
+        {
+          name: REF,
+          encoding: {
+            color: { field: 'position', scale: { scheme: 'rainbow' } },
+          },
+        },
+        { name: 'HG1', encoding: { color: { value: '#d95f02' } } },
       ],
     },
   })

@@ -36,10 +36,15 @@ export default function stateModelFactory() {
         .compose(BaseViewModel, MSAModelF(), types.model('MsaView', {
         /**
          * #property
+         * id of the LinearGenomeView this view is linked to: hovers, highlights and
+         * column clicks pass between the two
          */
         connectedViewId: types.maybe(types.string),
         /**
          * #property
+         * the transcript feature, as plain JSON, that columns map to the genome
+         * through. A launch from a gene feature writes it; a session spec can name
+         * `connectedTranscript` instead
          */
         connectedFeature: types.frozen(),
         /**
@@ -52,14 +57,21 @@ export default function stateModelFactory() {
         connectedTranscript: types.maybe(types.string),
         /**
          * #property
+         * the blastp or phmmer search that builds this view's alignment, which a
+         * session spec writes as `searchParams`; `launchCompleted` records that
+         * it has run
          */
         blastParams: types.frozen(),
         /**
          * #property
+         * the NCBI, PANTHER or UniRef homolog set that builds this view's
+         * alignment; `launchCompleted` records that it has run
          */
         orthologParams: types.frozen(),
         /**
          * #property
+         * the row holding the connected transcript's protein, which columns map to
+         * the genome through. A session spec can write it as `query`
          */
         querySeqName: types.stripDefault(types.string, 'QUERY'),
         /**
@@ -74,18 +86,28 @@ export default function stateModelFactory() {
         querySeqOffset: types.stripDefault(types.number, 0),
         /**
          * #property
+         * the query's UniProt accession, for the view's report; an AlphaFold
+         * alignment url sets it
          */
         uniprotId: types.maybe(types.string),
         /**
          * #property
+         * a column click zooms the connected genome view to the codon, where by
+         * default it only centers the view there
          */
         zoomToBaseLevel: types.stripDefault(types.boolean, false),
         /**
          * #property
+         * an alignment source resolved at launch: a url (`msaUrl`), or one entry
+         * (`msaName`) of a bgzip-indexed FASTA (`msaIndexedLocation`). The
+         * extension point fills it in from a session spec's flat keys, so a
+         * spec never writes it
          */
         init: types.frozen(),
         /**
          * #property
+         * the key of the browser-storage row holding the alignment data this view
+         * keeps out of the session, read back on restore
          */
         dataStoreId: types.maybe(types.string),
         /**
@@ -107,6 +129,8 @@ export default function stateModelFactory() {
         launchCompleted: false,
         /**
          * #property
+         * the genome bases a MAF query row spans; columns map to them base for
+         * base, in place of a transcript
          */
         mafRegion: types.frozen(),
         /**

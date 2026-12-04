@@ -370,7 +370,7 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
   // to filter what came back, it handed gbz-base no predicate, and every
   // haplotype in the graph was walked for one to be kept.
   private keepPredicate(
-    haplotypes: string[] | undefined,
+    haplotypes: readonly string[] | undefined,
     targetPrefix?: string,
   ) {
     const wantedPrefixes =
@@ -418,7 +418,7 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
       throw new NoHaplotypeIndexError(unreadableIndex)
     }
     const cut = await cutWindowTables(db, query, start, end, {
-      context: this.getConf('context'),
+      context: opts.context ?? this.getConf('context'),
       snarls: opts.snarls ?? this.getConf('subgraphSnarls'),
       limit: this.getConf('nodeLimit'),
       signal: opts.signal,

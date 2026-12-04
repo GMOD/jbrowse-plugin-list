@@ -4,7 +4,6 @@ import { bubbleSegmentIds } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { bubbleKey, sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import { bubbleSubgraph } from '@jbrowse/bandage-core/bubbles/popBubble'
 import { graphBubbles } from '@jbrowse/bandage-core/bubbles/superbubbles'
-import { resolveColorScheme } from '@jbrowse/bandage-core/colorSchemes'
 import {
   deletionDrawing,
   deletionEdges,
@@ -12,7 +11,24 @@ import {
 import { facetSettingOf } from '@jbrowse/bandage-core/facetGrid'
 import { exonStretches } from '@jbrowse/bandage-core/genes/exonOutline'
 import { genePins } from '@jbrowse/bandage-core/genes/genePins'
+import {
+  isDepthLinear,
+  nodeThickness,
+} from '@jbrowse/bandage-core/grammar/channels'
+import { withDefaults } from '@jbrowse/bandage-core/grammar/defaults'
+import {
+  LINK_WIDTH_PRESETS,
+  NODE_COLOR_PRESETS,
+  NODE_WIDTH_PRESETS,
+  presetOf,
+} from '@jbrowse/bandage-core/grammar/presets'
+import {
+  resolveGraphSpec,
+  walkLayerOf,
+  walkSpecOf,
+} from '@jbrowse/bandage-core/grammar/resolve'
 import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
+import { transformedGraph } from '@jbrowse/bandage-core/graphTransform'
 import { walkNamesRow } from '@jbrowse/bandage-core/layout/rowInks'
 import {
   sharedRowOrder,
@@ -33,7 +49,6 @@ import {
   modeUsesLayoutEngine,
 } from '@jbrowse/bandage-core/layoutModes'
 import { NO_FOLD, nodesNotDrawn } from '@jbrowse/bandage-core/levelOfDetail'
-import { drawnNodeWidth, nodeInk } from '@jbrowse/bandage-core/nodeWidths'
 import { assemblyByPanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin } from '@jbrowse/bandage-core/pathAnchoring'
 import {
@@ -51,12 +66,10 @@ import {
   buildNeighbors,
   statedReferenceSpan,
 } from '@jbrowse/bandage-core/referenceSpan'
-import {
-  LIFT_BACKDROP_CSS,
-  computeReferenceRamp,
-} from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
 import { siteEncodingOf } from '@jbrowse/bandage-core/siteEncoding'
-import { threadLayers } from '@jbrowse/bandage-core/threadFold'
+import { threadLayers, threadPicks } from '@jbrowse/bandage-core/threadFold'
 import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
 import { axisScaleOf } from '@jbrowse/bandage-core/viewport'
 import { facetLifts, walkLift } from '@jbrowse/bandage-core/walkHighlight'
@@ -70,22 +83,31 @@ import {
 import { getTrackName } from '@jbrowse/core/util/tracks'
 import { computed } from 'mobx'
 
-import { TUBE_MAP_MODES, dependOn, paneBase } from './paneBase'
 import {
-  BANDAGE_NODE_SIZE,
-  DEFAULT_GRAPH_DRAWING,
-  THREAD_NODE_SIZE,
-} from '../../graphDrawing'
+  DEFAULT_MAX_GRAPH_NODES,
+  MAX_GRAPH_REGION_BP,
+  TUBE_MAP_MODES,
+  dependOn,
+  paneBase,
+} from './paneBase'
+import {
+  drawnSpec,
+  foldBpOf,
+  foldOf,
+  isAutoColor,
+  isBoxMode,
+  openSitesOf,
+  sitesOpen,
+} from '../../graphSpec/hostSpec'
+import { specWith } from '../../graphSpec/specPath'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
 import {
   canonicalAssemblyName,
   trackAssemblies,
 } from '../../launchFromGraph/launchFromGraph'
-import { DEFAULT_LINE_ENDS } from '../../lineEnds'
-import { DEFAULT_LINKS_DRAWN } from '../../linksDrawn'
-import { locationIsSet } from '../../locationName.ts'
+import { locationIsSet, locationName } from '../../locationName.ts'
 import { trackAdapterConfig } from '../../panSNAliases/trackAdapterConfig'
-import { DEFAULT_SITES, bandOf } from '../../sitesDrawn'
+import { siteWidthOf } from '../../sitesDrawn'
 import { sheetColorOf } from '../../synteny/sheetColors.ts'
 import {
   GENE_ADAPTER_TYPES,
@@ -94,11 +116,7 @@ import {
   laneFilters,
   pickGeneTrack,
 } from '../genes/geneFeatures'
-import { layersOf } from '../graphLayers'
 import { isLinearHost } from '../host'
-import { DEFAULT_KEY_PLACEMENT } from '../keyPlacement'
-import { domainOfColor, schemeOfColor } from '../nodeColor'
-import { nodeSizeOf, sizeUnstated } from '../nodeSize'
 import {
   REPEAT_ADAPTER_TYPES,
   pickRepeatTrack,
@@ -129,32 +147,22 @@ import type { ScreenTransform } from './keepInView'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
-import type { Band } from '../../sitesDrawn'
-import type { GraphLayers } from '../graphLayers'
+import type { SiteWidthField } from '../../sitesDrawn'
 import type { HoverHighlight } from '../hoverHighlight'
-import type { KeyPlacement } from '../keyPlacement'
-import type { GraphEncoding } from '../nodeColor'
-import type { NodeSize } from '../nodeSize'
 import type { TubeMapPanelSplit } from '../tubeMapPanels'
 import type { ViewWindow } from '../viewWindow'
 import type { WalkRowGroupBy } from '../walkRowGroups'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
-import type {
-  ColorScheme,
-  ResolvedColorScheme,
-} from '@jbrowse/bandage-core/colorSchemes'
-import type { EdgeWidth } from '@jbrowse/bandage-core/edgeWidths'
-import type { FacetInput, FacetSetting } from '@jbrowse/bandage-core/facetGrid'
+import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { GenePin } from '@jbrowse/bandage-core/genes/genePins'
+import type { Problem } from '@jbrowse/bandage-core/grammar/read'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { SmallSites } from '@jbrowse/bandage-core/levelOfDetail'
-import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
 import type { AssemblyNames } from '@jbrowse/bandage-core/reference'
-import type { LineEnds } from '@jbrowse/bandage-core/renderer/looseEnds'
 import type { ThreadEvent } from '@jbrowse/bandage-core/threadFold'
-import type { Graph, GraphNode, Sites } from '@jbrowse/bandage-core/types'
-import type { NodeInk } from '@jbrowse/bandage-core/util/hitDetection'
+import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
 import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
 import type { WalkLift } from '@jbrowse/bandage-core/walkHighlight'
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
@@ -174,6 +182,11 @@ function walkRowsFromCut(
 }
 
 const NO_PINS: GenePin[] = []
+
+const NO_NAMES: readonly string[] = []
+
+// the rows' `kept` entry that follows the lifted walks
+export const LIFTED = 'lifted'
 
 function samePin(a: GenePin, b: GenePin) {
   return (
@@ -245,36 +258,7 @@ export function spanIn(
       : undefined
 }
 
-// The layout, node color and hover as a host stores them: a view of its own
-// as props, a track display in its config
-export interface GraphGrammar {
-  layoutMode?: LayoutModeValue
-  layoutEngine?: LayoutEngineKind
-  encoding?: GraphEncoding
-  size?: NodeSize
-  layers?: GraphLayers
-  facet?: FacetInput
-  rows?: GraphRows
-  hover?: HoverHighlight
-  links?: LinksDrawn
-  sites?: Sites
-  walks?: WalkLayer[]
-  lineEnds?: LineEnds
-  drawing?: GraphDrawing
-}
-
 type TubeColorKind = 'value' | 'tinted' | 'role' | 'path'
-
-// The rows walk rows draw: `kept` names the samples whose walks show, by the
-// name before the haplotype number, or one haplotype as `sample#haplotype`;
-// `'lifted'` keeps the haplotypes of the lifted walks, as they change; unset
-// shows every walk the cut holds.
-// `order: 'shared'` stacks each row under the one it shares the most sequence
-// with, so ribbons stay short and shared blocks line up.
-export interface GraphRows {
-  kept?: string[] | 'lifted'
-  order?: 'shared'
-}
 
 export const withGraphViews = paneBase
   .views(self => ({
@@ -282,11 +266,18 @@ export const withGraphViews = paneBase
     sessionTrack(trackId: string): AnyTrackConfig | undefined {
       return getSession(self).tracks.find(t => t.trackId === trackId)
     },
-    get grammar(): GraphGrammar {
+    // The graph spec the host states: a view's own, a track display's
+    // config. Each host overrides it.
+    get hostSpec(): GraphSpec {
       return {}
     },
-    get keyPlacement(): KeyPlacement {
-      return DEFAULT_KEY_PLACEMENT
+    // what core's reader refused of a host's spec, which draws without it
+    get specProblems(): readonly Problem[] {
+      return []
+    },
+    // the ceiling a view of its own sets on its pane
+    get paneHeight(): number | undefined {
+      return undefined
     },
     // The bp the linear view shows, while the drawing follows its window and
     // draws only the view (`extent: 'view'`)
@@ -313,23 +304,33 @@ export const withGraphViews = paneBase
     },
   }))
   .views(self => {
-    // `grammar` is a new object whenever any setting changes, so what is
+    // `spec` is a new object whenever any setting changes, so what is
     // derived as an object compares by value, or a hover toggle would
     // recompute the reference ramp and regroup the walk rows
     const byValue = <T>(derive: () => T) =>
       computed(derive, {
         equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
       })
-    const colorDomain = byValue(() =>
-      domainOfColor(self.grammar.encoding?.color),
-    )
-    const facet = byValue(() => facetSettingOf(self.grammar.facet))
+    const stated = byValue(() => self.hostSpec)
+    const full = byValue(() => withDefaults(stated.get()))
+    const facet = byValue(() => facetSettingOf(stated.get().facet))
     const groupBy = byValue(() => {
-      const g = groupByOf(self.grammar.facet)
+      const g = groupByOf(stated.get().facet)
       return g && g.field !== 'walk' && g.field !== 'sample' ? g : undefined
     })
-    const walkLayers = byValue(() => self.grammar.walks ?? [])
+    const walkLayers = byValue(() =>
+      (stated.get().walks ?? []).map(walkLayerOf),
+    )
+    const openSites = byValue(() => openSitesOf(stated.get()))
     return {
+      // the spec as the host states it, whole, relative to core's defaults
+      get statedSpec() {
+        return stated.get()
+      },
+      // and with core's defaults filled
+      get fullSpec() {
+        return full.get()
+      },
       // Walks lifted out of the drawing, each a layer with a lane of its own
       // and the rest fading, coloured by the encoding it states or by the
       // default one. See walkEncoding.ts. Empty lifts none.
@@ -337,100 +338,201 @@ export const withGraphViews = paneBase
         return walkLayers.get()
       },
       get chosenLayoutMode(): LayoutModeValue {
-        return self.grammar.layoutMode ?? 'force'
+        return this.fullSpec.layout?.mode ?? 'force'
       },
       get chosenLayoutEngine(): LayoutEngineKind {
-        return self.grammar.layoutEngine ?? 'fmmm'
+        return this.fullSpec.layout?.engine ?? 'fmmm'
       },
-      get chosenColorScheme(): ColorScheme {
-        return schemeOfColor(self.grammar.encoding?.color)
+      get layoutQuality() {
+        return this.fullSpec.layout?.quality ?? 2
       },
-      // the reference span the reference-position ramp runs over, for a graph
-      // with no region of its own to span it
+      get linearLayout() {
+        return !!this.fullSpec.layout?.linear
+      },
+      get bubbleSpread() {
+        return this.fullSpec.layout?.spread ?? 'auto'
+      },
+      get nodeColor() {
+        return this.statedSpec.nodes?.encoding?.color
+      },
+      // the node colour preset a menu shows as picked: Auto for a colour
+      // naming neither a field nor a constant, whatever domain it carries
+      get chosenNodeColor() {
+        const color = this.nodeColor
+        return isAutoColor(color)
+          ? 'auto'
+          : presetOf(NODE_COLOR_PRESETS, color)?.value
+      },
+      // the reference span a colour by position states it ramps over
       get statedColorDomain() {
-        return colorDomain.get()
+        const scale = this.nodeColor?.scale
+        return scale?.domainMin !== undefined && scale.domainMax !== undefined
+          ? { start: scale.domainMin, end: scale.domainMax }
+          : undefined
       },
       get chosenHover(): HoverHighlight {
-        return self.grammar.hover ?? 'nodes'
+        return this.fullSpec.hover ?? 'nodes'
       },
-      get chosenLineEnds(): LineEnds {
-        return self.grammar.lineEnds ?? DEFAULT_LINE_ENDS
+      // a tip where a line's sequence goes on outside the loaded region
+      get showEnds() {
+        return this.fullSpec.ends?.show !== false
+      },
+      // whether a collapsed site's length names the RepeatMasker family of
+      // one haplotype's own sequence there, which the source track's adapter
+      // reads (GetRepeatNames)
+      get repeatNames() {
+        return !!this.fullSpec.labels?.repeats?.show
       },
       get chosenLinks(): LinksDrawn {
-        return self.grammar.links ?? DEFAULT_LINKS_DRAWN
+        return this.statedSpec.data?.links ?? 'walked'
       },
-      get chosenSites(): Sites {
-        return self.grammar.sites ?? DEFAULT_SITES
+      // the transform's steps after the fold, merge and unstrand, which run
+      // on the graph a cut gives as core runs them for a figure
+      get graphSteps() {
+        return isBoxMode(this.chosenLayoutMode)
+          ? []
+          : (this.statedSpec.transform ?? []).filter(
+              step => step.type !== 'fold',
+            )
       },
-      // how a collapsed site's band is drawn, ticks included
+      // `graph` through graphSteps
+      stepped(graph: Graph) {
+        const steps = this.graphSteps
+        return steps.length > 0
+          ? transformedGraph(graph, { transform: steps })
+          : graph
+      },
+      // the fold's sites drawn open, a node for each run of similar lengths
+      get sitesOpen() {
+        return sitesOpen(this.statedSpec)
+      },
+      // the fold's sites as a cut folds them
+      get foldSites() {
+        return foldOf(this.statedSpec)?.sites
+      },
+      // the sites, by where their haplotypes leave and rejoin the reference,
+      // opened where sites are drawn collapsed
+      get openSites() {
+        return openSites.get()
+      },
+      // how a collapsed site's band is drawn, as the spec states it
       get chosenSite() {
-        return siteEncodingOf(self.grammar.encoding?.site)
+        return siteEncodingOf(this.statedSpec.sites?.encoding)
       },
-      // the band drawn: plain where node width, as drawn, does not count
-      // haplotypes, whichever is stated
-      get chosenBand(): Band {
-        const width = self.graph
-          ? drawnNodeWidth(self.graph, this.nodeWidth)
-          : this.nodeWidth
-        return width === 'walks' ? bandOf(this.chosenSite) : 'plain'
+      get siteTicks() {
+        return !!this.fullSpec.sites?.ticks?.show
       },
+      // Haplotype threads where the spec folds, Bandage's graph where not
       get chosenDrawing(): GraphDrawing {
-        return self.grammar.drawing ?? DEFAULT_GRAPH_DRAWING
+        return foldOf(this.statedSpec) ? 'threads' : 'bandage'
       },
-      // the size stated, else Bandage's own where the drawing is Bandage's,
-      // and thick threads for a graph with walks the drawing folds to
-      // threads, folded at this zoom or not, so a zoom across the fold keeps
-      // the thickness
-      get markSize() {
-        const unstated = sizeUnstated(self.grammar.size)
-        return nodeSizeOf(
-          unstated && this.chosenDrawing === 'bandage'
-            ? BANDAGE_NODE_SIZE
-            : unstated &&
-                this.chosenDrawing === 'threads' &&
-                layoutModeByValue(this.chosenLayoutMode).drawsNodes &&
-                self.graph?.paths?.length
-              ? THREAD_NODE_SIZE
-              : self.grammar.size,
-        )
+      // the bp a stated fold folds under, which a cut folds at in place of
+      // the zoom's
+      get statedFoldBp() {
+        return foldBpOf(this.statedSpec)
       },
-      // Node thickness by depth, Bandage's own device; see NODE_WIDTHS
-      get nodeWidth(): NodeWidth {
-        return this.markSize.width
+      // the bp a tube map folds variants under; 0 draws every one
+      get tubeMapFold() {
+        return this.statedFoldBp ?? 0
       },
-      get contigThickness() {
-        return this.markSize.px
+      get tubes() {
+        return this.statedSpec.tubes
       },
-      // Link thickness by the walks taking it; see EDGE_WIDTHS
-      get linkWidth(): EdgeWidth {
-        return this.markSize.links
+      // A sample table column whose values colour the tubes, the reference
+      // charcoal; empty colours them by role
+      get tubeMapColorBy() {
+        return this.statedSpec.tubes?.encoding?.color?.field ?? ''
       },
-      get layerSet() {
-        return layersOf(self.grammar.layers)
+      // Which track the genes come from; empty picks the assembly's
+      // annotation track (pickGeneTrack).
+      get geneTrackId() {
+        return this.statedSpec.genes?.data?.track ?? ''
+      },
+      // Which track the walk rows read tandem repeat arrays from; empty
+      // picks a track whose name says repeats (pickRepeatTrack).
+      get repeatTrackId() {
+        return this.statedSpec.repeats?.data?.track ?? ''
+      },
+      // The array the walk rows measure between and tile by, as
+      // RepeatArray.key; empty measures the whole window untiled.
+      get repeatKey() {
+        return this.statedSpec.repeats?.key ?? ''
+      },
+      // Which of a general GFA's paths the anchored layouts put on x; empty
+      // infers it, the assembly a subgraph was cut against, or the first
+      // path of a whole file. See pathAnchoring.ts.
+      get referencePath() {
+        return this.statedSpec.data?.reference ?? ''
+      },
+      // See DEFAULT_MAX_GRAPH_NODES for what the numbers cost
+      get maxGraphNodes() {
+        return this.statedSpec.data?.limits?.nodes ?? DEFAULT_MAX_GRAPH_NODES
+      },
+      // The bp ceiling on a fine cut, a proxy for node count that only
+      // holds at fine granularity; `maxGraphNodes` counts what came back.
+      get maxRegionBp() {
+        return this.statedSpec.data?.limits?.bp ?? MAX_GRAPH_REGION_BP
+      },
+      // How far the cut follows links past the region's own segments. At
+      // 0 a detour that leaves the backbone before the window and rejoins
+      // after it arrives as a fragment, since its interior is indexed only
+      // under its own sequence, so one bubble draws as two unrelated
+      // insertions. A hop follows alleles only, so it never walks the
+      // backbone out of the window.
+      get subgraphHops() {
+        return this.statedSpec.data?.hops ?? 1
+      },
+      get subgraphContextBp() {
+        return this.statedSpec.data?.context
+      },
+      // the haplotypes a GBZ or walk-indexed cut is for; unset is
+      // trackHaplotypes
+      get subgraphHaplotypes() {
+        return this.statedSpec.data?.haplotypes
+      },
+      // abridged walks the user asked to load in full
+      get expandedWalks() {
+        return this.statedSpec.data?.expand ?? NO_NAMES
+      },
+      get legendShown() {
+        return this.fullSpec.legend?.show !== false
+      },
+      get legendPlacement() {
+        return this.fullSpec.legend?.placement ?? 'column'
       },
       get drawPaths() {
-        return this.layerSet.has('paths')
+        return !!this.fullSpec.paths?.show
       },
       get showBubbles() {
-        return this.layerSet.has('bubbles')
+        return !!this.fullSpec.bubbles?.show
       },
       get showDeletionEdges() {
-        return this.layerSet.has('deletions')
+        return !!this.fullSpec.deletions?.show
       },
       get smallSites(): SmallSites {
-        return this.layerSet.has('smallSites') ? 'nodes' : 'hidden'
+        return this.fullSpec.sites?.small?.show ? 'nodes' : 'hidden'
       },
       get showGenes() {
-        return this.layerSet.has('genes')
+        return !!this.fullSpec.genes?.show
       },
       get showReferenceStrip() {
-        return this.layerSet.has('referenceStrip')
+        return !!this.fullSpec.strip?.show
+      },
+      get showLengths() {
+        return !!this.fullSpec.labels?.lengths?.show
       },
       get walkStrip() {
-        return this.layerSet.has('walkStrip')
+        return !!this.fullSpec.rows?.show
       },
       get walkRibbons() {
-        return this.layerSet.has('walkRibbons')
+        return !!this.fullSpec.rows?.ribbons?.show
+      },
+      // heads along a stretch a walk runs backwards through a tube map's box
+      get tubeArrows() {
+        return this.fullSpec.tubes?.arrows?.show !== false
+      },
+      get walkBlocks() {
+        return !!this.fullSpec.rows?.blocks?.show
       },
       // One section per value of a field, as a grammar of graphics splits a
       // plot. A node layout draws a panel per `walk` (each lifted walk alone,
@@ -445,15 +547,23 @@ export const withGraphViews = paneBase
       get walkRowGroupBy(): WalkRowGroupBy | undefined {
         return groupBy.get()
       },
+      // The rows walk rows draw: `kept` names the samples whose walks show,
+      // by the name before the haplotype number, or one haplotype as
+      // `sample#haplotype`; `lifted` keeps the haplotypes of the lifted
+      // walks, as they change; unset shows every walk the cut holds.
       get walkRowSamples() {
-        const kept = self.grammar.rows?.kept
-        return Array.isArray(kept) ? kept : undefined
+        const kept = this.statedSpec.rows?.kept
+        return kept && kept.length > 0 && !kept.includes(LIFTED)
+          ? kept
+          : undefined
       },
       get walkRowsFollowLift() {
-        return self.grammar.rows?.kept === 'lifted'
+        return !!this.statedSpec.rows?.kept?.includes(LIFTED)
       },
+      // `sort: 'shared'` stacks each row under the one it shares the most
+      // sequence with, so ribbons stay short and shared blocks line up
       get walkRowOrder() {
-        return self.grammar.rows?.order === 'shared' ? 'shared' : undefined
+        return this.statedSpec.rows?.sort
       },
       get hoverLightsEverything() {
         return this.chosenHover === 'everything'
@@ -506,7 +616,7 @@ export const withGraphViews = paneBase
     // a fact about the graph (measured 6.9 ms an allocation on a 30k-node cut).
     get nodeLengths() {
       const graph = self.drawnGraph
-      const lengths = labelledNodeLengths(graph, self.layerSet.has('lengths'))
+      const lengths = labelledNodeLengths(graph, self.fullSpec.labels)
       return graph
         ? lengthsInWindow(lengths, graph, self.outsideView, self.viewWindow)
         : lengths
@@ -574,16 +684,12 @@ export const withGraphViews = paneBase
         : (self.cutWalks ?? self.graph?.paths)
       return paths?.length ? pathLegend(paths) : []
     },
-    // Whether the drawing is actually painted per path, which is not the same
-    // question as whether the user asked for it: past MAX_PATH_COLORS the
-    // colours say nothing and cost a stroke per path per edge. A bare getter
-    // returning a resolved value, the same shape and for the same reason as
-    // `effectiveColorScheme` — every consumer of a path colour reads this
-    // one, so the geometry, the hit index and the key cannot disagree about
-    // whether there are any. The switch in the settings dialog reads the raw
-    // `drawPaths`, so the user's choice stays visible as the choice it is.
+    // Whether the drawing is painted per path: the resolved spec's
+    // paths.show, which core turns off past MAX_PATH_COLORS, where the
+    // colours say nothing. The geometry, the hit index and the key all read
+    // it; the settings dialog's switch reads the stated `drawPaths`.
     get effectiveDrawPaths() {
-      return self.drawPaths && pathColorsLegible(self.graph?.paths?.length ?? 0)
+      return !!this.resolvedSpec?.paths?.show
     },
     // The path x is currently drawn on, which is not necessarily the one
     // `referencePath` asked for: an unmatched name falls back rather than
@@ -603,30 +709,18 @@ export const withGraphViews = paneBase
         ? { start: open.start, end: open.end }
         : (self.statedColorDomain ?? self.viewWindow ?? self.graphRegion)
     },
-    // Every node's midpoint on the reference plus the interval the hue ramps
-    // over, on the drawn graph, whose ids a folded tube map's boxes carry.
-    // Deriving it is a bounded neighbour walk per node (referenceMidpoints):
-    // 1.6 ms at 1.5k nodes, 45 ms at 30k. It depends on nothing the
-    // transform touches, so a pan or drag frame reuses it, and the nodes and
-    // the lanes share it. Read only behind walkRamp's and referenceRamp's
-    // gates, so a colouring that ignores it never runs the walk.
-    get drawnReferenceRamp() {
-      const graph = self.drawnGraph
-      return graph ? computeReferenceRamp(graph, this.rampDomain) : undefined
-    },
-    // the ramp a lane coloured by reference position reads
-    get walkRamp() {
-      return self.walkLayers.some(layer => layer.color?.field === 'reference')
-        ? this.drawnReferenceRamp
-        : undefined
-    },
     // Whether the chosen layout draws the graph's nodes, which a facet
     // splits and a hovered lane row's walk is lifted over
     get modeDrawsNodes() {
       return layoutModeByValue(self.chosenLayoutMode).drawsNodes
     },
+    // the bp a stated fold folds a cut at, in a layout drawing nodes, where a
+    // tube map folds its own
+    get statedCutFoldBp() {
+      return this.modeDrawsNodes ? self.statedFoldBp : undefined
+    },
     // Whether a cut with walks folds to threads, as every layout drawing
-    // nodes does unless the drawing is Bandage's
+    // nodes does unless the spec has no fold
     get foldsToThreads() {
       return this.modeDrawsNodes && self.chosenDrawing === 'threads'
     },
@@ -663,16 +757,106 @@ export const withGraphViews = paneBase
           : { ...layer, color: { ...layer.color, value: sheet } }
       })
     },
+    // Panels lay their walks out without the reads
+    get tubeMapReads() {
+      const layout = self.layoutResult
+      return (
+        !layout?.tubeMapPanels &&
+        (layout?.tubeMap?.layout.reads.length ?? 0) > 0
+      )
+    },
+    // The spec as GGV draws it on the graph on screen, before core fills
+    // its defaults (drawnSpec), a tube map's boxes left clear beside reads
+    // or where no colour is stated: what nothing the window moves changes
+    get baseSpec(): GraphSpec {
+      return drawnSpec(self.statedSpec, {
+        clearBoxes: !!self.layoutResult?.tubeMap && this.tubeMapReads,
+      })
+    },
+    // and with the reference ramp over rampDomain, for the nodes and for the
+    // lanes a walk colours by position
+    get drawnSpec(): GraphSpec {
+      const spec = this.baseSpec
+      const region = self.graphRegion
+      const domain = this.rampDomain
+      const color = spec.nodes?.encoding?.color
+      const lanes =
+        region && domain
+          ? specWith(
+              spec,
+              ['data', 'region'],
+              spec.data?.region ??
+                `${region.refName}:${Math.floor(domain.start)}-${Math.ceil(domain.end)}`,
+            )
+          : spec
+      return domain && (color?.field === 'position' || isAutoColor(color))
+        ? specWith(lanes, ['nodes', 'encoding', 'color', 'scale'], {
+            ...color?.scale,
+            domainMin: domain.start,
+            domainMax: domain.end,
+          })
+        : lanes
+    },
+    // `spec` with `layers` as its walks, resolved on the graph on screen:
+    // every default filled, each domain measured and each lane's colour
+    // assigned across the list
+    resolvedOf(
+      spec: GraphSpec,
+      layers: readonly WalkLayer[],
+      domain?: { start: number; end: number },
+    ) {
+      const graph = self.drawnGraph
+      const walks = layers.map(layer => {
+        const walk = walkSpecOf(layer)
+        const color = walk.encoding?.color
+        return domain && color?.field === 'position'
+          ? {
+              ...walk,
+              encoding: {
+                color: {
+                  ...color,
+                  scale: {
+                    ...color.scale,
+                    domainMin: domain.start,
+                    domainMax: domain.end,
+                  },
+                },
+              },
+            }
+          : walk
+      })
+      return graph
+        ? resolveGraphSpec({ ...spec, walks }, graph).spec
+        : undefined
+    },
+    // the spec every drawing of the graph on screen paints from
+    get resolvedSpec() {
+      const graph = self.graph
+      return this.resolvedOf(
+        this.drawnSpec,
+        graph ? threadLayers(graph, this.coloredWalkLayers) : [],
+        this.rampDomain,
+      )
+    },
+    // the walks lifted on the graph on screen, as walkLift draws them, over
+    // the reference ramp, or without it for a caller that must not wait on
+    // following the window
+    liftOf(layers: readonly WalkLayer[], ramp: boolean) {
+      const { graph } = self
+      const threaded = graph ? threadLayers(graph, layers) : []
+      const resolved = ramp
+        ? this.resolvedOf(this.drawnSpec, threaded, this.rampDomain)
+        : this.resolvedOf(this.baseSpec, threaded)
+      return graph && resolved
+        ? walkLift(graph, resolved, threadPicks(threaded))
+        : undefined
+    },
     // The lifted walks the graph on screen carries, or undefined when none
     // is named or it carries none of those that were
     get walkLift() {
-      const { graph } = self
       const layers = this.coloredWalkLayers
-      return graph &&
-        !self.walkCut &&
-        layers.length > 0 &&
-        !self.layoutResult?.tubeMap
-        ? walkLift(graph, threadLayers(graph, layers), this.walkRamp)
+      return !self.walkCut && layers.length > 0 && !self.layoutResult?.tubeMap
+        ? this.liftOf(layers, true)
         : undefined
     },
     // whether facetPanels draws, from the walks lifted and not their colours,
@@ -686,8 +870,7 @@ export const withGraphViews = paneBase
         self.walkLayers.length > 1 &&
         !self.walkCut &&
         !self.layoutResult?.tubeMap
-          ? (walkLift(graph, threadLayers(graph, self.walkLayers))?.walks
-              .length ?? 0)
+          ? (this.liftOf(self.walkLayers, false)?.walks.length ?? 0)
           : 0
       return lifted > (graph?.threadFold ? 0 : 1)
     },
@@ -697,14 +880,19 @@ export const withGraphViews = paneBase
     get facetPanels() {
       const { graph } = self
       const lift = this.facetsWalks ? this.walkLift : undefined
+      const stated = (layers: readonly WalkLayer[]) => ({
+        ...this.drawnSpec,
+        walks: layers.map(walkSpecOf),
+      })
       return graph && lift
         ? graph.threadFold
           ? this.coloredWalkLayers.flatMap(layer => {
-              const layers = threadLayers(graph, [layer])
-              const own = walkLift(graph, layers, this.walkRamp)
-              return own ? facetLifts(graph, own, layers, this.walkRamp) : []
+              const own = this.liftOf([layer], true)
+              return own
+                ? facetLifts(graph, own, stated(threadLayers(graph, [layer])))
+                : []
             })
-          : facetLifts(graph, lift, this.coloredWalkLayers, this.walkRamp)
+          : facetLifts(graph, lift, stated(this.coloredWalkLayers))
         : undefined
     },
     // The lifted walks as drawn, each panel's own while faceted
@@ -747,36 +935,49 @@ export const withGraphViews = paneBase
     walkLabel(name: string) {
       return this.walkLabels.get(name) ?? name
     },
-    // The scheme the renderer actually paints with, which is the raw prop
-    // unless it is 'auto'. A bare getter returns a resolved value (root
-    // CLAUDE.md): every consumer of a colour reads this one, and the two
-    // dropdowns read `colorScheme` so "Auto" stays visible as the choice it
-    // is.
-    //
-    // 'auto' asks the GRAPH, not the layout. A hue along the reference is
-    // meaningful whenever the segments have reference coordinates —
-    // `anchoredBy` is exactly that question — and a force-directed drawing of
-    // an rGFA is the case that proves it: the layout has no reference axis and
-    // the ramp still says where on the reference each node came from, which is
-    // the only quantity a linear track beside it can be painted with too.
-    //
-    // A tube map tells its paths apart by their tubes' hues, so there 'auto'
-    // leaves the boxes clear and a node scheme is the user's pick. Beside
-    // reads, which take the reds and the blues, the boxes stay clear
-    // whatever was picked.
-    get effectiveColorScheme(): ResolvedColorScheme {
-      return self.layoutResult?.tubeMap &&
-        (this.tubeMapReads || self.chosenColorScheme === 'auto')
-        ? 'uniform'
-        : resolveColorScheme(self.chosenColorScheme, self.graph)
+    // the thickness nodes are drawn at, where widths take one value, and
+    // the top of their scale's range over a scale's
+    get contigThickness() {
+      return nodeThickness(this.resolvedSpec?.nodes?.encoding?.strokeWidth)
     },
-    // Panels lay their walks out without the reads
-    get tubeMapReads() {
-      const layout = self.layoutResult
-      return (
-        !layout?.tubeMapPanels &&
-        (layout?.tubeMap?.layout.reads.length ?? 0) > 0
-      )
+    // the node colour as drawn, whose field a key and a menu label name
+    get drawnNodeColor() {
+      return this.resolvedSpec?.nodes?.encoding?.color
+    },
+    // the width presets the drawing takes, a drawing's own default where
+    // the spec states none
+    get chosenNodeWidth() {
+      const drawn = withDefaults(this.drawnSpec)
+      return presetOf(NODE_WIDTH_PRESETS, drawn.nodes?.encoding?.strokeWidth)
+        ?.value
+    },
+    get chosenLinkWidth() {
+      const drawn = withDefaults(this.drawnSpec)
+      return presetOf(LINK_WIDTH_PRESETS, drawn.links?.encoding?.strokeWidth)
+        ?.value
+    },
+    // the band a collapsed site draws: plain where node widths, as drawn,
+    // count no haplotypes, whichever is stated
+    get chosenSiteWidth(): SiteWidthField {
+      return isDepthLinear(this.resolvedSpec?.nodes?.encoding?.strokeWidth)
+        ? siteWidthOf(self.chosenSite)
+        : 'haplotypes'
+    },
+    // the preset the drawn colour is, for a label
+    get drawnColorPreset() {
+      const color = this.drawnNodeColor
+      return color && presetOf(NODE_COLOR_PRESETS, color)
+    },
+    // the span the reference ramp runs over, where nodes are painted by
+    // position
+    get referenceRampDomain() {
+      const color = this.drawnNodeColor
+      const scale = color?.scale
+      return color?.field === 'position' &&
+        scale?.domainMin !== undefined &&
+        scale.domainMax !== undefined
+        ? { start: scale.domainMin, end: scale.domainMax }
+        : undefined
     },
     // Why no node scheme is on screen to pick, for every control that
     // offers one: lifted walks colour their own lanes and grey the rest,
@@ -1029,9 +1230,7 @@ export const withGraphViews = paneBase
     get rowVisitsNeeded() {
       return (
         self.chosenLayoutMode === 'walkrows' &&
-        (self.walkRibbons ||
-          self.layerSet.has('walkBlocks') ||
-          self.walkRowOrder === 'shared')
+        (self.walkRibbons || self.walkBlocks || self.walkRowOrder === 'shared')
       )
     },
     // An assembly by each name a backbone may spell it with: the session's
@@ -1158,15 +1357,18 @@ export const withGraphViews = paneBase
     },
     // how wide each node is drawn, a node inside a run of folded sites as
     // wide as the run's even stroke
-    get nodeInk(): NodeInk {
-      return nodeInk(
-        self.drawnGraph,
-        self.nodeById,
-        self.contigThickness,
-        self.nodeWidth,
-        self.drawnGraph?.threadFold ? self.drawnWalks : 0,
-        this.drawnFold?.through,
-      )
+    get nodeInk() {
+      const graph = self.drawnGraph
+      const spec = self.resolvedSpec
+      return graph && spec
+        ? nodeInk(
+            graph,
+            self.nodeById,
+            spec,
+            graph.threadFold ? self.drawnWalks : 0,
+            this.drawnFold?.through,
+          )
+        : undefined
     },
     // Links that skip reference sequence, i.e. the deletions this graph
     // holds. Computed once per graph rather than per geometry rebuild: it is
@@ -1218,6 +1420,16 @@ export const withGraphViews = paneBase
       const location = self.sourceAdapter?.samplesTsvLocation as
         FileLocation | undefined
       return location && locationIsSet(location) ? location : undefined
+    },
+    // the source track's samples TSV as a spec names its sample table
+    get samplesUrl() {
+      const location = this.walkRowSamplesTsv
+      return location && locationName(location)
+    },
+    // the source track's samples TSV as core reads a sample table, by name
+    get sampleTable() {
+      const table = self.walkRowSampleTable
+      return table && new Map(table.map(row => [row.name, row]))
     },
     // The sample table's columns walk rows can group by
     get walkRowGroupFields() {
@@ -1275,11 +1487,19 @@ export const withGraphViews = paneBase
         ),
       ]
     },
-    // The samples or haplotypes the rows keep
+    // The samples or haplotypes the rows keep, in the order `kept` lists
+    // them, `lifted` standing for the lifted walks' haplotypes
     get keptRowSamples() {
-      return self.walkRowsFollowLift
-        ? this.liftedRowHaplotypes
-        : self.walkRowSamples
+      const kept = self.statedSpec.rows?.kept
+      return kept && kept.length > 0
+        ? [
+            ...new Set(
+              kept.flatMap(name =>
+                name === LIFTED ? this.liftedRowHaplotypes : [name],
+              ),
+            ),
+          ]
+        : undefined
     },
     // The cohort's rows the sample filter keeps, in the shared order where
     // asked; a grouping then keeps that order within each section
@@ -1334,9 +1554,7 @@ export const withGraphViews = paneBase
     // reference's path that two or more rows walk, block 0 the one with the
     // most bp, which the bars letter A, B, C...
     get sharedBlocks() {
-      return self.layerSet.has('walkBlocks') &&
-        self.rowVisitsNeeded &&
-        this.walkRowBars
+      return self.walkBlocks && self.rowVisitsNeeded && this.walkRowBars
         ? walkRowBlocks(this.walkRowList)
         : undefined
     },
@@ -1383,11 +1601,6 @@ export const withGraphViews = paneBase
     },
     // What `reference-position` paints from, which is also what `auto`
     // resolves to on any anchored graph
-    get referenceRamp() {
-      return self.effectiveColorScheme === 'reference-position'
-        ? self.drawnReferenceRamp
-        : undefined
-    },
     // The assemblies this view is showing, which is the interface every
     // assembly-aware piece of the app looks for — `viewTitle` first among
     // them, which falls back through it and otherwise names the view
@@ -1475,7 +1688,7 @@ export const withGraphViews = paneBase
     // nor a zoom inside one fold rebuilds them; an open bubble rings only its
     // own exons
     get exonOutlines() {
-      const { genePins, walkLift } = self
+      const { genePins, walkLift, nodeInk } = self
       const focus = walkLift ? undefined : self.openBubbleFocus
       const pins = focus
         ? genePins.map(pin => ({
@@ -1487,7 +1700,7 @@ export const withGraphViews = paneBase
         : genePins
       return exonStretches(
         pins,
-        self.nodeInk.halfWidthPx,
+        nodeInk?.halfWidthPx ?? (() => 0),
         walkLift,
         undefined,
         self.notDrawn,
@@ -1535,12 +1748,6 @@ export const withGraphViews = paneBase
     // different interval from the hues beside it — and so a graph that states
     // no domain, whose interval has to be measured, does not pay for a second
     // neighbour walk to say what the first one already worked out.
-    get referenceRampDomain() {
-      const ramp = self.referenceRamp
-      return ramp
-        ? { start: ramp.start, end: ramp.start + ramp.span }
-        : undefined
-    },
     // Whether nodes take their scheme's colour: the drawing's own, or a tube
     // map's boxes. Walk rows draw bars with a key of their own.
     get paintsNodeColors() {
@@ -1549,12 +1756,9 @@ export const withGraphViews = paneBase
     // Each tube map box in its node's colour, where the scheme paints one
     get tubeMapNodeColors() {
       const graph = self.drawnGraph
-      return self.layoutResult?.tubeMap && graph
-        ? tubeMapNodeColors(
-            graph,
-            self.effectiveColorScheme,
-            self.referenceRamp,
-          )
+      const spec = self.resolvedSpec
+      return self.layoutResult?.tubeMap && graph && spec
+        ? tubeMapNodeColors(graph, spec)
         : undefined
     },
     // How a tube map colours its tubes: a hue per value of the column

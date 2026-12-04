@@ -3,7 +3,7 @@ import {
   CHEVRON_INK,
   chevronPoints,
 } from '@jbrowse/bandage-core/layout/walkRowDraw'
-import { NOT_LOADED_RIM_PX } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { NOT_LOADED_RIM_PX } from '@jbrowse/bandage-core/renderer/colorBits'
 import {
   LINE_END_SWATCH_HALF_WIDTH,
   lineEndSwatch,

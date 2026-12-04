@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 
 import { CUT_PRESETS, WalkFile } from '@gmod/gfa-tabix'
+import { foldedCut } from '@jbrowse/bandage-core/foldedCut'
 import {
   graphFromTables,
   graphTablesGFA,
@@ -16,11 +17,11 @@ import { toArray } from 'rxjs/operators'
 
 import Adapter from './GfaTabixAdapter.ts'
 import configSchema from './configSchema.ts'
-import { foldedCut, foldedRuns } from '../GraphGenomeView/threadFoldCut.ts'
+import { foldedRuns } from '../GraphGenomeView/foldedRuns.ts'
 import { isUnzoomableNodeLimitError } from '../nodeLimitError.ts'
 
 import type { WalkCut } from './walkCut.ts'
-import type { FoldedCut } from '../GraphGenomeView/threadFoldCut.ts'
+import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 
 // chr22 of HPRC v2.1 at base level, one walk file per reference in walk
@@ -262,6 +263,18 @@ test("a cut takes graph-walks' browser preset, the cut rules every reader shares
   expect(cut.mock.calls[0]?.[3]).toMatchObject(CUT_PRESETS.browser)
   expect(tables).toMatchObject({ abridged: [] })
   cut.mockRestore()
+})
+
+test('a cut and a read of runs keep the bp of a stated context, over the preset', async () => {
+  const cut = vi.spyOn(WalkFile.prototype, 'getCutForRange')
+  const runs = vi.spyOn(WalkFile.prototype, 'getRunsForRange')
+  const adapter = makeAdapter(headerPrefix)
+  await adapter.getSubgraph(chr1(1000, 2600), { context: 0 })
+  await adapter.getSubgraphRuns(chr1(1000, 2600), { context: 0 })
+  expect(cut.mock.calls[0]?.[3]?.context).toBe(0)
+  expect(runs.mock.calls[0]?.[3]?.context).toBe(0)
+  cut.mockRestore()
+  runs.mockRestore()
 })
 
 const linkLines = (gfa: string) =>

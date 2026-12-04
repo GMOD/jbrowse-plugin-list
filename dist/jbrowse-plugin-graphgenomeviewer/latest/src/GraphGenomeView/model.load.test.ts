@@ -3,7 +3,7 @@ import { walkRows } from '@jbrowse/bandage-core/layout/walkRows'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
 import { walkHighlight } from '@jbrowse/bandage-core/walkHighlight'
 import { readConfObject } from '@jbrowse/core/configuration'
-import { applySnapshot, getSnapshot } from '@jbrowse/mobx-state-tree'
+import { applySnapshot, getSnapshot, types } from '@jbrowse/mobx-state-tree'
 
 import { MAX_GRAPH_REGION_BP, formatSpanBp } from './model'
 import { mockReadFile, mockRpcCall, mockSession } from './modelTestMocks'
@@ -22,9 +22,17 @@ import {
 } from './modelTestSupport'
 import stateModelFactory from './viewModel'
 import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
+import { ggvSpec } from '../graphSpec/hostSpec'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
+
+function attachedAt(
+  snapshot: Parameters<ReturnType<typeof stateModelFactory>['create']>[0],
+) {
+  return types.model({ view: stateModelFactory() }).create({ view: snapshot })
+    .view
+}
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('./modelTestMocks')).coreUtilMock(),
@@ -72,34 +80,53 @@ describe('restoring a stated cut', () => {
     expect(model.graphRegion).toEqual(TEST_REGION)
   })
 
-  test('passes the stated context and haplotypes to the cut, and asks for the walked links and collapsed sites when told nothing', async () => {
+  test.each([
+    [{ hops: 2 }, { hops: 2 }],
+    [{ context: 2 }, { hops: 1, context: 2 }],
+    [
+      { hops: 0, context: 5000 },
+      { hops: 0, context: 5000 },
+    ],
+  ])(
+    'a spec stating %j cuts with %j, the stated haplotypes and the walked links',
+    async (stated, cut) => {
+      rpcRespond()
+      const model = restoredView({
+        spec: { data: { ...stated, haplotypes: ['HG002#1', 'HG005#2'] } },
+      })
+      await model.load()
+      expect(mockRpcCall).toHaveBeenCalledWith(
+        expect.any(String),
+        'GetSubgraph',
+        expect.objectContaining({
+          opts: {
+            ...cut,
+            haplotypes: ['HG002#1', 'HG005#2'],
+            links: 'walked',
+          },
+        }),
+      )
+    },
+  )
+
+  test('the graph context select writes data.hops, which the next cut follows, and leaves data.context alone', async () => {
     rpcRespond()
-    const model = restoredView({
-      subgraphContext: 2,
-      subgraphHaplotypes: ['HG002#1', 'HG005#2'],
-    })
+    const model = restoredView({ spec: { data: { context: 300 } } })
+    model.setSubgraphHops(2)
+    expect(model.statedSpec.data).toEqual({ hops: 2, context: 300 })
     await model.load()
     expect(mockRpcCall).toHaveBeenCalledWith(
       expect.any(String),
       'GetSubgraph',
       expect.objectContaining({
-        opts: {
-          hops: 2,
-          haplotypes: ['HG002#1', 'HG005#2'],
-          links: 'walked',
-          sites: 'collapsed',
-          site: {
-            thickness: { field: 'haplotypes' },
-            lightness: { field: 'reaching' },
-          },
-        },
+        opts: expect.objectContaining({ hops: 2, context: 300 }),
       }),
     )
   })
 
   test("a view stating links 'between' cuts for them, and a switch back cuts again", async () => {
     rpcRespond()
-    const model = restoredView({ links: 'between' })
+    const model = restoredView({ spec: { data: { links: 'between' } } })
     const cutFor = (links: string) => [
       expect.any(String),
       'GetSubgraph',
@@ -124,8 +151,9 @@ describe('restoring a stated cut', () => {
   ])('the walk strip on a %s track cuts again %i times', async (type, n) => {
     rpcRespond()
     mockSession.tracks = [{ trackId: 'rgfa-track', adapter: { type } }]
-    const model = attachedModel({
-      layoutMode: 'force',
+    const model = attachedAt({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'force' } },
       loadedTrackId: 'rgfa-track',
       loadedRegion: TEST_REGION,
     })
@@ -213,12 +241,12 @@ describe('region size cap on a stated cut', () => {
   })
 
   // A level-of-detail tier breaks the bp proxy: a whole 249 Mb chromosome is
-  // 474 nodes off the hosted HPRC tier. maxGraphNodes still counts what came
+  // 474 nodes off the hosted HPRC tier. data.limits.nodes still counts what came
   // back.
   test('a session can raise the bp cap for a coarse tier', async () => {
     rpcRespond()
     const model = restoredView({
-      maxRegionBp: 250_000_000,
+      spec: { data: { limits: { bp: 250_000_000 } } },
       loadedRegion: { ...TEST_REGION, start: 0, end: 248_956_422 },
     })
     await model.load()
@@ -426,7 +454,10 @@ describe('node budget', () => {
 
   function withLimit(limit: number) {
     const model = createModel()
-    applySnapshot(model, { ...getSnapshot(model), maxGraphNodes: limit })
+    applySnapshot(model, {
+      ...getSnapshot(model),
+      spec: ggvSpec({ data: { limits: { nodes: limit } } }),
+    })
     return model
   }
 
@@ -842,7 +873,7 @@ describe('a walk-file cut', () => {
   test.each(['walkrows', 'auto'])(
     'names its walk on the cut assembly as the reference, under %s',
     async layoutMode => {
-      const model = restoredView({ layoutMode })
+      const model = restoredView({ spec: { layout: { mode: layoutMode } } })
       await model.load()
       expect(model.graph!.anchoredBy).toBe('tags')
       expect(model.graph!.referencePath).toBe('GRCh38#0#chr1')
@@ -850,7 +881,7 @@ describe('a walk-file cut', () => {
   )
 
   test('measures a lifted walk by its own steps alone', async () => {
-    const model = restoredView({ layoutMode: 'auto' })
+    const model = restoredView({ spec: { layout: { mode: 'auto' } } })
     await model.load()
     const walk = walkHighlight(model.graph!, 'HG002#1#chr1')
     expect(walk).toMatchObject({ bp: 3400 })
@@ -858,7 +889,7 @@ describe('a walk-file cut', () => {
   })
 
   test('is asked for in walk rows, and draws the rows walkRows makes', async () => {
-    const model = restoredView({ layoutMode: 'walkrows' })
+    const model = restoredView({ spec: { layout: { mode: 'walkrows' } } })
     await model.load()
     expect(mockRpcCall).toHaveBeenCalledWith(
       expect.any(String),
@@ -909,7 +940,7 @@ describe('a walk-file cut', () => {
             )
           : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
-    const model = restoredView({ layoutMode: 'walkrows' })
+    const model = restoredView({ spec: { layout: { mode: 'walkrows' } } })
     await model.load()
     const rows = model.walkRowList
     const i = rows.findIndex(r => r.stepless)
@@ -925,7 +956,7 @@ describe('a walk-file cut', () => {
   })
 
   test('parses its walks whole for a layout that draws nodes', async () => {
-    const model = restoredView({ layoutMode: 'walkrows' })
+    const model = restoredView({ spec: { layout: { mode: 'walkrows' } } })
     await model.load()
     model.setLayoutMode('auto')
     await model.recomputeLayout()
@@ -977,7 +1008,7 @@ describe('a path walk cut parsed whole after walk rows', () => {
   })
 
   async function cutIn(layoutMode: string) {
-    const model = restoredView({ layoutMode })
+    const model = restoredView({ spec: { layout: { mode: layoutMode } } })
     await model.cutSubgraph(adapter, TEST_REGION, {
       walkRows: layoutMode === 'walkrows',
     })

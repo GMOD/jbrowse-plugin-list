@@ -503,7 +503,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     snapshotInput: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined>;
 }, "init" | "querySeqName" | "embeddedMode" | "launchCompleted" | "connectedViewId" | "connectedFeature" | "connectedTranscript" | "blastParams" | "orthologParams" | "querySeqOffset" | "uniprotId" | "zoomToBaseLevel" | "dataStoreId" | "mafRegion" | "domainsOnGenome"> & {
     connectedViewId: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
-    connectedFeature: import("@jbrowse/mobx-state-tree").IType<any, any, any>;
+    connectedFeature: import("@jbrowse/mobx-state-tree").IType<Record<string, unknown> | undefined, Record<string, unknown> | undefined, Record<string, unknown> | undefined>;
     connectedTranscript: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     blastParams: import("@jbrowse/mobx-state-tree").IType<BlastParams | undefined, BlastParams | undefined, BlastParams | undefined>;
     orthologParams: import("@jbrowse/mobx-state-tree").IType<OrthologParams | undefined, OrthologParams | undefined, OrthologParams | undefined>;
@@ -642,6 +642,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     clearNodeState(): void;
     setTreeRoot(root?: import("react-msaview").TreeRoot): void;
     setTreeOrder(order: import("react-msaview").TreeOrder): void;
+    setRowSort(sort?: import("react-msaview").RowSort[]): void;
     setRows(rows?: import("react-msaview").Rows): void;
     setShowOnly(node?: string): void;
     setData(data: {
@@ -908,6 +909,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly typeFilteredAnnotations: import("msa-parsers").Annotation[];
     readonly filteredAnnotations: import("msa-parsers").Annotation[];
     readonly markFeatures: import("msa-parsers").Annotation[][];
+    readonly requestedCellsFilledBy: import("react-msaview").CellsFilledBy;
     readonly cellsFilledBy: import("react-msaview").CellsFilledBy;
     readonly annotationsByRow: Record<string, import("msa-parsers").Annotation[]>;
 } & {
@@ -923,6 +925,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly blocks2d: (readonly [number, number])[];
     readonly wheelZooming: boolean;
     readonly isLoading: boolean;
+    readonly liftedSpellings: import("react-msaview").LiftedSpelling[];
     readonly unreadSnapshotKeys: string[];
     readonly unknownTrackWarnings: string[];
     readonly hiddenMarkWarnings: string[];
@@ -1907,7 +1910,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     snapshotInput: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined>;
 }, "init" | "querySeqName" | "embeddedMode" | "launchCompleted" | "connectedViewId" | "connectedFeature" | "connectedTranscript" | "blastParams" | "orthologParams" | "querySeqOffset" | "uniprotId" | "zoomToBaseLevel" | "dataStoreId" | "mafRegion" | "domainsOnGenome"> & {
     connectedViewId: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
-    connectedFeature: import("@jbrowse/mobx-state-tree").IType<any, any, any>;
+    connectedFeature: import("@jbrowse/mobx-state-tree").IType<Record<string, unknown> | undefined, Record<string, unknown> | undefined, Record<string, unknown> | undefined>;
     connectedTranscript: import("@jbrowse/mobx-state-tree").IMaybe<import("@jbrowse/mobx-state-tree").ISimpleType<string>>;
     blastParams: import("@jbrowse/mobx-state-tree").IType<BlastParams | undefined, BlastParams | undefined, BlastParams | undefined>;
     orthologParams: import("@jbrowse/mobx-state-tree").IType<OrthologParams | undefined, OrthologParams | undefined, OrthologParams | undefined>;

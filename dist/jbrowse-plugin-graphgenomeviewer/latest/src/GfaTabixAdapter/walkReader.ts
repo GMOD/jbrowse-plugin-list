@@ -82,6 +82,7 @@ export class WalkIndex {
     {
       signal,
       haplotypes,
+      context,
       walkRows,
       links = DEFAULT_LINKS_DRAWN,
       expand,
@@ -99,6 +100,7 @@ export class WalkIndex {
     const { graph, kept, fragments, departures } =
       await this.reader.getCutForRange(refName, region.start, region.end, {
         ...options,
+        context: context ?? options.context,
         byteBudget: Math.max(options.byteBudget, forcedByteBudget),
         stepBudget: walkRows ? Infinity : options.stepBudget,
         links: walkRows ? 'walked' : links,
@@ -125,17 +127,22 @@ export class WalkIndex {
   async runs(
     refName: string,
     region: { start: number; end: number },
-    { signal, haplotypes, forcedByteBudget = 0 }: SubgraphAdapterOptions,
+    {
+      signal,
+      haplotypes,
+      context,
+      forcedByteBudget = 0,
+    }: SubgraphAdapterOptions,
   ) {
-    const { context, byteBudget, departureByteBudget, budgetNames } =
-      this.cutOptions()
+    const options = this.cutOptions()
+    const { byteBudget, departureByteBudget, budgetNames } = options
     try {
       const runs = await this.reader.getRunsForRange(
         refName,
         region.start,
         region.end,
         {
-          context,
+          context: context ?? options.context,
           contained: true,
           byteBudget: Math.max(byteBudget, forcedByteBudget),
           departureByteBudget,

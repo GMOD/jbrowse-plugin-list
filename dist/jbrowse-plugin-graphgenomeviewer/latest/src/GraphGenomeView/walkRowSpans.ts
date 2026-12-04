@@ -8,8 +8,8 @@ import {
 import {
   NOT_LOADED_RIM_PX,
   hslToRgb,
-} from '@jbrowse/bandage-core/renderer/GeometryBuilder'
-import { packAbgr } from '@jbrowse/bandage-core/renderer/colorBits'
+  packAbgr,
+} from '@jbrowse/bandage-core/renderer/colorBits'
 import { makeAbgrFill, spanMark } from '@jbrowse/render-core/marks'
 
 import type { WalkRow, WalkRun } from '@jbrowse/bandage-core/layout/walkRows'

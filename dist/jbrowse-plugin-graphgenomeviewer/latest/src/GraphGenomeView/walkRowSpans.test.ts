@@ -2,7 +2,7 @@ import { walkRowsTree } from '@jbrowse/bandage-core/layout/walkRowDraw'
 import {
   NOT_LOADED_CSS,
   NOT_LOADED_FILL_CSS,
-} from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+} from '@jbrowse/bandage-core/renderer/colorBits'
 
 import {
   cssRgb,

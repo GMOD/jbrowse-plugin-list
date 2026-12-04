@@ -86,7 +86,13 @@ describe('rampDomain', () => {
     const model = createModel()
     applySnapshot(model, {
       ...getSnapshot(model),
-      color: { scale: { domainMin: 1445000, domainMax: 1474500 } },
+      spec: {
+        nodes: {
+          encoding: {
+            color: { scale: { domainMin: 1445000, domainMax: 1474500 } },
+          },
+        },
+      },
       loadedRegion: TEST_REGION,
     })
     await model.loadGFA(SIMPLE_GFA)
@@ -229,8 +235,8 @@ describe('the auto color scheme', () => {
     const model = createModel()
     await model.loadGFA(RGFA, 'rgfa')
 
-    expect(model.chosenColorScheme).toBe('auto')
-    expect(model.effectiveColorScheme).toBe('reference-position')
+    expect(model.chosenNodeColor).toBe('auto')
+    expect(model.drawnColorPreset?.value).toBe('position')
   })
 
   // ...and the layout is not what decides it. This is the force drawing of an
@@ -244,7 +250,7 @@ describe('the auto color scheme', () => {
     await model.loadGFA(RGFA, 'rgfa')
 
     expect(model.pixelRows).toBe(false)
-    expect(model.effectiveColorScheme).toBe('reference-position')
+    expect(model.drawnColorPreset?.value).toBe('position')
   })
 
   test('a graph with no coordinates at all stays uniform', async () => {
@@ -252,36 +258,52 @@ describe('the auto color scheme', () => {
     const model = createModel()
     await model.loadGFA(UNANCHORED, 'plain')
 
-    expect(model.effectiveColorScheme).toBe('uniform')
+    expect(model.drawnColorPreset?.value).toBe('uniform')
   })
 
   test('a stated scheme is left alone', async () => {
     rpcRespond()
     const model = createModel()
     await model.loadGFA(RGFA, 'rgfa')
-    model.setColorScheme('depth')
+    model.setNodeColor('depth')
 
-    expect(model.effectiveColorScheme).toBe('depth')
+    expect(model.drawnColorPreset?.value).toBe('depth')
   })
 
   // The key beside the drawing, which is what retires the sentence two tutorials
   // carry in prose. It exists only while the ramp is what is painted.
-  test('the ramp key spans the cut region, and only while the ramp is on', async () => {
+  test('the ramp key spans the stated domain, which Auto carries and another field does not', async () => {
     rpcRespond()
     const model = createModel()
     applySnapshot(model, {
       ...getSnapshot(model),
-      color: { scale: { domainMin: 1000, domainMax: 5000 } },
+      spec: {
+        nodes: {
+          encoding: {
+            color: {
+              field: 'position',
+              scale: { domainMin: 1000, domainMax: 5000 },
+            },
+          },
+        },
+      },
     })
     await model.loadGFA(RGFA, 'rgfa')
 
     expect(model.referenceRampDomain).toEqual({ start: 1000, end: 5000 })
 
-    model.setColorScheme('depth')
-    expect(model.referenceRampDomain).toBeUndefined()
-    model.setColorScheme('uniform')
-    model.setColorScheme('reference-position')
+    model.setNodeColor('auto')
+    expect(model.nodeColor).toEqual({
+      scale: { domainMin: 1000, domainMax: 5000 },
+    })
     expect(model.referenceRampDomain).toEqual({ start: 1000, end: 5000 })
+    model.setNodeColor('position')
+    expect(model.referenceRampDomain).toEqual({ start: 1000, end: 5000 })
+
+    model.setNodeColor('depth')
+    expect(model.referenceRampDomain).toBeUndefined()
+    model.setNodeColor('position')
+    expect(model.referenceRampDomain).not.toEqual({ start: 1000, end: 5000 })
   })
 
   // With no region stated it falls back to what was drawn, so a file-loaded
@@ -414,7 +436,7 @@ describe('opening a bubble', () => {
     await model.loadGFA(RGFA_BUBBLE, 'rgfa')
     // off by default
     expect(model.bubbleHalos).toEqual([])
-    model.setLayer('bubbles', true)
+    model.setShown(['bubbles'], true)
     expect(
       model.bubbleHalos.map(h => [
         h.label,
@@ -435,7 +457,7 @@ describe('opening a bubble', () => {
         },
       },
     ])
-    model.setLayer('bubbles', false)
+    model.setShown(['bubbles'], false)
     expect(model.bubbleHalos).toEqual([])
   })
 
@@ -503,10 +525,10 @@ test("the graph writes a placeholder's length with node lengths off, and every n
     `${SIMPLE_GFA}S\t3\t*\tLN:i:75000\tnl:i:1\nL\t2\t+\t3\t+\t0M\n`,
     'g',
   )
-  expect(model.layerSet.has('lengths')).toBe(LABEL_DEFAULTS.nodeLengths)
-  model.setLayer('lengths', false)
+  expect(model.showLengths).toBe(LABEL_DEFAULTS.nodeLengths)
+  model.setShown(['labels', 'lengths'], false)
   expect([...model.nodeLengths]).toEqual([['3+', 75000]])
-  model.setLayer('lengths', true)
+  model.setShown(['labels', 'lengths'], true)
   expect([...model.nodeLengths]).toEqual([
     ['1+', 4],
     ['2+', 4],

@@ -5,7 +5,6 @@ import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
-import { foldedSiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import { keyedView } from '@jbrowse/bandage-core/viewport'
 import { getRpcSessionId, getSession } from '@jbrowse/core/util'
 import {
@@ -156,18 +155,14 @@ export const GraphPane = withLaunchActions
   .views(self => {
     const keyOf = (marks: DrawnMarks) => {
       const graph = self.drawnGraph
-      return graph
+      const spec = self.resolvedSpec
+      return graph && spec
         ? graphKey(graph, self.layoutResult ?? {}, {
             region: self.graphRegion,
-            referenceRamp: self.referenceRamp,
+            spec,
             lift: self.walkLift,
             panels: self.facetPanels,
             walkLabel: name => self.walkLabel(name),
-            nodeWidth: self.nodeWidth,
-            encoding: { site: self.chosenSite },
-            contigThickness: self.contigThickness,
-            edgeWidth: self.linkWidth,
-            connectorThickness: self.connectorThickness,
             drawsNodes: self.drawsNodes,
             haplotypes: askedPrefixes(self.sourceAdapter, self.graphHaplotypes),
             marks,
@@ -207,7 +202,7 @@ export const GraphPane = withLaunchActions
           headsAgainst: true,
           headsAlong: true,
           headsHaloed: true,
-          lineEnds: true,
+          ends: true,
           paleBand: marks.paleBand ?? { ink: 0, px: 2 },
           lengthTicks: true,
           groupTicks: true,
@@ -486,17 +481,19 @@ export const GraphPane = withLaunchActions
   .views(self => ({
     get cutOptions(): SubgraphCutOptions {
       return {
-        hops: self.subgraphContext,
+        hops: self.subgraphHops,
+        ...(self.subgraphContextBp === undefined
+          ? {}
+          : { context: self.subgraphContextBp }),
         haplotypes: self.cutHaplotypes,
         ...(self.chosenLayoutMode === 'walkrows' ? { walkRows: true } : {}),
         ...(self.modeDrawsNodes ? { links: self.chosenLinks } : {}),
         ...(self.foldsToThreads
           ? {
-              sites: self.chosenSites,
-              site: foldedSiteEncoding(self.chosenSite),
-              ...(self.openSites.length > 0
-                ? { openSites: self.openSites }
-                : {}),
+              ...(self.foldSites === undefined
+                ? {}
+                : { sites: self.foldSites }),
+              site: self.chosenSite,
             }
           : {}),
         ...(self.cutsWholeWalks ? { snarls: 'overlapping' as const } : {}),
@@ -513,11 +510,16 @@ export const GraphPane = withLaunchActions
     // the options a cut is made with, and the drawing it is folded for in a
     // layout that draws nodes
     get cutKey() {
-      return JSON.stringify(
-        self.chosenDrawing === DEFAULT_GRAPH_DRAWING || !self.modeDrawsNodes
+      const steps = self.graphSteps
+      return JSON.stringify({
+        ...(self.chosenDrawing === DEFAULT_GRAPH_DRAWING || !self.modeDrawsNodes
           ? self.cutOptions
-          : { ...self.cutOptions, drawing: self.chosenDrawing },
-      )
+          : { ...self.cutOptions, drawing: self.chosenDrawing }),
+        ...(steps.length > 0 ? { steps } : {}),
+        ...(self.statedCutFoldBp === undefined
+          ? {}
+          : { fold: self.statedCutFoldBp }),
+      })
     },
   }))
   .views(self => ({
@@ -530,12 +532,6 @@ export const GraphPane = withLaunchActions
   .actions(self => ({
     markCut() {
       self.cutKeyOnRecord = self.cutKey
-    },
-    setSubgraphContext(hops: number) {
-      self.subgraphContext = hops
-    },
-    setSubgraphHaplotypes(haplotypes: string[] | undefined) {
-      self.subgraphHaplotypes = haplotypes
     },
     setHaplotypeNames(names: string[] | undefined) {
       self.haplotypeNames = names

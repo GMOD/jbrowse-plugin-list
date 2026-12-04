@@ -165,7 +165,7 @@ test('a click on a collapsed site shows its details and opens nothing, since ope
     positionsVersion: 0,
     nodeInk: undefined,
     effectiveDrawPaths: false,
-    chosenSites: 'collapsed',
+    sitesOpen: false,
     openSites: [],
     toggleSite,
     nodePositions: {

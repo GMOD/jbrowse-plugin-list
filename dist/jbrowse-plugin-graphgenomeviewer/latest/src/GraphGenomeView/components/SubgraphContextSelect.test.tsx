@@ -7,8 +7,8 @@ const shown = (adapterConfig: Record<string, unknown>) => {
     <SubgraphContextSelect
       model={{
         sourceAdapter: adapterConfig,
-        subgraphContext: 1,
-        setSubgraphContext: () => {},
+        subgraphHops: 1,
+        setSubgraphHops: () => {},
       }}
     />,
   )

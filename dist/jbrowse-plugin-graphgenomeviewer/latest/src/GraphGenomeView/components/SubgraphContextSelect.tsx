@@ -14,8 +14,8 @@ const useStyles = makeStyles()({
   },
 })
 
-// Only an rGFA cut from segment rows reads hops: a GBZ cut widens by its
-// adapter's bp `context`, and a walk-indexed cut follows its walks.
+// Only an rGFA cut from segment rows reads `data.hops`: a GBZ or walk-indexed
+// cut widens by the bp of `data.context`, or its adapter's.
 // Hops past the region's own segments, each costing a tabix query per
 // off-reference segment already reached. One is the default: at none a single
 // detour draws as two unrelated stubs, which is a wrong picture of the graph
@@ -34,7 +34,7 @@ const SubgraphContextSelect = observer(function SubgraphContextSelect({
 }: {
   model: Pick<
     GraphPaneModel,
-    'sourceAdapter' | 'subgraphContext' | 'setSubgraphContext'
+    'sourceAdapter' | 'subgraphHops' | 'setSubgraphHops'
   >
 }) {
   const { classes } = useStyles()
@@ -46,11 +46,11 @@ const SubgraphContextSelect = observer(function SubgraphContextSelect({
       <LabelledSelect
         label="Graph context"
         sx={{ minWidth: 200 }}
-        value={String(model.subgraphContext)}
+        value={String(model.subgraphHops)}
         options={SUBGRAPH_CONTEXTS}
         testId="graph-context-select"
         onChange={hops => {
-          model.setSubgraphContext(Number(hops))
+          model.setSubgraphHops(Number(hops))
         }}
       />
       <Typography variant="caption" component="div" color="text.secondary">

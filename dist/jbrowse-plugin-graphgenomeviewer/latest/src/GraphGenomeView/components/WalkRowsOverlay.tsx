@@ -1,6 +1,13 @@
 import { useCallback, useMemo } from 'react'
 
 import { barEnd, scaleBarTree } from '@jbrowse/bandage-core/layout/walkRowDraw'
+import {
+  paintWalkRowBlocks,
+  paintWalkRowRibbons,
+  walkRowBlocksTree,
+  walkRowRibbonsTree,
+  walkRowShapes,
+} from '@jbrowse/bandage-core/layout/walkRowPaint'
 import { computed, untracked } from 'mobx'
 import { observer } from 'mobx-react'
 
@@ -12,7 +19,6 @@ import {
 } from './PaneLayer'
 import { dependOn } from '../pane/paneBase'
 import { measureReadout } from '../readoutMeasure'
-import { paintWalkRowBlocks } from '../walkRowBlocks'
 import {
   SECTION_HEADER_PX,
   walkRowTrees,
@@ -89,13 +95,40 @@ const WalkRowSpansCanvas = observer(function WalkRowSpansCanvas({
   )
 })
 
-const RIBBON_FORWARD = 'rgba(160, 196, 232, 0.55)'
-const RIBBON_REVERSED = 'rgba(160, 140, 220, 0.55)'
+// The ribbons between walk rows and the lettered blocks over their bars, as
+// core shapes them at the pane's transform: ribbons from each stretch of a
+// row to where the row below walks the same nodes, lavender where it walks
+// them backwards, and blocks lettering copy A on two rows, and C where
+// another row has A
+function walkRowShapesOnPane(
+  model: Pick<
+    GraphPaneModel,
+    | 'walkRowBars'
+    | 'walkRowPlacement'
+    | 'walkRowPitch'
+    | 'walkRowRibbons'
+    | 'sharedBlocks'
+    | 'screenTransform'
+    | 'fullSpec'
+  >,
+) {
+  const bars = model.walkRowBars
+  const place = model.walkRowPlacement
+  const pitch = model.walkRowPitch
+  const { scaleX, scaleY, translateX, translateY } = model.screenTransform
+  return bars && place && pitch
+    ? walkRowShapes(
+        { links: model.walkRowRibbons, blocks: model.sharedBlocks },
+        {
+          x: offset => (bars.origin + offset) * scaleX + translateX,
+          rowCentre: row => place.rowY(row) * scaleY + translateY,
+          barPx: pitch.barPx,
+        },
+        model.fullSpec.rows,
+      )
+    : undefined
+}
 
-// Under the bars, a ribbon from each stretch of a row to where the row below
-// walks the same nodes, lavender where it walks them backwards, as ggbandage
-// draws them: neighbours that share a copy, an inversion or a duplication
-// read off the ribbons' shape
 const WalkRowRibbonsCanvas = observer(function WalkRowRibbonsCanvas({
   model,
 }: {
@@ -103,28 +136,7 @@ const WalkRowRibbonsCanvas = observer(function WalkRowRibbonsCanvas({
 }) {
   const paint = useCallback(
     (ctx: CanvasRenderingContext2D) => {
-      const links = model.walkRowRibbons
-      const bars = model.walkRowBars
-      const place = model.walkRowPlacement
-      const pitch = model.walkRowPitch
-      if (!links || !bars || !place || !pitch) {
-        return
-      }
-      const { scaleX, scaleY, translateX, translateY } = model.screenTransform
-      const x = (offset: number) => (bars.origin + offset) * scaleX + translateX
-      const half = pitch.barPx / 2
-      for (const { row, a0, a1, b0, b1 } of links) {
-        const top = place.rowY(row) * scaleY + translateY + half
-        const bottom = place.rowY(row + 1) * scaleY + translateY - half
-        ctx.fillStyle = b0 > b1 ? RIBBON_REVERSED : RIBBON_FORWARD
-        ctx.beginPath()
-        ctx.moveTo(x(a0), top)
-        ctx.lineTo(x(a1), top)
-        ctx.lineTo(x(b1), bottom)
-        ctx.lineTo(x(b0), bottom)
-        ctx.closePath()
-        ctx.fill()
-      }
+      paintWalkRowRibbons(ctx, walkRowShapesOnPane(model)?.ribbons ?? [])
     },
     [model],
   )
@@ -138,8 +150,6 @@ const WalkRowRibbonsCanvas = observer(function WalkRowRibbonsCanvas({
   )
 })
 
-// Over the bars, the lettered blocks: copy A on two rows, and C where another
-// row has A, read at a glance
 const WalkRowBlocksCanvas = observer(function WalkRowBlocksCanvas({
   model,
 }: {
@@ -147,19 +157,7 @@ const WalkRowBlocksCanvas = observer(function WalkRowBlocksCanvas({
 }) {
   const paint = useCallback(
     (ctx: CanvasRenderingContext2D) => {
-      const blocks = model.sharedBlocks
-      const bars = model.walkRowBars
-      const place = model.walkRowPlacement
-      const pitch = model.walkRowPitch
-      if (!blocks || !bars || !place || !pitch) {
-        return
-      }
-      const { scaleX, scaleY, translateX, translateY } = model.screenTransform
-      paintWalkRowBlocks(ctx, blocks, {
-        x: offset => (bars.origin + offset) * scaleX + translateX,
-        rowCentre: row => place.rowY(row) * scaleY + translateY,
-        barPx: pitch.barPx,
-      })
+      paintWalkRowBlocks(ctx, walkRowShapesOnPane(model)?.blocks ?? [])
     },
     [model],
   )
@@ -363,6 +361,7 @@ const WalkRowsOverlay = observer(function WalkRowsOverlay({
     () => walkRowTreesOnPane(model, idPrefix, vector),
     [model, idPrefix, vector],
   ).get()
+  const shapes = vector ? walkRowShapesOnPane(model) : undefined
   return drawn ? (
     <>
       {vector || !model.walkRowRibbons ? null : (
@@ -378,9 +377,11 @@ const WalkRowsOverlay = observer(function WalkRowsOverlay({
         overflow="visible"
         testId="graph-walk-rows"
       >
+        {shapes ? <ElTree el={walkRowRibbonsTree(shapes.ribbons)} /> : null}
         <PaneTranslateGroup model={model} drawnAt={drawn.at}>
           <WalkRowTrees trees={drawn.trees} />
         </PaneTranslateGroup>
+        {shapes ? <ElTree el={walkRowBlocksTree(shapes.blocks)} /> : null}
         <WalkSectionHeaders model={model} />
         <HoveredWalkRow model={model} />
         <WalkRowsScaleBar model={model} />

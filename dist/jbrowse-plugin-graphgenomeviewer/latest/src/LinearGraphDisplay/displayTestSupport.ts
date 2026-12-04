@@ -161,6 +161,7 @@ export interface Cut {
   region: SubgraphRegion
   snarls?: string
   hops?: number
+  context?: number
 }
 
 // The engine's request laid out where it was seeded: the reference along x
@@ -269,6 +270,10 @@ export const GENE_FEATURES = [
   { type: 'gene', name: 'insB5', start: 1_010_100, end: 1_010_600 },
 ].map((f, i) => new SimpleFeature({ ...f, uniqueId: `g${i}`, refName: REF }))
 
+// anchored, the layout whose cut margins and genomic x most tests here pin;
+// a track naming no layout opens force-directed
+const ANCHORED: Record<string, unknown> = { layout: { mode: 'auto' } }
+
 export function createEnvironment({
   tiered = true,
   coarse = COARSE_TIER,
@@ -278,6 +283,7 @@ export function createEnvironment({
   loopAtStart = false,
   loopInside = false,
   zigzag = 0,
+  display = ANCHORED,
 } = {}) {
   console.warn = vi.fn()
   // reduced motion, so a re-cut lands without a morph's frames
@@ -334,13 +340,11 @@ export function createEnvironment({
         uri: 'graph',
         ...(tiered ? { coarse } : {}),
       },
-      // anchored, the layout whose cut margins and genomic x most tests here
-      // pin; a track naming no layout opens force-directed
       displays: [
         {
           type: 'LinearGraphDisplay',
           displayId: 'graph-LinearGraphDisplay',
-          layoutMode: 'auto',
+          ...display,
         },
       ],
     },
@@ -359,7 +363,7 @@ export function createEnvironment({
         {
           type: 'LinearGraphDisplay',
           displayId: 'walks-LinearGraphDisplay',
-          layoutMode: 'auto',
+          layout: { mode: 'auto' },
         },
       ],
     },
@@ -485,6 +489,7 @@ export function createEnvironment({
           tier?: SubgraphTier
           snarls?: string
           hops?: number
+          context?: number
           forcedByteBudget?: number
           links?: string
           walkRows?: boolean
@@ -554,6 +559,7 @@ export function createEnvironment({
         region: args.region,
         snarls: args.opts?.snarls,
         hops: args.opts?.hops,
+        context: args.opts?.context,
       }
       cuts.push(cut)
       if (args.signal) {
@@ -731,7 +737,7 @@ export async function forceGraph({
   view.showTrack(
     track,
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', ...display },
+    { type: 'LinearGraphDisplay', layout: { mode: 'force' }, ...display },
   )
   const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   pane.startRenderingBackend(fakeRenderer())

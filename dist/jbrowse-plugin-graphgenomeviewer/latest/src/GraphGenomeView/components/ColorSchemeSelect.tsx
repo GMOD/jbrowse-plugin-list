@@ -1,4 +1,4 @@
-import { COLOR_SCHEMES } from '@jbrowse/bandage-core/colorSchemes'
+import { NODE_COLOR_PRESETS } from '@jbrowse/bandage-core/grammar/presets'
 import { observer } from 'mobx-react'
 
 import LabelledSelect from './LabelledSelect'
@@ -11,6 +11,7 @@ const ColorSchemeSelect = observer(function ColorSchemeSelect({
   model: GraphPaneModel
 }) {
   const fixed = model.colorSchemeLock
+  const chosen = model.chosenNodeColor
   return (
     <LabelledSelect
       label="Color"
@@ -18,15 +19,15 @@ const ColorSchemeSelect = observer(function ColorSchemeSelect({
       sx={{ minWidth: 100 }}
       disabled={fixed !== undefined}
       title={fixed?.why}
-      shown={fixed?.value}
-      value={model.chosenColorScheme}
-      options={COLOR_SCHEMES.map(({ value }) => ({
+      shown={fixed?.value ?? (chosen === undefined ? 'Custom' : undefined)}
+      value={chosen ?? ''}
+      options={NODE_COLOR_PRESETS.map(({ value }) => ({
         value,
-        label: model.colorSchemeLabel(value),
+        label: model.colorLabel(value),
       }))}
       testId="graph-color-select"
-      onChange={scheme => {
-        model.setColorScheme(scheme)
+      onChange={value => {
+        model.setNodeColor(value)
       }}
     />
   )

@@ -1105,6 +1105,15 @@ test('a cut read as tables is the GFA cut parsed', async () => {
   }
 })
 
+test("a cut's stated context is the bp it keeps, over the adapter's own", async () => {
+  const region = { ...window, end: 31520000 }
+  const stated = await makeAdapter().getSubgraph(region, { context: 1000 })
+  expect(stated).toEqual(
+    await makeAdapter({ context: 1000 }).getSubgraph(region),
+  )
+  expect(stated).not.toEqual(await makeAdapter().getSubgraph(region))
+})
+
 test('a cut for walk rows carries the rows a Graph of its walks would make', async () => {
   const region = { ...window, end: 31520000 }
   const cut = (await makeAdapter({ context: 1000 }).getSubgraph(region, {

@@ -1,5 +1,14 @@
+import { foldedCut } from '@jbrowse/bandage-core/foldedCut'
+import { widthAt } from '@jbrowse/bandage-core/grammar/channels'
+import {
+  LINK_WIDTH_PRESETS,
+  NODE_COLOR_PRESETS,
+  NODE_WIDTH_PRESETS,
+} from '@jbrowse/bandage-core/grammar/presets'
+import { walkSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
 import { nodeHoverName } from '@jbrowse/bandage-core/hoverText'
 import { segmentAt } from '@jbrowse/bandage-core/layout/walkStrip'
+import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
 import { anchorFromPaths } from '@jbrowse/bandage-core/pathAnchoring'
 import { clampZoom, fittedTranslateY } from '@jbrowse/bandage-core/pipeline'
 import { zoomAbout } from '@jbrowse/bandage-core/viewport'
@@ -7,6 +16,7 @@ import { getSession, isSessionModelWithWidgets } from '@jbrowse/core/util'
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
 import { autorun } from 'mobx'
 
+import { LIFTED } from './graphViews'
 import { keepInView, onScreen } from './keepInView'
 import {
   blendInto,
@@ -18,47 +28,57 @@ import {
 } from './morph'
 import { VIEWPORT_DEBOUNCE_MS, dependOn, forceLayouts } from './paneBase'
 import { withTubeMapViews } from './tubeMapViews'
+import {
+  MERGE,
+  THREADS,
+  foldOf,
+  ggvDefaults,
+  isBoxMode,
+  statedThickness,
+  stepsInOrder,
+  transformWith,
+} from '../../graphSpec/hostSpec'
+import { specAt } from '../../graphSpec/specPath'
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { BANDS } from '../../sitesDrawn'
-import { withLayer } from '../graphLayers'
-import { colorOfScheme } from '../nodeColor'
-import { nodeSizeOf, sizeOf } from '../nodeSize'
-import { foldedCut } from '../threadFoldCut'
 
-import type { GraphGrammar } from './graphViews'
 import type { ScreenTransform } from './keepInView'
 import type { MorphEntering } from './morph'
-import type { BuildView, HoveredTube, TubeMapRoutes } from './paneBase'
+import type { BuildView, HoveredTube } from './paneBase'
 import type { GraphDrawing } from '../../graphDrawing'
+import type { SpecPath } from '../../graphSpec/specPath'
 import type { LinksDrawn } from '../../linksDrawn'
-import type { Band } from '../../sitesDrawn'
-import type { GraphLayer } from '../graphLayers'
+import type { SiteWidthField } from '../../sitesDrawn'
 import type { HoverHighlight } from '../hoverHighlight'
-import type { FoldedCut } from '../threadFoldCut'
 import type { WalkRowGroupBy } from '../walkRowGroups'
 import type { BubbleSpread } from '@jbrowse/bandage-core/bubbleSpreads'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
-import type { ColorScheme } from '@jbrowse/bandage-core/colorSchemes'
-import type { EdgeWidth } from '@jbrowse/bandage-core/edgeWidths'
 import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
+import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
+import type {
+  FoldStep,
+  SiteSpan,
+  TransformStep,
+  WalkColorField,
+} from '@jbrowse/bandage-core/grammar/spec'
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
-import type { NodeWidth } from '@jbrowse/bandage-core/nodeWidths'
-import type { LineEnds } from '@jbrowse/bandage-core/renderer/looseEnds'
 import type { RenderBatch } from '@jbrowse/bandage-core/renderer/types'
-import type { LayoutResult, Sites } from '@jbrowse/bandage-core/types'
-import type {
-  WalkEncoding,
-  WalkLayer,
-} from '@jbrowse/bandage-core/walkEncoding'
+import type { LayoutResult } from '@jbrowse/bandage-core/types'
+import type { WalkLayer, WalkScheme } from '@jbrowse/bandage-core/walkEncoding'
 
 const ROW_HOVER_SETTLE_MS = 80
+
+const WIDTH_PATHS = [
+  ['nodes', 'encoding', 'strokeWidth'],
+  ['links', 'encoding', 'strokeWidth'],
+] as const
 
 export const withSettingActions = withTubeMapViews
   .actions(self => ({
     showFold(cut: FoldedCut) {
-      self.graph = cut.graph
+      self.graph = self.stepped(cut.graph)
       self.foldedBelowBp = cut.foldedBelowBp
       self.foldRefusal = cut.foldRefusal
       self.threadEvents = cut.threadEvents
@@ -67,10 +87,11 @@ export const withSettingActions = withTubeMapViews
     },
   }))
   .actions(() => ({
-    // each host overrides: a view assigns its props, a track display writes
-    // its config. Its own block, so the setters below reach the override
+    // each host overrides: a view writes its spec, a track display its
+    // config, whose slots nest as the spec does. `undefined` unsets the
+    // setting. Its own block, so the setters below reach the override
     // through `self`
-    writeGrammar(_settings: GraphGrammar) {},
+    writeSpec(_path: SpecPath, _value: unknown) {},
   }))
   .actions(self => ({
     // A pan or zoom never leaves the drawing wholly off screen, where
@@ -94,27 +115,24 @@ export const withSettingActions = withTubeMapViews
       self.translateY = t.translateY
     },
   }))
-  .actions(self => {
-    // a stated reference-position domain, kept through schemes that take
-    // none so switching back restores it
-    let keptDomain: typeof self.statedColorDomain
-    return {
-      setColorScheme(scheme: ColorScheme) {
-        if (
-          self.statedColorDomain ||
-          self.chosenColorScheme === 'reference-position'
-        ) {
-          keptDomain = self.statedColorDomain
-        }
-        self.writeGrammar({
-          encoding: {
-            ...self.grammar.encoding,
-            color: colorOfScheme(scheme, keptDomain),
-          },
-        })
-      },
-    }
-  })
+  .actions(self => ({
+    // A node colour preset. Auto and a colour by position keep the
+    // reference span a colour states, so a pick between the two holds it.
+    setNodeColor(value: string) {
+      const preset = NODE_COLOR_PRESETS.find(p => p.value === value)
+      const domain = self.statedColorDomain
+      const span = domain && { domainMin: domain.start, domainMax: domain.end }
+      const channel = preset?.channel
+      self.writeSpec(
+        ['nodes', 'encoding', 'color'],
+        span && value === 'auto'
+          ? { scale: span }
+          : span && channel?.field === 'position'
+            ? { ...channel, scale: { ...channel.scale, ...span } }
+            : channel,
+      )
+    },
+  }))
   .actions(self => ({
     setError(error: unknown) {
       self.error = error
@@ -155,69 +173,130 @@ export const withSettingActions = withTubeMapViews
       self.paintedViewport = self.builtViewport
     },
     setLayoutQuality(quality: number) {
-      self.layoutQuality = quality
+      self.writeSpec(['layout', 'quality'], quality)
     },
     setLayoutEngine(engine: LayoutEngineKind) {
-      self.writeGrammar({ layoutEngine: engine })
+      self.writeSpec(['layout', 'engine'], engine)
     },
     setLinearLayout(linear: boolean) {
-      self.linearLayout = linear
+      self.writeSpec(['layout', 'linear'], linear || undefined)
     },
+    // A tube map takes no fold to `auto` and merges its chains; a layout
+    // drawing nodes folds to threads unless the spec folds otherwise, and
+    // merges none
     setLayoutMode(mode: LayoutModeValue) {
-      self.writeGrammar({ layoutMode: mode })
+      const stated = self.statedSpec
+      const fold = foldOf(stated)
+      const boxes = isBoxMode(mode)
+      const fromBoxes = isBoxMode(self.chosenLayoutMode)
+      if (boxes && !fromBoxes) {
+        self.nodeLayoutTransform = stated.transform
+        this.writeTransform(
+          stepsInOrder([
+            ...transformWith(
+              stated.transform,
+              fold?.threshold === 'auto' ? undefined : fold,
+            ).filter(step => step.type !== 'merge'),
+            MERGE,
+          ]),
+        )
+      }
+      self.writeSpec(['layout', 'mode'], mode)
+      if (fromBoxes && !boxes) {
+        this.writeTransform(
+          self.nodeLayoutTransform ??
+            stepsInOrder(
+              transformWith(stated.transform, fold ?? THREADS).filter(
+                step => step.type !== 'merge',
+              ),
+            ),
+        )
+        self.nodeLayoutTransform = undefined
+      }
+    },
+    setBubbleSpread(spread: BubbleSpread) {
+      self.writeSpec(['layout', 'spread'], spread)
     },
     setLinks(links: LinksDrawn) {
-      self.writeGrammar({ links })
+      self.writeSpec(['data', 'links'], links)
     },
-    setSites(sites: Sites) {
-      self.writeGrammar({ sites })
+    writeTransform(transform: readonly TransformStep[]) {
+      self.writeSpec(['transform'], transform)
     },
-    setDrawing(drawing: GraphDrawing) {
-      self.writeGrammar({ drawing })
+    // the fold step as `fold` says, the transform's other steps kept
+    writeFold(fold: FoldStep | undefined) {
+      this.writeTransform(transformWith(self.statedSpec.transform, fold))
     },
-    // the band menu's preset, keeping the site's ticks
-    setBand(band: Band) {
-      const preset = BANDS.find(option => option.value === band)?.site
-      const { ticks } = self.chosenSite
-      self.writeGrammar({
-        encoding: {
-          ...self.grammar.encoding,
-          site: { ...(preset ?? self.chosenSite), ...(ticks ? { ticks } : {}) },
-        },
-      })
-    },
-    setRepeatNames(on: boolean) {
-      self.repeatNames = on
-    },
-    // length ticks on or off, keeping the site's band
-    setLengthTicks(on: boolean) {
-      const { ticks: _ticks, ...band } = self.chosenSite
-      self.writeGrammar({
-        encoding: {
-          ...self.grammar.encoding,
-          site: on ? { ...band, ticks: { field: 'lengths' } } : band,
-        },
-      })
+    setSitesOpen(open: boolean) {
+      const fold = foldOf(self.statedSpec)
+      if (fold) {
+        const { sites: _was, ...rest } = fold
+        this.writeFold(open ? { ...rest, sites: 'open' } : rest)
+      }
     },
     // a collapsed site opened, or an opened one collapsed again
     toggleSite(site: { leaves: number; rejoins: number }) {
-      const same = (open: { leaves: number; rejoins: number }) =>
+      const fold = foldOf(self.statedSpec)
+      const same = (open: SiteSpan) =>
         open.leaves === site.leaves && open.rejoins === site.rejoins
-      self.openSites = self.openSites.some(same)
-        ? self.openSites.filter(open => !same(open))
+      const open = self.openSites.some(same)
+        ? self.openSites.filter(o => !same(o))
         : [...self.openSites, { leaves: site.leaves, rejoins: site.rejoins }]
+      if (fold) {
+        const { sites: _was, ...rest } = fold
+        this.writeFold(open.length > 0 ? { ...rest, sites: open } : rest)
+      }
     },
-    setLineEnds(lineEnds: LineEnds) {
-      self.writeGrammar({ lineEnds })
+    // The fold to threads or none, and each width a drawing takes by default
+    // where the spec states the other drawing's
+    setDrawing(drawing: GraphDrawing) {
+      const stated = self.statedSpec
+      const threads = drawing === 'threads'
+      const mode = self.chosenLayoutMode
+      const was = ggvDefaults(mode, threads)
+      const now = ggvDefaults(mode, !threads)
+      this.writeFold(threads ? (foldOf(stated) ?? THREADS) : undefined)
+      for (const path of WIDTH_PATHS) {
+        if (
+          JSON.stringify(specAt(stated, path)) ===
+          JSON.stringify(specAt(was, path))
+        ) {
+          self.writeSpec(path, specAt(now, path))
+        }
+      }
+    },
+    // the bp a tube map folds variants under, the fold step's threshold;
+    // None drops the step
+    setTubeMapFold(bp: number) {
+      this.writeFold(
+        bp > 0
+          ? { ...THREADS, ...foldOf(self.statedSpec), threshold: bp }
+          : undefined,
+      )
+    },
+    // the site band's width field, haplotypes or reaching, keeping its ticks
+    setSiteWidth(field: SiteWidthField) {
+      const preset = BANDS.find(option => option.value === field)?.site
+      self.writeSpec(['sites', 'encoding'], preset)
+    },
+    setRepeatNames(on: boolean) {
+      self.writeSpec(['labels', 'repeats', 'show'], on)
+    },
+    // on by default, so only switching them off is stated
+    setTubeArrows(on: boolean) {
+      self.writeSpec(['tubes', 'arrows', 'show'], on ? undefined : false)
+    },
+    setLengthTicks(on: boolean) {
+      self.writeSpec(['sites', 'ticks', 'show'], on || undefined)
     },
     setHover(hover: HoverHighlight) {
-      self.writeGrammar({ hover })
+      self.writeSpec(['hover'], hover)
       if (!self.hoverLightsEverything) {
         self.hoveredEdge = null
       }
     },
     setReferencePath(name: string) {
-      self.referencePath = name
+      self.writeSpec(['data', 'reference'], name || undefined)
     },
     // Re-anchor in place rather than re-parsing: the coordinate walk is
     // already recorded on the graph, and only which path counts as rank 0
@@ -243,8 +322,7 @@ export const withSettingActions = withTubeMapViews
           {
             region: self.graphRegion,
             threads: self.foldsToThreads,
-            sites: self.chosenSites,
-            openSites: self.openSites,
+            sites: self.foldSites,
           },
         )
         if (cut.graph === anchored) {
@@ -254,58 +332,80 @@ export const withSettingActions = withTubeMapViews
       }
       return self.graph !== shown
     },
-    setLayer(layer: GraphLayer, on: boolean) {
-      self.writeGrammar({ layers: withLayer(self.grammar.layers, layer, on) })
+    // a part drawn or not, as its `show` says
+    setShown(part: SpecPath, on: boolean) {
+      self.writeSpec([...part, 'show'], on)
     },
     setShowPerf(show: boolean) {
       self.showPerf = show
     },
-    setBubbleSpread(spread: BubbleSpread) {
-      self.bubbleSpread = spread
-    },
     setMaxGraphNodes(limit: number) {
-      self.maxGraphNodes = limit
+      self.writeSpec(['data', 'limits', 'nodes'], limit)
     },
-    // the thickness the track states, never the drawing's own default, so a
-    // width picked under one drawing does not fix another's thickness
-    setNodeWidth(width: NodeWidth) {
-      self.writeGrammar({
-        size: sizeOf({
-          width,
-          px: nodeSizeOf(self.grammar.size).px,
-          links: self.linkWidth,
-        }),
-      })
+    setMaxRegionBp(bp: number) {
+      self.writeSpec(['data', 'limits', 'bp'], bp)
     },
-    setLinkWidth(links: EdgeWidth) {
-      self.writeGrammar({
-        size: sizeOf({
-          width: self.nodeWidth,
-          px: nodeSizeOf(self.grammar.size).px,
-          links,
-        }),
-      })
+    setSubgraphHaplotypes(haplotypes: readonly string[] | undefined) {
+      self.writeSpec(['data', 'haplotypes'], haplotypes)
     },
-    setTubeMapFold(bp: number) {
-      self.tubeMapFold = bp
+    setSubgraphHops(hops: number) {
+      self.writeSpec(['data', 'hops'], hops)
     },
-    setTubeMapRoutes(routes: TubeMapRoutes) {
-      self.tubeMapRoutes = routes
+    setExpandedWalks(walks: readonly string[]) {
+      self.writeSpec(['data', 'expand'], walks.length > 0 ? walks : undefined)
+    },
+    // A width preset, at the thickness the spec states, or where it states
+    // none the thick threads' that core draws walks folded to threads at
+    setNodeWidth(value: string) {
+      const channel = NODE_WIDTH_PRESETS.find(p => p.value === value)?.channel
+      const threaded =
+        self.statedSpec.nodes?.encoding?.strokeWidth === undefined &&
+        !!foldOf(self.statedSpec) &&
+        self.foldRefusal === undefined &&
+        !!(self.unfoldedGraph ?? self.graph)?.paths?.length
+      self.writeSpec(
+        ['nodes', 'encoding', 'strokeWidth'],
+        channel &&
+          widthAt(
+            channel,
+            threaded
+              ? THREAD_CONTIG_THICKNESS
+              : statedThickness(self.statedSpec),
+          ),
+      )
+    },
+    setLinkWidth(value: string) {
+      self.writeSpec(
+        ['links', 'encoding', 'strokeWidth'],
+        LINK_WIDTH_PRESETS.find(p => p.value === value)?.channel,
+      )
+    },
+    // a tube per haplotype, grouped by route under sort, or one per route
+    // under stat
+    setTubeRoutes({ stat, sort }: { stat?: 'route'; sort?: 'route' }) {
+      self.writeSpec(['tubes', 'stat'], stat)
+      self.writeSpec(['tubes', 'sort'], sort)
     },
     setTubeMapColorBy(field: string) {
-      self.tubeMapColorBy = field
+      self.writeSpec(
+        ['tubes', 'encoding', 'color'],
+        field ? { field } : undefined,
+      )
     },
     setGeneTrackId(trackId: string) {
-      self.geneTrackId = trackId
+      self.writeSpec(['genes', 'data', 'track'], trackId || undefined)
     },
     setRepeatTrackId(trackId: string) {
-      self.repeatTrackId = trackId
+      self.writeSpec(['repeats', 'data', 'track'], trackId || undefined)
     },
     setRepeatKey(key: string) {
-      self.repeatKey = key
+      self.writeSpec(['repeats', 'key'], key || undefined)
     },
-    setWalkLayers(walks: WalkLayer[]) {
-      self.writeGrammar({ walks })
+    setWalkLayers(walks: readonly WalkLayer[]) {
+      self.writeSpec(
+        ['walks'],
+        walks.length > 0 ? walks.map(walkSpecOf) : undefined,
+      )
     },
     // Lift the walks named, in that order, keeping the colour any of them
     // already had
@@ -330,15 +430,15 @@ export const withSettingActions = withTubeMapViews
       const facet = self.facetSetting
       if (field === '') {
         if (facet.field !== '') {
-          self.writeGrammar({ facet: {} })
+          self.writeSpec(['facet'], undefined)
         }
       } else {
-        self.writeGrammar({
-          facet: {
-            ...facet,
-            field,
-            sort: field === facet.field ? facet.sort : [],
-          },
+        self.writeSpec(['facet'], {
+          field,
+          ...(field === facet.field && facet.sort.length > 0
+            ? { sort: facet.sort }
+            : {}),
+          ...(facet.columns === undefined ? {} : { columns: facet.columns }),
         })
       }
     },
@@ -350,11 +450,36 @@ export const withSettingActions = withTubeMapViews
           : [...layers, { walk }],
       )
     },
-    setWalkColor(walk: string, color: Partial<WalkEncoding>) {
-      this.setWalkLayers(
-        self.walkLayers.map(l =>
-          l.walk === walk ? { ...l, color: { ...l.color, ...color } } : l,
-        ),
+    // A lifted walk's colour field or scheme, as the grammar spells them; a
+    // rainbow stays only beside position
+    setWalkColor(
+      walk: string,
+      { field, scheme }: { field?: WalkColorField; scheme?: WalkScheme },
+    ) {
+      self.writeSpec(
+        ['walks'],
+        (self.statedSpec.walks ?? []).map(w => {
+          const color = w.encoding?.color ?? {}
+          const nextField = field ?? color.field
+          const stated = scheme ?? color.scale?.scheme
+          const kept =
+            stated === 'rainbow' && nextField !== 'position'
+              ? undefined
+              : stated
+          return w.name === walk
+            ? {
+                ...w,
+                encoding: {
+                  color: {
+                    ...(nextField ? { field: nextField } : {}),
+                    ...(kept
+                      ? { scale: { ...color.scale, scheme: kept } }
+                      : {}),
+                  },
+                },
+              }
+            : w
+        }),
       )
     },
     // Each lifted walk shaded along its own length, or each one flat colour
@@ -367,23 +492,17 @@ export const withSettingActions = withTubeMapViews
       )
     },
     setWalkRowSamples(samples: string[] | 'lifted' | undefined) {
-      const order = self.walkRowOrder
-      self.writeGrammar({
-        rows: {
-          ...(samples ? { kept: samples } : {}),
-          ...(order ? { order } : {}),
-        },
-      })
+      self.writeSpec(
+        ['rows', 'kept'],
+        samples === 'lifted' ? [LIFTED] : samples,
+      )
     },
     setWalkRowOrder(order: 'shared' | undefined) {
-      const kept = self.grammar.rows?.kept
-      self.writeGrammar({
-        rows: { ...(kept ? { kept } : {}), ...(order ? { order } : {}) },
-      })
+      self.writeSpec(['rows', 'sort'], order)
     },
     setWalkRowGroupBy(groupBy: WalkRowGroupBy | undefined) {
       if (groupBy || self.walkRowGroupBy) {
-        self.writeGrammar({ facet: groupBy ?? {} })
+        self.writeSpec(['facet'], groupBy)
       }
     },
     // Pair with a linear view for the hover sync, without ever repointing an
@@ -431,7 +550,7 @@ export const withSettingActions = withTubeMapViews
       self.pointerInPane = inside
     },
     setWalkStrip(show: boolean) {
-      this.setLayer('walkStrip', show)
+      this.setShown(['rows'], show)
       self.stripHover = null
     },
     // The pointer over the strip: the node under it becomes the hovered

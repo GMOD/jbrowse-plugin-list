@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
 
 import { BUBBLE_SPREADS } from '@jbrowse/bandage-core/bubbleSpreads'
-import { EDGE_WIDTHS } from '@jbrowse/bandage-core/edgeWidths'
+import {
+  LINK_WIDTH_PRESETS,
+  NODE_WIDTH_PRESETS,
+} from '@jbrowse/bandage-core/grammar/presets'
 import { LAYOUT_ENGINES } from '@jbrowse/bandage-core/layoutEngines'
 import { LAYOUT_QUALITIES } from '@jbrowse/bandage-core/layoutQualities'
-import { NODE_WIDTHS } from '@jbrowse/bandage-core/nodeWidths'
 import { MAX_PATH_COLORS } from '@jbrowse/bandage-core/pathColors'
 import { Dialog } from '@jbrowse/core/ui'
 import {
@@ -221,8 +223,9 @@ const GraphSettingsDialog = observer(function GraphSettingsDialog(props: {
 
           <SettingSelect
             label="Node width"
-            value={model.nodeWidth}
-            options={NODE_WIDTHS}
+            value={model.chosenNodeWidth ?? ''}
+            shown={model.chosenNodeWidth === undefined ? 'Custom' : undefined}
+            options={NODE_WIDTH_PRESETS}
             testId="graph-node-width-select"
             onChange={width => {
               model.setNodeWidth(width)
@@ -236,8 +239,9 @@ const GraphSettingsDialog = observer(function GraphSettingsDialog(props: {
 
           <SettingSelect
             label="Link width"
-            value={model.linkWidth}
-            options={EDGE_WIDTHS}
+            value={model.chosenLinkWidth ?? ''}
+            shown={model.chosenLinkWidth === undefined ? 'Custom' : undefined}
+            options={LINK_WIDTH_PRESETS}
             testId="graph-link-width-select"
             onChange={links => {
               model.setLinkWidth(links)
@@ -253,7 +257,7 @@ const GraphSettingsDialog = observer(function GraphSettingsDialog(props: {
             label="Draw paths"
             checked={model.drawPaths}
             onChange={draw => {
-              model.setLayer('paths', draw)
+              model.setShown(['paths'], draw)
             }}
           >
             <Caption>

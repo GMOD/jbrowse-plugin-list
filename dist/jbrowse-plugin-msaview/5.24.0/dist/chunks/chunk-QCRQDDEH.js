@@ -1,0 +1,2 @@
+function e(t,n){return t?t.start+n-1:n}function u(t,n){return t?n-t.start+1:n}function o(t,n){let r=e(t,n);return t?r.toLocaleString("en-US"):`${r}`}function i(t,n,r){return`${n?.name??t}:${o(n,r)}`}function p(t){return/^\d{1,3}(?:,\d{3})+$|^\d+$/.test(t)?Number(t.replaceAll(",","")):void 0}function f(t){return new Map(t.map(n=>[n.row,n]))}export{u as a,o as b,i as c,p as d,f as e};
+//# sourceMappingURL=chunk-QCRQDDEH.js.map

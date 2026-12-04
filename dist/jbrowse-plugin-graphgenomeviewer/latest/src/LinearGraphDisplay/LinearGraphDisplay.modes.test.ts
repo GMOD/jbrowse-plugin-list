@@ -76,7 +76,7 @@ test("a folded tube map draws the cut's reference as merged nodes, and the rest 
   await pane.switchLayout('tubemap')
   await wait(SETTLE_MS)
   expect(labels()).toContain('Fold variants')
-  expect(pane.layoutResult?.tubeMap?.coarse).toBeUndefined()
+  expect(pane.layoutResult?.tubeMap?.fold).toBeUndefined()
   expect(pane.drawnGraph).toBe(pane.layoutResult?.tubeMap?.graph)
   expect(pane.tubeMapKeys.foldBp).toBeUndefined()
 
@@ -194,7 +194,7 @@ test('a launch in the force layout cuts the wide snapped window', async () => {
     {},
     {
       type: 'LinearGraphDisplay',
-      layoutMode: 'force',
+      layout: { mode: 'force' },
     },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel

@@ -217,7 +217,12 @@ export interface LaunchViewSettings extends Omit<
 > {
   id?: string
   alignmentAlgorithm?: string
+  /**
+   * the view's `encoding` (see ProteinViewSpec), checked on launch and lifted
+   * from a 3.0 `alignmentDomain` color
+   */
   encoding?: unknown
+  /** the view's `transform` lookup steps (see ProteinViewSpec), checked on launch */
   transform?: unknown
   color?: unknown
   colorScheme?: string

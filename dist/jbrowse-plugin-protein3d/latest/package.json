@@ -1,5 +1,5 @@
 {
-  "version": "3.1.2",
+  "version": "3.2.0",
   "name": "jbrowse-plugin-protein3d",
   "repository": {
     "type": "git",
@@ -27,6 +27,7 @@
   "devDependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
+    "@jbrowse/autogen": "^1.2.1",
     "@jbrowse/core": "5.0.0-beta.19",
     "@jbrowse/display-kit": "5.0.0-beta.19",
     "@jbrowse/mobx-state-tree": "^6.10.1",
@@ -89,6 +90,8 @@
     "version": "node scripts/sync-version.mjs && git-cliff --tag v$npm_package_version --unreleased --prepend CHANGELOG.md && git add src/version.ts CHANGELOG.md",
     "postversion": "git push --follow-tags",
     "lint:eslint": "eslint src --report-unused-disable-directives --max-warnings 0",
-    "typecheck": "tsrs --noEmit -p tsconfig.test.json && tsrs --noEmit -p harness/tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.test.json && tsrs --noEmit -p harness/tsconfig.json && tsrs --noEmit -p scripts/tsconfig.json",
+    "schema:manifest": "node --experimental-strip-types scripts/configManifest.ts",
+    "autogen": "node --experimental-strip-types scripts/autogen.ts"
   }
 }

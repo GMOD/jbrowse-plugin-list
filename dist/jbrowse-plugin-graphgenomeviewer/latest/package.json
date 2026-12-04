@@ -1,6 +1,6 @@
 {
   "name": "jbrowse-plugin-graphgenomeviewer",
-  "version": "10.26.0",
+  "version": "10.28.0",
   "description": "JBrowse 2 graph genome (pangenome) view: rGFA reference-anchored layouts, the Bandage force-directed engine, and haplotype lanes read from a gbz-base database",
   "license": "GPL-3.0-or-later",
   "repository": {
@@ -40,7 +40,8 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@eslint/js": "^10.0.1",
-    "@jbrowse/bandage-core": "^19.2.0",
+    "@jbrowse/autogen": "^1.2.1",
+    "@jbrowse/bandage-core": "^21.0.1",
     "@jbrowse/cli": "5.0.0-beta.20",
     "@jbrowse/mobx-state-tree": "^6.10.1",
     "@jbrowse/plugin-linear-genome-view": "5.0.0-beta.20",
@@ -95,6 +96,7 @@
     "typecheck:tests": "node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.test.json",
     "host-compat": "node scripts/host-compat-probe.mjs",
     "host-names": "node scripts/host-names-check.mjs",
+    "autogen": "node scripts/autogen.ts",
     "lint": "eslint --report-unused-disable-directives --max-warnings 0 && eslint --no-config-lookup -c eslint.scripts.config.mjs --max-warnings 0 scripts esbuild.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

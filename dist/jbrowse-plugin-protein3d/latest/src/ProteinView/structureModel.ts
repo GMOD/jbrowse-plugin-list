@@ -230,6 +230,11 @@ function nextStructureId() {
   return `structure-${structuresMade}`
 }
 
+/**
+ * #stateModel ProteinStructure
+ * One structure of a ProteinView, an entry of its `structures`: the file it
+ * loads, the transcript it maps to and the residues lit on load
+ */
 const Structure = types
   .model({
     /**

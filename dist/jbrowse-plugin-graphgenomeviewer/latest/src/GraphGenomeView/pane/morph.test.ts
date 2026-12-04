@@ -10,7 +10,11 @@ import {
   runMorph,
 } from './morph'
 
-import type { RenderBatch } from '@jbrowse/bandage-core/renderer/types'
+import type {
+  EdgeCurveBatch,
+  NodeStroke,
+  RenderBatch,
+} from '@jbrowse/bandage-core/renderer/types'
 import type { LayoutResult } from '@jbrowse/bandage-core/types'
 
 const identity = { scaleX: 1, scaleY: 1, translateX: 0, translateY: 0 }
@@ -193,8 +197,18 @@ test('a deletion route moves with the nodes its ends attach to', () => {
 
 test('a node a morph brings in fades with every link touching it', () => {
   const ink = packAbgr(10, 20, 30, 255)
-  const stroke = () => ({ points: [], thickness: 1, color: ink })
-  const curve = () => ({ curves: [], thickness: 1, color: ink })
+  const stroke = (): NodeStroke => ({
+    points: [],
+    mark: 'node',
+    thickness: 1,
+    color: ink,
+  })
+  const curve = (): EdgeCurveBatch => ({
+    curves: [],
+    mark: 'link',
+    thickness: 1,
+    color: ink,
+  })
   const batch: RenderBatch = {
     nodeStrokes: [stroke(), stroke(), stroke()],
     nodeStrokeRuns: new Map([
