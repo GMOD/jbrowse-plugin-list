@@ -6,8 +6,8 @@ import { adapterImplementing } from './adapterImplementing'
 
 import type { RunsCut, WalkCut } from './GfaTabixAdapter/walkCut.ts'
 import type { LinksDrawn } from './linksDrawn.ts'
+import type { FoldStep } from '@jbrowse/bandage-core/grammar/spec'
 import type { SiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
-import type { Sites } from '@jbrowse/bandage-core/types'
 import type { RpcExecuteArgs } from '@jbrowse/core/rpc/RpcRegistry'
 import type { Region } from '@jbrowse/core/util'
 
@@ -26,7 +26,7 @@ export type SubgraphTier = 'fine' | 'coarse'
 
 export interface SubgraphCutOptions {
   hops?: number
-  haplotypes?: string[]
+  haplotypes?: readonly string[]
   tier?: SubgraphTier
   // which snarls a GBZ cut follows past the window, over the track's
   // `subgraphSnarls`; 'overlapping' when the layout measures whole walks
@@ -37,12 +37,11 @@ export interface SubgraphCutOptions {
   links?: LinksDrawn
   // how a fold to threads draws the alleles of one site; the cut is the
   // same for each, and the fold of it differs
-  sites?: Sites
+  sites?: FoldStep['sites']
   // how a collapsed site's band is drawn, less its ticks, which fold nothing
   site?: SiteEncoding
-  openSites?: { leaves: number; rejoins: number }[]
   // walks, `sample#haplotype#contig`, a walk-file cut fetches every node of
-  expand?: string[]
+  expand?: readonly string[]
   forcedByteBudget?: number
   // a cut for a fold to threads: a walk-indexed adapter hands back the
   // window's walks as runs, bounded by `walkByteBudget` alone, unless the file

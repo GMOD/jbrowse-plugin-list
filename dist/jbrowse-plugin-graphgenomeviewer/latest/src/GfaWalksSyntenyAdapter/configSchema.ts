@@ -1,6 +1,6 @@
 import { ConfigurationSchema } from '@jbrowse/core/configuration'
+import { types } from '@jbrowse/mobx-state-tree'
 
-import { lenientSlotEnum } from '../GraphGenomeView/lenientEnum.ts'
 import { DEFAULT_LANE_RIBBONS, LANE_RIBBONS_VALUES } from '../laneRibbons.ts'
 import { WALK_BUDGETS } from '../slotDefaults.ts'
 import { fileLocationSlot, walksLocations } from '../tabixSlots.ts'
@@ -119,7 +119,7 @@ function gfaWalksSyntenyAdapterSchema(name: string) {
        */
       laneRibbons: {
         type: 'stringEnum',
-        model: lenientSlotEnum(LANE_RIBBONS_VALUES, DEFAULT_LANE_RIBBONS),
+        model: types.enumeration('LaneRibbons', [...LANE_RIBBONS_VALUES]),
         defaultValue: DEFAULT_LANE_RIBBONS,
       },
       /**

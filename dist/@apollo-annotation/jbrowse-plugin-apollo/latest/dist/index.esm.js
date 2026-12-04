@@ -70,7 +70,7 @@ import RedoIcon from "@mui/icons-material/Redo";
 import UndoIcon from "@mui/icons-material/Undo";
 import SaveIcon from "@mui/icons-material/Save";
 //#region package.json
-var version = "1.3.0";
+var version = "1.3.1";
 //#endregion
 //#region src/ApolloInternetAccount/configSchema.ts
 const ApolloConfigSchema = ConfigurationSchema("ApolloInternetAccount", {
@@ -15229,7 +15229,19 @@ const CheckResultIconContent = memo(function CheckResultIconContent({ message, c
 		})
 	});
 });
-function CheckResultIcon({ top, left, size, disablePointerEvents, ...contentProps }) {
+/**
+* Re-dispatch a mouse event that hit the icon on the display's overlay canvas.
+* Icons are often drawn right on top of a feature edge (e.g. a splice site
+* warning at the end of an exon), and without this the icon would swallow the
+* events the canvas needs to show the resize cursor and start dragging that
+* edge.
+*/
+function forwardMouseEvent(event, target) {
+	if (!target) return;
+	const { nativeEvent } = event;
+	target.dispatchEvent(new MouseEvent(nativeEvent.type, nativeEvent));
+}
+function CheckResultIcon({ top, left, size, disablePointerEvents, forwardEventsTo, cursor, ...contentProps }) {
 	return /* @__PURE__ */ jsx("div", {
 		style: {
 			position: "absolute",
@@ -15238,7 +15250,17 @@ function CheckResultIcon({ top, left, size, disablePointerEvents, ...contentProp
 			left,
 			height: size,
 			width: size,
-			pointerEvents: disablePointerEvents ? "none" : "auto"
+			pointerEvents: disablePointerEvents ? "none" : "auto",
+			cursor
+		},
+		onMouseMove: (event) => {
+			forwardMouseEvent(event, forwardEventsTo);
+		},
+		onMouseDown: (event) => {
+			forwardMouseEvent(event, forwardEventsTo);
+		},
+		onMouseOut: (event) => {
+			forwardMouseEvent(event, forwardEventsTo);
 		},
 		children: /* @__PURE__ */ jsx(CheckResultIconContent, { ...contentProps })
 	});
@@ -15246,7 +15268,7 @@ function CheckResultIcon({ top, left, size, disablePointerEvents, ...contentProp
 //#endregion
 //#region src/LinearApolloDisplay/components/CheckResultWarnings.tsx
 const CheckResultWarnings = observer(function CheckResultWarnings({ display }) {
-	const { apolloDragging, apolloRowHeight, lgv, session, showCheckResults } = display;
+	const { apolloDragging, apolloRowHeight, cursor, lgv, overlayCanvas, session, showCheckResults } = display;
 	const { assemblyManager } = session;
 	if (!showCheckResults) return null;
 	return lgv.dynamicBlocks.contentBlocks.map((block) => {
@@ -15263,6 +15285,8 @@ const CheckResultWarnings = observer(function CheckResultWarnings({ display }) {
 				left,
 				size: apolloRowHeight,
 				disablePointerEvents: Boolean(apolloDragging),
+				forwardEventsTo: overlayCanvas,
+				cursor,
 				message: checkResult.message,
 				count: checkResult.count,
 				start: checkResult.start
@@ -15586,6 +15610,8 @@ const LinearApolloSixFrameDisplay = observer(function LinearApolloSixFrameDispla
 							left,
 							size: apolloRowHeight,
 							disablePointerEvents: Boolean(apolloDragging),
+							forwardEventsTo: model.overlayCanvas,
+							cursor,
 							message: checkResult.message,
 							count: checkResult.count,
 							start: checkResult.start

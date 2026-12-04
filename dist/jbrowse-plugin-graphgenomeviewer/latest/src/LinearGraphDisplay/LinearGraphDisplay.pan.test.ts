@@ -138,7 +138,7 @@ test('a wide and a snapped cut the adapter refuses over its node limit fall back
   view.showTrack(
     'walks',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force' },
+    { type: 'LinearGraphDisplay', layout: { mode: 'force' } },
   )
   const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   pane.startRenderingBackend(fakeRenderer())

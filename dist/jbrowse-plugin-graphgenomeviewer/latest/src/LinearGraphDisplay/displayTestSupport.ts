@@ -340,7 +340,7 @@ export function createEnvironment({
         {
           type: 'LinearGraphDisplay',
           displayId: 'graph-LinearGraphDisplay',
-          layoutMode: 'auto',
+          layout: { mode: 'auto' },
         },
       ],
     },
@@ -359,7 +359,7 @@ export function createEnvironment({
         {
           type: 'LinearGraphDisplay',
           displayId: 'walks-LinearGraphDisplay',
-          layoutMode: 'auto',
+          layout: { mode: 'auto' },
         },
       ],
     },
@@ -731,7 +731,7 @@ export async function forceGraph({
   view.showTrack(
     track,
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', ...display },
+    { type: 'LinearGraphDisplay', layout: { mode: 'force' }, ...display },
   )
   const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   pane.startRenderingBackend(fakeRenderer())

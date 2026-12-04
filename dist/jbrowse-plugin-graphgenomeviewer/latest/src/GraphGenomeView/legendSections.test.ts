@@ -1,4 +1,5 @@
 import { COMPRESSED_KEY } from '@jbrowse/bandage-core/bubbleSpreads'
+import { resolvedSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
@@ -13,12 +14,18 @@ import {
 } from './legendSections'
 
 import type { GraphPaneModel } from './model'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { GraphKeyOptions } from '@jbrowse/bandage-core/graphKey'
 import type { Graph } from '@jbrowse/bandage-core/types'
 
-function labels(readsShown: { shown: number; total: number } | undefined) {
+function labels(
+  readsShown: { shown: number; total: number } | undefined,
+  backwards = false,
+) {
   const model = {
     tubeMapKeys: {
+      backwards,
+      haplotypeTube: '#7ad',
       logWidths: false,
       foldBp: undefined,
       forwardReads: true,
@@ -42,6 +49,15 @@ test('a read set drawn whole says nothing of its count', () => {
   expect(labels({ shown: 40, total: 40 }).join()).not.toMatch(/reads shown/)
 })
 
+test('a tube map keys its backwards heads only while a walk runs a node backwards', () => {
+  expect(labels(undefined, true)).toContain(
+    'walk runs backwards along the node',
+  )
+  expect(labels(undefined, false)).not.toContain(
+    'walk runs backwards along the node',
+  )
+})
+
 // a drawing of nodes of more than one thickness, and plain links, and no
 // other mark
 const MARKS = {
@@ -55,9 +71,10 @@ const MARKS = {
 // builds it
 function keyModel(
   graph: Graph,
-  options: Partial<GraphKeyOptions> = {},
+  options: Partial<Omit<GraphKeyOptions, 'spec'>> & { spec?: GraphSpec } = {},
   layout: { compressed?: true } = {},
 ) {
+  const { spec = NODES_BY_DEPTH, ...keyOptions } = options
   return {
     walkLift: undefined,
     bubbleHalos: [],
@@ -66,9 +83,29 @@ function keyModel(
     drawnGraph: graph,
     graphKey: graphKey(graph, layout, {
       marks: MARKS,
-      ...options,
+      spec: resolvedSpecOf(spec, graph),
+      ...keyOptions,
     }),
   } as unknown as GraphPaneModel
+}
+
+const RAMP_SPEC = (domainMin: number, domainMax: number): GraphSpec => ({
+  nodes: {
+    encoding: { color: { field: 'position', scale: { domainMin, domainMax } } },
+  },
+})
+
+const NODES_BY_DEPTH: GraphSpec = {
+  links: { encoding: { strokeWidth: { value: 2 } } },
+  nodes: {
+    encoding: { strokeWidth: { field: 'depth', scale: { type: 'sqrt' } } },
+  },
+}
+
+const LINKS_BY_WALKS: GraphSpec = {
+  links: {
+    encoding: { strokeWidth: { field: 'depth', scale: { type: 'linear' } } },
+  },
 }
 
 const node = (id: string, depth: number) => ({
@@ -103,7 +140,7 @@ test("the ramp key's bp read the same in every locale", () => {
   const model = keyModel(
     { name: 'empty', nodes: [], edges: [] },
     {
-      referenceRamp: { start: 999.5, span: 122_457, midpoints: new Map() },
+      spec: RAMP_SPEC(999.5, 123_456.5),
     },
   )
   const [ramp] = legendSections(model)
@@ -112,7 +149,11 @@ test("the ramp key's bp read the same in every locale", () => {
 })
 
 test("the legend draws bandage-core's key, each section under the plugin's testid", () => {
-  const model = keyModel(DEPTHS, { edgeWidth: 'walks' }, { compressed: true })
+  const model = keyModel(
+    DEPTHS,
+    { spec: { ...NODES_BY_DEPTH, ...LINKS_BY_WALKS } },
+    { compressed: true },
+  )
   expect(rowsOf(model, 'graph-width-legend')!.map(r => r.label)).toEqual([
     'depth 26',
     'depth 1',
@@ -144,7 +185,7 @@ test('a plain link is keyed in a graph with walks, and a graph without walks kee
 })
 
 test('a tip drawn where a line leads outside the loaded region has its key row among the marks, and none drawn has none', () => {
-  const drawn = keyModel(DEPTHS, { marks: { ...MARKS, lineEnds: true } })
+  const drawn = keyModel(DEPTHS, { marks: { ...MARKS, ends: true } })
   expect(drawn.graphKey.map(section => section.id)).toContain('line-ends')
   expect(rowsOf(drawn, 'graph-line-end-legend')).toMatchObject([
     { swatch: { kind: 'lineEnd' } },
@@ -160,7 +201,7 @@ test('colour keys are square chips, unlike the thickness bars', () => {
   const model = keyModel(
     { name: 'off', nodes: [node('x', 1)], edges: [] },
     {
-      referenceRamp: { start: 0, span: 1000, midpoints: new Map() },
+      spec: RAMP_SPEC(0, 1000),
       marks: { ...MARKS, offReference: true },
     },
   )
@@ -174,7 +215,10 @@ const NO_LINK = { marks: { ...MARKS, plainLink: false } }
 
 test('a key of several groups heads each once, a key of one stays bare', () => {
   const both = legendSections(
-    keyModel(DEPTHS, { edgeWidth: 'walks', ...NO_LINK }),
+    keyModel(DEPTHS, {
+      spec: { ...NODES_BY_DEPTH, ...LINKS_BY_WALKS },
+      ...NO_LINK,
+    }),
   )
   expect(both.map(s => s.heading)).toEqual(['Node thickness', 'Link thickness'])
   const one = legendSections(keyModel(DEPTHS, NO_LINK))
@@ -183,7 +227,17 @@ test('a key of several groups heads each once, a key of one stays bare', () => {
 
 test("nodes and links by walks are one thickness, under core's heading", () => {
   const sections = legendSections(
-    keyModel(DEPTHS, { nodeWidth: 'walks', edgeWidth: 'walks', ...NO_LINK }),
+    keyModel(DEPTHS, {
+      spec: {
+        ...LINKS_BY_WALKS,
+        nodes: {
+          encoding: {
+            strokeWidth: { field: 'depth', scale: { type: 'linear' } },
+          },
+        },
+      },
+      ...NO_LINK,
+    }),
   )
   expect(sections.map(s => [s.testid, s.heading])).toEqual([
     ['graph-width-legend', undefined],
@@ -200,7 +254,7 @@ test('every row of a key shares one pitch, roomy enough for its tallest', () => 
 })
 
 test("a lifted lane's heads are keyed with a swatch of the lane and its head", () => {
-  const lift = walkLift(DEPTHS, [{ walk: 'w0' }])
+  const lift = walkLift(DEPTHS, { walks: [{ name: 'w0' }] })
   for (const haloed of [false, true]) {
     const rows = rowsOf(
       keyModel(DEPTHS, {
@@ -316,13 +370,13 @@ test('a strip of one lifted walk names no haplotype, which a thread of several s
 // rainbow as "reference"
 test('a strip in the reference ramp keys no row of its own, its grey still keyed', () => {
   const rows = stripLegend({
-    referenceRamp: { start: 0, span: 100, midpoints: new Map() },
+    referenceRampDomain: { start: 0, end: 100 },
     referenceStripBlocks: [{ colors: ['red'] }],
   })
   expect(rows?.map(r => r.label)).toEqual(['reference outside the open bubble'])
   expect(
     stripLegend({
-      referenceRamp: { start: 0, span: 100, midpoints: new Map() },
+      referenceRampDomain: { start: 0, end: 100 },
       referenceStripFaded: false,
     }),
   ).toBeUndefined()
@@ -330,7 +384,7 @@ test('a strip in the reference ramp keys no row of its own, its grey still keyed
 
 test('a strip with no walk lifted keys its grey as outside the open bubble', () => {
   const rows = stripLegend({
-    effectiveColorScheme: 'depth',
+    referenceRampDomain: undefined,
     referenceStripBlocks: [{ colors: ['red'] }],
   })
   expect(rows?.map(r => r.label)).toEqual([

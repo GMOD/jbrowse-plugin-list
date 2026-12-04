@@ -1,15 +1,17 @@
+import { UNIFORM_COLOR } from '@jbrowse/bandage-core/grammar/scale'
 import { LAYOUT_ENGINE_VALUES } from '@jbrowse/bandage-core/layoutEngines'
 import { LAYOUT_MODE_VALUES } from '@jbrowse/bandage-core/layoutModes'
 import { PLAIN_SITE, STEPPED_SITE } from '@jbrowse/bandage-core/siteEncoding'
 import {
+  getConf,
   getSlotDefinition,
-  readConfObject,
+  setConf,
   slotChoices,
 } from '@jbrowse/core/configuration'
 
 import { configSchemaFactory } from './configSchema'
 import { HOVER_HIGHLIGHT_VALUES } from '../GraphGenomeView/hoverHighlight'
-import { BANDS, SITES } from '../sitesDrawn'
+import { BANDS, SITE_OPENINGS } from '../sitesDrawn'
 import {
   SETTLE_MS,
   WIDTH_PX,
@@ -37,7 +39,11 @@ test.each([
     const { view } = createEnvironment()
     view.zoomTo(60_000 / WIDTH_PX)
     view.scrollTo(1_000_000 / view.bpPerPx)
-    view.showTrack('graph', {}, { type: 'LinearGraphDisplay', layoutMode })
+    view.showTrack(
+      'graph',
+      {},
+      { type: 'LinearGraphDisplay', layout: { mode: layoutMode } },
+    )
     const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
     display.startRenderingBackend(fakeRenderer())
     await wait(SETTLE_MS)
@@ -54,48 +60,55 @@ test('a launch that states one choice takes the rest from the config', async () 
     {},
     {
       type: 'LinearGraphDisplay',
-      encoding: { color: { value: 'uniform' } },
+      nodes: { encoding: { color: { value: UNIFORM_COLOR } } },
     },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(1)
-  expect(display.chosenColorScheme).toBe('uniform')
+  expect(display.chosenNodeColor).toBe('uniform')
   expect(display.chosenLayoutMode).toBe('auto')
   expect(display.hostPlacesX).toBe(true)
 })
 
-// Config, not the display instance, so a share link, Edit plot and Reset
-// track settings all see the choice. Every setter, so a setting wired into
-// the view's props alone fails here.
-test('a track config naming a layout mode, engine or hover this build lacks opens on the defaults, and the config editor still offers every choice', () => {
+test.each([
+  [{ layout: { mode: 'sideways' } }, '/layout/mode', 'sideways'],
+  [{ layout: { engine: 'neato' } }, '/layout/engine', 'neato'],
+  [{ hover: 'glow' }, '/hover', 'glow'],
+])(
+  'a track config naming a value this build lacks, %j, is refused naming it',
+  (stated, path, value) => {
+    expect(() =>
+      configSchemaFactory().create({
+        type: 'LinearGraphDisplay',
+        displayId: 'from-another-build',
+        ...stated,
+      }),
+    ).toThrow(`at path "${path}" value \`"${value}"\``)
+  },
+)
+
+test('the config editor still offers every layout mode, engine and hover this build has', () => {
   const config = configSchemaFactory().create({
     type: 'LinearGraphDisplay',
-    displayId: 'from-another-build',
-    layoutMode: 'sideways',
-    layoutEngine: 'neato',
-    hover: 'glow',
+    displayId: 'offers',
   })
-  const slots = ['layoutMode', 'layoutEngine', 'hover'] as const
-  expect(slots.map(slot => readConfObject(config, slot))).toEqual([
-    'force',
-    'fmmm',
-    'nodes',
-  ])
-  expect(
-    slots.map(slot => slotChoices(getSlotDefinition(config, slot))),
-  ).toEqual([LAYOUT_MODE_VALUES, LAYOUT_ENGINE_VALUES, HOVER_HIGHLIGHT_VALUES])
+  expect([
+    slotChoices(getSlotDefinition(config.layout, 'mode')),
+    slotChoices(getSlotDefinition(config.layout, 'engine')),
+    slotChoices(getSlotDefinition(config, 'hover')),
+  ]).toEqual([LAYOUT_MODE_VALUES, LAYOUT_ENGINE_VALUES, HOVER_HIGHLIGHT_VALUES])
 })
 
 test('each grammar setter writes the track config, highlighted walks too, and the pane reads it back', async () => {
   const { display } = await shownGraph()
   display.setLayoutMode('ordered')
   display.setLayoutEngine('fmmm')
-  display.setColorScheme('depth')
+  display.setNodeColor('depth')
   display.setNodeWidth('uniform')
   display.setLinkWidth('walks')
-  display.setLayer('bubbles', true)
+  display.setShown(['bubbles'], true)
   display.setFacet('walk')
   display.setWalkRowSamples(['HG1'])
   display.setWalkRowOrder('shared')
@@ -104,38 +117,38 @@ test('each grammar setter writes the track config, highlighted walks too, and th
   display.liftWalks(['HG1#1', 'HG2#1'])
   display.setWalkColor('HG2#1', { scheme: 'red' })
   display.toggleWalk('HG1#1')
-  const slots = [
-    'layoutMode',
-    'layoutEngine',
-    'encoding',
-    'size',
-    'layers',
-    'rows',
-  ] as const
-  expect(
-    Object.fromEntries(
-      [...slots, 'hover' as const, 'links' as const, 'walks' as const].map(
-        s => [s, readConfObject(display.configuration, s)],
-      ),
-    ),
-  ).toEqual({
-    layoutMode: 'ordered',
-    layoutEngine: 'fmmm',
-    encoding: { color: { field: 'depth' } },
-    size: { value: 6, links: 'walks' },
-    layers: { bubbles: true },
-    rows: { kept: ['HG1'], order: 'shared' },
-    hover: 'off',
-    links: 'between',
-    walks: [{ walk: 'HG2#1', color: { scheme: 'red' } }],
-  })
-  expect(readConfObject(display.configuration, ['facet', 'field'])).toBe('walk')
+  expect([
+    getConf(display, ['layout', 'mode']),
+    getConf(display, ['layout', 'engine']),
+    getConf(display, ['nodes', 'encoding', 'color', 'field']),
+    getConf(display, ['nodes', 'encoding', 'strokeWidth', 'value']),
+    getConf(display, ['links', 'encoding', 'strokeWidth', 'field']),
+    getConf(display, ['bubbles', 'show']),
+    getConf(display, ['rows', 'kept']),
+    getConf(display, ['rows', 'sort']),
+    getConf(display, 'hover'),
+    getConf(display, ['data', 'links']),
+    getConf(display, 'walks'),
+  ]).toEqual([
+    'ordered',
+    'fmmm',
+    'depth',
+    6,
+    'depth',
+    true,
+    ['HG1'],
+    'shared',
+    'off',
+    'between',
+    [{ name: 'HG2#1', encoding: { color: { scale: { scheme: 'red' } } } }],
+  ])
+  expect(getConf(display, ['facet', 'field'])).toBe('walk')
   expect([
     display.chosenLayoutMode,
     display.chosenLayoutEngine,
-    display.chosenColorScheme,
-    display.nodeWidth,
-    display.linkWidth,
+    display.chosenNodeColor,
+    display.chosenNodeWidth,
+    display.chosenLinkWidth,
     display.showBubbles,
     display.facetSetting.field,
     display.walkRowSamples,
@@ -165,7 +178,7 @@ test('a layout written to the config is drawn, and the menu recuts once', async 
   await display.switchLayout('walkrows')
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(before + 1)
-  display.configuration.setSlot('layoutMode', 'auto')
+  setConf(display, ['layout', 'mode'], 'auto')
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(before + 2)
   expect(display.hostPlacesX).toBe(true)
@@ -174,13 +187,13 @@ test('a layout written to the config is drawn, and the menu recuts once', async 
 test('the graph view a track opens takes its hover too', async () => {
   const { display } = await shownGraph()
   display.setHover('everything')
-  expect(display.graphViewSpec?.hover).toBe('everything')
+  expect(display.graphViewSpec?.spec.hover).toBe('everything')
 })
 
 test('the graph view a track opens highlights the walks the track does', async () => {
   const { display } = await shownGraph()
   display.liftWalks(['HG1#1'])
-  expect(display.graphViewSpec?.walks).toEqual([{ walk: 'HG1#1' }])
+  expect(display.graphViewSpec?.spec.walks).toEqual([{ name: 'HG1#1' }])
 })
 
 test('closing a drawn track reads nothing of the dead display', async () => {
@@ -213,13 +226,13 @@ test('a config that picks stress opens with it, and the graph view it launches k
   view.showTrack(
     'graph-bare',
     {},
-    { type: 'LinearGraphDisplay', layoutEngine: 'stress' },
+    { type: 'LinearGraphDisplay', layout: { engine: 'stress' } },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
   expect(display.chosenLayoutEngine).toBe('stress')
-  expect(display.graphViewSpec).toMatchObject({ layoutEngine: 'stress' })
+  expect(display.graphViewSpec?.spec.layout?.engine).toBe('stress')
 })
 
 test("a track naming its reference by an alias of the view's assembly cuts the window", async () => {
@@ -304,7 +317,7 @@ test("a walk-indexed track's cut and the graph view it opens carry the default s
   expect(
     (cut?.[2] as { opts?: { haplotypes?: string[] } }).opts?.haplotypes,
   ).toEqual(['HG1', 'HG2#1'])
-  expect(display.graphViewSpec?.subgraphHaplotypes).toEqual(['HG1', 'HG2#1'])
+  expect(display.graphViewSpec?.spec.data?.haplotypes).toEqual(['HG1', 'HG2#1'])
 })
 
 test('a walk-indexed track told nothing cuts for the links its haplotypes walk, and Links drawn offers both', async () => {
@@ -325,22 +338,22 @@ test('picking the links any haplotype takes cuts the window again for them, and 
   await wait(SETTLE_MS)
   expect(linksAsked(rpcCall)).toEqual(['walked', 'between'])
   expect(display.graph).not.toBe(drawn)
-  expect(readConfObject(display.configuration, 'links')).toBe('between')
+  expect(getConf(display, ['data', 'links'])).toBe('between')
   expect(linksMenu(display)?.rows.map(item => item.checked)).toEqual([
     false,
     true,
   ])
-  expect(display.graphViewSpec?.links).toBe('between')
+  expect(display.graphViewSpec?.spec.data?.links).toBe('between')
 })
 
 test("links written by the config editor cuts again, and going back shows the cut kept for the walked links, never the other's", async () => {
   const { display, rpcCall } = await shownWalkIndexed()
   const walked = display.graph
-  display.configuration.setSlot('links', 'between')
+  setConf(display, ['data', 'links'], 'between')
   await wait(SETTLE_MS)
   expect(linksAsked(rpcCall)).toEqual(['walked', 'between'])
   expect(display.graph).not.toBe(walked)
-  display.configuration.setSlot('links', 'walked')
+  setConf(display, ['data', 'links'], 'walked')
   await wait(SETTLE_MS)
   expect(display.graph).toBe(walked)
   expect(linksAsked(rpcCall)).toEqual(['walked', 'between'])
@@ -381,48 +394,47 @@ test.each([
   },
 )
 
-test('a track stating no band draws the plain one, first in the menu; it states its band in encoding.site and carries it in the cut key, so a change of band folds the cut again, and not its length ticks, which fold nothing; the menu names a collapsed site one band', () => {
-  const { display } = walkIndexedDisplay()
-  display.setLayoutMode('ordered')
-  expect(display.grammar.encoding?.site).toBeUndefined()
+test('a track stating no band draws the plain one, first in the menu; it states its band in sites.encoding and carries it in the cut key, so a change of band folds the cut again, and not its length ticks, which fold nothing; the menu names a collapsed site one band', async () => {
+  const { display } = await shownWalks(60_000, undefined, { paths: true })
+  display.setNodeWidth('walks')
+  expect(display.hostSpec.sites?.encoding).toBeUndefined()
   expect(display.cutOptions.site).toEqual(PLAIN_SITE)
-  expect(display.chosenBand).toBe('plain')
-  expect(BANDS[0]?.value).toBe('plain')
-  display.setBand('stepped')
+  expect(display.chosenSiteWidth).toBe('haplotypes')
+  expect(BANDS[0]?.value).toBe('haplotypes')
+  display.setSiteWidth('reaching')
   expect(display.cutOptions.site).toEqual(STEPPED_SITE)
-  expect(display.chosenBand).toBe('stepped')
-  display.setBand('plain')
+  expect(display.chosenSiteWidth).toBe('reaching')
+  display.setSiteWidth('haplotypes')
   expect(display.cutOptions.site).toEqual(PLAIN_SITE)
-  expect(display.chosenBand).toBe('plain')
-  expect(display.grammar.encoding?.site).toEqual(PLAIN_SITE)
-  expect(SITES.find(option => option.value === 'collapsed')?.label).toBe(
+  expect(display.chosenSiteWidth).toBe('haplotypes')
+  expect(display.hostSpec.sites?.encoding).toEqual(PLAIN_SITE)
+  expect(SITE_OPENINGS.find(option => !option.value)?.label).toBe(
     'collapsed: one band per site',
   )
   const cut = display.cutOptions
-  expect(display.chosenSite.ticks).toBeUndefined()
+  expect(display.siteTicks).toBe(false)
   display.setLengthTicks(true)
-  expect(display.grammar.encoding?.site).toEqual({
-    ...PLAIN_SITE,
-    ticks: { field: 'lengths' },
+  expect(display.siteTicks).toBe(true)
+  expect(display.hostSpec.sites).toEqual({
+    encoding: PLAIN_SITE,
+    ticks: { show: true },
   })
   expect(display.cutOptions).toEqual(cut)
-  display.setBand('stepped')
-  expect(display.chosenSite).toEqual({
-    ...STEPPED_SITE,
-    ticks: { field: 'lengths' },
-  })
+  display.setSiteWidth('reaching')
+  expect(display.chosenSite).toEqual(STEPPED_SITE)
+  expect(display.siteTicks).toBe(true)
 })
 
-test('the band menu shows the band drawn: plain where node width does not count haplotypes, though stepped is stated', () => {
-  const { display } = walkIndexedDisplay()
-  display.setLayoutMode('ordered')
-  display.setBand('stepped')
-  expect(display.chosenBand).toBe('stepped')
+test('the band menu shows the band drawn: plain where node width does not count haplotypes, though stepped is stated', async () => {
+  const { display } = await shownWalks(60_000, undefined, { paths: true })
+  display.setNodeWidth('walks')
+  display.setSiteWidth('reaching')
+  expect(display.chosenSiteWidth).toBe('reaching')
   display.setNodeWidth('uniform')
   expect(display.cutOptions.site).toEqual(STEPPED_SITE)
-  expect(display.chosenBand).toBe('plain')
+  expect(display.chosenSiteWidth).toBe('haplotypes')
   display.setNodeWidth('walks')
-  expect(display.chosenBand).toBe('stepped')
+  expect(display.chosenSiteWidth).toBe('reaching')
 })
 
 test('a track with no walk file offers no Links drawn', async () => {

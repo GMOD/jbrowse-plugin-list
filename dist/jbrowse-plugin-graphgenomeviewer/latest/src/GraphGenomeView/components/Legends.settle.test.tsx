@@ -96,7 +96,7 @@ afterEach(() => {
 test('the key says what it draws and is measured as that, and the labels are placed once it is', async () => {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)

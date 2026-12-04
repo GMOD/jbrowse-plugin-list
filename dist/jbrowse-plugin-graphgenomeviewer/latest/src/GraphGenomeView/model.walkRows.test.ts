@@ -13,7 +13,12 @@ import { autorun } from 'mobx'
 
 import { facetKeyRows, legendSections } from './legendSections'
 import { mockReadFile, mockRpcCall, mockSession } from './modelTestMocks'
-import { MOCK_LAYOUT, fakeRenderer, rpcRespond } from './modelTestSupport'
+import {
+  MOCK_LAYOUT,
+  fakeRenderer,
+  restoredView,
+  rpcRespond,
+} from './modelTestSupport'
 import { walkRowGeneKey } from './pane/fitViews'
 import { measureReadout } from './readoutMeasure'
 import { PANEL_REFERENCE_TUBE, PANEL_TUBES } from './tubeMapPanels'
@@ -26,6 +31,7 @@ import {
 
 import type { MenuItem } from './modelTestSupport'
 import type { El } from '@jbrowse/bandage-core/el'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('./modelTestMocks')).coreUtilMock(),
@@ -61,9 +67,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'ordered',
-      layers: { walkStrip: true },
-      referencePath: 'GRCh38',
+      spec: {
+        layout: { mode: 'ordered' },
+        rows: { show: true },
+        data: { reference: 'GRCh38' },
+      },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -91,11 +99,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     expect(model.sharedBlocks).toBeUndefined()
-    model.setLayer('walkBlocks', true)
+    model.setShown(['rows', 'blocks'], true)
     const rows = [model.walkRowBars!.reference, ...model.walkRowBars!.rows]
     const lettered = model.sharedBlocks!.map(b => ({
       label: rows[b.row]!.label,
@@ -113,7 +121,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWalkRowSamples(['A', 'B'])
@@ -134,11 +142,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     expect(model.walkRowRibbons).toBeUndefined()
-    model.setLayer('walkRibbons', true)
+    model.setShown(['rows', 'ribbons'], true)
     const ribbons = model.walkRowRibbons!
     expect(ribbons.length).toBeGreaterThan(0)
     // every row passes nodes 1 and 3, so each pair of neighbours shares a
@@ -155,9 +163,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'ordered',
-      layers: { walkStrip: true },
-      referencePath: 'GRCh38',
+      spec: {
+        layout: { mode: 'ordered' },
+        rows: { show: true },
+        data: { reference: 'GRCh38' },
+      },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -198,9 +208,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'ordered',
-      layers: { walkStrip: true },
-      referencePath: 'GRCh38',
+      spec: {
+        layout: { mode: 'ordered' },
+        rows: { show: true },
+        data: { reference: 'GRCh38' },
+      },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -217,7 +229,7 @@ describe('walk rows', () => {
       item => item.label === 'Haplotypes of the lifted walks',
     )!
     follow.onClick!()
-    expect(model.grammar.rows).toEqual({ kept: 'lifted' })
+    expect(model.statedSpec.rows).toEqual({ show: true, kept: ['lifted'] })
     expect(model.walkStripRows!.rows.map(r => r.label)).toEqual(['A#1'])
     model.toggleWalk('B#1#ctg')
     expect(model.walkStripRows!.rows.map(r => r.label)).toEqual(['A#1', 'B#1'])
@@ -228,7 +240,11 @@ describe('walk rows', () => {
     ).toBe(true)
     expect(samples()![0]!.checked).toBe(false)
     model.setWalkRowOrder('shared')
-    expect(model.grammar.rows).toEqual({ kept: 'lifted', order: 'shared' })
+    expect(model.statedSpec.rows).toEqual({
+      show: true,
+      kept: ['lifted'],
+      sort: 'shared',
+    })
     samples()![0]!.onClick!()
     expect(model.walkStripRows!.rows).toHaveLength(3)
     model.setWalkRowSamples(['A#2', 'B'])
@@ -239,7 +255,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const shade = () =>
@@ -269,7 +285,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(
       [
@@ -299,8 +315,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
-      layers: { walkStrip: true },
+      spec: { layout: { mode: 'walkrows' }, rows: { show: true } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     expect(model.walkStripShown).toBe(false)
@@ -310,7 +325,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     expect(model.drawsNodes).toBe(false)
@@ -334,10 +349,10 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
-    expect(model.layerSet.has('lengths')).toBe(true)
+    expect(model.showLengths).toBe(true)
     expect(model.labelsNodeSizes).toBe(false)
     await model.switchLayout('force')
     expect(model.labelsNodeSizes).toBe(true)
@@ -355,7 +370,7 @@ describe('walk rows', () => {
     ].join('\n')
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(cohort, 'cohort')
     model.setWidth(800)
@@ -387,7 +402,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -408,7 +423,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -425,7 +440,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'force',
+      spec: { layout: { mode: 'force' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const layoutItems = () =>
@@ -440,7 +455,7 @@ describe('walk rows', () => {
     ])
     expect(layoutItems().map(item => item.checked)).toEqual([true, false])
     layoutItems()[1]!.onClick()
-    expect(model.layoutEngine).toBe('stress')
+    expect(model.chosenLayoutEngine).toBe('stress')
     expect(layoutItems().map(item => item.checked)).toEqual([false, true])
   })
 
@@ -448,7 +463,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const samples = () =>
@@ -474,8 +489,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
-      rows: { kept: ['A', 'B'] },
+      spec: { layout: { mode: 'walkrows' }, rows: { kept: ['A', 'B'] } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const labels = model.walkRowBars!.rows.map(r => r.label)
@@ -495,7 +509,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWalkLayers([
@@ -504,7 +518,7 @@ describe('walk rows', () => {
     ])
     model.liftAmongChoices(['A#1#ctg'])
     expect(model.walkLayers).toEqual([
-      { walk: 'A#1#ctg' },
+      { walk: 'A#1#ctg', color: {} },
       { walk: 'elsewhere#1', color: { scheme: 'green' } },
     ])
   })
@@ -513,7 +527,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['B#1#ctg', 'GRCh38#0#chr1'])
@@ -547,7 +561,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.startRenderingBackend(fakeRenderer())
@@ -559,7 +573,7 @@ describe('walk rows', () => {
       )
     expect(keysOff()).toBe(false)
     // B takes node 2, which GRCh38 skips
-    model.setWalkColor('B#1#ctg', { field: 'reference' })
+    model.setWalkColor('B#1#ctg', { field: 'position' })
     expect(keysOff()).toBe(true)
   })
 
@@ -569,7 +583,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['B#1#ctg', 'A#1#ctg'])
@@ -586,7 +600,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.startRenderingBackend(fakeRenderer())
@@ -595,12 +609,10 @@ describe('walk rows', () => {
     model.zoom(2, 10, 10)
     expect(model.viewportOwner).toBe('user')
 
-    model.writeGrammar({
-      facet: {
-        ...model.facetSetting,
-        columns: model.facetGrid!.columns === 1 ? 2 : 1,
-      },
-    })
+    model.writeSpec(
+      ['facet', 'columns'],
+      model.facetGrid!.columns === 1 ? 2 : 1,
+    )
     expect(model.scale).toBeCloseTo(model.fittedTransform!.scale, 10)
   })
 
@@ -608,7 +620,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['GRCh38#0#chr1'])
@@ -625,7 +637,7 @@ describe('walk rows', () => {
     ])
     // a row layout's x is bp, so its panels stack full width
     expect(model.facetGrid!.columns).toBe(1)
-    model.writeGrammar({ facet: { ...model.facetSetting, columns: 2 } })
+    model.writeSpec(['facet', 'columns'], 2)
     expect(model.facetGrid!.columns).toBe(2)
     model.setFacet('')
     expect(model.facetPanels).toBeUndefined()
@@ -635,7 +647,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.startRenderingBackend(fakeRenderer())
@@ -658,7 +670,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.startRenderingBackend(fakeRenderer())
@@ -677,8 +689,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
-      facet: 'sample',
+      spec: { layout: { mode: 'auto' }, facet: { field: 'sample' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['GRCh38#0#chr1', 'A#1#ctg', 'A#2#ctg', 'B#1#ctg'])
@@ -695,8 +706,10 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
-      facet: { field: 'sample', sort: ['B'], columns: 3 },
+      spec: {
+        layout: { mode: 'auto' },
+        facet: { field: 'sample', sort: ['B'], columns: 3 },
+      },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['GRCh38#0#chr1', 'A#1#ctg', 'A#2#ctg', 'B#1#ctg'])
@@ -708,13 +721,11 @@ describe('walk rows', () => {
     })
     model.setFacet('walk')
     expect(model.facetSpec).toEqual({ field: 'walk', sort: [], columns: 3 })
-    model.writeGrammar({ facet: { ...model.facetSetting, columns: undefined } })
+    model.writeSpec(['facet', 'columns'], undefined)
     expect(model.facetSpec).toBe('walk')
     expect(
-      stateModelFactory().create({
-        type: 'GraphGenomeView',
-        facet: 'none',
-      }).facetSetting.field,
+      stateModelFactory().create({ type: 'GraphGenomeView' }).facetSetting
+        .field,
     ).toBe('')
   })
 
@@ -722,7 +733,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['B#1#ctg'])
@@ -738,9 +749,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
-      walks: [{ walk: 'GRCh38#0#chr1' }, { walk: 'B#1#ctg' }],
-      facet: 'walk',
+      spec: {
+        layout: { mode: 'tubemap' },
+        walks: [{ name: 'GRCh38#0#chr1' }, { name: 'B#1#ctg' }],
+        facet: { field: 'walk' },
+      },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     expect(model.walkLift).toBeUndefined()
@@ -753,8 +766,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
-      tubeMapRoutes: 'bundled',
+      spec: { layout: { mode: 'tubemap' }, tubes: { stat: 'route' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const paths = model.drawnGraph!.paths!
@@ -764,7 +776,7 @@ describe('walk rows', () => {
     model.setHoveredTube({ track: 1 })
     expect(model.hoveredTubeText?.label).toBe('2 haplotypes')
 
-    model.setTubeMapRoutes('grouped')
+    model.setTubeRoutes({ sort: 'route' })
     await model.recomputeLayout()
     expect(model.drawnGraph!.paths!.map(p => p.name)).toEqual([
       'GRCh38#0#chr1',
@@ -778,7 +790,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
+      spec: { layout: { mode: 'tubemap' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setWidth(800)
@@ -837,9 +849,11 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
-      facet: 'sample',
-      tubeMapFold: 1000,
+      spec: {
+        layout: { mode: 'tubemap' },
+        facet: { field: 'sample' },
+        transform: [{ type: 'fold', threshold: 1000 }],
+      },
     })
     await model.loadGFA(
       [
@@ -866,8 +880,8 @@ describe('walk rows', () => {
     model.setWidth(800)
     const views = model.tubeMapPanelViews!
     expect(views.map(v => v.label)).toEqual(['B', 'A'])
-    const coarse = model.layoutResult!.tubeMap!.coarse!
-    const middle = coarse.coarseOf.get('b1+')!
+    const coarse = model.layoutResult!.tubeMap!.fold!
+    const middle = coarse.foldedInto.get('b1+')!
     expect(coarse.members.get(middle)).toEqual(
       expect.arrayContaining(['r1+', 'a1+', 'b1+']),
     )
@@ -884,8 +898,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
-      facet: 'sample',
+      spec: { layout: { mode: 'tubemap' }, facet: { field: 'sample' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const drawn: unknown[] = []
@@ -907,12 +920,12 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.liftWalks(['B#1#ctg'])
-    expect(model.walkRamp).toBeUndefined()
-    model.setWalkColor('B#1#ctg', { field: 'reference' })
+    expect(model.walkLift!.referenceDomain).toBeUndefined()
+    model.setWalkColor('B#1#ctg', { field: 'position' })
     expect(model.walkLift!.referenceDomain).toBeDefined()
   })
 
@@ -920,24 +933,22 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
-    model.setColorScheme('reference-position')
+    model.setNodeColor('position')
     model.liftWalks(['B#1#ctg'])
-    model.setWalkColor('B#1#ctg', { field: 'reference' })
-    const stop = autorun(() => [model.walkRamp, model.referenceRamp])
-    expect(model.referenceRamp).toBeDefined()
-    expect(model.walkRamp).toBe(model.referenceRamp)
+    model.setWalkColor('B#1#ctg', { field: 'position' })
+    const stop = autorun(() => [model.walkLift, model.referenceRampDomain])
+    expect(model.referenceRampDomain).toBeDefined()
+    expect(model.walkLift!.referenceDomain).toEqual(model.referenceRampDomain)
     stop()
   })
 
-  test('a session naming the one walk the old field lifted opens with none', () => {
-    const model = stateModelFactory().create({
-      type: 'GraphGenomeView',
-      highlightedPath: 'A#1#ctg',
-    } as never)
-    expect(model.walkLayers).toEqual([])
+  test('a session naming a key the view lacks is refused naming it', () => {
+    expect(() => restoredView({ highlightedPath: 'A#1#ctg' })).toThrow(
+      'highlightedPath',
+    )
   })
 
   // walk rows draw no nodes to lift a walk over, and the colour lock would
@@ -946,7 +957,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
+      spec: { layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     const lock = model.colorSchemeLock
@@ -959,7 +970,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     model.setFacet('walk')
@@ -982,7 +993,7 @@ describe('walk rows', () => {
     rpcRespond()
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'auto',
+      spec: { layout: { mode: 'auto' } },
     })
     await model.loadGFA(WALKS_GFA, 'walks')
     vi.useFakeTimers()
@@ -1044,6 +1055,7 @@ describe('walk rows grouped by a sample column', () => {
     'D#1\tCEU\tEUR',
     '',
   ].join('\n')
+  const SAMPLES = { samples: { url: 'https://example.com/samples.tsv' } }
   const SAMPLES_TRACK = {
     trackId: 'gbz-track',
     adapter: {
@@ -1062,14 +1074,13 @@ describe('walk rows grouped by a sample column', () => {
     mockSession.tracks = [SAMPLES_TRACK]
   })
 
-  async function groupedModel(snapshot: Record<string, unknown> = {}) {
+  async function groupedModel(spec: GraphSpec = {}) {
     rpcRespond()
     mockReadFile.mockResolvedValue(TSV)
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
       loadedTrackId: 'gbz-track',
-      ...snapshot,
+      spec: { ...spec, data: SAMPLES, layout: { mode: 'walkrows' } },
     })
     await model.loadGFA(GFA, 'walks')
     await model.loadWalkRowSampleTable()
@@ -1093,9 +1104,12 @@ describe('walk rows grouped by a sample column', () => {
     mockReadFile.mockRejectedValue(new Error('404'))
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
       loadedTrackId: 'gbz-track',
-      facet: 'superpopulation',
+      spec: {
+        layout: { mode: 'walkrows' },
+        data: SAMPLES,
+        facet: { field: 'superpopulation' },
+      },
     })
     await model.loadGFA(GFA, 'walks')
     await model.loadWalkRowSampleTable()
@@ -1115,8 +1129,8 @@ describe('walk rows grouped by a sample column', () => {
     mockReadFile.mockRejectedValue(new Error('network'))
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
       loadedTrackId: 'gbz-track',
+      spec: { layout: { mode: 'walkrows' } },
     })
     model.startRenderingBackend(fakeRenderer())
     await model.loadGFA(GFA, 'walks')
@@ -1230,7 +1244,7 @@ describe('walk rows grouped by a sample column', () => {
   })
 
   test('a ribbon stays inside its section rather than crossing a header', async () => {
-    const model = await groupedModel({ layers: { walkRibbons: true } })
+    const model = await groupedModel({ rows: { ribbons: { show: true } } })
     const flat = model.walkRowRibbons!.length
     model.setWalkRowGroupBy({ field: 'superpopulation' })
     const sections = model.walkRowGroups!.sections
@@ -1265,9 +1279,12 @@ describe('walk rows grouped by a sample column', () => {
     )
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'walkrows',
       loadedTrackId: 'gbz-track',
-      facet: 'superpopulation',
+      spec: {
+        layout: { mode: 'walkrows' },
+        data: SAMPLES,
+        facet: { field: 'superpopulation' },
+      },
     })
     await model.loadGFA(cohort, 'cohort')
     await model.loadWalkRowSampleTable()
@@ -1281,36 +1298,37 @@ describe('walk rows grouped by a sample column', () => {
     expect(model.canvasHeight).toBeLessThanOrEqual(model.paneCeiling)
   })
 
-  test('the setting persists as written and reads leniently', async () => {
-    const bare = await groupedModel({ facet: 'superpopulation' })
+  test('the setting persists as written and refuses what the grammar does not read', async () => {
+    const bare = await groupedModel({ facet: { field: 'superpopulation' } })
     expect(bare.walkRowGroupBy).toEqual({ field: 'superpopulation' })
-    expect(getSnapshot(bare).facet).toBe('superpopulation')
+    expect(getSnapshot(bare).spec.facet).toEqual({ field: 'superpopulation' })
     const ordered = await groupedModel({
-      facet: { field: 'superpopulation', sort: ['EUR', 7] },
+      facet: { field: 'superpopulation', sort: ['EUR'] },
     })
     expect(ordered.walkRowGroups!.sections.map(s => s.key)).toEqual([
       'EUR',
       'AFR',
       '',
     ])
-    const junk = await groupedModel({ facet: 42 })
-    expect(junk.walkRowGroupBy).toBeUndefined()
+    await expect(
+      groupedModel(JSON.parse('{"facet":{"field":42}}')),
+    ).rejects.toThrow(/does not read/)
     // a column the table lacks leaves the rows ungrouped
-    const stale = await groupedModel({ facet: 'tissue' })
+    const stale = await groupedModel({ facet: { field: 'tissue' } })
     expect(stale.walkRowGroups).toBeUndefined()
     expect(stale.walkRowPlacement!.headers).toEqual([])
   })
 
   // One facet holds either, so clearing one leaves the other
   test('panels off keeps a grouping, and grouping off keeps panels', async () => {
-    const grouped = await groupedModel({ facet: 'superpopulation' })
+    const grouped = await groupedModel({ facet: { field: 'superpopulation' } })
     grouped.setFacet('')
     expect(grouped.walkRowGroupBy).toEqual({ field: 'superpopulation' })
-    const panelled = await groupedModel({ facet: 'walk' })
+    const panelled = await groupedModel({ facet: { field: 'walk' } })
     panelled.setWalkRowGroupBy(undefined)
     expect(panelled.facetSetting.field).toBe('walk')
     panelled.setFacet('')
-    expect(panelled.facet).toEqual({})
+    expect(panelled.statedSpec.facet).toBeUndefined()
   })
 
   test('Group by... lists None and each column, and the SVG export waits for None', async () => {
@@ -1336,7 +1354,9 @@ describe('walk rows grouped by a sample column', () => {
   })
 
   test('a tube colour column keys nothing outside a tube map', async () => {
-    const model = await groupedModel({ tubeMapColorBy: 'superpopulation' })
+    const model = await groupedModel({
+      tubes: { encoding: { color: { field: 'superpopulation' } } },
+    })
     expect(model.tubeMapColoring?.field).toBe('superpopulation')
     expect(model.tubeMapKeys.values).toBeUndefined()
   })

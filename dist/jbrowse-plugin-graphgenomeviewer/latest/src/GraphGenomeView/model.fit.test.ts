@@ -5,7 +5,7 @@ import { ROW_HEIGHT_PX } from '@jbrowse/bandage-core/layout/rowSpacing'
 import { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'
 import { buildGeometry } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { recordingCanvas } from '@jbrowse/bandage-core/renderer/recordingCanvas'
-import { applyPatch, types } from '@jbrowse/mobx-state-tree'
+import { types } from '@jbrowse/mobx-state-tree'
 import { autorun } from 'mobx'
 
 import { legendSections } from './legendSections'
@@ -26,7 +26,7 @@ import {
 import { forceLayouts } from './pane/paneBase'
 import stateModelFactory from './viewModel'
 
-import type { GraphLayers } from './graphLayers'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('./modelTestMocks')).coreUtilMock(),
@@ -358,7 +358,7 @@ describe('canvas height follows the drawing', () => {
     await model.loadGFA(SIMPLE_GFA, 'square')
     expect(model.canvasHeight).toBe(600)
 
-    applyPatch(model, { op: 'replace', path: '/paneHeight', value: 420 })
+    model.writeSpec(['height'], 420)
     expect(model.canvasHeight).toBe(420)
     model.zoomToFit()
     expect(extent(model).h * model.scale).toBeLessThanOrEqual(420 - 80 + 1e-6)
@@ -369,7 +369,7 @@ describe('canvas height follows the drawing', () => {
     const model = createModel()
     await model.loadGFA(RGFA_FOUR_RANKS, 'four ranks')
     await model.switchLayout('ordered')
-    applyPatch(model, { op: 'replace', path: '/paneHeight', value: 280 })
+    model.writeSpec(['height'], 280)
     model.setLegendSize({ width: 150, height: 100 })
     expect(model.canvasHeight).toBeLessThanOrEqual(280)
     const line = 15
@@ -441,7 +441,7 @@ describe('canvas height follows the drawing', () => {
     const model = createModel()
     await model.loadGFA(RGFA_FOUR_RANKS, 'four ranks')
 
-    applyPatch(model, { op: 'replace', path: '/paneHeight', value: 40 })
+    model.writeSpec(['height'], 40)
     expect(model.canvasHeight).toBe(160)
   })
 
@@ -454,7 +454,7 @@ describe('canvas height follows the drawing', () => {
     await model.loadGFA(RGFA_FOUR_RANKS, 'four ranks')
     const fitted = model.canvasHeight
 
-    applyPatch(model, { op: 'replace', path: '/paneHeight', value: 900 })
+    model.writeSpec(['height'], 900)
     expect(model.canvasHeight).toBe(fitted)
   })
 })
@@ -488,7 +488,7 @@ describe('zoomToFit on a tube map', () => {
   async function tubeMap(snps: number) {
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode: 'tubemap',
+      spec: { layout: { mode: 'tubemap' } },
     })
     await model.loadGFA(snpChainGfa(snps), `${snps} SNPs`)
     model.zoomToFit()
@@ -533,7 +533,7 @@ describe('zoomToFit on a tube map', () => {
 
   test('Reference position tints the boxes on the ramp and greys the tubes by role', async () => {
     const model = await tubeMap(2)
-    model.setColorScheme('reference-position')
+    model.setNodeColor('position')
     expect(model.referenceRampDomain).toBeDefined()
 
     const colors = model.tubeMapNodeColors!
@@ -558,7 +558,7 @@ describe('zoomToFit on a tube map', () => {
     const model = await tubeMap(2)
     expect(model.graph!.anchoredBy).toBeDefined()
 
-    expect(model.effectiveColorScheme).toBe('uniform')
+    expect(model.drawnColorPreset?.value).toBe('uniform')
     expect(model.tubeMapNodeColors).toBeUndefined()
     expect(model.tubeMapTubeColors).toEqual(
       model.layoutResult!.tubeMap!.pathColors,
@@ -569,7 +569,7 @@ describe('zoomToFit on a tube map', () => {
   // the folded drawing's boxes are the coarse graph's nodes, not the cut's
   test('a folded tube map tints its merged boxes', async () => {
     const model = await tubeMap(2)
-    model.setColorScheme('reference-position')
+    model.setNodeColor('position')
     model.setTubeMapFold(1000)
     await model.recomputeLayout()
 
@@ -581,15 +581,15 @@ describe('zoomToFit on a tube map', () => {
 
   test('a fold change lays the tube map out again', async () => {
     rpcRespond()
-    const { view: model } = types
-      .model({ view: stateModelFactory() })
-      .create({ view: { type: 'GraphGenomeView', layoutMode: 'tubemap' } })
+    const { view: model } = types.model({ view: stateModelFactory() }).create({
+      view: { type: 'GraphGenomeView', spec: { layout: { mode: 'tubemap' } } },
+    })
     await model.loadGFA(snpChainGfa(2), '2 SNPs')
-    expect(model.layoutResult!.tubeMap!.coarse).toBeUndefined()
+    expect(model.layoutResult!.tubeMap!.fold).toBeUndefined()
     model.setTubeMapFold(1000)
-    expect(model.layoutResult!.tubeMap!.coarse).toBeDefined()
+    expect(model.layoutResult!.tubeMap!.fold).toBeDefined()
     model.setTubeMapFold(0)
-    expect(model.layoutResult!.tubeMap!.coarse).toBeUndefined()
+    expect(model.layoutResult!.tubeMap!.fold).toBeUndefined()
   })
   test('a hovered lane row keeps its tube and fades the rest', async () => {
     const model = await tubeMap(2)
@@ -861,10 +861,7 @@ describe('what the row axis draws, in pixels', () => {
         nodePositions: model.nodePositions!,
         graph: model.graph!,
         nodeById: model.nodeById!,
-        colorScheme: 'uniform',
-        contigThickness: model.contigThickness,
-        connectorThickness: model.connectorThickness,
-        drawPaths: false,
+        spec: model.resolvedSpec!,
         axis: model.axisScale,
         deletions: model.deletionEdgeIndexes,
         hiddenEdges: model.hiddenEdgeIndexes,
@@ -881,8 +878,8 @@ describe('what the row axis draws, in pixels', () => {
     return points
   }
 
-  async function fitted(props: { layers?: GraphLayers } = {}) {
-    const model = createAnchoredModel(props)
+  async function fitted(spec: GraphSpec = {}) {
+    const model = createAnchoredModel(spec)
     await model.loadGFA(FOUR_ROWS, 'four rows')
     model.zoomToFit()
     return model
@@ -929,7 +926,7 @@ describe('what the row axis draws, in pixels', () => {
   })
 
   test('a deletion edge draws only in a view that shows it', async () => {
-    const hidden = await fitted({ layers: { deletions: false } })
+    const hidden = await fitted({ deletions: { show: false } })
     expect([...hidden.hiddenEdgeIndexes!]).toEqual(
       hidden.allDeletions.map(d => d.edgeIndex),
     )
@@ -940,7 +937,7 @@ describe('what the row axis draws, in pixels', () => {
 
     expect(render(hidden).length).toBeLessThan(render(shown).length)
 
-    hidden.setLayer('deletions', true)
+    hidden.setShown(['deletions'], true)
     expect(hidden.hiddenEdgeIndexes!.size).toBe(0)
   })
 
@@ -963,9 +960,9 @@ describe('what the row axis draws, in pixels', () => {
         swatch: { kind: 'line', dashed: true },
       },
     ])
-    expect(
-      deletionRows(await fitted({ layers: { deletions: false } })),
-    ).toEqual([])
+    expect(deletionRows(await fitted({ deletions: { show: false } }))).toEqual(
+      [],
+    )
   })
 
   // The panel-alignment half: the backbone is drawn across the pane rather than

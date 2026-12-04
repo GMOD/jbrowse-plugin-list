@@ -72,16 +72,18 @@ function liftedStrip(pitch?: { rowPx: number; barPx: number }) {
     'walks',
   )
   const bars = walkRows(graph)!
-  const lift = walkLift(graph, [
-    { walk: 'GRCh38#0#chr1' },
-    { walk: 'B#1#ctg', color: { field: 'progress' } },
-  ])!
+  const lift = walkLift(graph, {
+    walks: [
+      { name: 'GRCh38#0#chr1' },
+      { name: 'B#1#ctg', encoding: { color: { field: 'progress' } } },
+    ],
+  })!
   const model = {
     walkStripRows: bars,
     walkStripFrame: { ...walkStripFrame(bars, { width: 600 }), ...pitch },
     walkStripInks: liftedRowInks(lift.walks),
     walkStripMarks: [],
-    walkLayers: lift.walks.map(w => ({ walk: w.name })),
+    walkLayers: lift.walks.map(w => ({ walk: w.name, color: {} })),
     referenceRampDomain: { start: 0, end: 8 },
   }
   const { container } = render(

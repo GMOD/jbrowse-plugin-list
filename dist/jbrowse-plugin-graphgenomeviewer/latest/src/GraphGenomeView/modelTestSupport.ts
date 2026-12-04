@@ -4,8 +4,7 @@ import { expect, vi } from 'vitest'
 import { mockRpcCall } from './modelTestMocks'
 import stateModelFactory from './viewModel'
 
-import type { GraphLayers } from './graphLayers'
-import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { Renderer } from '@jbrowse/bandage-core/renderer/types'
 
 export const minOf = (v: number[]) => v.reduce((a, b) => Math.min(a, b))
@@ -66,19 +65,16 @@ export function createModel() {
 
 // The view defaults to the force layout, so a test about a reference-anchored
 // drawing has to select one — the same way the anchored figures do.
-export function createAnchoredModel(props: { layers?: GraphLayers } = {}) {
+export function createAnchoredModel(spec: GraphSpec = {}) {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
-    ...props,
+    spec: { ...spec, layout: { mode: 'auto', ...spec.layout } },
   })
 }
 
 // A view attached to a tree, so afterAttach installs its reactions. A root
 // model never attaches.
-export function attachedModel(
-  props: { layoutMode?: LayoutModeValue; [key: string]: unknown } = {},
-) {
+export function attachedModel(props: { spec?: GraphSpec } = {}) {
   return types
     .model({ view: stateModelFactory() })
     .create({ view: { type: 'GraphGenomeView', ...props } }).view
@@ -96,7 +92,7 @@ export function layoutsSettled(model: { isLoading: boolean }) {
 export async function toggleDeletionEdges(
   model: ReturnType<typeof createModel>,
 ) {
-  model.setLayer('deletions', !model.showDeletionEdges)
+  model.setShown(['deletions'], !model.showDeletionEdges)
   await model.recomputeLayout()
 }
 

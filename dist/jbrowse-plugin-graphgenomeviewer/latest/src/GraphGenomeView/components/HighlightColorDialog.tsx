@@ -1,3 +1,8 @@
+import { laneFieldOf } from '@jbrowse/bandage-core/grammar/resolve'
+import {
+  WALK_COLOR_FIELDS,
+  WALK_COLOR_SCHEMES,
+} from '@jbrowse/bandage-core/grammar/spec'
 import { WALK_FIELDS, WALK_SCHEMES } from '@jbrowse/bandage-core/walkEncoding'
 import { Dialog } from '@jbrowse/core/ui'
 import {
@@ -11,6 +16,20 @@ import {
 import { observer } from 'mobx-react'
 
 import type { GraphPaneModel } from '../model'
+import type { WalkColorField } from '@jbrowse/bandage-core/grammar/spec'
+import type { WalkScheme } from '@jbrowse/bandage-core/walkEncoding'
+
+// the grammar's walk colour fields and schemes, each named as the walk
+// encoding labels it
+const FIELD_CHOICES = WALK_COLOR_FIELDS.map(value => ({
+  value,
+  label: WALK_FIELDS.find(f => laneFieldOf(f.value) === value)?.label ?? value,
+}))
+
+const SCHEME_CHOICES = WALK_COLOR_SCHEMES.map(value => ({
+  value,
+  label: WALK_SCHEMES.find(s => s.value === value)?.label ?? value,
+}))
 
 type HighlightColors = Pick<
   GraphPaneModel,
@@ -41,7 +60,7 @@ const HighlightColorDialog = observer(function HighlightColorDialog({
           <Row
             key={name}
             label={model.walkLabel(name)}
-            field={encoding.field}
+            field={laneFieldOf(encoding.field)}
             scheme={encoding.scheme}
             onField={field => {
               model.setWalkColor(name, { field })
@@ -61,9 +80,6 @@ const HighlightColorDialog = observer(function HighlightColorDialog({
   )
 })
 
-type Field = (typeof WALK_FIELDS)[number]['value']
-type Scheme = (typeof WALK_SCHEMES)[number]['value']
-
 const Row = observer(function Row({
   label,
   field,
@@ -72,10 +88,10 @@ const Row = observer(function Row({
   onScheme,
 }: {
   label: string
-  field: Field
-  scheme: Scheme
-  onField: (field: Field) => void
-  onScheme: (scheme: Scheme) => void
+  field: WalkColorField
+  scheme: WalkScheme
+  onField: (field: WalkColorField) => void
+  onScheme: (scheme: WalkScheme) => void
 }) {
   return (
     <>
@@ -88,13 +104,13 @@ const Row = observer(function Row({
           select: { SelectDisplayProps: { 'aria-label': `Color ${label} by` } },
         }}
         onChange={e => {
-          const picked = WALK_FIELDS.find(f => f.value === e.target.value)
+          const picked = FIELD_CHOICES.find(f => f.value === e.target.value)
           if (picked) {
             onField(picked.value)
           }
         }}
       >
-        {WALK_FIELDS.map(f => (
+        {FIELD_CHOICES.map(f => (
           <MenuItem key={f.value} value={f.value}>
             {f.label}
           </MenuItem>
@@ -110,14 +126,14 @@ const Row = observer(function Row({
           },
         }}
         onChange={e => {
-          const picked = WALK_SCHEMES.find(s => s.value === e.target.value)
+          const picked = SCHEME_CHOICES.find(s => s.value === e.target.value)
           if (picked) {
             onScheme(picked.value)
           }
         }}
       >
-        {WALK_SCHEMES.filter(
-          s => s.value !== 'rainbow' || field === 'reference',
+        {SCHEME_CHOICES.filter(
+          s => s.value !== 'rainbow' || field === 'position',
         ).map(s => (
           <MenuItem key={s.value} value={s.value}>
             {s.label}

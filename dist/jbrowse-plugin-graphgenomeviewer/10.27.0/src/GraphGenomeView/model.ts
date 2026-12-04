@@ -1,0 +1,699 @@
+import { sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
+import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
+import { nodeLabelBudget } from '@jbrowse/bandage-core/graphLabels'
+import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
+import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
+import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
+import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
+import { keyedView } from '@jbrowse/bandage-core/viewport'
+import { getRpcSessionId, getSession } from '@jbrowse/core/util'
+import {
+  addDisposer,
+  flow,
+  isAlive,
+  toGenerator,
+} from '@jbrowse/mobx-state-tree'
+import { computed, reaction, untracked } from 'mobx'
+
+import { DEFAULT_GRAPH_DRAWING } from '../graphDrawing'
+import {
+  configHaplotypes,
+  graphReferenceAssembly,
+  offReferenceProblem,
+  walkIndexed,
+} from '../graphTrackConfig'
+import { canonicalAssemblyName } from '../launchFromGraph/launchFromGraph'
+import {
+  REPEAT_NAMES_STOPPED,
+  ledgerAfter,
+  mayAsk,
+  repeatReadKey,
+  siteNameCarriers,
+  siteNamesOf,
+} from '../repeatNames/repeatNames'
+import { withLaunchActions } from './pane/launchActions'
+import { VIEWPORT_DEBOUNCE_MS, sameBounds } from './pane/paneBase'
+
+import type { SubgraphCutOptions, SubgraphRegion } from '../GetSubgraph'
+import type { PaneLayout } from './tubeMapPanels'
+import type { SiteName } from '../repeatNames/repeatNames'
+import type {
+  CarrierStretch,
+  RepeatNameResult,
+} from '../repeatNames/sourceNames'
+import type {
+  DrawnMarks,
+  GraphKey,
+  GraphKeyEntry,
+} from '@jbrowse/bandage-core/graphKey'
+import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
+import type { Bounds } from '@jbrowse/bandage-core/pipeline'
+import type { Instance } from '@jbrowse/mobx-state-tree'
+
+export { MAX_GRAPH_REGION_BP, fileName, formatSpanBp } from './pane/paneBase'
+
+// The haplotypes a cut was asked for as the PanSN prefixes its walks carry,
+// an assembly name mapped as the adapter maps it
+function askedPrefixes(
+  adapter: Record<string, unknown> | undefined,
+  names: readonly string[] | undefined,
+) {
+  return (
+    adapter &&
+    names?.map(name =>
+      resolvePanSNPrefix({ getConf: slot => adapter[slot] }, name),
+    )
+  )
+}
+
+const NO_LABELS: LabelLayout = {
+  bubbles: [],
+  ticks: [],
+  genes: [],
+  passes: [],
+  sizes: [],
+}
+
+const NO_LEGEND = { width: 0, height: 0 }
+
+const sameEntry = (a: GraphKeyEntry, b: GraphKeyEntry | undefined) =>
+  !!b &&
+  a.key === b.key &&
+  a.text === b.text &&
+  a.strong === b.strong &&
+  a.under === b.under &&
+  a.hover === b.hover &&
+  a.walk === b.walk &&
+  JSON.stringify(a.swatch) === JSON.stringify(b.swatch)
+
+const sameKey = (a: GraphKey, b: GraphKey) =>
+  a.length === b.length &&
+  a.every((section, i) => {
+    const other = b[i]
+    return (
+      !!other &&
+      section.id === other.id &&
+      section.group === other.group &&
+      section.entries.length === other.entries.length &&
+      section.entries.every((entry, j) => sameEntry(entry, other.entries[j]))
+    )
+  })
+
+// The pane every graph drawing is: a view of its own, or a display inside a
+// linear view. Built in stages under pane/, each extending the one before,
+// and given here the cut options both hosts share.
+export const GraphPane = withLaunchActions
+  // The view the key keys, set once a pan or zoom has settled (afterAttach),
+  // so the key, and the labels that wait on its measure, hold still through a
+  // gesture. Until one is set on the drawing's layout, the pane's view as it
+  // is.
+  .volatile(() => ({
+    settledKeyView: undefined as
+      { view: Bounds; layout: PaneLayout | undefined } | undefined,
+  }))
+  .actions(self => ({
+    setSettledKeyView(view: Bounds) {
+      self.settledKeyView = { view, layout: self.layoutResult }
+    },
+  }))
+  .views(self => ({
+    get liveKeyView() {
+      return keyedView(self, self.axisScale, {
+        paneWidth: self.showsKeyRule ? self.drawingWidth : self.paneWidth,
+        canvasHeight: self.canvasHeight,
+        referenceStripZonePx: self.drawingCut?.top ?? self.referenceStripZonePx,
+      })
+    },
+    get keyView() {
+      const settled = self.settledKeyView
+      return settled && settled.layout === self.layoutResult
+        ? settled.view
+        : this.liveKeyView
+    },
+  }))
+  // The batch the key reads: the drawing settled on this layout, and none
+  // ahead of its first build, so no mark of the last layout is keyed
+  .views(self => ({
+    get keyBatch() {
+      const options =
+        self.settledLayout === self.layoutResult ||
+        self.morphing ||
+        self.layoutResult?.tubeMap
+          ? undefined
+          : self.drawingOptions(
+              self.drawnHighlight,
+              self.effectiveDrawPaths,
+              self.buildView,
+            )
+      return options ? { edgeCurves: [], nodeStrokes: [] } : self.settledBatch
+    },
+  }))
+  // bandage-core's key for the graph on screen, which the legend and the
+  // facet key draw: of the drawing the pane shows beside the key, or of
+  // every facet panel's whole. A view that brings no mark in or out leaves it
+  // as it was.
+  .views(self => {
+    const keyOf = (marks: DrawnMarks) => {
+      const graph = self.drawnGraph
+      const spec = self.resolvedSpec
+      return graph && spec
+        ? graphKey(graph, self.layoutResult ?? {}, {
+            region: self.graphRegion,
+            spec,
+            lift: self.walkLift,
+            panels: self.facetPanels,
+            walkLabel: name => self.walkLabel(name),
+            drawsNodes: self.drawsNodes,
+            haplotypes: askedPrefixes(self.sourceAdapter, self.graphHaplotypes),
+            marks,
+            genePins: self.genePins,
+            halos: self.bubbleHalos,
+            unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
+          })
+        : []
+    }
+    const drawn = computed(() => {
+      const drawings = self.facetDrawings
+      return drawings
+        ? drawnMarks(
+            drawings.flatMap(drawing => (drawing ? [drawing.batch] : [])),
+          )
+        : drawnMarks([self.keyBatch], self.keyView)
+    })
+    const key = computed(() => keyOf(drawn.get()), { equals: sameKey })
+    // The key as it would read were every mark drawn, which sizes the key's
+    // column, so the drawing beside it holds still as rows come and go
+    const possible = computed(
+      () => {
+        const marks = drawn.get()
+        return keyOf({
+          ...marks,
+          dashedSkip: true,
+          archSkip: true,
+          shortSkip: true,
+          placeholder: true,
+          plainNode: true,
+          plainLink: true,
+          offReference: true,
+          threads: true,
+          widthsVary: true,
+          linkWidthsVary: true,
+          ribbons: true,
+          headsAgainst: true,
+          headsAlong: true,
+          headsHaloed: true,
+          ends: true,
+          paleBand: marks.paleBand ?? { ink: 0, px: 2 },
+          lengthTicks: true,
+          groupTicks: true,
+        })
+      },
+      { equals: sameKey },
+    )
+    return {
+      get graphKey() {
+        return key.get()
+      },
+      get possibleGraphKey() {
+        return possible.get()
+      },
+    }
+  })
+  // Each lifted walk's passes named on the graph, which the labels place
+  // with the rest; a faceted pane names none
+  .views(self => ({
+    get passLabels() {
+      return !self.facetPanels &&
+        self.walkLift?.walks.some(walk => walk.walkPasses)
+        ? passLabelCandidates(
+            self.drawnBatch,
+            self.walkLift,
+            self.screenTransform,
+            { width: self.paneWidth, height: self.canvasHeight },
+          )
+        : []
+    },
+  }))
+  // The pane's batch as the labels read its ink: a rebuild that paints the
+  // same ink on the pane, as the one after a settled fit or a pan does, is
+  // not news to them, so it does not lay them out again
+  .views(self => {
+    const inkOnPane = computed(() => self.drawnBatch, {
+      equals: (a, b) =>
+        untracked(() =>
+          sameInkOnPane(a, b, {
+            ...self.screenTransform,
+            width: self.paneWidth,
+            height: self.canvasHeight,
+          }),
+        ),
+    })
+    return {
+      get drawnInk() {
+        inkOnPane.get()
+        return untracked(() => self.drawnBatch)
+      },
+    }
+  })
+  // The named sites: each site of the graph on screen whose chip carrier's
+  // stretch this pane has read a name for, joined by that read, so a name
+  // read for a cut that is gone names only a site of the same stretch
+  .views(self => ({
+    get repeatNameAdapterKey() {
+      const adapter = self.sourceAdapter
+      return adapter ? JSON.stringify(adapter) : undefined
+    },
+    get repeatNameHaplotypes() {
+      const named = self.namedHaplotypes
+      return named && named.adapter === this.repeatNameAdapterKey
+        ? named.haplotypes
+        : undefined
+    },
+    get siteNames() {
+      const haplotypes = this.repeatNameHaplotypes
+      const graph = self.graph
+      return self.repeatNames && haplotypes && graph
+        ? siteNamesOf(graph, haplotypes, self.repeatNameLedger.names)
+        : new Map<string, SiteName>()
+    },
+    // the named sites' chips, which their size labels try before the length
+    get nodeNames() {
+      const named = this.siteNames
+      return named.size > 0
+        ? new Map([...named].map(([id, { chip }]) => [id, chip]))
+        : undefined
+    },
+    siteNameLines(id: string) {
+      return this.siteNames.get(id)?.lines ?? []
+    },
+  }))
+  // The labels, placed once the frame is settled (labelFrameSettled). Under
+  // a key in a band above the drawing they keep out of that band, where
+  // bandage-core would keep them out of a column the key does not take. A
+  // drawing cut at the key's column places them inside the cut, so none is
+  // cut by the rule.
+  .views(self => ({
+    get overlayLabels() {
+      const band = self.keyBandTop
+      const cut = self.showsKeyRule
+      return self.labelFrameSettled
+        ? layoutLabels(
+            band === undefined && !cut
+              ? self
+              : new Proxy(self, {
+                  get: (model, key): unknown =>
+                    key === 'legendSize'
+                      ? NO_LEGEND
+                      : key === 'paneWidth' && cut
+                        ? model.drawingWidth
+                        : key === 'referenceStripZonePx' && band !== undefined
+                          ? band - FIT_PADDING
+                          : Reflect.get(model, key),
+                }),
+          )
+        : NO_LABELS
+    },
+  }))
+  // What "Repeat names" asks for: the sites whose lengths are placed, at most
+  // a pane's ration of node labels, not yet read, of a file that has not
+  // failed, until three files fail in a row
+  .views(self => ({
+    get repeatNamesWanted() {
+      const haplotypes = self.repeatNameHaplotypes
+      const graph = self.graph
+      const ledger = self.repeatNameLedger
+      return self.repeatNames && haplotypes && graph && self.foldsToThreads
+        ? siteNameCarriers(
+            graph,
+            self.overlayLabels.sizes.map(label => label.node),
+            haplotypes,
+            nodeLabelBudget(self.paneWidth, self.canvasHeight),
+          ).filter(
+            ({ carrier, named }) =>
+              mayAsk(ledger, named.repeats) &&
+              !ledger.names.has(repeatReadKey(named.repeats, carrier)),
+          )
+        : []
+    },
+    // whether every name the drawing asks for has been answered or given up
+    get repeatNamesSettled() {
+      return (
+        !self.repeatNames ||
+        self.repeatNameAdapterKey === undefined ||
+        self.repeatNameLedger.stopped ||
+        (self.namedHaplotypes?.adapter === self.repeatNameAdapterKey &&
+          !self.repeatNamesAsking &&
+          this.repeatNamesWanted.length === 0)
+      )
+    },
+  }))
+  // One request at a time: first which haplotypes the source track's adapter
+  // names, then each wanted site's stretch. Each answer is kept by what was
+  // read; an aborted request keeps nothing.
+  .actions(self => {
+    let controller = new AbortController()
+    let again = false
+
+    function* ask(
+      adapterConfig: Record<string, unknown>,
+      reads: CarrierStretch[],
+      signal: AbortSignal,
+    ) {
+      try {
+        return yield* toGenerator(
+          getSession(self).rpcManager.call(
+            getRpcSessionId(self),
+            'GetRepeatNames',
+            // eslint-disable-next-line no-restricted-syntax -- a background read for labels already placed, which has no status line; the pane's belongs to the cut
+            { adapterConfig, reads, signal },
+          ),
+        )
+      } catch {
+        return signal.aborted
+          ? undefined
+          : {
+              haplotypes: undefined,
+              names: reads.map((): RepeatNameResult => ({ kind: 'failed' })),
+            }
+      }
+    }
+
+    function* askAll(signal: AbortSignal) {
+      const adapterConfig = self.sourceAdapter
+      const adapter = self.repeatNameAdapterKey
+      if (self.repeatNames && adapterConfig && adapter !== undefined) {
+        if (self.namedHaplotypes?.adapter !== adapter) {
+          const answer = yield* ask(adapterConfig, [], signal)
+          if (answer && isAlive(self)) {
+            self.namedHaplotypes = { adapter, haplotypes: answer.haplotypes }
+          }
+        }
+        let [next] = isAlive(self) ? self.repeatNamesWanted : []
+        while (next && !signal.aborted) {
+          const { carrier, named } = next
+          const answer = yield* ask(
+            adapterConfig,
+            [{ path: carrier.path, start: carrier.start, bp: carrier.bp }],
+            signal,
+          )
+          const result = answer?.names[0]
+          if (result && isAlive(self)) {
+            const ledger = ledgerAfter(
+              self.repeatNameLedger,
+              named.repeats,
+              repeatReadKey(named.repeats, carrier),
+              result,
+            )
+            if (ledger.stopped && !self.repeatNameLedger.stopped) {
+              getSession(self).notify(REPEAT_NAMES_STOPPED, 'warning')
+            }
+            self.repeatNameLedger = ledger
+          }
+          ;[next] = result && isAlive(self) ? self.repeatNamesWanted : []
+        }
+      }
+    }
+
+    const loadRepeatNames = flow(function* () {
+      if (self.repeatNamesAsking) {
+        again = true
+      } else {
+        self.repeatNamesAsking = true
+        const { signal } = controller
+        try {
+          again = true
+          while (again && !signal.aborted && isAlive(self)) {
+            again = false
+            yield* askAll(signal)
+          }
+        } finally {
+          if (isAlive(self)) {
+            self.repeatNamesAsking = false
+          }
+        }
+        if (
+          signal.aborted &&
+          isAlive(self) &&
+          (again || !self.repeatNamesSettled)
+        ) {
+          again = false
+          void loadRepeatNames()
+        }
+      }
+    })
+
+    return {
+      loadRepeatNames,
+      // a new cut stops the request under way, for thrift
+      abortRepeatNames() {
+        controller.abort()
+        controller = new AbortController()
+      },
+    }
+  })
+  .views(self => ({
+    // the config's defaultHaplotypes, which a cut is for until the user
+    // picks others
+    get trackHaplotypes(): string[] | undefined {
+      const adapter = self.sourceAdapter
+      return adapter && configHaplotypes(adapter)
+    },
+  }))
+  .views(self => ({
+    get cutHaplotypes() {
+      return self.subgraphHaplotypes ?? self.trackHaplotypes
+    },
+    // Why the source track cannot cut `region`, which is a window on an
+    // assembly other than the graph's reference. A track may name its
+    // reference by an alias of the assembly the window is on.
+    offReference(region: SubgraphRegion) {
+      const track = self.sourceTrack
+      const reference = track && graphReferenceAssembly(track)
+      const session = getSession(self)
+      return reference === undefined
+        ? undefined
+        : offReferenceProblem(
+            canonicalAssemblyName(session, reference),
+            canonicalAssemblyName(session, region.assemblyName),
+          )
+    },
+  }))
+  .views(self => ({
+    get cutOptions(): SubgraphCutOptions {
+      return {
+        hops: self.subgraphContext,
+        haplotypes: self.cutHaplotypes,
+        ...(self.chosenLayoutMode === 'walkrows' ? { walkRows: true } : {}),
+        ...(self.modeDrawsNodes ? { links: self.chosenLinks } : {}),
+        ...(self.foldsToThreads
+          ? {
+              ...(self.foldSites === undefined
+                ? {}
+                : { sites: self.foldSites }),
+              site: self.chosenSite,
+            }
+          : {}),
+        ...(self.cutsWholeWalks ? { snarls: 'overlapping' as const } : {}),
+        ...(self.expandedWalks.length > 0
+          ? { expand: self.expandedWalks }
+          : {}),
+        ...(self.forcedByteBudget
+          ? { forcedByteBudget: self.forcedByteBudget }
+          : {}),
+      }
+    },
+  }))
+  .views(self => ({
+    // the options a cut is made with, and the drawing it is folded for in a
+    // layout that draws nodes
+    get cutKey() {
+      const steps = self.graphSteps
+      return JSON.stringify({
+        ...(self.chosenDrawing === DEFAULT_GRAPH_DRAWING || !self.modeDrawsNodes
+          ? self.cutOptions
+          : { ...self.cutOptions, drawing: self.chosenDrawing }),
+        ...(steps.length > 0 ? { steps } : {}),
+        ...(self.statedCutFoldBp === undefined
+          ? {}
+          : { fold: self.statedCutFoldBp }),
+      })
+    },
+  }))
+  .views(self => ({
+    get cutStale() {
+      return (
+        self.cutKeyOnRecord !== undefined && self.cutKeyOnRecord !== self.cutKey
+      )
+    },
+  }))
+  .actions(self => ({
+    markCut() {
+      self.cutKeyOnRecord = self.cutKey
+    },
+    setHaplotypeNames(names: string[] | undefined) {
+      self.haplotypeNames = names
+    },
+  }))
+  .actions(self => ({
+    // A failed read leaves the picker taking typed names
+    async fetchHaplotypeNames(
+      adapterConfig: Record<string, unknown>,
+      signal?: AbortSignal,
+    ) {
+      try {
+        const names = await getSession(self).rpcManager.call(
+          getRpcSessionId(self),
+          'GetGraphHaplotypes',
+          // eslint-disable-next-line no-restricted-syntax -- a background read for the haplotype picker, which has no status line; the pane's belongs to the cut
+          { adapterConfig, signal },
+        )
+        if (isAlive(self) && !signal?.aborted) {
+          self.setHaplotypeNames(names)
+        }
+      } catch (e) {
+        if (!signal?.aborted) {
+          console.warn('[GraphGenomeView] no haplotype names', e)
+        }
+      }
+    },
+  }))
+  .actions(self => ({
+    afterAttach() {
+      let namesRead: AbortController | undefined
+      addDisposer(self, () => {
+        namesRead?.abort()
+      })
+      addDisposer(
+        self,
+        reaction(
+          () => {
+            const adapter = self.sourceAdapter
+            return adapter && walkIndexed(adapter) ? adapter : undefined
+          },
+          adapterConfig => {
+            namesRead?.abort()
+            namesRead = undefined
+            self.setHaplotypeNames(undefined)
+            if (adapterConfig) {
+              namesRead = new AbortController()
+              void self.fetchHaplotypeNames(adapterConfig, namesRead.signal)
+            }
+          },
+          {
+            fireImmediately: true,
+            // a lane adapter's config is rebuilt whenever an assembly is
+            // added, which would drop and re-read the names
+            equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+            name: 'GraphHaplotypeNames',
+          },
+        ),
+      )
+      // "Repeat names" asks once the view is still and the lengths placed,
+      // and a new cut stops what it was asking
+      addDisposer(
+        self,
+        reaction(
+          () => self.graph,
+          () => {
+            self.abortRepeatNames()
+          },
+          { name: 'GraphRepeatNamesAbort' },
+        ),
+      )
+      addDisposer(
+        self,
+        reaction(
+          () =>
+            self.repeatNames && self.repeatNameAdapterKey !== undefined
+              ? JSON.stringify([
+                  self.repeatNameHaplotypes !== undefined,
+                  self.namedHaplotypes?.adapter === self.repeatNameAdapterKey,
+                  self.repeatNamesWanted.map(({ carrier, named }) =>
+                    repeatReadKey(named.repeats, carrier),
+                  ),
+                ])
+              : undefined,
+          wanted => {
+            if (wanted !== undefined) {
+              void self.loadRepeatNames()
+            }
+          },
+          {
+            delay: VIEWPORT_DEBOUNCE_MS,
+            fireImmediately: true,
+            name: 'GraphRepeatNames',
+          },
+        ),
+      )
+      addDisposer(
+        self,
+        reaction(
+          () => self.liveKeyView,
+          view => {
+            self.setSettledKeyView(view)
+          },
+          {
+            delay: VIEWPORT_DEBOUNCE_MS,
+            fireImmediately: true,
+            equals: sameBounds,
+            name: 'GraphKeyView',
+          },
+        ),
+      )
+      // The key's frame holds from the moment the view the key keys moves,
+      // or the drawing is rebuilt for a moved view, until the key changes
+      // with neither, as a setting changes it, or a new layout or pane width
+      // comes
+      addDisposer(
+        self,
+        reaction(
+          () => ({
+            shape: self.keyShape,
+            view: self.keyView,
+            rebuilt: self.builtViewport?.view,
+            layout: self.layoutResult,
+            width: self.paneWidth,
+            owner: self.viewportOwner,
+          }),
+          (now, was) => {
+            const moved =
+              !sameBounds(now.view, was.view) || now.rebuilt !== was.rebuilt
+            if (
+              now.layout !== was.layout ||
+              now.width !== was.width ||
+              (now.owner === 'fit' && was.owner !== 'fit')
+            ) {
+              self.resetKeyFrame()
+            }
+            self.setKeyFrameHeld(
+              now.owner !== 'fit' &&
+                now.layout === was.layout &&
+                now.width === was.width &&
+                (moved || (now.shape === was.shape && self.keyFrameHeld)),
+            )
+          },
+          { name: 'GraphKeyFrame' },
+        ),
+      )
+      // A cut option changed by anything cuts again: a setting, the config
+      // editor, undo or a session delta. A change of layout mode cuts through
+      // relayout.
+      addDisposer(
+        self,
+        reaction(
+          () => ({ mode: self.chosenLayoutMode, key: self.cutKey }),
+          (now, was) => {
+            if (now.mode === was.mode && self.cutStale) {
+              self.retryLoad()
+            }
+          },
+          {
+            equals: (a, b) => a.mode === b.mode && a.key === b.key,
+            name: 'GraphCutOptions',
+          },
+        ),
+      )
+    },
+  }))
+
+export type GraphPaneModel = Instance<typeof GraphPane>

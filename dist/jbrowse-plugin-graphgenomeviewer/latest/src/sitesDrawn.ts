@@ -1,39 +1,40 @@
 import { PLAIN_SITE, STEPPED_SITE } from '@jbrowse/bandage-core/siteEncoding'
 
 import type { SiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
-import type { Sites } from '@jbrowse/bandage-core/types'
-
-export const DEFAULT_SITES: Sites = 'collapsed'
 
 export const SITES_LABEL = 'Sites'
 
-export const SITES: { value: Sites; label: string }[] = [
-  { value: 'collapsed', label: 'collapsed: one band per site' },
-  { value: 'open', label: 'open: a node for each run of similar lengths' },
+// the fold's sites drawn open, or each collapsed to one band
+export const SITE_OPENINGS: { value: boolean; label: string }[] = [
+  { value: false, label: 'collapsed: one band per site' },
+  { value: true, label: 'open: a node for each run of similar lengths' },
 ]
 
-export const SITES_VALUES = SITES.map(option => option.value)
-
-export type Band = 'stepped' | 'plain'
+// what a collapsed site's band is as wide as: every haplotype, pale past
+// the shortest, or at each point those reaching so far
+export type SiteWidthField = 'haplotypes' | 'reaching'
 
 export const BAND_LABEL = 'Collapsed site band'
 
-// the band menu's presets: each writes a site encoding's thickness and
-// lightness, keeping its ticks; plain is what a track gets stating none
-export const BANDS: { value: Band; label: string; site: SiteEncoding }[] = [
+// the band menu's presets, each a site encoding by its width field
+export const BANDS: {
+  value: SiteWidthField
+  label: string
+  site: SiteEncoding
+}[] = [
   {
-    value: 'plain',
-    label: 'plain: pale where not every haplotype reaches',
+    value: 'haplotypes',
+    label: 'by haplotypes: pale where not every haplotype reaches',
     site: PLAIN_SITE,
   },
   {
-    value: 'stepped',
-    label: 'stepped: as thick as the haplotypes at least so long',
+    value: 'reaching',
+    label: 'by reaching: as thick as the haplotypes at least so long',
     site: STEPPED_SITE,
   },
 ]
 
-export const bandOf = (site: SiteEncoding): Band =>
-  site.thickness.field === 'haplotypes' ? 'plain' : 'stepped'
+export const siteWidthOf = (site: SiteEncoding): SiteWidthField =>
+  site.strokeWidth?.field === 'reaching' ? 'reaching' : 'haplotypes'
 
 export const TICKS_LABEL = 'Length ticks'

@@ -1,9 +1,14 @@
 import { createElement } from 'react'
 
-import { nodeInk } from '@jbrowse/bandage-core/nodeWidths'
+import {
+  FOLD_PX,
+  THREAD_FOLD_MIN_BP,
+  foldedCut,
+} from '@jbrowse/bandage-core/foldedCut'
 import { REFERENCE_STRIP_PX } from '@jbrowse/bandage-core/referenceStrip'
+import { nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
 import { LAUNCH_LABEL } from '@jbrowse/core/ui'
-import { applyPatch, getType, onAction } from '@jbrowse/mobx-state-tree'
+import { getType, onAction } from '@jbrowse/mobx-state-tree'
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -26,12 +31,10 @@ import {
   told,
   wait,
 } from './displayTestSupport'
-import { FOLD_PX } from './model'
 import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
 import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
 import { legendSections } from '../GraphGenomeView/legendSections'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
-import { THREAD_FOLD_MIN_BP, foldedCut } from '../GraphGenomeView/threadFoldCut'
 import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 
 import type { SubgraphRegion } from '../GetSubgraph'
@@ -161,6 +164,8 @@ test("the track's launches leave out a linear view of the view it sits in", asyn
 test('the track menu opens the window on screen in a graph genome view, drawn as the track draws it', async () => {
   const { view, display, addedViews } = await shownGraph()
   display.setLayoutMode('tubemapref')
+  display.setLayoutEngine('stress')
+  display.setSubgraphContext(2)
   display.setLayoutQuality(3)
   display.setBubbleSpread('compress')
   display.setLinearLayout(true)
@@ -175,13 +180,19 @@ test('the track menu opens the window on screen in a graph genome view, drawn as
   expect(spec).toMatchObject({
     loadedTrackId: 'graph',
     loadedRegion: { refName: REF, assemblyName: ASM },
-    layoutMode: 'tubemapref',
-    subgraphContext: display.subgraphContext,
-    layoutEngine: 'fmmm',
-    layoutQuality: 3,
-    bubbleSpread: 'compress',
-    linearLayout: true,
-    maxGraphNodes: 50_000,
+    spec: {
+      layout: {
+        mode: 'tubemapref',
+        engine: 'stress',
+        quality: 3,
+        spread: 'compress',
+        linear: true,
+      },
+      data: {
+        context: 2,
+        limits: { nodes: 50_000 },
+      },
+    },
     connectedViewId: view.id,
   })
   const { loadedRegion } = spec as { loadedRegion: SubgraphRegion }
@@ -197,23 +208,29 @@ test('the track menu opens the window on screen in a graph genome view, drawn as
   ).not.toThrow()
 })
 
+test("a track's tube map arrows switch off in its config and its menu says so", async () => {
+  const { display } = await shownGraph()
+  expect(display.tubeArrows).toBe(true)
+  display.setTubeArrows(false)
+  expect(display.tubeArrows).toBe(false)
+  expect(display.hostSpec.tubes?.arrows).toEqual({ show: false })
+  display.setTubeArrows(true)
+  expect(display.tubeArrows).toBe(true)
+  expect(display.hostSpec.tubes?.arrows?.show).not.toBe(false)
+})
+
 test('the graph genome view a track opens takes every pane setting but where its viewport sits', async () => {
   const { display } = await shownGraph()
   display.setTubeMapFold(50)
-  display.setTubeMapRoutes('bundled')
-  display.setTubeMapColorBy('population')
+  display.setTubeRoutes({ stat: 'route' })
+  display.setTubeMapColorBy('sample')
   display.setRepeatTrackId('repeats')
   display.setRepeatKey('chr1:1-10')
-  applyPatch(display, { op: 'replace', path: '/paneHeight', value: 300 })
   const spec = display.graphViewSpec!
-  expect(spec).toMatchObject({
-    tubeMapFold: 50,
-    tubeMapRoutes: 'bundled',
-    tubeMapColorBy: 'population',
-    repeatTrackId: 'repeats',
-    repeatKey: 'chr1:1-10',
-    paneHeight: 300,
-    connectorThickness: display.connectorThickness,
+  expect(spec.spec).toMatchObject({
+    transform: [{ type: 'fold', threshold: 50 }],
+    tubes: { stat: 'route', encoding: { color: { field: 'sample' } } },
+    repeats: { data: { track: 'repeats' }, key: 'chr1:1-10' },
   })
   const viewport = ['scale', 'translateX', 'translateY']
   expect(Object.keys(spec)).toEqual(
@@ -299,13 +316,13 @@ test("the gene chips name what the gene lane draws, and never the molecule's sou
 
 test("the linear view's SVG export draws the graph through the screen's transform", async () => {
   const { pane } = await shownGraph()
-  pane.setLayer('genes', false)
+  pane.setShown(['genes'], false)
   const markup = renderToStaticMarkup(
     (await pane.renderSvg()) as React.ReactElement,
   )
   expect(markup).toContain('data-testid="graph-pane-svg"')
   expect(markup).toMatch(/<path d="M/)
-  pane.setLayer('referenceStrip', false)
+  pane.setShown(['strip'], false)
   await pane.switchLayout('tubemapref')
   await wait(SETTLE_MS)
   expect(
@@ -469,23 +486,22 @@ test("a never-folded graph's nodes are hit as wide as they are drawn, whatever w
   const { pane } = await forceGraph({
     paths: 'twins',
     windowBp: (WIDTH_PX * (THREAD_FOLD_MIN_BP - 10)) / FOLD_PX,
-    display: { size: 6 },
+    display: { nodes: { encoding: { strokeWidth: { value: 6 } } } },
   })
   pane.liftWalks([REF, 'HG1', 'HG2'])
   const id = pane.graph!.nodes[0]!.id
   const inkWith = (lanes: number) =>
     nodeInk(
-      pane.drawnGraph,
+      pane.drawnGraph!,
       pane.nodeById,
-      pane.contigThickness,
-      pane.nodeWidth,
+      pane.resolvedSpec!,
       lanes,
       pane.drawnFold?.through,
     ).halfWidthPx(id)
   expect(pane.graph!.threadFold).toBeUndefined()
   expect(pane.walkLift!.walks).toHaveLength(3)
   expect(inkWith(3)).toBeGreaterThan(inkWith(0))
-  expect(pane.nodeInk.halfWidthPx(id)).toBe(inkWith(0))
+  expect(pane.nodeInk!.halfWidthPx(id)).toBe(inkWith(0))
 })
 
 test('a graph with walks that graph-fold refuses is drawn whole, with no key line for the refusal', async () => {

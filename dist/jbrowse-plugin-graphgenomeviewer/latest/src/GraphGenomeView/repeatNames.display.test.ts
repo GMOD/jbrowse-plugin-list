@@ -4,9 +4,11 @@ import { readConfObject } from '@jbrowse/core/configuration'
 
 import { mockRpcCall, mockSession } from './modelTestMocks'
 import stateModelFactory from './viewModel'
+import { ggvSpec } from '../graphSpec/hostSpec'
 import { isRecord } from '../isRecord'
 
 import type { CarrierStretch } from '../repeatNames/sourceNames'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 
 vi.mock('@jbrowse/core/util', async () =>
@@ -99,19 +101,20 @@ async function cut(
   model.refitView()
 }
 
-function create(snapshot: Record<string, unknown> = {}) {
+const NAMED: GraphSpec = { labels: { repeats: { show: true } } }
+
+function create(spec: GraphSpec = {}) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: ggvSpec({ layout: { mode: 'auto' }, ...spec }),
     loadedTrackId: 'walks',
-    ...snapshot,
   })
   model.setWidth(1600)
   return model
 }
 
-async function drawn(snapshot: Record<string, unknown> = {}) {
-  const model = create(snapshot)
+async function drawn(spec: GraphSpec = {}) {
+  const model = create(spec)
   await cut(model)
   return model
 }
@@ -137,7 +140,7 @@ describe('Repeat names', () => {
   })
 
   test('on, asks which haplotypes are named, then the site’s carrier stretch once, and its size label and hover name it', async () => {
-    const model = await drawn({ repeatNames: true })
+    const model = await drawn(NAMED)
     expect(model.repeatNamesSettled).toBe(false)
     await model.loadRepeatNames()
     const node = siteNode(model)
@@ -168,11 +171,11 @@ describe('Repeat names', () => {
 
   test('a stretch no family covers more than half of, or a read that fails, leaves the length; a failed file is not asked again', async () => {
     answerRead = () => Promise.resolve({ kind: 'none' })
-    const model = await drawn({ repeatNames: true })
+    const model = await drawn(NAMED)
     await model.loadRepeatNames()
     expect(model.nodeNames).toBeUndefined()
     answerRead = () => Promise.resolve({ kind: 'failed' })
-    const failing = await drawn({ repeatNames: true })
+    const failing = await drawn(NAMED)
     await failing.loadRepeatNames()
     await failing.loadRepeatNames()
     expect(asked()).toEqual([0, 1, 0, 1])
@@ -186,7 +189,7 @@ describe('Repeat names', () => {
 
   test('a request that rejects is a failure, and an export does not wait on it', async () => {
     answerRead = () => Promise.reject(new Error('blocked'))
-    const model = await drawn({ repeatNames: true })
+    const model = await drawn(NAMED)
     await model.loadRepeatNames()
     expect(model.nodeNames).toBeUndefined()
     expect(model.repeatNameLedger.failedFiles.has(REPEATS)).toBe(true)
@@ -199,7 +202,7 @@ describe('Repeat names', () => {
       new Promise(resolve => {
         answer = resolve
       })
-    const model = await drawn({ repeatNames: true })
+    const model = await drawn(NAMED)
     const loading = model.loadRepeatNames()
     await vi.waitFor(() => {
       expect(asked()).toEqual([0, 1])
@@ -223,7 +226,7 @@ describe('Repeat names', () => {
           reject(new Error('aborted'))
         })
       })
-    const model = await drawn({ repeatNames: true })
+    const model = await drawn(NAMED)
     const loading = model.loadRepeatNames()
     await vi.waitFor(() => {
       expect(asked()).toEqual([0, 1])

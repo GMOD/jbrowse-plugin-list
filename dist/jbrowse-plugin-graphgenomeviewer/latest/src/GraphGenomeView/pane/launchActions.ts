@@ -1,5 +1,5 @@
-import { COLOR_SCHEMES } from '@jbrowse/bandage-core/colorSchemes'
 import { FACET_FIELDS } from '@jbrowse/bandage-core/facetGrid'
+import { NODE_COLOR_PRESETS } from '@jbrowse/bandage-core/grammar/presets'
 import { LAYOUT_ENGINES } from '@jbrowse/bandage-core/layoutEngines'
 import {
   LAYOUT_MODES,
@@ -18,7 +18,7 @@ import {
   HighlightColorDialog,
   TUBE_MAP_FOLDS,
   TUBE_MAP_MODES,
-  TUBE_MAP_ROUTES,
+  TUBE_ROUTES,
   WALK_MENU_ITEMS,
 } from './paneBase'
 import { withRenderingActions } from './renderingActions'
@@ -37,14 +37,13 @@ import {
 } from '../../launchFromGraph/launchFromGraph'
 import { pushLaunchItem } from '../../launchFromGraph/pushLaunchItem'
 import { launchableSyntenyTracks } from '../../launchFromGraph/syntenyTracks'
-import { LINE_ENDS, LINE_ENDS_LABEL } from '../../lineEnds'
 import { LINKS_DRAWN, LINKS_DRAWN_LABEL } from '../../linksDrawn'
 import { REPEAT_NAMES_LABEL } from '../../repeatNames/repeatNames'
 import {
   BANDS,
   BAND_LABEL,
-  SITES,
   SITES_LABEL,
+  SITE_OPENINGS,
   TICKS_LABEL,
 } from '../../sitesDrawn'
 import { downloadText } from '../download'
@@ -53,10 +52,9 @@ import { HOVER_HIGHLIGHT_VALUES } from '../hoverHighlight'
 import { TUBE_MAP_PANELS, tubeMapPanelGroups } from '../tubeMapPanels'
 import { routesNote } from '../unloadedWalks'
 
+import type { SpecPath } from '../../graphSpec/specPath'
 import type { GraphLocation } from '../../launchFromGraph/contributors'
-import type { GraphLayer } from '../graphLayers'
 import type { TubeMapPanelSplit } from '../tubeMapPanels'
-import type { ColorScheme } from '@jbrowse/bandage-core/colorSchemes'
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { Graph } from '@jbrowse/bandage-core/types'
 import type { MenuItem } from '@jbrowse/core/ui'
@@ -306,11 +304,24 @@ export const withLaunchActions = withRenderingActions
               },
               {
                 label: 'Routes',
-                subMenu: radioItems(
-                  TUBE_MAP_ROUTES,
-                  self.tubeMapRoutes,
-                  self.setTubeMapRoutes,
-                ),
+                subMenu: TUBE_ROUTES.map(({ label, tubes }) => ({
+                  type: 'radio' as const,
+                  label,
+                  checked:
+                    self.tubes?.stat === tubes.stat &&
+                    self.tubes?.sort === tubes.sort,
+                  onClick: () => {
+                    self.setTubeRoutes(tubes)
+                  },
+                })),
+              },
+              {
+                type: 'checkbox' as const,
+                label: 'Arrows where a walk runs backwards',
+                checked: self.tubeArrows,
+                onClick: () => {
+                  self.setTubeArrows(!self.tubeArrows)
+                },
               },
               ...(self.walkRowGroupFields.length > 0
                 ? [
@@ -355,16 +366,16 @@ export const withLaunchActions = withRenderingActions
                 checked: self.walkRibbons,
                 helpText: routesNote(self.comparedRows),
                 onClick: () => {
-                  self.setLayer('walkRibbons', !self.walkRibbons)
+                  self.setShown(['rows', 'ribbons'], !self.walkRibbons)
                 },
               },
               {
                 type: 'checkbox' as const,
                 label: 'Letter shared blocks',
-                checked: self.layerSet.has('walkBlocks'),
+                checked: self.walkBlocks,
                 helpText: routesNote(self.comparedRows),
                 onClick: () => {
-                  self.setLayer('walkBlocks', !self.layerSet.has('walkBlocks'))
+                  self.setShown(['rows', 'blocks'], !self.walkBlocks)
                 },
               },
               {
@@ -388,27 +399,36 @@ export const withLaunchActions = withRenderingActions
       ]
     },
     showMenuItems(): MenuItem[] {
-      const layerItem = (label: string, layer: GraphLayer) => ({
+      const layerItem = (label: string, part: SpecPath, shown: boolean) => ({
         type: 'checkbox' as const,
         label,
-        checked: self.layerSet.has(layer),
+        checked: shown,
         onClick: () => {
-          self.setLayer(layer, !self.layerSet.has(layer))
+          self.setShown(part, !shown)
         },
       })
       return [
-        layerItem('Show bubble halos', 'bubbles'),
-        layerItem('Show links that skip reference', 'deletions'),
+        layerItem('Show bubble halos', ['bubbles'], self.showBubbles),
+        layerItem(
+          'Show links that skip reference',
+          ['deletions'],
+          self.showDeletionEdges,
+        ),
         {
-          ...layerItem('Show small sites', 'smallSites'),
+          ...layerItem(
+            'Show small sites',
+            ['sites', 'small'],
+            self.smallSites === 'nodes',
+          ),
           helpText:
             'Draw every node at any zoom. Off, a site too small to see at this zoom is left out and counted in the key, and drawn again as you zoom in. A skip too short to arch is counted in the key either way',
         },
-        layerItem('Show node lengths', 'lengths'),
-        {
-          label: LINE_ENDS_LABEL,
-          subMenu: radioItems(LINE_ENDS, self.chosenLineEnds, self.setLineEnds),
-        },
+        layerItem('Show node lengths', ['labels', 'lengths'], self.showLengths),
+        layerItem(
+          'Show a tip where sequence goes on outside the loaded region',
+          ['ends'],
+          self.showEnds,
+        ),
         {
           label: 'Hover highlight',
           subMenu: radioItems(
@@ -420,9 +440,15 @@ export const withLaunchActions = withRenderingActions
             self.setHover,
           ),
         },
-        layerItem('Show genes on the backbone', 'genes'),
+        layerItem('Show genes on the backbone', ['genes'], self.showGenes),
         ...(self.referenceStripApplies
-          ? [layerItem('Show reference strip', 'referenceStrip')]
+          ? [
+              layerItem(
+                'Show reference strip',
+                ['strip'],
+                self.showReferenceStrip,
+              ),
+            ]
           : []),
       ]
     },
@@ -531,10 +557,13 @@ export const withLaunchActions = withRenderingActions
           : []),
       ]
     },
-    colorSchemeLabel(value: ColorScheme): string {
-      const label = COLOR_SCHEMES.find(s => s.value === value)?.label ?? value
-      return value === 'auto'
-        ? `${label} (${this.colorSchemeLabel(self.effectiveColorScheme)})`
+    // a node colour preset's label, Auto naming the colour it draws
+    colorLabel(value: string | undefined): string {
+      const label =
+        NODE_COLOR_PRESETS.find(p => p.value === value)?.label ?? 'Custom'
+      const drawn = self.drawnColorPreset?.value
+      return value === 'auto' && drawn
+        ? `${label} (${this.colorLabel(drawn)})`
         : label
     },
     layoutLabel() {
@@ -624,25 +653,33 @@ export const withLaunchActions = withRenderingActions
               icon: LinkIcon,
               disabled: !self.foldsToThreads,
               disabledHelpText: threadsOnly,
-              subMenu: radioItems(SITES, self.chosenSites, self.setSites),
+              subMenu: radioItems(
+                SITE_OPENINGS,
+                self.sitesOpen,
+                self.setSitesOpen,
+              ),
             },
             {
               label: BAND_LABEL,
               icon: LinkIcon,
-              disabled: !self.foldsToThreads || self.chosenSites === 'open',
+              disabled: !self.foldsToThreads || self.sitesOpen,
               disabledHelpText:
                 'Only a collapsed site of haplotype threads draws as a band',
-              subMenu: radioItems(BANDS, self.chosenBand, self.setBand),
+              subMenu: radioItems(
+                BANDS,
+                self.chosenSiteWidth,
+                self.setSiteWidth,
+              ),
             },
             {
               type: 'checkbox' as const,
               label: TICKS_LABEL,
-              checked: !!self.chosenSite.ticks,
-              disabled: !self.foldsToThreads || self.chosenSites === 'open',
+              checked: self.siteTicks,
+              disabled: !self.foldsToThreads || self.sitesOpen,
               helpText:
                 'A tick across a collapsed site at each length its haplotypes have',
               onClick: () => {
-                self.setLengthTicks(!self.chosenSite.ticks)
+                self.setLengthTicks(!self.siteTicks)
               },
             },
             {
@@ -669,17 +706,17 @@ export const withLaunchActions = withRenderingActions
         },
         ...this.linksMenuItems(),
         {
-          label: `Color: ${self.colorSchemeLock?.value ?? this.colorSchemeLabel(self.chosenColorScheme)}`,
+          label: `Color: ${self.colorSchemeLock?.value ?? this.colorLabel(self.chosenNodeColor)}`,
           icon: PaletteIcon,
           disabled: self.colorSchemeLock !== undefined,
           disabledHelpText: self.colorSchemeLock?.why,
           subMenu: radioItems(
-            COLOR_SCHEMES.map(({ value }) => ({
+            NODE_COLOR_PRESETS.map(({ value }) => ({
               value,
-              label: this.colorSchemeLabel(value),
+              label: this.colorLabel(value),
             })),
-            self.chosenColorScheme,
-            self.setColorScheme,
+            self.chosenNodeColor,
+            self.setNodeColor,
           ),
         },
         {

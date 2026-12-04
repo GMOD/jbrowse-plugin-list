@@ -370,7 +370,7 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
   // to filter what came back, it handed gbz-base no predicate, and every
   // haplotype in the graph was walked for one to be kept.
   private keepPredicate(
-    haplotypes: string[] | undefined,
+    haplotypes: readonly string[] | undefined,
     targetPrefix?: string,
   ) {
     const wantedPrefixes =
