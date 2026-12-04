@@ -4,11 +4,19 @@ import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
 import { readConfObject } from '@jbrowse/core/configuration'
+import { types } from '@jbrowse/mobx-state-tree'
 import { autorun, reaction } from 'mobx'
 
 import { mockRpcCall, mockSession } from './modelTestMocks'
-import { attachedModel, fakeRenderer } from './modelTestSupport'
+import { fakeRenderer } from './modelTestSupport'
 import stateModelFactory from './viewModel'
+
+function attachedAt(
+  snapshot: Parameters<ReturnType<typeof stateModelFactory>['create']>[0],
+) {
+  return types.model({ view: stateModelFactory() }).create({ view: snapshot })
+    .view
+}
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('./modelTestMocks')).coreUtilMock(),
@@ -129,7 +137,7 @@ afterEach(() => {
 async function drawn() {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
+    spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1600)
@@ -232,10 +240,10 @@ test('pins read again the same, or still none, change nothing a label reads', as
   })
   await model.loadOwnGenes()
   expect(seen).toHaveLength(1)
-  model.setLayer('genes', false)
+  model.setShown(['genes'], false)
   expect(seen).toHaveLength(2)
   await model.loadOwnGenes()
-  model.setLayer('deletions', !model.showDeletionEdges)
+  model.setShown(['deletions'], !model.showDeletionEdges)
   expect(seen).toHaveLength(2)
   stop()
 })
@@ -309,7 +317,11 @@ test('a node drawn under the key is keyed', async () => {
 // An attached pane keys the view a pan or zoom settles on, so the key, and
 // the labels that wait on its measure, hold still through the gesture
 test('an attached pane keys the view it settles on, not each step of a pan', async () => {
-  const model = attachedModel({ layoutMode: 'auto', loadedTrackId: 'graph' })
+  const model = attachedAt({
+    type: 'GraphGenomeView',
+    spec: { layout: { mode: 'auto' } },
+    loadedTrackId: 'graph',
+  })
   // depth keys the nodes the pane shows; walks key the graph's one scale
   model.setNodeWidth('depth')
   model.setWidth(500)
@@ -337,7 +349,11 @@ test('an attached pane keys the view it settles on, not each step of a pan', asy
 // rand-chr1-1's pane grew by a row and shrank back as a pan brought an
 // off-reference node in and out of the key, and moved everything below it
 test("a pan or zoom never moves the pane's height, which follows the key a setting changes", async () => {
-  const model = attachedModel({ layoutMode: 'auto', loadedTrackId: 'graph' })
+  const model = attachedAt({
+    type: 'GraphGenomeView',
+    spec: { layout: { mode: 'auto' } },
+    loadedTrackId: 'graph',
+  })
   // depth keys the nodes the pane shows; walks key the graph's one scale
   model.setNodeWidth('depth')
   model.setWidth(500)
@@ -390,9 +406,8 @@ test("the reference walk row takes the gene track's genes only while x lies alon
   )
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'walkrows',
+    spec: { layout: { mode: 'walkrows' }, genes: { show: true } },
     loadedTrackId: 'graph',
-    layers: { genes: true },
   })
   model.setWidth(1600)
   await model.cutSubgraph(

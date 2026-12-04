@@ -1,0 +1,237 @@
+import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
+
+import {
+  ASM,
+  REF,
+  SETTLE_MS,
+  WIDTH_PX,
+  createEnvironment,
+  fakeRenderer,
+  graphX,
+  lgvX,
+  shownGraph,
+  wait,
+} from './displayTestSupport'
+import { coarseHandover } from './model'
+
+import type { LinearGraphDisplayModel } from './model'
+
+test('showing the track cuts the window with a margin each side, and x is the view', async () => {
+  const { view, pane, cuts } = await shownGraph()
+  expect(cuts).toHaveLength(1)
+  expect(cuts[0]!.tier).toBe('fine')
+  expect(cuts[0]!.region.start).toBeLessThan(1_000_000)
+  expect(cuts[0]!.region.end).toBeGreaterThan(1_060_000)
+  expect(pane.host).toBe(view)
+  expect(pane.hostPlacesX).toBe(true)
+  expect(pane.viewportOwner).toBe('host')
+  expect(pane.scale).toBeCloseTo(1 / view.bpPerPx)
+  for (const bp of [1_000_000, 1_030_000, 1_060_000]) {
+    expect(graphX(pane, bp)).toBeCloseTo(lgvX(view, bp), 6)
+  }
+})
+
+test('a pan inside the cut moves x and fetches nothing; one past it re-cuts once', async () => {
+  const { view, pane, cuts } = await shownGraph()
+  view.horizontalScroll(100)
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(1)
+  expect(graphX(pane, 1_010_000)).toBeCloseTo(lgvX(view, 1_010_000), 6)
+  view.scrollTo(2_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(2)
+  expect(pane.recuts).toBe(2)
+  expect(graphX(pane, 2_030_000)).toBeCloseTo(lgvX(view, 2_030_000), 6)
+})
+
+test('under a twentieth of a bp per pixel, where the fold rounds to 0 bp, a pan inside the cut fetches nothing', async () => {
+  const { view, cuts } = await shownGraph({ windowBp: 30 })
+  expect(view.bpPerPx).toBeLessThan(0.05)
+  view.horizontalScroll(100)
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(1)
+})
+
+test('zooming out past the handover cuts the coarse tier, and back in the fine one', async () => {
+  const { view, pane, cuts } = await shownGraph()
+  view.zoomTo(3_000_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(cuts.at(-1)!.tier).toBe('coarse')
+  // a tier is the same graph folded, so it is cut the same way
+  expect(cuts.at(-1)!.hops).toBe(cuts[0]!.hops)
+  expect(pane.cutTier).toBe('coarse')
+  expect(pane.hostPlacesX).toBe(true)
+  view.zoomTo(60_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(cuts.at(-1)!.tier).toBe('fine')
+  expect(pane.cutTier).toBe('fine')
+})
+
+test('a tier stating only foldBelowBp hands over at foldBelowBp / FOLD_PX', async () => {
+  const { view, pane, cuts } = await shownGraph({
+    coarse: { uri: 'graph.tier10000', foldBelowBp: 10_000 },
+  })
+  expect(pane.coarseAboveBpPerPx).toBe(10_000 / FOLD_PX)
+  view.zoomTo(3_000_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(cuts.at(-1)!.tier).toBe('coarse')
+})
+
+test('aboveBpPerPx wins over foldBelowBp', async () => {
+  const { pane } = await shownGraph({
+    coarse: { uri: 'graph.tier10000', aboveBpPerPx: 700, foldBelowBp: 50_000 },
+  })
+  expect(pane.coarseAboveBpPerPx).toBe(700)
+})
+
+test('coarseHandover', () => {
+  expect(coarseHandover(undefined)).toBeUndefined()
+  expect(coarseHandover({})).toBeUndefined()
+  expect(coarseHandover({ foldBelowBp: 50 })).toBe(5)
+  expect(coarseHandover({ foldBelowBp: 0 })).toBeUndefined()
+  expect(coarseHandover({ aboveBpPerPx: 1000, foldBelowBp: 50 })).toBe(1000)
+  expect(coarseHandover({ aboveBpPerPx: 1000 })).toBe(1000)
+})
+
+test('with no coarse tier the margins narrow to the cap, past it the track is too large, and force load cuts it', async () => {
+  const { view, pane, cuts } = await shownGraph({ tiered: false })
+  view.zoomTo(pane.maxRegionBp / 2 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  const wide = cuts.at(-1)!.region
+  expect(wide.end - wide.start).toBeLessThanOrEqual(pane.maxRegionBp)
+  view.zoomTo((pane.maxRegionBp * 2) / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(cuts.at(-1)!.region).toEqual(wide)
+  expect(pane.displayPhase).toBe('tooLarge')
+  expect(pane.regionTooLargeReason).toMatch(/max 5 Mb/)
+  const seen = pane.settledWindow!
+  pane.forceLoad()
+  await wait(0)
+  expect(pane.displayPhase).not.toBe('tooLarge')
+  expect(cuts.at(-1)!.region).toMatchObject({
+    start: seen.start,
+    end: seen.end,
+  })
+})
+
+test('the ramp spans the graph on screen until the next cut lands', async () => {
+  const { view, pane, holdCuts } = await shownGraph()
+  const first = pane.graphRegion
+  expect(pane.rampDomain).toEqual(first)
+  const answers = holdCuts()
+  view.scrollTo(2_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(pane.cutRegion).not.toEqual(first)
+  expect(pane.rampDomain).toEqual(first)
+  answers[0]!()
+  await wait(0)
+  expect(pane.rampDomain).toEqual(pane.cutRegion)
+})
+
+test('a canceled re-cut keeps the graph under it, and the next move cuts again', async () => {
+  const { view, pane, cuts, holdCuts } = await shownGraph()
+  const answers = holdCuts()
+  view.scrollTo(2_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(2)
+  pane.cancelFetchByUser()
+  expect(pane.displayPhase).toBe('canceled')
+  expect(pane.hasGraph).toBe(true)
+  view.horizontalScroll(10)
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(3)
+  answers[1]!()
+  await vi.waitFor(() => {
+    expect(pane.displayPhase).toBe('ready')
+  })
+})
+
+test('removing the track aborts its cut', async () => {
+  const { view, holdCuts, signals } = createEnvironment()
+  holdCuts()
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack('graph')
+  await wait(SETTLE_MS)
+  expect(signals).toHaveLength(1)
+  view.hideTrack('graph')
+  expect(signals[0]!.aborted).toBe(true)
+})
+
+test('the phase is loading until the graph is drawn, and a failed cut is an error the track shows', async () => {
+  const { view, holdCuts, rpcCall } = createEnvironment()
+  const answers = holdCuts()
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack('graph')
+  const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  display.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  expect(display.displayPhase).toBe('loading')
+  answers[0]!()
+  await vi.waitFor(() => {
+    expect(display.displayPhase).toBe('ready')
+  })
+  // the chrome shows a ready track's status as background progress
+  expect(display.statusMessage).toBe('')
+  rpcCall.mockRejectedValueOnce(new Error('index gone'))
+  display.reload()
+  await vi.waitFor(() => {
+    expect(display.displayPhase).toBe('error')
+  })
+  expect(String(display.error)).toMatch(/index gone/)
+})
+
+test('a canvas marked drawn before its geometry is painted is not painted', () => {
+  const { view } = createEnvironment()
+  view.showTrack('graph')
+  const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  display.markCanvasDrawn()
+  expect(display.canvasDrawn).toBe(true)
+  expect(display.geometryPainted).toBe(false)
+  expect(display.painted).toBe(false)
+})
+
+test('a failed backend is the renderError phase, not the error a cut reports', async () => {
+  const { pane } = await shownGraph()
+  expect(pane.displayPhase).toBe('ready')
+  pane.setRenderError(new Error('context lost'))
+  expect(pane.displayPhase).toBe('renderError')
+  expect(pane.error).toBeUndefined()
+})
+
+test('a restored session cuts the region it saved', async () => {
+  const { view, cuts } = createEnvironment()
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  const saved = {
+    refName: REF,
+    assemblyName: ASM,
+    start: 990_000,
+    end: 1_070_000,
+  }
+  view.showTrack('graph', {}, { type: 'LinearGraphDisplay', cutRegion: saved })
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(1)
+  expect(cuts[0]!.region).toEqual(saved)
+})
+
+test('a track restored before its view measures its width waits for the width, then cuts', async () => {
+  const { view, session, newView, cuts } = createEnvironment()
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const restored = session.setOther(newView())
+  restored.setDisplayedRegions(view.displayedRegions)
+  restored.showTrack('graph')
+  const display = restored.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  display.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  expect(display.paneWidth).toBe(0)
+  restored.setWidth(WIDTH_PX)
+  restored.zoomTo(60_000 / WIDTH_PX)
+  restored.scrollTo(1_000_000 / restored.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(errors).not.toHaveBeenCalled()
+  expect(cuts).toHaveLength(1)
+  expect(display.keyView.maxX - display.keyView.minX).toBeGreaterThan(0)
+  errors.mockRestore()
+})

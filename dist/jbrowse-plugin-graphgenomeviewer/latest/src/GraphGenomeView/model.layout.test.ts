@@ -422,17 +422,16 @@ describe('layoutMode', () => {
     }
   }
 
-  test('a session naming options this build lacks opens on the defaults', () => {
-    const model = stateModelFactory().create({
-      type: 'GraphGenomeView',
-      layoutMode: 'variants',
-      bubbleSpread: 'dropped',
-      layoutEngine: 'dropped',
-    } as never)
-    expect(model.layoutMode).toBeUndefined()
-    expect(model.chosenLayoutMode).toBe('force')
-    expect(model.bubbleSpread).toBe('auto')
-    expect(model.layoutEngine).toBe('fmmm')
+  test('a session naming options this build lacks is refused, naming them', () => {
+    expect(() =>
+      stateModelFactory().create(
+        JSON.parse(
+          '{"type":"GraphGenomeView","spec":{"layout":{"mode":"variants","spread":"dropped","engine":"dropped"}}}',
+        ),
+      ),
+    ).toThrow(
+      /the spec does not read: layout\.mode .*layout\.spread .*layout\.engine /s,
+    )
   })
 
   test('auto lays an rGFA out from the file, with no layout RPC', async () => {
@@ -539,12 +538,12 @@ describe('layoutMode', () => {
     await model.loadGFA(RGFA, 'rgfa')
     expect(layoutCalls()).toHaveLength(1)
 
-    model.setLayer('deletions', false)
+    model.setShown(['deletions'], false)
     await layoutsSettled(model)
     expect(layoutCalls()).toHaveLength(2)
 
     await model.switchLayout('auto')
-    model.setLayer('deletions', true)
+    model.setShown(['deletions'], true)
     await layoutsSettled(model)
     expect(layoutCalls()).toHaveLength(2)
   })
@@ -557,7 +556,7 @@ describe('layoutMode', () => {
     await model.loadGFA(RGFA, 'rgfa')
     expect(layoutCalls()).toHaveLength(1)
 
-    model.writeGrammar({ layers: { deletions: false } })
+    model.writeSpec(['deletions', 'show'], false)
     await layoutsSettled(model)
 
     expect(model.showDeletionEdges).toBe(false)
@@ -566,12 +565,12 @@ describe('layoutMode', () => {
 
   test('an engine setting leaves a layout the engine did not draw alone', async () => {
     rpcRespond()
-    const model = attachedModel({ layoutMode: 'auto' })
+    const model = attachedModel({ spec: { layout: { mode: 'auto' } } })
     await model.loadGFA(RGFA, 'rgfa')
     const drawn = model.layoutResult
 
     model.setLayoutQuality(4)
-    model.setLayer('deletions', false)
+    model.setShown(['deletions'], false)
     await layoutsSettled(model)
 
     expect(model.layoutResult).toBe(drawn)
@@ -580,7 +579,7 @@ describe('layoutMode', () => {
 
   test('a force engine picked from the menu lays out once', async () => {
     rpcRespond()
-    const model = attachedModel({ layoutMode: 'auto' })
+    const model = attachedModel({ spec: { layout: { mode: 'auto' } } })
     await model.loadGFA(SIMPLE_GFA, 'plain')
     expect(model.usesLayoutEngine).toBe(true)
     expect(layoutCalls()).toHaveLength(1)
@@ -659,7 +658,7 @@ describe('layoutMode', () => {
     await model.loadGFA(PGGB_GFA, 'pggb')
     expect(layoutCalls()).toHaveLength(1)
 
-    model.setColorScheme('uniform')
+    model.setNodeColor('uniform')
     await model.recomputeLayout()
     expect(layoutCalls()).toHaveLength(1)
 
@@ -801,14 +800,14 @@ describe('reference path', () => {
 
   test('a reference path that undo or a session delta writes moves the backbone and draws it again, and undoing to unset goes back to the path the graph loaded on', async () => {
     rpcRespond()
-    const model = attachedModel({ layoutMode: 'auto' })
+    const model = attachedModel({ spec: { layout: { mode: 'auto' } } })
     await model.loadGFA(PGGB_GFA, 'pggb')
     const loaded = model.layoutResult
 
     applyPatch(model, {
       op: 'replace',
-      path: '/referencePath',
-      value: 'Sakai#1#chr',
+      path: '/spec',
+      value: { layout: { mode: 'auto' }, data: { reference: 'Sakai#1#chr' } },
     })
     await layoutsSettled(model)
     expect(model.activeReferencePath).toBe('Sakai#1#chr')
@@ -816,7 +815,11 @@ describe('reference path', () => {
     expect(model.layoutResult).not.toBe(loaded)
     const moved = model.layoutResult
 
-    applyPatch(model, { op: 'replace', path: '/referencePath', value: '' })
+    applyPatch(model, {
+      op: 'replace',
+      path: '/spec',
+      value: { layout: { mode: 'auto' } },
+    })
     await layoutsSettled(model)
     expect(model.activeReferencePath).toBe('K12#1#chr')
     expect(backboneStarts(model)).toEqual(['1@100', '2@105', '4@106'])
@@ -847,7 +850,7 @@ describe('reference path', () => {
     rpcRespond()
     const model = createModel()
     model.setReferencePath('Sakai')
-    expect(getSnapshot(model).referencePath).toBe('Sakai')
+    expect(getSnapshot(model).spec.data?.reference).toBe('Sakai')
 
     await model.loadGFA(PGGB_GFA, 'pggb')
     expect(model.activeReferencePath).toBe('Sakai#1#chr')

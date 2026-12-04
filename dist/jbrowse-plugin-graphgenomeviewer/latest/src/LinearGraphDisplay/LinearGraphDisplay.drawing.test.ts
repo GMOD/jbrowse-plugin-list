@@ -1,5 +1,6 @@
+import { depthSqrtScale } from '@jbrowse/bandage-core/grammar/channels'
 import { CURVE_PIECES } from '@jbrowse/bandage-core/layout/smoothPositions'
-import { readConfObject } from '@jbrowse/core/configuration'
+import { getConf, setConf } from '@jbrowse/core/configuration'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
 import {
@@ -57,18 +58,18 @@ test('a Bandage drawing folds no walks to threads, cuts only the snapped stretch
   const threads = await forceGraph({ paths: true })
   const bandage = await forceGraph({
     paths: true,
-    display: { drawing: 'bandage' },
+    display: { transform: [] },
   })
   expect(threads.pane.graph!.threadFold).toBeDefined()
   expect(bandage.pane.graph!.threadFold).toBeUndefined()
   expect(spans(threads.cuts)).toEqual([ladder(threads.pane).wide])
   expect(spans(bandage.cuts)).toEqual([ladder(bandage.pane).snapped])
   expect([
-    bandage.pane.nodeWidth,
+    bandage.pane.chosenNodeWidth,
     bandage.pane.contigThickness,
-    bandage.pane.linkWidth,
+    bandage.pane.chosenLinkWidth,
   ]).toEqual(['uniform', 12, 'uniform'])
-  expect([threads.pane.nodeWidth, threads.pane.contigThickness]).toEqual([
+  expect([threads.pane.chosenNodeWidth, threads.pane.contigThickness]).toEqual([
     'walks',
     14,
   ])
@@ -78,7 +79,7 @@ test('haplotype threads are drawn as curves through every point the force layout
   const threads = await forceGraph({ paths: true })
   const bandage = await forceGraph({
     paths: true,
-    display: { drawing: 'bandage' },
+    display: { transform: [] },
   })
   const laid = (pane: LinearGraphDisplayModel) =>
     Object.values(pane.nodePositions!).filter(line => line.length > 1)
@@ -108,7 +109,7 @@ test('picking the Bandage drawing cuts the window once, at the snapped stretch a
 test('a drawing written to the config by the config editor or a reset cuts as the menu does', async () => {
   const { pane, cuts } = await forceGraph({ paths: true })
   const { wide, snapped } = ladder(pane)
-  pane.configuration.setSlot('drawing', 'bandage')
+  setConf(pane, 'transform', [])
   await wait(SETTLE_MS)
   expect(spans(cuts)).toEqual([wide, snapped])
   expect(pane.graph!.threadFold).toBeUndefined()
@@ -117,41 +118,61 @@ test('a drawing written to the config by the config editor or a reset cuts as th
 test('threads keep their thickness zoomed in past the fold, where the graph with walks is drawn unfolded', async () => {
   const { pane } = await forceGraph({ paths: true, windowBp: 2_000 })
   expect(pane.graph!.threadFold).toBeUndefined()
-  expect([pane.nodeWidth, pane.contigThickness]).toEqual(['walks', 14])
+  expect([pane.chosenNodeWidth, pane.contigThickness]).toEqual(['walks', 14])
+})
+
+test("a node width picked on threads stating none keeps the threads' 14 px", async () => {
+  const { pane } = await forceGraph({ paths: true })
+  expect(pane.contigThickness).toBe(14)
+  pane.setNodeWidth('walks')
+  expect(pane.hostSpec.nodes?.encoding?.strokeWidth?.scale?.range?.at(-1)).toBe(
+    14,
+  )
+  expect(pane.contigThickness).toBe(14)
+  pane.setNodeWidth('uniform')
+  expect(pane.hostSpec.nodes?.encoding?.strokeWidth).toEqual({ value: 14 })
 })
 
 test("a node or link width picked writes the track's stated thickness, not the drawing's own default", async () => {
   const { pane } = await forceGraph({
     paths: true,
-    display: { drawing: 'bandage' },
+    display: { transform: [] },
   })
   pane.setNodeWidth('depth')
-  expect(readConfObject(pane.configuration, 'size')).toEqual({
+  expect(pane.hostSpec.nodes?.encoding?.strokeWidth).toMatchObject({
     field: 'depth',
-    value: 6,
+    scale: { type: 'sqrt' },
   })
   pane.setLinkWidth('walks')
-  expect(readConfObject(pane.configuration, 'size')).toEqual({
+  expect(pane.hostSpec.links?.encoding?.strokeWidth).toMatchObject({
     field: 'depth',
-    value: 6,
-    links: 'walks',
+    scale: { type: 'linear' },
   })
 })
 
 test("a size the track states wins over Bandage's 12 px", async () => {
   const { pane } = await forceGraph({
     paths: true,
-    display: { drawing: 'bandage', size: { field: 'depth', value: 4 } },
+    display: {
+      transform: [],
+      nodes: {
+        encoding: {
+          strokeWidth: { field: 'depth', scale: depthSqrtScale(1, 4) },
+        },
+      },
+    },
   })
-  expect([pane.nodeWidth, pane.contigThickness]).toEqual(['depth', 4])
+  expect([pane.chosenNodeWidth, pane.contigThickness]).toEqual(['depth', 4])
 })
 
 test('the drawing is saved in the track config, so a saved session reopens on it', async () => {
   const { pane } = await forceGraph({ paths: true })
-  expect(readConfObject(pane.configuration, 'drawing')).toBe('threads')
+  expect(getConf(pane, 'transform')).toEqual([
+    { type: 'fold', threshold: 'auto' },
+  ])
   pane.setDrawing('bandage')
-  expect(readConfObject(pane.configuration, 'drawing')).toBe('bandage')
-  expect(getSnapshot(pane.configuration)).toMatchObject({ drawing: 'bandage' })
+  expect(getConf(pane, 'transform')).toEqual([])
+  expect(getSnapshot(pane.configuration)).toMatchObject({ transform: [] })
 })
 
 test("a walk file's menu names the drawing in plain words, checks the one drawn, and greys the settings only haplotype threads use under Bandage's", async () => {

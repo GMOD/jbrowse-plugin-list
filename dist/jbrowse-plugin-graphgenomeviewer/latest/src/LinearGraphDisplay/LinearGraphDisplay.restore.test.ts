@@ -109,7 +109,7 @@ test('a restored force track fetches its snapped cut once, folded for the window
   view.showTrack(
     'graph',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', cutRegion: saved },
+    { type: 'LinearGraphDisplay', layout: { mode: 'force' }, cutRegion: saved },
   )
   const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   pane.startRenderingBackend(fakeRenderer())
@@ -138,7 +138,7 @@ test('a force track saved after a pan inside its held cut reopens on the same cu
   env.view.scrollTo(1_060_000 / env.view.bpPerPx)
   // the layout is the track's display config, which a session saves with
   // the track rather than the display
-  env.view.showTrack('graph', {}, { ...saved, layoutMode: 'force' })
+  env.view.showTrack('graph', {}, { ...saved, layout: { mode: 'force' } })
   const reopened = env.view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   reopened.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
@@ -170,7 +170,7 @@ test('a force track restored before its view shows a window waits for one, and f
   view.showTrack(
     'graph',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', cutRegion: saved },
+    { type: 'LinearGraphDisplay', layout: { mode: 'force' }, cutRegion: saved },
   )
   const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   pane.startRenderingBackend(fakeRenderer())

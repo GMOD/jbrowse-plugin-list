@@ -31,7 +31,7 @@ export default observer(function PickNamesDialog({
   caption: ReactNode
   testId: string
   options: string[]
-  initial: string[]
+  initial: readonly string[]
   optionLabel?: (name: string) => string
   confirmLabel: (picked: string[]) => string
   onPick: (picked: string[]) => void

@@ -27,7 +27,7 @@ export const withWalkRowViews = withLaunchViews
     // standalone view whose layout draws nodes, for a graph with walks
     get walkStripShown() {
       return walkStripApplies({
-        walkStrip: self.walkStrip,
+        rows: self.fullSpec.rows,
         mode: { drawsNodes: self.modeDrawsNodes },
         drawsPicture: !!self.layoutResult?.tubeMap || !!self.walkRowBars,
         walks: self.graph?.paths?.length ?? 0,
@@ -67,7 +67,7 @@ export const withWalkRowViews = withLaunchViews
       return (
         self.sourceAdapter?.type === 'GbzBaseSyntenyAdapter' &&
         wholeWalksRule(mode, {
-          walkStrip: self.walkStrip && mode.drawsNodes,
+          rows: mode.drawsNodes ? self.fullSpec.rows : undefined,
           host: !!self.host,
         })
       )

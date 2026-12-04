@@ -613,7 +613,7 @@ describe('genes on a backbone of another assembly', () => {
   ) {
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
-      layoutMode,
+      spec: { layout: { mode: layoutMode } },
       loadedTrackId: 'graph',
     })
     await model.cutSubgraph(

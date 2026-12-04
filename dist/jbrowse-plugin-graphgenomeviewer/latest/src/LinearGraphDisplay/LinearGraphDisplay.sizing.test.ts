@@ -1,5 +1,7 @@
+import { UNIFORM_COLOR } from '@jbrowse/bandage-core/grammar/scale'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
+import { setConf } from '@jbrowse/core/configuration'
 
 import {
   REF,
@@ -37,7 +39,7 @@ test('a 20-step pan at GSTM1 and at the amylase locus lays the graph out at most
 }, 60_000)
 
 // Reset track settings, undo and the config editor write the deletions
-// layer to the config, as setSlot does here
+// layer to the config, as setConf does here
 test('a force track lays out with the FMMM engine by default, and an engine setting from anywhere lays it out again', async () => {
   const { view, rpcCall } = createEnvironment()
   view.zoomTo(60_000 / WIDTH_PX)
@@ -47,7 +49,7 @@ test('a force track lays out with the FMMM engine by default, and an engine sett
     {},
     {
       type: 'LinearGraphDisplay',
-      layoutMode: 'force',
+      layout: { mode: 'force' },
     },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
@@ -64,7 +66,7 @@ test('a force track lays out with the FMMM engine by default, and an engine sett
     expect(engines()).toEqual(['fmmm', 'stress'])
   })
 
-  display.configuration.setSlot('layers', { deletions: false })
+  setConf(display, ['deletions', 'show'], false)
   await vi.waitFor(() => {
     expect(engines()).toEqual(['fmmm', 'stress', 'stress'])
   })
@@ -78,7 +80,11 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
   view.showTrack(
     'graph',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', heightMode: 'fixed' },
+    {
+      type: 'LinearGraphDisplay',
+      layout: { mode: 'force' },
+      heightMode: 'fixed',
+    },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
@@ -112,7 +118,11 @@ test('under grow a force layout is sized for growMaxHeight, never for the height
   view.showTrack(
     'graph',
     {},
-    { type: 'LinearGraphDisplay', layoutMode: 'force', heightMode: 'grow' },
+    {
+      type: 'LinearGraphDisplay',
+      layout: { mode: 'force' },
+      heightMode: 'grow',
+    },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
@@ -194,8 +204,8 @@ test("a launch names the pane's props without its type, and opens in that layout
     {},
     {
       type: 'LinearGraphDisplay',
-      layoutMode: 'force',
-      encoding: { color: { value: 'uniform' } },
+      layout: { mode: 'force' },
+      nodes: { encoding: { color: { value: UNIFORM_COLOR } } },
     },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
@@ -203,6 +213,6 @@ test("a launch names the pane's props without its type, and opens in that layout
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(1)
   expect(display.chosenLayoutMode).toBe('force')
-  expect(display.chosenColorScheme).toBe('uniform')
+  expect(display.chosenNodeColor).toBe('uniform')
   expect(display.hostPlacesX).toBe(false)
 })

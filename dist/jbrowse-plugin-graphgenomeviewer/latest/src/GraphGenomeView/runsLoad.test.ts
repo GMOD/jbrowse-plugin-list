@@ -3,6 +3,7 @@ import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import stateModelFactory from './viewModel'
 import Adapter from '../GfaTabixAdapter/GfaTabixAdapter.ts'
 import configSchema from '../GfaTabixAdapter/configSchema.ts'
+import { ggvSpec } from '../graphSpec/hostSpec'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
@@ -76,12 +77,11 @@ const asked = () =>
     .filter(([, method]) => method === 'GetSubgraph')
     .map(([, , args]) => !!(args as { opts: SubgraphCutOptions }).opts.foldRuns)
 
-function createView(snapshot: Record<string, unknown> = {}) {
+function createView() {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'auto',
-    ...snapshot,
-  } as never)
+    spec: ggvSpec({ layout: { mode: 'auto' } }),
+  })
 }
 
 beforeEach(() => {

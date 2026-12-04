@@ -1,3 +1,5 @@
+import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
+
 import {
   ASM,
   REF,
@@ -10,7 +12,7 @@ import {
   shownGraph,
   wait,
 } from './displayTestSupport'
-import { FOLD_PX, coarseHandover } from './model'
+import { coarseHandover } from './model'
 
 import type { LinearGraphDisplayModel } from './model'
 

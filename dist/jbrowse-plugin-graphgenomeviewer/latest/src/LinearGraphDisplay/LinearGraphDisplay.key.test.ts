@@ -179,7 +179,7 @@ test('showing or hiding the links that skip reference curves the framed links fr
   const { pane } = await forceGraph({ paths: true })
   const before = pane.frameInputs
   expect(before?.deletions).toBe(pane.deletionEdgeIndexes)
-  pane.setLayer('deletions', !pane.showDeletionEdges)
+  pane.setShown(['deletions'], !pane.showDeletionEdges)
   expect(pane.frameInputs).not.toBe(before)
   expect(pane.frameInputs?.deletions).toBe(pane.deletionEdgeIndexes)
 })
@@ -187,10 +187,13 @@ test('showing or hiding the links that skip reference curves the framed links fr
 test('the key takes a column by default, and over the drawing it leaves the window spanning the pane edge to edge, as the ruler does', async () => {
   const column = await forceGraph()
   column.pane.setLegendSize({ width: 120, height: 40 })
-  expect(column.pane.keyPlacement).toBe('column')
+  expect(column.pane.legendShown).toBe(true)
+  expect(column.pane.legendPlacement).toBe('column')
   expect(column.pane.keyColumnPx).toBe(120 + 2 * LEGEND_INSET_PX)
 
-  const { pane } = await forceGraph({ display: { key: 'overlay' } })
+  const { pane } = await forceGraph({
+    display: { legend: { placement: 'overlay' } },
+  })
   pane.setLegendSize({ width: 120, height: 40 })
   await wait(0)
   expect(pane.keyColumnPx).toBe(0)
@@ -202,7 +205,7 @@ test('the key takes a column by default, and over the drawing it leaves the wind
 
 test('a key over the drawing sits in a band above what the pane shows where the track holds both, and over it where it does not', async () => {
   const { pane } = await forceGraph({
-    display: { key: 'overlay', heightMode: 'fixed' },
+    display: { legend: { placement: 'overlay' }, heightMode: 'fixed' },
   })
   pane.setLegendSize({ width: 120, height: 40 })
   await wait(0)
@@ -223,7 +226,7 @@ test('a key over the drawing sits in a band above what the pane shows where the 
 })
 
 test('a hidden key takes no column', async () => {
-  const { pane } = await forceGraph({ display: { key: 'hidden' } })
+  const { pane } = await forceGraph({ display: { legend: { show: false } } })
   pane.setLegendSize({ width: 120, height: 40 })
   expect(pane.keyColumnPx).toBe(0)
 })
@@ -231,7 +234,7 @@ test('a hidden key takes no column', async () => {
 test('a drawing that follows the window draws, labels and ramps over its whole cut by default, so a pan only slides it', async () => {
   const { pane } = await forceGraph({
     loopAtStart: true,
-    display: { encoding: { color: { field: 'position' } } },
+    display: { nodes: { encoding: { color: { field: 'position' } } } },
   })
   const seen = hostWindow(pane.host!)!
   const graph = pane.graph!
@@ -245,7 +248,7 @@ test('a drawing that follows the window draws, labels and ramps over its whole c
   expect(branchingOutside.every(id => drawn.has(id))).toBe(true)
 
   expect(pane.nodeLengths).toEqual(
-    labelledNodeLengths(graph, pane.layerSet.has('lengths')),
+    labelledNodeLengths(graph, pane.fullSpec.labels),
   )
 
   const region = pane.graphRegion!
@@ -277,8 +280,8 @@ test('a key over the drawing names the range its colours ramp over: the cut by d
   const rampRange = async (display: Record<string, unknown>) => {
     const { pane } = await forceGraph({
       display: {
-        encoding: { color: { field: 'position' } },
-        key: 'overlay',
+        nodes: { encoding: { color: { field: 'position' } } },
+        legend: { placement: 'overlay' },
         ...display,
       },
     })
@@ -301,7 +304,10 @@ test('a key over the drawing names the range its colours ramp over: the cut by d
 test('a drawing that follows the window draws and labels only what the view shows, though its cut runs wider, under extent view', async () => {
   const { pane, view } = await forceGraph({
     loopAtStart: true,
-    display: { encoding: { color: { field: 'position' } }, extent: 'view' },
+    display: {
+      nodes: { encoding: { color: { field: 'position' } } },
+      extent: 'view',
+    },
   })
   const seen = hostWindow(pane.host!)!
   const cut = pane.cutRegion!
@@ -346,8 +352,13 @@ test('a drawing that draws only the view follows the window with the reference w
     display: {
       extent: 'view',
       walks: [
-        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
-        { walk: 'HG1', color: { value: '#d95f02' } },
+        {
+          name: REF,
+          encoding: {
+            color: { field: 'position', scale: { scheme: 'rainbow' } },
+          },
+        },
+        { name: 'HG1', encoding: { color: { value: '#d95f02' } } },
       ],
     },
   })
@@ -368,8 +379,13 @@ test('faceted by walk, with the reference walk coloured by reference position, a
       extent: 'view',
       facet: { field: 'walk' },
       walks: [
-        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
-        { walk: 'HG1', color: { value: '#d95f02' } },
+        {
+          name: REF,
+          encoding: {
+            color: { field: 'position', scale: { scheme: 'rainbow' } },
+          },
+        },
+        { name: 'HG1', encoding: { color: { value: '#d95f02' } } },
       ],
     },
   })
@@ -442,7 +458,7 @@ test("the key's column is sized by every row the key could show, so the drawing'
   const shown = () => legendSections(pane).map(section => section.testid)
   const tip = sizer()
   expect(tip).toContain('leads to sequence outside the loaded region')
-  pane.setLineEnds('stop')
+  pane.setShown(['ends'], false)
   await wait(SETTLE_MS)
   expect(shown()).not.toContain('graph-line-end-legend')
   expect(sizer()).toBe(tip)

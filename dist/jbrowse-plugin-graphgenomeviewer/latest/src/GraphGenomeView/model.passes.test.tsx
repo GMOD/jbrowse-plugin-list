@@ -47,8 +47,7 @@ async function liftedByPass(walkStrip = false) {
   )
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'ordered',
-    layers: { walkStrip },
+    spec: { layout: { mode: 'ordered' }, rows: { show: walkStrip } },
   })
   model.setWidth(1200)
   await model.loadGFA(GFA, 'repeat')

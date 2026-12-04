@@ -1,3 +1,4 @@
+import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
 import {
   cutScale,
   referenceScale,
@@ -27,7 +28,6 @@ import {
   windowInk,
   windowReferenceInk,
 } from './displayTestSupport'
-import { FOLD_PX } from './model'
 import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
 import {
   HOLD_TIMES,
@@ -160,7 +160,7 @@ test('a force track restored with a viewport of its own is placed by its window 
     {},
     {
       type: 'LinearGraphDisplay',
-      layoutMode: 'force',
+      layout: { mode: 'force' },
       cutRegion: {
         refName: REF,
         assemblyName: ASM,
@@ -352,8 +352,13 @@ test('framed by the view, facet panels, a view of two regions and a flipped view
     display: {
       facet: { field: 'walk' },
       walks: [
-        { walk: REF, color: { field: 'reference', scheme: 'rainbow' } },
-        { walk: 'HG1', color: { value: '#d95f02' } },
+        {
+          name: REF,
+          encoding: {
+            color: { field: 'position', scale: { scheme: 'rainbow' } },
+          },
+        },
+        { name: 'HG1', encoding: { color: { value: '#d95f02' } } },
       ],
     },
   })

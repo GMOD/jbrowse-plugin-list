@@ -1,6 +1,5 @@
 import { lazy } from 'react'
 
-import { BUBBLE_SPREAD_VALUES } from '@jbrowse/bandage-core/bubbleSpreads'
 import { createForceLayoutCache } from '@jbrowse/bandage-core/layout/forceCache'
 import { viewportOf } from '@jbrowse/bandage-core/viewport'
 import { types } from '@jbrowse/mobx-state-tree'
@@ -12,7 +11,6 @@ import {
   locationName,
 } from '../../locationName.ts'
 import { EMPTY_LEDGER } from '../../repeatNames/repeatNames'
-import { lenientOptionalEnum } from '../lenientEnum'
 
 import type { MorphEntering } from './morph'
 import type { SubgraphRegion } from '../../GetSubgraph'
@@ -24,6 +22,7 @@ import type { SampleRow } from '../walkRowGroups'
 import type { AbridgedWalk } from '@gmod/gfa-tabix'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
+import type { TransformStep } from '@jbrowse/bandage-core/grammar/spec'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
 import type { RenderBatch } from '@jbrowse/bandage-core/renderer/types'
@@ -110,13 +109,14 @@ export const WALK_GENE_ROWS = 40
 // How many off-reference contigs read their haplotype's genes
 export const OWN_GENE_CONTIGS = 40
 
-// What the canvas draws under the tube map, whose ink is all TubeMapOverlay's
-export type TubeMapRoutes = 'each' | 'grouped' | 'bundled'
-
-export const TUBE_MAP_ROUTES: { value: TubeMapRoutes; label: string }[] = [
-  { value: 'each', label: 'A tube per haplotype' },
-  { value: 'grouped', label: 'A tube per haplotype, grouped by route' },
-  { value: 'bundled', label: 'A tube per route' },
+// the tubes' stat and sort a Routes pick writes
+export const TUBE_ROUTES: {
+  label: string
+  tubes: { stat?: 'route'; sort?: 'route' }
+}[] = [
+  { label: 'A tube per haplotype', tubes: {} },
+  { label: 'A tube per haplotype, grouped by route', tubes: { sort: 'route' } },
+  { label: 'A tube per route', tubes: { stat: 'route' } },
 ]
 
 export const EMPTY_BATCH: RenderBatch = {
@@ -252,50 +252,6 @@ export const paneBase = types
     'GraphPane',
     RenderLifecycleMixin(),
     types.model({
-      // FMMM's iteration budget, 0-4, the same scale Bandage's own settings
-      // dialog exposes: 3+1 iterations at 0, 15+10 at 1, 30+20 at 2, 60+40 at
-      // 3, 120+60 at 4 (BandageNG layout/graphlayoutworker.cpp).
-      //
-      // 2 because that is what the engine we vendor ships as its default
-      // (`graphLayoutQuality = IntSetting(2, 0, 4)`, program/settings.cpp).
-      // Cost at the sizes this view draws is milliseconds, and the header
-      // states the layout time.
-      layoutQuality: types.optional(types.number, 2),
-      linearLayout: types.optional(types.boolean, false),
-      // How far the force layout opens a bubble, which on a variation graph is
-      // the difference between a legible drawing and a rope. See
-      // BUBBLE_SPREADS; no effect on the reference-anchored layouts, which
-      // place a node from its coordinates rather than from a force sim.
-      bubbleSpread: lenientOptionalEnum(BUBBLE_SPREAD_VALUES, 'auto'),
-      // Variants under this many bp fold into the reference before a tube map
-      // is laid out, each kept as a tick on its walk's tube (coarsen.ts); 0
-      // draws every one
-      tubeMapFold: types.optional(types.number, 0),
-      // A tube per haplotype, or a tube per route the haplotypes take, as
-      // wide as how many take it (bundleRoutes)
-      tubeMapRoutes: lenientOptionalEnum<TubeMapRoutes>(
-        ['each', 'grouped', 'bundled'],
-        'each',
-      ),
-      // A sample table column whose values colour the tubes, the reference
-      // charcoal; empty colours them by role
-      tubeMapColorBy: types.optional(types.string, ''),
-      // Which track the genes come from; empty picks the assembly's
-      // annotation track (pickGeneTrack).
-      geneTrackId: types.optional(types.string, ''),
-      // Which track the walk rows read tandem repeat arrays from; empty
-      // picks a track whose name says repeats (pickRepeatTrack).
-      repeatTrackId: types.optional(types.string, ''),
-      // The array the walk rows measure between and tile by, as
-      // RepeatArray.key; empty measures the whole window untiled.
-      repeatKey: types.optional(types.string, ''),
-      // Which of a general GFA's paths the anchored layouts put on x. A path
-      // GFA's names are arbitrary and none of them is marked as the
-      // reference, so this is a choice; empty means "infer", which is the
-      // assembly a subgraph was cut against, and the first path in the file
-      // for a whole-file import. No effect on an rGFA, whose segments carry
-      // their own coordinates. See pathAnchoring.ts.
-      referencePath: types.optional(types.string, ''),
       // Whether the toolbar spells out `fetch 12371ms · layout 4ms · geom 9ms`.
       // Off by default because it was in the toolbar of every published graph
       // figure, where a machine's fetch time is noise a reader has to skip
@@ -303,56 +259,17 @@ export const paneBase = types
       // attributes, which is what browser tests assert against, so hiding the
       // text costs no coverage.
       showPerf: types.optional(types.boolean, false),
-      connectorThickness: types.optional(types.number, 2),
       scale: types.optional(types.number, 1),
       translateX: types.optional(types.number, 0),
       translateY: types.optional(types.number, 0),
-      // Ceiling on the drawing pane, in css px, for a session or a figure that
-      // wants a shorter one than the drawing asks for. Unset means the built-in
-      // MAX_CANVAS_HEIGHT, which is what every existing session gets.
-      //
-      // Why this is a knob rather than a smaller default: the pane is as tall
-      // as the drawing's own aspect ratio (see canvasHeight), which is right —
-      // a graph that is twice as tall as it is wide should not be squeezed
-      // into a strip. But one very long node in a cut of short ones makes that
-      // aspect ratio all arc: the HPRC CHM13 figure draws a 142 kb allele
-      // among sub-kb backbone segments, pins the 600 px ceiling and spends
-      // most of it on the loop, with the chain squashed along the bottom edge.
-      // Lowering the ceiling there scales the whole drawing down, which is
-      // exactly the trade that figure wants and the wrong default for a graph
-      // whose height is carrying information.
-      paneHeight: types.maybe(types.number),
-      // Raise to draw a bigger graph than the default budget allows; see
-      // DEFAULT_MAX_GRAPH_NODES for what the numbers cost.
-      maxGraphNodes: types.optional(types.number, DEFAULT_MAX_GRAPH_NODES),
       // the linear view a graph of its own is paired with for the hover sync
       connectedViewId: types.maybe(types.string),
-      // The bp ceiling on a fine cut, a proxy for node count that only
-      // holds at fine granularity; `maxGraphNodes` counts what came back.
-      maxRegionBp: types.optional(types.number, MAX_GRAPH_REGION_BP),
       forcedByteBudget: types.maybe(types.number),
-      // How far the cut follows links past the region's own segments. At
-      // 0 a detour that leaves the backbone before the window and rejoins
-      // after it arrives as a fragment, since its interior is indexed only
-      // under its own sequence, so one bubble draws as two unrelated
-      // insertions. A hop follows alleles only, so it never walks the
-      // backbone out of the window.
-      subgraphContext: types.optional(types.number, 1),
-      // the haplotypes a GBZ or walk-indexed cut is for; unset is
-      // trackHaplotypes
-      subgraphHaplotypes: types.maybe(types.frozen<string[]>()),
-      // abridged walks the user asked to load in full
-      expandedWalks: types.optional(types.frozen<string[]>(), []),
-      // the sites, by where their haplotypes leave and rejoin the reference,
-      // a host has opened where sites are drawn collapsed
-      openSites: types.optional(
-        types.frozen<{ leaves: number; rejoins: number }[]>(),
-        [],
+      // the transform a layout drawing nodes had when a tube map replaced
+      // it, given back when one comes back
+      nodeLayoutTransform: types.maybe(
+        types.frozen<readonly TransformStep[]>(),
       ),
-      // whether a collapsed site's length names the RepeatMasker family of
-      // one haplotype's own sequence there, which the source track's adapter
-      // reads (GetRepeatNames)
-      repeatNames: types.optional(types.boolean, false),
     }),
   )
   .volatile(() => ({
@@ -410,7 +327,7 @@ export const paneBase = types
     foldedBelowBp: undefined as number | undefined,
     // why the graph on screen, which has walks, was not folded to the zoom
     // it was cut at, and what a fold to threads kept, for the hover
-    // (threadFoldCut.ts)
+    // (core's foldedCut)
     foldRefusal: undefined as string | undefined,
     threadEvents: undefined as ThreadEvent[] | undefined,
     // the graph the one on screen was thread-folded from, and the fold the cut

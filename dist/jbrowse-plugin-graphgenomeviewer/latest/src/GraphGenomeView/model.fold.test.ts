@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
-import { nodeInk } from '@jbrowse/bandage-core/nodeWidths'
+import { nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
 import { mockRpcCall } from './modelTestMocks'
@@ -12,9 +12,9 @@ import {
 } from './modelTestSupport'
 import stateModelFactory from './viewModel'
 
-import type { GraphLayers } from './graphLayers'
 import type { GraphPaneModel } from './model'
 import type { MenuItem } from './modelTestSupport'
+import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 
 vi.mock('@jbrowse/core/util', async () =>
@@ -34,14 +34,16 @@ const GAP571 = readFileSync(
 
 // chr1:27,851,829-27,856,000 laid out by the reference, with node lengths
 // written, as the canvas draws it at the fit
-async function drawnGap571(layers: GraphLayers = { lengths: true }) {
+async function drawnGap571(
+  spec: GraphSpec = { labels: { lengths: { show: true } } },
+) {
   mockRpcCall.mockImplementation(
     (_session: unknown, method: string, request: EngineRequest) =>
       method === 'GraphComputeLayout'
         ? layoutEngine(request)
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
   )
-  const model = createAnchoredModel({ layers })
+  const model = createAnchoredModel(spec)
   model.setWidth(1200)
   await model.loadGFA(GAP571, 'gap571')
   model.setLegendSize({ width: 150, height: 60 })
@@ -96,7 +98,7 @@ async function drawnPlaceholders() {
 
 test('the labels are laid out without the nodes the drawing on the canvas folds', async () => {
   const model = await drawnPlaceholders()
-  model.setLayer('lengths', true)
+  model.setShown(['labels', 'lengths'], true)
   expect([...model.folded]).toEqual(['small+'])
   // the reference's nodes carry no length
   expect(model.overlayLabels.sizes.map(l => [l.node, l.text])).toEqual([
@@ -114,7 +116,7 @@ function haloOnFold(model: GraphPaneModel) {
 }
 
 test('a bubble is ringed along its drawn nodes, and not at all where the drawing folds it whole, until a zoom draws it again', async () => {
-  const model = await drawnGap571({ bubbles: true })
+  const model = await drawnGap571({ bubbles: { show: true } })
   const onFold = haloOnFold(model)
   expect(model.drawnFold?.sites.length).toBeGreaterThan(0)
   expect(model.bubbleHalos.filter(onFold)).toEqual([])
@@ -151,26 +153,20 @@ test('a node the drawing folds is not lit as selected, nor ringed from the walk 
 test('a node inside a run of folded sites is hit and outlined as wide as the run draws it', async () => {
   const model = await drawnGap571()
   const through = [...model.drawnFold!.through.keys()]
-  const own = nodeInk(
-    model.drawnGraph,
-    model.nodeById,
-    model.contigThickness,
-    model.nodeWidth,
-  )
+  const own = nodeInk(model.drawnGraph!, model.nodeById, model.resolvedSpec!)
   const widened = through.filter(
-    id => model.nodeInk.halfWidthPx(id) !== own.halfWidthPx(id),
+    id => model.nodeInk!.halfWidthPx(id) !== own.halfWidthPx(id),
   )
   expect(widened.length).toBeGreaterThan(0)
   const drawn = nodeInk(
-    model.drawnGraph,
+    model.drawnGraph!,
     model.nodeById,
-    model.contigThickness,
-    model.nodeWidth,
+    model.resolvedSpec!,
     0,
     model.drawnFold!.through,
   )
   for (const id of through) {
-    expect(model.nodeInk.halfWidthPx(id)).toBe(drawn.halfWidthPx(id))
+    expect(model.nodeInk!.halfWidthPx(id)).toBe(drawn.halfWidthPx(id))
   }
 })
 
@@ -193,7 +189,10 @@ test('Show small sites is off by default; turned on, it draws every node, neithe
   expect(keyed()).not.toMatch(/not drawn/)
   expect(model.figure()).not.toMatch(/not drawn/)
   const snapshot = getSnapshot(model)
-  expect(snapshot.layers).toEqual({ lengths: true, smallSites: true })
+  expect(snapshot.spec).toMatchObject({
+    labels: { lengths: { show: true } },
+    sites: { small: { show: true } },
+  })
   expect(stateModelFactory().create(snapshot).smallSites).toBe('nodes')
 })
 

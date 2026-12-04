@@ -62,7 +62,7 @@ async function skipStrokes(
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
   )
   const model = create()
-  model.setLayer('smallSites', smallSites)
+  model.setShown(['sites', 'small'], smallSites)
   model.setWidth(1600)
   await model.loadGFA(GAP571, 'gap571')
   expect(model.deletions.map(d => d.bp).sort((a, b) => a - b)).toEqual([

@@ -43,7 +43,7 @@ async function loaded(gfa: string, layoutMode: LayoutModeValue) {
   rpcRespond()
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode,
+    spec: { layout: { mode: layoutMode } },
   })
   await model.loadGFA(gfa, 'graph')
   return model
@@ -66,7 +66,7 @@ test("the track's haplotype switch lists the menu's Highlight rows, a row highli
   expect(listed()).toEqual(rows)
   const walk = model.walkChoices[1]!
   fireEvent.click(screen.getByText(walk.label))
-  expect(model.walkLayers).toEqual([{ walk: walk.name }])
+  expect(model.walkLayers).toEqual([{ walk: walk.name, color: {} }])
   await waitFor(() => {
     expect(button.textContent).toBe('1 of 3▾')
   })
@@ -91,9 +91,11 @@ test("a faceted pane's key row holds the controls its host hands it, after its k
   rpcRespond()
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    layoutMode: 'ordered',
-    walks: [{ walk: 'GRCh38#0#chr1' }, { walk: 'B#1#ctg' }],
-    facet: 'walk',
+    spec: {
+      layout: { mode: 'ordered' },
+      walks: [{ name: 'GRCh38#0#chr1' }, { name: 'B#1#ctg' }],
+      facet: { field: 'walk' },
+    },
   })
   await model.loadGFA(WALKS_GFA, 'graph')
   model.setWidth(800)

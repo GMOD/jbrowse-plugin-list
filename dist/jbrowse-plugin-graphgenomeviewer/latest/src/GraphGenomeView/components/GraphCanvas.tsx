@@ -235,10 +235,10 @@ export const Legends = observer(function Legends({
       }}
     >
       {children}
-      {model.keyPlacement === 'hidden' ? null : (
+      {!model.legendShown ? null : (
         <LegendPanel model={model} sections={drawnLegendSections(model)} />
       )}
-      {model.keyPlacement === 'column' ? (
+      {model.legendPlacement === 'column' ? (
         <div
           aria-hidden
           data-testid="graph-key-column-sizer"
