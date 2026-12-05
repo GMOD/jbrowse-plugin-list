@@ -9,17 +9,10 @@
  * ordinal scale pinned to the values, fills and names the alignment dealt on
  * the query row. The genome track's display and the structure read them.
  */
-import { isSiteType } from 'react-msaview';
+import { featureField, isSiteType } from 'react-msaview';
 import { seqPosToGenomeRegions } from './msaCoordToGenomeCoord';
 export function annotationKind(featureType) {
     return isSiteType(featureType) ? 'site' : 'domain';
-}
-// a feature's value for a field, as react-msaview's marks read it: an
-// Annotation property, else a GFF attribute or a features record's field
-function featureField(annotation, field) {
-    const own = Reflect.get(annotation, field);
-    const value = own ?? annotation.attributes?.[field];
-    return typeof value === 'string' ? value : undefined;
 }
 function fieldColorOf(model, mark) {
     const color = mark.encoding?.color ?? model.encoding?.color;

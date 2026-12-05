@@ -16,8 +16,7 @@ const NAMES = {
     21839: '4mC',
 };
 export const MODIFICATION_MARK = {
-    mark: 'features',
-    height: { band: 1 },
+    mark: { type: 'features', height: { band: 1 } },
     encoding: {
         color: {
             field: 'probability',

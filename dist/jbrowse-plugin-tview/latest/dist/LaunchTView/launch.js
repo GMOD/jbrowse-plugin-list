@@ -1,7 +1,18 @@
 import { assembleLocString } from '@jbrowse/core/util';
 import { checkRegion } from '../TViewPanel/init';
 export function isGenomeView(view) {
-    return 'visibleWholeBaseRegions' in view && 'tracks' in view;
+    return ('tracks' in view &&
+        ('visibleWholeBaseRegions' in view || 'visibleRegions' in view));
+}
+/**
+ * The on-screen regions in whole bases: `visibleWholeBaseRegions` on a host
+ * through v5.0.0-beta.24, where `visibleRegions` is the content blocks, and
+ * `visibleRegions` on a later one, which renamed the getter
+ */
+export function wholeBaseRegions(view) {
+    return 'visibleWholeBaseRegions' in view
+        ? view.visibleWholeBaseRegions
+        : view.visibleRegions;
 }
 export function alignmentsTrackIds(tracks) {
     return tracks

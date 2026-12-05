@@ -5,6 +5,7 @@ import {
   alignmentsTrackIds,
   isGenomeView,
   regionLaunch,
+  wholeBaseRegions,
 } from '../LaunchTView/launch'
 
 import type { TviewInit } from './init'
@@ -116,7 +117,7 @@ export function tviewInitMenuItems(
           connectedView ? alignmentsTrackIds(connectedView.tracks) : [],
         ).map(trackId => ({ trackId, label: trackLabel(session, trackId) })),
         region: connectedView
-          ? regionLaunch(session, connectedView.visibleWholeBaseRegions)
+          ? regionLaunch(session, wholeBaseRegions(connectedView))
           : { reason: 'No connected genome view' },
         setInit: next => {
           view.setInit(next)

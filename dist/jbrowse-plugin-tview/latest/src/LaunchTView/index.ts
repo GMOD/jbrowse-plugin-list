@@ -11,6 +11,7 @@ import {
   isGenomeView,
   launchTView,
   regionLaunch,
+  wholeBaseRegions,
 } from './launch'
 
 import type { RegionLaunch } from './launch'
@@ -67,7 +68,7 @@ function extendStateModel(stateModel: IAnyModelType) {
           launchItem({
             label: VISIBLE_REGION_LABEL,
             launch: isGenomeView(view)
-              ? regionLaunch(session, view.visibleWholeBaseRegions)
+              ? regionLaunch(session, wholeBaseRegions(view))
               : { reason: 'Not in a linear genome view' },
             session,
             tracks: [track.configuration.trackId],

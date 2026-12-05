@@ -1,6 +1,6 @@
 import { getSession } from '@jbrowse/core/util';
 import { entryTrackId, trackLabel } from './init';
-import { alignmentsTrackIds, isGenomeView, regionLaunch, } from '../LaunchTView/launch';
+import { alignmentsTrackIds, isGenomeView, regionLaunch, wholeBaseRegions, } from '../LaunchTView/launch';
 export const TRACKS_LABEL = 'Tracks';
 export const CURRENT_REGION_LABEL = "Show the connected view's current region";
 /** the alignments tracks open in the genome view, then any others `init` reads */
@@ -68,7 +68,7 @@ export function tviewInitMenuItems(view) {
             init,
             choices: trackChoiceIds(init, connectedView ? alignmentsTrackIds(connectedView.tracks) : []).map(trackId => ({ trackId, label: trackLabel(session, trackId) })),
             region: connectedView
-                ? regionLaunch(session, connectedView.visibleWholeBaseRegions)
+                ? regionLaunch(session, wholeBaseRegions(connectedView))
                 : { reason: 'No connected genome view' },
             setInit: next => {
                 view.setInit(next);

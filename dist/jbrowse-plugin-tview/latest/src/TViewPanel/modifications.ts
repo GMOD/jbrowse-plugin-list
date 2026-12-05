@@ -33,8 +33,7 @@ export interface ModificationSummary {
 }
 
 export const MODIFICATION_MARK: AlignmentMarkSpec = {
-  mark: 'features',
-  height: { band: 1 },
+  mark: { type: 'features', height: { band: 1 } },
   encoding: {
     color: {
       field: 'probability',

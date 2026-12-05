@@ -1,7 +1,7 @@
 import { addViewMenuItems } from '@jbrowse/core/pluggableElementTypes';
 import { getContainingTrack, getContainingView, getSession, } from '@jbrowse/core/util';
 import AddIcon from '@mui/icons-material/Add';
-import { alignmentsTrackIds, isGenomeView, launchTView, regionLaunch, } from './launch';
+import { alignmentsTrackIds, isGenomeView, launchTView, regionLaunch, wholeBaseRegions, } from './launch';
 const VISIBLE_REGION_LABEL = 'Launch tview for visible region';
 const SELECTION_LABEL = 'Tview of all alignments tracks';
 function isDisplay(elt) {
@@ -33,7 +33,7 @@ function extendStateModel(stateModel) {
                     launchItem({
                         label: VISIBLE_REGION_LABEL,
                         launch: isGenomeView(view)
-                            ? regionLaunch(session, view.visibleWholeBaseRegions)
+                            ? regionLaunch(session, wholeBaseRegions(view))
                             : { reason: 'Not in a linear genome view' },
                         session,
                         tracks: [track.configuration.trackId],

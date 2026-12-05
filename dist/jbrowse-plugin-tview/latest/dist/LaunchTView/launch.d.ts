@@ -14,11 +14,14 @@ export interface TrackLike {
         type: string;
     }[];
 }
-export interface GenomeView {
+export type GenomeView = {
     id: string;
     tracks: readonly TrackLike[];
+} & ({
     visibleWholeBaseRegions: WholeBaseRegion[];
-}
+} | {
+    visibleRegions: WholeBaseRegion[];
+});
 export interface AssemblySource {
     assemblyManager: {
         get: (name: string) => (LocAssembly & {
@@ -40,6 +43,12 @@ export type RegionLaunch = {
     reason: string;
 };
 export declare function isGenomeView(view: object): view is GenomeView;
+/**
+ * The on-screen regions in whole bases: `visibleWholeBaseRegions` on a host
+ * through v5.0.0-beta.24, where `visibleRegions` is the content blocks, and
+ * `visibleRegions` on a later one, which renamed the getter
+ */
+export declare function wholeBaseRegions(view: GenomeView): WholeBaseRegion[];
 export declare function alignmentsTrackIds(tracks: readonly TrackLike[]): string[];
 /**
  * The locus a tview over `regions` would show, or why there is none. The width

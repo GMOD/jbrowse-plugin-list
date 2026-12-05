@@ -17,11 +17,13 @@ export interface TrackLike {
   displays: readonly { type: string }[]
 }
 
-export interface GenomeView {
+export type GenomeView = {
   id: string
   tracks: readonly TrackLike[]
-  visibleWholeBaseRegions: WholeBaseRegion[]
-}
+} & (
+  | { visibleWholeBaseRegions: WholeBaseRegion[] }
+  | { visibleRegions: WholeBaseRegion[] }
+)
 
 export interface AssemblySource {
   assemblyManager: {
@@ -40,7 +42,21 @@ export type RegionLaunch =
   { assembly: string; loc: string; reason?: undefined } | { reason: string }
 
 export function isGenomeView(view: object): view is GenomeView {
-  return 'visibleWholeBaseRegions' in view && 'tracks' in view
+  return (
+    'tracks' in view &&
+    ('visibleWholeBaseRegions' in view || 'visibleRegions' in view)
+  )
+}
+
+/**
+ * The on-screen regions in whole bases: `visibleWholeBaseRegions` on a host
+ * through v5.0.0-beta.24, where `visibleRegions` is the content blocks, and
+ * `visibleRegions` on a later one, which renamed the getter
+ */
+export function wholeBaseRegions(view: GenomeView) {
+  return 'visibleWholeBaseRegions' in view
+    ? view.visibleWholeBaseRegions
+    : view.visibleRegions
 }
 
 export function alignmentsTrackIds(tracks: readonly TrackLike[]) {
