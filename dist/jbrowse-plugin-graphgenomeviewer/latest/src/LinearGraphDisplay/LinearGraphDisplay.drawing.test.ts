@@ -3,16 +3,16 @@ import { CURVE_PIECES } from '@jbrowse/bandage-core/layout/smoothPositions'
 import { getConf, setConf } from '@jbrowse/core/configuration'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
+import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 import {
   SETTLE_MS,
   forceGraph,
   shownWalkIndexed,
   wait,
 } from './displayTestSupport'
-import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 
-import type { LinearGraphDisplayModel } from './model'
 import type { SubgraphRegion } from '../GetSubgraph'
+import type { LinearGraphDisplayModel } from './model'
 import type { MenuItem } from '@jbrowse/core/ui'
 
 const spans = (cuts: { region: SubgraphRegion }[]) =>

@@ -1,6 +1,3 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-
 import { againstHoverText } from '@jbrowse/bandage-core/againstReference'
 import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
 import {
@@ -19,13 +16,15 @@ import {
 } from '@jbrowse/bandage-core/hoverText'
 import { referenceLabel } from '@jbrowse/bandage-core/reference'
 import { observer } from 'mobx-react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
 import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 
-import type { chipReadoutAt } from './LabelLayer'
 import type { GraphPaneModel } from '../model'
+import type { chipReadoutAt } from './LabelLayer'
 import type { GraphNode } from '@jbrowse/bandage-core/types'
+import type { ReactNode } from 'react'
 
 // Bottom right of the canvas, clear of the row labels on the left edge and of
 // a walk strip under the canvas. Where the legend reaches down to it, it moves

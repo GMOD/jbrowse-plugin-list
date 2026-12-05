@@ -1,9 +1,9 @@
 import { adapterTypeName } from '../adapterNames'
-import { guessGraphAdapter } from './guessAdapter'
 import { GRAPH_ADAPTERS, walkIndexed } from '../graphTrackConfig'
 import { isRecord } from '../isRecord'
 import { WALKS_SUFFIX, splitUri, walkFileSample } from '../locationName'
 import { LANE_ADAPTERS } from '../panSNAliases/trackAdapterConfig'
+import { guessGraphAdapter } from './guessAdapter'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 import type {
@@ -17,7 +17,8 @@ type TrackConfigSnapshot = Record<string, unknown>
 // Open track names that assembly on the track alone.
 export function withLaneAnchor(snap: TrackConfigSnapshot) {
   const adapter = snap.adapter as
-    { type?: string; assemblyNames?: unknown[] } | undefined
+    | { type?: string; assemblyNames?: unknown[] }
+    | undefined
   return adapter?.type !== undefined &&
     LANE_ADAPTERS.has(adapterTypeName(adapter.type)) &&
     !adapter.assemblyNames?.length &&

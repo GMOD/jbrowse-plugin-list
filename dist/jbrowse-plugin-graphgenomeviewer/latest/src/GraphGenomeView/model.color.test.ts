@@ -1,5 +1,3 @@
-import { createElement } from 'react'
-
 import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { LABEL_DEFAULTS } from '@jbrowse/bandage-core/graphLabels'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
@@ -8,6 +6,7 @@ import {
   hexAbgr,
 } from '@jbrowse/bandage-core/renderer/colorBits'
 import { applySnapshot, getSnapshot } from '@jbrowse/mobx-state-tree'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { GraphSizeLabels } from './components/GraphCanvas'

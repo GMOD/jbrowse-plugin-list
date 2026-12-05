@@ -1,9 +1,8 @@
-import { lazy } from 'react'
-
 import { createForceLayoutCache } from '@jbrowse/bandage-core/layout/forceCache'
 import { viewportOf } from '@jbrowse/bandage-core/viewport'
 import { types } from '@jbrowse/mobx-state-tree'
 import { RenderLifecycleMixin } from '@jbrowse/render-core/RenderLifecycleMixin'
+import { lazy } from 'react'
 
 import {
   GRAPH_SUFFIX,
@@ -12,13 +11,13 @@ import {
 } from '../../locationName.ts'
 import { EMPTY_LEDGER } from '../../repeatNames/repeatNames'
 
-import type { MorphEntering } from './morph'
 import type { SubgraphRegion } from '../../GetSubgraph'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { NamedHaplotype } from '../../repeatNames/sourceNames'
 import type { RepeatArray } from '../repeats/repeatFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { SampleRow } from '../walkRowGroups'
+import type { MorphEntering } from './morph'
 import type { AbridgedWalk } from '@gmod/gfa-tabix'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
@@ -419,7 +418,8 @@ export const paneBase = types
     // The build window last settled, and the layout it was settled on (see
     // buildView)
     settledBuildView: undefined as
-      { view: BuildView; layout: PaneLayout | undefined } | undefined,
+      | { view: BuildView; layout: PaneLayout | undefined }
+      | undefined,
     // Bumped when the layout's positions are mutated IN PLACE, which only a
     // node drag does. Separate from the build window because that one also
     // moves on pan and zoom, and the things keyed off this — the two hit

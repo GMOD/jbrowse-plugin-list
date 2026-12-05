@@ -5,15 +5,6 @@ import { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRendere
 import { svgCanvas } from '@jbrowse/bandage-core/renderer/svgCanvas'
 import { PaintLayer } from '@jbrowse/core/util/paintLayer'
 
-import BubbleHalos from './BubbleHalos'
-import GenePins from './GenePins'
-import { DIMMED_OPACITY } from './LabelChip'
-import LabelLayer from './LabelLayer'
-import { SvgSwatch } from './LegendSwatch'
-import { paintReferenceStrip } from './ReferenceStripOverlay'
-import { paintTubeMap } from './TubeMapOverlay'
-import WalkRowsOverlay from './WalkRowsOverlay'
-import { HEADING_GAP_PX, HEADING_INK } from './legendStyles'
 import {
   countWords,
   drawnLegendSections,
@@ -24,6 +15,15 @@ import {
   walkKeyRow,
 } from '../legendSections'
 import { PANE_RULE_CSS } from '../pane/paneBase'
+import BubbleHalos from './BubbleHalos'
+import GenePins from './GenePins'
+import { DIMMED_OPACITY } from './LabelChip'
+import LabelLayer from './LabelLayer'
+import { SvgSwatch } from './LegendSwatch'
+import { paintReferenceStrip } from './ReferenceStripOverlay'
+import { paintTubeMap } from './TubeMapOverlay'
+import WalkRowsOverlay from './WalkRowsOverlay'
+import { HEADING_GAP_PX, HEADING_INK } from './legendStyles'
 
 import type { LegendRow } from '../legendSections'
 import type { GraphPaneModel } from '../model'

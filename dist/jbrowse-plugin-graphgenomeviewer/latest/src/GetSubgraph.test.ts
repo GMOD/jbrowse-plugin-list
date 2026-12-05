@@ -1,8 +1,8 @@
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import {
   parseGFA,
   stableCoordinate,
 } from '@jbrowse/bandage-core/gfa-core/index'
+import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { anchoredLayout } from '@jbrowse/bandage-core/layout/anchoredLayout'
 import PluginManager from '@jbrowse/core/PluginManager'
 import { getAdapter } from '@jbrowse/core/data_adapters/dataAdapterCache'

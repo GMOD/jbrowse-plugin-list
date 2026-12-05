@@ -1,5 +1,3 @@
-import { useState } from 'react'
-
 import { AssemblySelector, ErrorMessage, FileSelector } from '@jbrowse/core/ui'
 import {
   addTrackFromWidget,
@@ -20,7 +18,9 @@ import {
   TextField,
 } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useState } from 'react'
 
+import { parseHaplotypes } from '../graphTrackConfig'
 import {
   GRAPH_FILE_FIELDS,
   GRAPH_FILE_LABELS,
@@ -29,7 +29,6 @@ import {
 } from './buildTrackConfig'
 import { readGraphManifest } from './graphManifest'
 import { readWalkReference } from './walkReference'
-import { parseHaplotypes } from '../graphTrackConfig'
 
 import type { GraphFileChoice } from './buildTrackConfig'
 import type {

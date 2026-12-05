@@ -4,10 +4,10 @@ import { BaseDisplay } from '@jbrowse/core/pluggableElementTypes'
 import DisplayType from '@jbrowse/core/pluggableElementTypes/DisplayType'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import GraphTrackF, { SYNTENY_DISPLAYS } from './index'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
 import GfaTabixAdapterF from '../GfaTabixAdapter/index'
 import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
+import GraphTrackF, { SYNTENY_DISPLAYS } from './index'
 
 function displayStub(name: string) {
   const configSchema = ConfigurationSchema(

@@ -3,10 +3,10 @@ import { existsSync } from 'node:fs'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
-import Walk from './GfaWalksSyntenyAdapter.ts'
-import walkSchema from './configSchema.ts'
 import Gbz from '../GbzBaseSyntenyAdapter/GbzBaseSyntenyAdapter.ts'
 import gbzSchema from '../GbzBaseSyntenyAdapter/configSchema.ts'
+import Walk from './GfaWalksSyntenyAdapter.ts'
+import walkSchema from './configSchema.ts'
 
 import type { Feature } from '@jbrowse/core/util'
 import type { SyntenyMate } from '@jbrowse/synteny-core'

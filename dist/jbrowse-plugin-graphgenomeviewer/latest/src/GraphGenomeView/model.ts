@@ -35,12 +35,12 @@ import { withLaunchActions } from './pane/launchActions'
 import { VIEWPORT_DEBOUNCE_MS, sameBounds } from './pane/paneBase'
 
 import type { SubgraphCutOptions, SubgraphRegion } from '../GetSubgraph'
-import type { PaneLayout } from './tubeMapPanels'
 import type { SiteName } from '../repeatNames/repeatNames'
 import type {
   CarrierStretch,
   RepeatNameResult,
 } from '../repeatNames/sourceNames'
+import type { PaneLayout } from './tubeMapPanels'
 import type {
   DrawnMarks,
   GraphKey,
@@ -109,7 +109,8 @@ export const GraphPane = withLaunchActions
   // is.
   .volatile(() => ({
     settledKeyView: undefined as
-      { view: Bounds; layout: PaneLayout | undefined } | undefined,
+      | { view: Bounds; layout: PaneLayout | undefined }
+      | undefined,
   }))
   .actions(self => ({
     setSettledKeyView(view: Bounds) {

@@ -3,12 +3,12 @@ import { rowPitch } from '@jbrowse/bandage-core/layout/walkRowDraw'
 import { render, screen } from '@testing-library/react'
 import { autorun, observable, runInAction } from 'mobx'
 
+import { sectionPlacement } from '../walkRowGroups'
 import {
   WalkRowTrees,
   WalkRowsScaleBar,
   walkRowTreesOnPane,
 } from './WalkRowsOverlay'
-import { sectionPlacement } from '../walkRowGroups'
 
 import type { WalkRow } from '@jbrowse/bandage-core/layout/walkRows'
 

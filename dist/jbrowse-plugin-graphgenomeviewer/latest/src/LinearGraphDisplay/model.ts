@@ -1,6 +1,3 @@
-import { lazy } from 'react'
-import type { ReactNode } from 'react'
-
 import { FOLD_PX, THREAD_FOLD_MIN_BP } from '@jbrowse/bandage-core/foldedCut'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
 import { grownHeight } from '@jbrowse/bandage-core/trackFit'
@@ -24,15 +21,8 @@ import HeightIcon from '@mui/icons-material/Height'
 import RouteIcon from '@mui/icons-material/Route'
 import SettingsIcon from '@mui/icons-material/Settings'
 import { reaction, when } from 'mobx'
+import { lazy } from 'react'
 
-import {
-  isDrawLimitError,
-  isNodeLimitError,
-  isUnzoomableNodeLimitError,
-} from '../nodeLimitError'
-import { denseCovers } from './denseWindow'
-import { foldServes, unknownWant } from './foldHold'
-import { haplotypeColorsOf } from './haplotypeColors'
 import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
 import {
   HOLD_TIMES,
@@ -55,8 +45,15 @@ import {
   trackLanes,
 } from '../graphTrackConfig'
 import { pushLaunchItem } from '../launchFromGraph/pushLaunchItem'
+import {
+  isDrawLimitError,
+  isNodeLimitError,
+  isUnzoomableNodeLimitError,
+} from '../nodeLimitError'
+import { denseCovers } from './denseWindow'
+import { foldServes, unknownWant } from './foldHold'
+import { haplotypeColorsOf } from './haplotypeColors'
 
-import type { LinearGraphDisplayConfigModel } from './configSchema'
 import type { SubgraphRegion, SubgraphTier } from '../GetSubgraph'
 import type { Frame } from '../GraphGenomeView/frame'
 import type { HostWindow } from '../GraphGenomeView/host'
@@ -65,12 +62,14 @@ import type { GraphDrawing } from '../graphDrawing'
 import type { SpecPath } from '../graphSpec/specPath'
 import type { LinksDrawn } from '../linksDrawn'
 import type { SiteWidthField } from '../sitesDrawn'
+import type { LinearGraphDisplayConfigModel } from './configSchema'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { ExportSvgDisplayOptions } from '@jbrowse/display-kit/types'
 import type { Instance, SnapshotOut } from '@jbrowse/mobx-state-tree'
 import type { DisplayPhase } from '@jbrowse/render-core/displayPhase'
+import type { ReactNode } from 'react'
 
 type GraphViewSpec = Omit<LaunchGraphGenomeViewArgs, 'session'>
 

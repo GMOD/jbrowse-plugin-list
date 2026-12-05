@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react'
-
 import { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'
 import { autorun } from 'mobx'
 import { observer } from 'mobx-react'
+import { useEffect, useState } from 'react'
 
-import { paneLayerStyle } from './PaneLayer'
 import { dependOn } from '../pane/paneBase'
 import { trackedDpr } from '../trackedDpr'
+import { paneLayerStyle } from './PaneLayer'
 
 import type { GraphPaneModel } from '../model'
 

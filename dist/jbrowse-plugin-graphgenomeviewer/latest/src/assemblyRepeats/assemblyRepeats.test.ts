@@ -1,10 +1,10 @@
+import { bedRepeatSource } from '../repeatNames/bedSource'
+import { sourceRepeatNames } from '../repeatNames/sourceNames'
 import {
   assemblyRepeatsOf,
   bedAlignment,
   bedAlignments,
 } from './assemblyRepeats'
-import { bedRepeatSource } from '../repeatNames/bedSource'
-import { sourceRepeatNames } from '../repeatNames/sourceNames'
 import bed4 from './test_data/bed4-rows.json'
 
 import type { FeatureReader } from '../repeatNames/bedSource'

@@ -5,6 +5,8 @@ import { walkHighlight } from '@jbrowse/bandage-core/walkHighlight'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { applySnapshot, getSnapshot, types } from '@jbrowse/mobx-state-tree'
 
+import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
+import { ggvSpec } from '../graphSpec/hostSpec'
 import { MAX_GRAPH_REGION_BP, formatSpanBp } from './model'
 import { mockReadFile, mockRpcCall, mockSession } from './modelTestMocks'
 import {
@@ -21,8 +23,6 @@ import {
   rpcRespond,
 } from './modelTestSupport'
 import stateModelFactory from './viewModel'
-import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
-import { ggvSpec } from '../graphSpec/hostSpec'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
@@ -395,6 +395,190 @@ describe('loadGFAFromLocation', () => {
     })
     expect(model.error).toBeUndefined()
     expect(model.graphRegion).toEqual(TEST_REGION)
+  })
+
+  // segments named as a minigraph rGFA names them, and a GAF whose steps
+  // name them so, one read off the graph
+  const reads = {
+    uri: 'https://example.com/graphs/small.gaf',
+    locationType: 'UriLocation' as const,
+  }
+
+  // segments named as a minigraph rGFA names them, and a GAF whose steps
+  // name them so, one read off the graph
+  function serveGfaAndReads() {
+    const gaf = [
+      'r1\t6\t0\t6\t+\t>s1>s2\t8\t1\t7\t6\t6\t60',
+      'r2\t3\t0\t3\t-\t>s2\t4\t0\t3\t3\t3\t60',
+      'r3\t4\t0\t4\t+\t>s9\t4\t0\t4\t4\t4\t60',
+    ].join('\n')
+    mockReadFile.mockImplementation(
+      async (_opts: unknown, { uri }: { uri: string }) =>
+        uri === reads.uri
+          ? gaf
+          : 'S\ts1\tACGT\nS\ts2\tGGCC\nL\ts1\t+\ts2\t+\t0M\n',
+    )
+  }
+
+  const readsFetches = () =>
+    mockReadFile.mock.calls.filter(([, loc]) => loc === reads).length
+  const readsFetched = () => readsFetches() > 0
+
+  test('a url opened with reads in a tube map names them in the saved session and reads the ones over its segments', async () => {
+    rpcRespond()
+    serveGfaAndReads()
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'tubemap' } },
+    })
+    await model.openGfaLocation(location, reads)
+    expect(model.nodeCount).toBe(2)
+    expect(model.graph?.reads?.map(r => r.name)).toEqual(['r1', 'r2'])
+    expect(model.readsShown).toEqual({ shown: 2, total: 2 })
+    expect(getSnapshot(model).readsLocation).toEqual(reads)
+
+    const reopened = stateModelFactory().create(getSnapshot(model))
+    await reopened.load()
+    expect(reopened.graph?.reads?.map(r => r.name)).toEqual(['r1', 'r2'])
+
+    model.clearGraph()
+    expect(model.readsLocation).toBeUndefined()
+  })
+
+  test('a url opened with reads outside a tube map reads none until a switch into one', async () => {
+    rpcRespond()
+    serveGfaAndReads()
+    const model = stateModelFactory().create({ type: 'GraphGenomeView' })
+    await model.openGfaLocation(location, reads)
+    expect(model.nodeCount).toBe(2)
+    expect(model.graph?.reads).toBeUndefined()
+    expect(readsFetched()).toBe(false)
+
+    await model.switchLayout('tubemap')
+    expect(readsFetched()).toBe(true)
+    expect(model.graph?.reads?.map(r => r.name)).toEqual(['r1', 'r2'])
+    expect(model.readsShown).toEqual({ shown: 2, total: 2 })
+  })
+
+  test('a GFA that fails stops fetching its GAF', async () => {
+    rpcRespond()
+    let gafSignal: AbortSignal | undefined
+    mockReadFile.mockImplementation(
+      (opts: { signal?: AbortSignal }, { uri }: { uri: string }) => {
+        if (uri === reads.uri) {
+          gafSignal = opts.signal
+          return new Promise(() => {})
+        }
+        return Promise.reject(new Error('HTTP 404 fetching small.gfa'))
+      },
+    )
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'tubemap' } },
+    })
+    await model.openGfaLocation(location, reads)
+    expect(model.error).toBeDefined()
+    await vi.waitFor(() => {
+      expect(gafSignal?.aborted).toBe(true)
+    })
+  })
+
+  test('a switch into a tube map while the GFA downloads draws its reads', async () => {
+    rpcRespond()
+    let respond = (_text: string) => {}
+    mockReadFile.mockImplementation(
+      (_opts: unknown, { uri }: { uri: string }) =>
+        uri === reads.uri
+          ? Promise.resolve('r1\t3\t0\t3\t+\t>s1\t4\t0\t3\t3\t3\t60')
+          : new Promise<string>(resolve => {
+              respond = resolve
+            }),
+    )
+    const model = stateModelFactory().create({ type: 'GraphGenomeView' })
+    const opened = model.openGfaLocation(location, reads)
+    await model.switchLayout('tubemap')
+    respond('S\ts1\tACGT\n')
+    await opened
+    expect(model.graph?.reads?.map(r => r.name)).toEqual(['r1'])
+  })
+
+  test('reads landing after the graph was redrawn leave the redrawn graph in place', async () => {
+    rpcRespond()
+    let respond = (_text: string) => {}
+    mockReadFile.mockImplementation(
+      (_opts: unknown, { uri }: { uri: string }) =>
+        uri === reads.uri
+          ? new Promise<string>(resolve => {
+              respond = resolve
+            })
+          : Promise.resolve(
+              'S\ts1\tACGT\nS\ts2\tGGCC\nL\ts1\t+\ts2\t+\t0M\nP\tA\ts1+,s2+\t*\nP\tB\ts1+,s2+\t*\n',
+            ),
+    )
+    const model = stateModelFactory().create({ type: 'GraphGenomeView' })
+    await model.openGfaLocation(location, reads)
+    const switched = model.switchLayout('tubemap')
+    await vi.waitFor(() => {
+      expect(readsFetched()).toBe(true)
+    })
+    const anchored = model.graph?.referencePath
+    model.setReferencePath(anchored === 'A' ? 'B' : 'A')
+    const redrawn = model.graph
+    expect(redrawn?.referencePath).not.toBe(anchored)
+    respond('r1\t6\t0\t6\t+\t>s1>s2\t8\t1\t7\t6\t6\t60')
+    await switched
+    expect(model.graph).toBe(redrawn)
+  })
+
+  test('the GAF is fetched beside the GFA, not after it', async () => {
+    rpcRespond()
+    let respond = (_text: string) => {}
+    mockReadFile.mockImplementation(
+      (_opts: unknown, { uri }: { uri: string }) =>
+        uri === reads.uri
+          ? Promise.resolve('r1\t3\t0\t3\t+\t>s1\t4\t0\t3\t3\t3\t60')
+          : new Promise<string>(resolve => {
+              respond = resolve
+            }),
+    )
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'tubemap' } },
+    })
+    const opened = model.openGfaLocation(location, reads)
+    await vi.waitFor(() => {
+      expect(readsFetched()).toBe(true)
+    })
+    respond('S\ts1\tACGT\n')
+    await opened
+    expect(model.graph?.reads?.map(r => r.name)).toEqual(['r1'])
+  })
+
+  test('reads that fail to load say so once and leave the graph drawn', async () => {
+    rpcRespond()
+    mockSession.notify.mockReset()
+    mockReadFile.mockImplementation(
+      async (_opts: unknown, { uri }: { uri: string }) => {
+        if (uri === reads.uri) {
+          throw new Error('HTTP 404 fetching small.gaf')
+        }
+        return 'S\ts1\tACGT\nS\ts2\tGGCC\nL\ts1\t+\ts2\t+\t0M\n'
+      },
+    )
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'tubemap' } },
+    })
+    await model.openGfaLocation(location, reads)
+    expect(model.nodeCount).toBe(2)
+    expect(model.error).toBeUndefined()
+    expect(readsFetches()).toBe(1)
+    expect(mockSession.notify).toHaveBeenCalledWith(
+      expect.stringMatching(/Reads are not drawn.*404/),
+      'warning',
+    )
+    await model.load()
+    expect(mockSession.notify).toHaveBeenCalledTimes(1)
   })
 
   test('a gene track in tabix shorthand turns genes on', async () => {
@@ -1027,12 +1211,14 @@ describe('a path walk cut parsed whole after walk rows', () => {
     expect(model.drawsLoadedReference).toBe(true)
   })
 
-  test('keeps the reads read over the walk-rows cut', async () => {
-    const model = await cutIn('walkrows')
-    expect(model.graph!.reads).toEqual([READ])
-    model.setLayoutMode('auto')
-    await model.recomputeLayout()
-    expect(model.graph!.reads).toEqual([READ])
-    expect(model.readsShown).toEqual({ shown: 1, total: 1 })
+  test('reads no reads for walk rows, which draw none, and reads them for a tube map', async () => {
+    const asked = () =>
+      mockRpcCall.mock.calls.filter(([, m]) => m === 'GetGraphReads').length
+    const rows = await cutIn('walkrows')
+    expect(rows.graph!.reads).toBeUndefined()
+    expect(asked()).toBe(0)
+    const tubes = await cutIn('tubemap')
+    expect(tubes.graph!.reads).toEqual([READ])
+    expect(asked()).toBe(1)
   })
 })

@@ -29,7 +29,6 @@ import { heightModeConfigSchemaFields } from '@jbrowse/display-kit/heightModeCon
 import { trackHeightConfigSchemaFields } from '@jbrowse/display-kit/trackHeightConfigSchemaFields'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import { graphFacetConfigSchema } from './graphFacetConfigSchema'
 import { THREADS } from '../graphSpec/hostSpec'
 import {
   BOUNDS,
@@ -42,6 +41,7 @@ import {
   shownSchema,
   withoutRefused,
 } from '../graphSpec/partSchemas'
+import { graphFacetConfigSchema } from './graphFacetConfigSchema'
 
 // a channel's fields less `lifted`, which only node opacity draws: under a
 // lift the lifted ink draws as lanes and the rest fades

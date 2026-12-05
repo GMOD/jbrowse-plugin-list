@@ -225,7 +225,8 @@ function callsOf(
   referenceBp: number,
 ) {
   const samples = ownField(f, 'samples') as
-    Record<string, Record<string, unknown>> | undefined
+    | Record<string, Record<string, unknown>>
+    | undefined
   const called: Record<string, RepeatCall[]> = {}
   for (const [sample, fields] of Object.entries(samples ?? {})) {
     const reads = numbers(fields.SD)

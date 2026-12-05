@@ -21,6 +21,7 @@ import { readConfObject } from '@jbrowse/core/configuration'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
+import { laneAssemblyName } from '../synteny/lanePairs.ts'
 import Adapter, {
   NoHaplotypeIndexError,
   PairTargetError,
@@ -28,7 +29,6 @@ import Adapter, {
 } from './GbzBaseSyntenyAdapter.ts'
 import configSchema from './configSchema.ts'
 import GbzBaseSyntenyAdapterF from './index.ts'
-import { laneAssemblyName } from '../synteny/lanePairs.ts'
 
 import type { WalkCut } from '../GfaTabixAdapter/walkCut.ts'
 import type { GBZBase } from '@gmod/gbz-base'

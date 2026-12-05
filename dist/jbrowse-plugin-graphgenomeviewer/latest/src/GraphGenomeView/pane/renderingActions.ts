@@ -3,8 +3,6 @@ import { getSession } from '@jbrowse/core/util'
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
 import { autorun, computed, reaction } from 'mobx'
 
-import { withLoadActions } from './loadActions'
-import { EMPTY_BATCH, TUBE_MAP_MODES, dependOn } from './paneBase'
 import {
   bubbleForLgvHover,
   hoverFromPair,
@@ -17,6 +15,8 @@ import { walksForRow } from '../../hoverSync/rowWalks'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { trackedDpr } from '../trackedDpr'
 import { routesToLoad, tubeMapWalksToLoad } from '../unloadedWalks'
+import { withLoadActions } from './loadActions'
+import { EMPTY_BATCH, TUBE_MAP_MODES, dependOn } from './paneBase'
 
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'

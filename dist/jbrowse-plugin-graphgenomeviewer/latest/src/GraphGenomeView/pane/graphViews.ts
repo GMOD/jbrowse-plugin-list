@@ -84,13 +84,6 @@ import { getTrackName } from '@jbrowse/core/util/tracks'
 import { computed } from 'mobx'
 
 import {
-  DEFAULT_MAX_GRAPH_NODES,
-  MAX_GRAPH_REGION_BP,
-  TUBE_MAP_MODES,
-  dependOn,
-  paneBase,
-} from './paneBase'
-import {
   drawnSpec,
   foldBpOf,
   foldOf,
@@ -142,8 +135,14 @@ import {
   metadataColumns,
   sectionIndexOf,
 } from '../walkRowGroups'
+import {
+  DEFAULT_MAX_GRAPH_NODES,
+  MAX_GRAPH_REGION_BP,
+  TUBE_MAP_MODES,
+  dependOn,
+  paneBase,
+} from './paneBase'
 
-import type { ScreenTransform } from './keepInView'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
@@ -152,6 +151,7 @@ import type { HoverHighlight } from '../hoverHighlight'
 import type { TubeMapPanelSplit } from '../tubeMapPanels'
 import type { ViewWindow } from '../viewWindow'
 import type { WalkRowGroupBy } from '../walkRowGroups'
+import type { ScreenTransform } from './keepInView'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { GenePin } from '@jbrowse/bandage-core/genes/genePins'
@@ -1418,7 +1418,8 @@ export const withGraphViews = paneBase
     // The source track's samples TSV, where its adapter names one
     get walkRowSamplesTsv(): FileLocation | undefined {
       const location = self.sourceAdapter?.samplesTsvLocation as
-        FileLocation | undefined
+        | FileLocation
+        | undefined
       return location && locationIsSet(location) ? location : undefined
     },
     // the source track's samples TSV as a spec names its sample table

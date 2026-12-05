@@ -9,6 +9,13 @@ import { TRACK_FIT_LABELS, grownHeight } from '@jbrowse/bandage-core/trackFit'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { waitFor } from '@testing-library/react'
 
+import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
+import {
+  HOLD_TIMES,
+  hostWindow,
+  snapLevel,
+  snappedCut,
+} from '../GraphGenomeView/host'
 import {
   ASM,
   CONTIG,
@@ -28,13 +35,6 @@ import {
   windowInk,
   windowReferenceInk,
 } from './displayTestSupport'
-import { TRACK_SIZINGS } from '../GraphGenomeView/frame'
-import {
-  HOLD_TIMES,
-  hostWindow,
-  snapLevel,
-  snappedCut,
-} from '../GraphGenomeView/host'
 
 import type { LinearGraphDisplayModel } from './model'
 import type { NodeStroke } from '@jbrowse/bandage-core/renderer/types'

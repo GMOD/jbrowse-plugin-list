@@ -1,6 +1,7 @@
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { reaction, runInAction } from 'mobx'
 
+import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 import {
   ASM,
   CONTIG,
@@ -14,7 +15,6 @@ import {
   screenXOf,
   wait,
 } from './displayTestSupport'
-import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 
 import type { LinearGraphDisplayModel } from './model'
 

@@ -2,10 +2,10 @@ import { WALK_CONTEXT, WalkFile } from '@gmod/gfa-tabix'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { readConfObject } from '@jbrowse/core/configuration'
 
-import { mockRpcCall, mockSession } from './modelTestMocks'
-import stateModelFactory from './viewModel'
 import { ggvSpec } from '../graphSpec/hostSpec'
 import { isRecord } from '../isRecord'
+import { mockRpcCall, mockSession } from './modelTestMocks'
+import stateModelFactory from './viewModel'
 
 import type { CarrierStretch } from '../repeatNames/sourceNames'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'

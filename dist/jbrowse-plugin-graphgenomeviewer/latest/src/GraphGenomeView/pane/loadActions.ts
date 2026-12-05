@@ -24,18 +24,11 @@ import { openLocation } from '@jbrowse/core/util/io'
 import { parseSamplesTsv } from '@jbrowse/core/util/samplesTsv'
 import { flow, isAlive } from '@jbrowse/mobx-state-tree'
 
-import { holdReference } from './fitViews'
-import {
-  EMPTY_BATCH,
-  TUBE_MAP_MODES,
-  bubblePrefix,
-  fileName,
-  forceLayouts,
-} from './paneBase'
-import { withSettingActions } from './settingActions'
 import { namesReads } from '../../GetGraphReads'
 import { adapterTypeName } from '../../adapterNames'
+import { GafFile } from '../../gaf/gafFile'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
+import { locationIsSet } from '../../locationName.ts'
 import { DrawLimitError } from '../../nodeLimitError'
 import { foldedRuns } from '../foldedRuns'
 import { geneModelsFrom } from '../genes/geneFeatures'
@@ -48,6 +41,15 @@ import {
 } from '../tubeMapPanels'
 import { tubeMapWalksToLoad } from '../unloadedWalks'
 import { walkRowsGraph } from '../walkRowsCut.ts'
+import { holdReference } from './fitViews'
+import {
+  EMPTY_BATCH,
+  TUBE_MAP_MODES,
+  bubblePrefix,
+  fileName,
+  forceLayouts,
+} from './paneBase'
+import { withSettingActions } from './settingActions'
 
 import type { SubgraphCutOptions, SubgraphRegion } from '../../GetSubgraph'
 import type { RunsCut, WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
@@ -427,6 +429,37 @@ export const withLoadActions = withEngineSettings.actions(self => {
     self.clearInteractionState()
   }
 
+  function* wholeReadsOnto(
+    graph: Graph,
+    readsOf: (graph: Graph) => Promise<GafReads>,
+  ) {
+    self.setStatusMessage('Reading alignments')
+    try {
+      const { records, total } = (yield readsOf(graph)) as GafReads
+      if (self.graph === graph) {
+        self.graph = { ...graph, reads: records }
+        self.readsShown = { shown: records.length, total }
+      }
+      lastReadsFailure = undefined
+    } catch (e) {
+      if (!loadController.signal.aborted) {
+        readsFailed(e)
+      }
+    }
+  }
+
+  // A read of reads that failed is said once, as a failed samples table is,
+  // and not again on every cut while it keeps failing the same way
+  let lastReadsFailure: string | undefined
+
+  function readsFailed(e: unknown) {
+    const message = `Reads are not drawn: the GAF did not load (${String(e)})`
+    if (message !== lastReadsFailure) {
+      lastReadsFailure = message
+      getSession(self).notify(message, 'warning')
+    }
+  }
+
   // `readsOf` fetches the reads over the parsed graph before its one
   // layout, since the tube map lays them out with the paths. `foldBelowBp`
   // is what a host's zoom cannot show: variants under it fold into the
@@ -490,11 +523,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
         const { records, total } = (yield readsOf(graph)) as GafReads
         graph.reads = records
         readsShown = { shown: records.length, total }
+        lastReadsFailure = undefined
       } catch (e) {
         if (signal.aborted) {
           return undefined
         }
-        console.warn('[GraphGenomeView] no reads for this graph', e)
+        readsFailed(e)
       }
       if (signal.aborted) {
         return undefined
@@ -556,12 +590,13 @@ export const withLoadActions = withEngineSettings.actions(self => {
     name: string,
     region: SubgraphRegion | undefined,
     alongside?: () => Promise<unknown>,
+    readsOf?: (graph: Graph) => Promise<GafReads>,
   ) {
     const cut = yield* parsedCut(
       source,
       name,
       region,
-      undefined,
+      readsOf,
       self.statedCutFoldBp ?? 0,
     )
     if (cut) {
@@ -870,25 +905,68 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // shows its loading state instead of the import form. Text already in
   // hand is parsed without yielding first. `region` is the window a
   // declared file was stated beside, which the parse anchors on and the
-  // annotations are read over.
+  // annotations are read over. `reads` is a GAF over the file's segments,
+  // read whole as a track's unindexed one is.
   function* loadWholeGFA(
     name: string,
     source: string | ((signal: AbortSignal) => Promise<string>),
     region?: SubgraphRegion,
+    reads?: FileLocation,
   ) {
+    const gaf =
+      reads && locationIsSet(reads)
+        ? new GafFile(openLocation(reads, getEnv(self).pluginManager))
+        : undefined
     yield* runLoad('loadWholeGFA', function* ({ isLive, signal }) {
+      // the GAF is fetched beside the GFA, its failure said once the graph
+      // asks for its reads rather than fetched again then, and stopped if
+      // the GFA fails
+      const gfaFailed = new AbortController()
+      const prefetched =
+        gaf && TUBE_MAP_MODES.has(self.chosenLayoutMode)
+          ? gaf.prefetch({
+              signal: AbortSignal.any([signal, gfaFailed.signal]),
+            })
+          : undefined
+      prefetched?.catch(() => undefined)
       const text =
-        typeof source === 'string' ? source : ((yield source(signal)) as string)
+        typeof source === 'string'
+          ? source
+          : ((yield source(signal).catch((e: unknown) => {
+              gfaFailed.abort()
+              throw e
+            })) as string)
       if (!isLive()) {
         return
       }
+      // the layout chosen now, since a switch while the GFA downloads has no
+      // graph to read reads onto
+      wholeGaf = gaf
+      const readsOf = wholeReadsOf(signal, prefetched)
       yield* parseAndLayout(
         text,
         name,
         region,
         region && (() => Promise.all(annotationReads(region, isLive, signal))),
+        readsOf,
       )
     })
+  }
+
+  // The GAF a whole GFA was opened with, read only for a tube map, the one
+  // layout drawing reads
+  let wholeGaf: GafFile | undefined
+
+  function wholeReadsOf(signal: AbortSignal, prefetched?: Promise<void>) {
+    const gaf = wholeGaf
+    return gaf && TUBE_MAP_MODES.has(self.chosenLayoutMode)
+      ? async (graph: Graph) => {
+          await prefetched
+          return gaf.readsOver(new Set(graph.nodes.map(n => n.name)), {
+            signal,
+          })
+        }
+      : undefined
   }
 
   function abortLoad() {
@@ -929,6 +1007,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // would otherwise land its graph afterwards
   function dropGraph() {
     abortLoad()
+    wholeGaf = undefined
     self.finishMorph()
     self.morphEntering = undefined
     self.drawnBatch = EMPTY_BATCH
@@ -993,15 +1072,23 @@ export const withLoadActions = withEngineSettings.actions(self => {
     }),
     // A file the user picked, read inside the load so the form shows its
     // progress rather than sitting idle through a large read
-    loadGFAFile: flow(function* (file: Blob, name: string) {
+    loadGFAFile: flow(function* (
+      file: Blob,
+      name: string,
+      reads?: FileLocation,
+    ) {
       self.setStatusMessage('Reading file')
-      yield* loadWholeGFA(name, () =>
-        file.arrayBuffer().then(buf => gfaText(new Uint8Array(buf))),
+      yield* loadWholeGFA(
+        name,
+        () => file.arrayBuffer().then(buf => gfaText(new Uint8Array(buf))),
+        undefined,
+        reads,
       )
     }),
     loadGFAFromLocation: flow(function* (
       location: FileLocation,
       region?: SubgraphRegion,
+      reads?: FileLocation,
     ) {
       self.setStatusMessage('Fetching GFA')
       yield* loadWholeGFA(
@@ -1011,6 +1098,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
             .readFile({ signal })
             .then(gfaText),
         region,
+        reads,
       )
     }),
     // One cut of a region, laid out with the annotations over it. Whether
@@ -1026,20 +1114,25 @@ export const withLoadActions = withEngineSettings.actions(self => {
       foldBelowBp?: number,
       keep?: boolean,
     ) {
+      wholeGaf = undefined
       return yield* runLoad('cutSubgraph', function* ({ isLive, signal }) {
-        const readsOf = namesReads(adapterConfig)
-          ? (graph: Graph) =>
-              getSession(self).rpcManager.call(
-                getRpcSessionId(self),
-                'GetGraphReads',
-                // eslint-disable-next-line no-restricted-syntax -- GetGraphReads renames no region and its adapters report no phase, so the pane's own 'Reading alignments' is all there is
-                {
-                  adapterConfig,
-                  nodeNames: graph.nodes.map(n => n.name),
-                  signal,
-                },
-              )
-          : undefined
+        // reads are fetched only for a tube map, the one layout drawing
+        // them, so a track naming reads cuts in any other as one without;
+        // a switch into a tube map changes the cut options and cuts again
+        const readsOf =
+          namesReads(adapterConfig) && TUBE_MAP_MODES.has(self.chosenLayoutMode)
+            ? (graph: Graph) =>
+                getSession(self).rpcManager.call(
+                  getRpcSessionId(self),
+                  'GetGraphReads',
+                  // eslint-disable-next-line no-restricted-syntax -- GetGraphReads renames no region and its adapters report no phase, so the pane's own 'Reading alignments' is all there is
+                  {
+                    adapterConfig,
+                    nodeNames: graph.nodes.map(n => n.name),
+                    signal,
+                  },
+                )
+            : undefined
         // Independent remote reads, each landing as it arrives. A coarse
         // cut reads no bubble index: its nodes are the bubbles, and the
         // index over its window can run to a chromosome's rows.
@@ -1160,6 +1253,15 @@ export const withLoadActions = withEngineSettings.actions(self => {
         return overNodeLimit
       })
     }),
+    // A whole GFA's reads, read on a switch into a tube map for the layout
+    // that follows to draw
+    readWholeReads() {
+      const graph = self.graph
+      const readsOf = wholeReadsOf(loadController.signal)
+      return graph && readsOf && graph.reads === undefined
+        ? flow(wholeReadsOnto)(graph, readsOf)
+        : undefined
+    },
     // A track change re-reads that annotation alone. The graph, its layout
     // and any open bubble stay as they are.
     reloadRepeats: flow(function* () {

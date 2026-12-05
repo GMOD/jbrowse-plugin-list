@@ -1,7 +1,6 @@
-import { lazy } from 'react'
-
 import ViewType from '@jbrowse/core/pluggableElementTypes/ViewType'
 import { defineLaunchKeys } from '@jbrowse/core/util/withLaunchInput'
+import { lazy } from 'react'
 
 import modelFactory from './viewModel'
 

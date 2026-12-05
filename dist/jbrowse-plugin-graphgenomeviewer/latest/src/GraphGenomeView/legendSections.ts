@@ -38,10 +38,10 @@ import {
   REVERSE_READ_COLORS,
 } from '@jbrowse/bandage-core/tubeMap/reads'
 
+import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 import { CALL_TOLERANCE } from './repeats/walkCalls'
 import { PANEL_REFERENCE_TUBE } from './tubeMapPanels'
 import { tubeMapNote } from './unloadedWalks'
-import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 
 import type { GraphPaneModel } from './model'
 import type {
@@ -733,6 +733,8 @@ export function legendSections(
   })
   const sections: LegendSection[] = [
     { testid: 'graph-open-bubble-legend', rows: openBubbleRows(model) },
+    // the swatch and range line are the whole ramp key: a ticked bp bar under
+    // them, for Ordered's stretched bp, was declined as too busy
     core('graph-ramp-legend', 'ramp', 'Color'),
     core('graph-link-color-legend', 'link-color', 'Color'),
     core('graph-walk-readout', 'walks', 'Walks'),

@@ -1,6 +1,7 @@
 import { fittedTranslateY } from '@jbrowse/bandage-core/pipeline'
 import { reaction } from 'mobx'
 
+import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 import {
   SETTLE_MS,
   WIDTH_PX,
@@ -12,7 +13,6 @@ import {
   shownGraph,
   wait,
 } from './displayTestSupport'
-import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
 
 import type { LinearGraphDisplayModel } from './model'
 

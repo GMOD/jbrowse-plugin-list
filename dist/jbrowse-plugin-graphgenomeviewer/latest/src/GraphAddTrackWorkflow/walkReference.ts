@@ -1,5 +1,5 @@
-import { FETCH_TIMEOUT_MS } from './graphManifest'
 import { openWalkFile } from '../panSNTabix'
+import { FETCH_TIMEOUT_MS } from './graphManifest'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 import type { FileLocation } from '@jbrowse/core/util'

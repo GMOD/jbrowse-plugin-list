@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildTrackConfig } from './buildTrackConfig'
 import { withLaneAnchor } from '../graphTrackDefaults/index'
+import { buildTrackConfig } from './buildTrackConfig'
 
 const segs = {
   uri: 'https://example.com/hprc.segs.bed.gz',

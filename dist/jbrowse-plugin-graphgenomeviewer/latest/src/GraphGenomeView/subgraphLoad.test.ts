@@ -3,11 +3,11 @@ import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { types } from '@jbrowse/mobx-state-tree'
 import { reaction } from 'mobx'
 
-import { fakeRenderer } from './modelTestSupport'
-import stateModelFactory from './viewModel'
 import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
 import { ggvSpec } from '../graphSpec/hostSpec'
 import { hoverInRegion } from '../hoverSync/lgvHover'
+import { fakeRenderer } from './modelTestSupport'
+import stateModelFactory from './viewModel'
 
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
@@ -24,11 +24,13 @@ const mockRpcCall = vi.fn()
 const mockSession = {
   tracks: [] as Record<string, unknown>[],
   rpcManager: { call: mockRpcCall },
+  notify: vi.fn(),
   assemblyManager: {
     has: (_name: string) => false,
     get: (_name: string) => undefined as MockAssembly | undefined,
     waitForAssembly: undefined as
-      ((name: string) => Promise<MockAssembly | undefined>) | undefined,
+      | ((name: string) => Promise<MockAssembly | undefined>)
+      | undefined,
     assemblyList: [] as { name: string; aliases: string[] }[],
   },
 }
@@ -748,7 +750,11 @@ describe('reads', () => {
     secondary: false,
   }
 
-  async function cutWithReads(reads: () => Promise<unknown>, gfa = PATHS) {
+  async function cutWithReads(
+    reads: () => Promise<unknown>,
+    gfa = PATHS,
+    mode = 'tubemap',
+  ) {
     mockSession.tracks = [READS_TRACK]
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
@@ -758,7 +764,7 @@ describe('reads', () => {
           : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = createView({
-      spec: { layout: { mode: 'tubemap' } },
+      spec: { layout: { mode } },
       loadedTrackId: READS_TRACK.trackId,
       loadedRegion: ON_HG38,
     })
@@ -789,6 +795,23 @@ describe('reads', () => {
     expect(model.drawnColorPreset?.value).toBe('uniform')
     expect(model.tubeMapNodeColors).toBeUndefined()
     expect(model.colorSchemeLock?.value).toBe('By strand')
+  })
+
+  test('a track naming reads cuts outside a tube map as one without, and fetches them on a switch into one', async () => {
+    const model = await cutWithReads(
+      () => Promise.resolve({ records: [READ], total: 1 }),
+      PATHS,
+      'force',
+    )
+    const methods = () => mockRpcCall.mock.calls.map(([, m]) => m as string)
+    expect(methods()).not.toContain('GetGraphReads')
+    expect(model.graph?.reads).toBeUndefined()
+    await model.switchLayout('tubemap')
+    await vi.waitFor(() => {
+      expect(model.graph?.reads).toEqual([READ])
+    })
+    expect(methods()).toContain('GetGraphReads')
+    expect(model.layoutResult?.tubeMap?.layout.reads).toHaveLength(1)
   })
 
   // the panels draw no reads, so the boxes take the scheme picked
@@ -1129,16 +1152,18 @@ describe('reads', () => {
     expect(model.readsShown).toEqual({ shown: 1, total: 3 })
   })
 
-  test('reads that fail to load leave the graph drawn without them', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  test('reads that fail to load say so and leave the graph drawn without them', async () => {
+    mockSession.notify.mockReset()
     const model = await cutWithReads(() =>
       Promise.reject(new Error('no index')),
     )
     expect(model.error).toBeUndefined()
     expect(model.graph?.reads).toBeUndefined()
     expect(model.layoutResult?.tubeMap?.layout.reads).toHaveLength(0)
-    expect(warn).toHaveBeenCalled()
-    warn.mockRestore()
+    expect(mockSession.notify).toHaveBeenCalledWith(
+      expect.stringMatching(/Reads are not drawn.*no index/),
+      'warning',
+    )
   })
 
   test("a GBZ cut and its reads carry the PanSN names the session's assemblies alias", async () => {

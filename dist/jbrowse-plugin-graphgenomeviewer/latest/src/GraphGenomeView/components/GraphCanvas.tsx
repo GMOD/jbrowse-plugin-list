@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
-
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/labelLayout'
 import { ErrorBanner, LoadingOverlay } from '@jbrowse/core/ui'
 import { isAlive } from '@jbrowse/mobx-state-tree'
 import { useRenderingBackend } from '@jbrowse/render-core/useRenderingBackend'
 import { observer } from 'mobx-react'
+import { useEffect, useRef, useState } from 'react'
 
+import { drawnLegendSections, legendSections } from '../legendSections'
+import { PANE_RULE_CSS, PAPER_CSS } from '../pane/paneBase'
+import { createGraphRenderer } from '../renderer/GraphRenderer'
 import BubbleHalos from './BubbleHalos'
 import FacetPanels from './FacetPanels'
 import GenePins from './GenePins'
@@ -26,12 +27,10 @@ import WalkRowsOverlay from './WalkRowsOverlay'
 import WalkStrip from './WalkStrip'
 import WalkStripLocator from './WalkStripLocator'
 import { usePaneGestures, useWheelZoom } from './usePaneGestures'
-import { drawnLegendSections, legendSections } from '../legendSections'
-import { PANE_RULE_CSS, PAPER_CSS } from '../pane/paneBase'
-import { createGraphRenderer } from '../renderer/GraphRenderer'
 
 import type { GraphPaneModel } from '../model'
 import type { CanvasHandle } from '@jbrowse/display-kit/DisplayChromeBase'
+import type { CSSProperties, ReactNode } from 'react'
 
 const wrapperStyle = { position: 'relative' as const }
 

@@ -20,7 +20,9 @@ export interface NamedHaplotype {
 }
 
 export type RepeatNameResult =
-  { kind: 'named'; name: RepeatName } | { kind: 'none' } | { kind: 'failed' }
+  | { kind: 'named'; name: RepeatName }
+  | { kind: 'none' }
+  | { kind: 'failed' }
 
 /**
  * Where a graph adapter's repeat names come from: the haplotypes it names,

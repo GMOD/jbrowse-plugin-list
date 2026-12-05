@@ -1,14 +1,13 @@
-import { useEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
-
 import { syncCanvasSize } from '@jbrowse/bandage-core/renderer/canvas'
 import { autorun } from 'mobx'
 import { observer } from 'mobx-react'
+import { useEffect, useRef } from 'react'
 
 import { dependOn } from '../pane/paneBase'
 import { trackedDpr } from '../trackedDpr'
 
 import type { GraphPaneModel } from '../model'
+import type { ReactNode } from 'react'
 
 // marks an overlay whose labels move with the drawing, so a press on one pans
 export const PANS_WITH_DRAWING = 'data-pans-with-drawing'

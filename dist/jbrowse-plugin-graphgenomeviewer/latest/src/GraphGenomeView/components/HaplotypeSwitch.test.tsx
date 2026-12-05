@@ -7,11 +7,11 @@ import {
 } from '@testing-library/react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { rpcRespond } from '../modelTestSupport'
+import stateModelFactory from '../viewModel'
 import FacetPanels from './FacetPanels'
 import HaplotypeSwitch from './HaplotypeSwitch'
 import { usePaneGestures } from './usePaneGestures'
-import { rpcRespond } from '../modelTestSupport'
-import stateModelFactory from '../viewModel'
 
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 

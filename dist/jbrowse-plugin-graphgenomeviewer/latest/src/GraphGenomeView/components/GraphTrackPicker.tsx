@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
-
 import { getSession, parseLocString } from '@jbrowse/core/util'
 import { Autocomplete, Button, TextField, Typography } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useEffect, useState } from 'react'
 import { makeStyles } from 'tss-react/mui'
 
 import { firstLookLocString, viewedLocString } from '../graphTrackChoices'

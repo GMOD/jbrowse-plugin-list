@@ -3,6 +3,8 @@ import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
 import { setConf } from '@jbrowse/core/configuration'
 
+import { hostWindow } from '../GraphGenomeView/host'
+import { forceLayouts } from '../GraphGenomeView/pane/paneBase'
 import {
   REF,
   SETTLE_MS,
@@ -14,8 +16,6 @@ import {
   shownGraph,
   wait,
 } from './displayTestSupport'
-import { hostWindow } from '../GraphGenomeView/host'
-import { forceLayouts } from '../GraphGenomeView/pane/paneBase'
 
 import type { LinearGraphDisplayModel } from './model'
 

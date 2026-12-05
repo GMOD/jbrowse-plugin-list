@@ -4,8 +4,8 @@ import { getConfAssemblyNamesOrNone } from '@jbrowse/core/util/tracks'
 import { locString } from './contributors'
 import { linearViewTarget } from './linearViewTarget'
 
-import type { Contributor, GraphLocation } from './contributors'
 import type { SubgraphRegion } from '../GetSubgraph'
+import type { Contributor, GraphLocation } from './contributors'
 import type {
   AnyConfigurationModel,
   AnyTrackConfig,

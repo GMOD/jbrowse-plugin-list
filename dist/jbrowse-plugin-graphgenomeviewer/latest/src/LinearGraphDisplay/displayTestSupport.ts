@@ -20,14 +20,14 @@ import { linearGenomeViewStateModelFactory } from '@jbrowse/plugin-linear-genome
 import { fireEvent, screen } from '@testing-library/react'
 import { vi } from 'vitest'
 
-import LinearGraphDisplayF from './index'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
 import GfaTabixAdapterF from '../GfaTabixAdapter/index'
 import { hostWindow } from '../GraphGenomeView/host'
 import GraphTrackF from '../GraphTrack/index'
+import LinearGraphDisplayF from './index'
 
-import type { LinearGraphDisplayModel } from './model'
 import type { SubgraphRegion, SubgraphTier } from '../GetSubgraph'
+import type { LinearGraphDisplayModel } from './model'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { Renderer } from '@jbrowse/bandage-core/renderer/types'
 import type { MenuItem } from '@jbrowse/core/ui'
@@ -1021,7 +1021,8 @@ export function graphViewItem(display: LinearGraphDisplayModel) {
   const launch = display
     .trackMenuItems()
     .find(item => 'label' in item && item.label === LAUNCH_LABEL) as
-    { subMenu: MenuItem[] } | undefined
+    | { subMenu: MenuItem[] }
+    | undefined
   return launch?.subMenu.find(
     item => 'label' in item && item.label === 'Graph genome view',
   ) as

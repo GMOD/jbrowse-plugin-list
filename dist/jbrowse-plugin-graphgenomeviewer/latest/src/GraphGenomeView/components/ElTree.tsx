@@ -1,10 +1,10 @@
 import { createElement, useId } from 'react'
-import type { ReactNode } from 'react'
 
 import { PaneTransformGroup } from './PaneLayer'
 
 import type { GraphPaneModel } from '../model'
 import type { El } from '@jbrowse/bandage-core/el'
+import type { ReactNode } from 'react'
 
 // SVG's attribute names as React's props: `class` is className, `data-` and
 // `aria-` keep their dashes, the rest are camel-cased (`stroke-width` is

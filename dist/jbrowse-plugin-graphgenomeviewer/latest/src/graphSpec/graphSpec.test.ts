@@ -2,9 +2,6 @@ import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
 import { refusingUndeclaredKeys, setConf } from '@jbrowse/core/configuration'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
-import { configSpec, readKept } from './configSpec'
-import { ggvSpec } from './hostSpec'
-import { specWith, withSamples } from './specPath'
 import {
   SIMPLE_GFA,
   WALKED_GFA,
@@ -23,6 +20,9 @@ import {
   shownGraph,
   wait,
 } from '../LinearGraphDisplay/displayTestSupport'
+import { configSpec, readKept } from './configSpec'
+import { ggvSpec } from './hostSpec'
+import { specWith, withSamples } from './specPath'
 
 import type { LinearGraphDisplayModel } from '../LinearGraphDisplay/model'
 import type { AnyConfigurationModel } from '@jbrowse/core/configuration'

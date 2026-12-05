@@ -1,8 +1,8 @@
 import { readGraphSpec, specPaths } from '@jbrowse/bandage-core/grammar/read'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
-import { withSamples } from './specPath'
 import { isArray, isRecord } from '../isRecord'
+import { withSamples } from './specPath'
 
 import type { Problem } from '@jbrowse/bandage-core/grammar/read'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'

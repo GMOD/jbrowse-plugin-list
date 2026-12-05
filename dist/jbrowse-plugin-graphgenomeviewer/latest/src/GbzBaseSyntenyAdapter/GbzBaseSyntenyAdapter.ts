@@ -19,11 +19,9 @@ import { getBpDisplayStr, updateStatus } from '@jbrowse/core/util'
 import { openLocation } from '@jbrowse/core/util/io'
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 
-import { findCompanion } from './companion.ts'
 import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
-import { GafFile } from '../gaf/gafFile.ts'
+import { openGaf } from '../gaf/openGaf.ts'
 import { locationIsSet } from '../locationName.ts'
-import { openTabixSlot } from '../panSNTabix.ts'
 import { ComparativeAdapterBase } from '../synteny/ComparativeAdapterBase.ts'
 import SyntenyFeature from '../synteny/SyntenyFeature.ts'
 import {
@@ -33,11 +31,12 @@ import {
 } from '../synteny/lanePairs.ts'
 import { laneZoomNotice } from '../synteny/laneZoomNotice.ts'
 import { matchFeature } from '../synteny/matchFeature.ts'
+import { findCompanion } from './companion.ts'
 
-import type { GbzBaseSyntenyAdapterConfig } from './configSchema.ts'
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
 import type { GafReads } from '../gaf/gafFile.ts'
 import type { LaneFeatureOptions, LanePair } from '../synteny/lanePairs.ts'
+import type { GbzBaseSyntenyAdapterConfig } from './configSchema.ts'
 import type {
   HaplotypeAlignment,
   HaplotypeRef,
@@ -433,18 +432,12 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
 
   private gaf = cachedSetup({
     label: 'Opening reads',
-    setup: async () => {
-      const location: FileLocation = this.getConf('readsLocation')
-      const index: FileLocation = this.getConf(['readsIndex', 'location'])
-      return locationIsSet(location)
-        ? new GafFile(
-            openLocation(location, this.pluginManager),
-            locationIsSet(index)
-              ? openTabixSlot(this, ['readsLocation'], ['readsIndex'])
-              : undefined,
-          )
-        : undefined
-    },
+    setup: async () =>
+      openGaf(
+        this,
+        this.getConf('readsLocation'),
+        this.getConf(['readsIndex', 'location']),
+      ),
   })
 
   /**

@@ -1,5 +1,5 @@
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
+import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { buildNeighbors } from '@jbrowse/bandage-core/referenceSpan'
 
 import { spanIn } from './graphViews'

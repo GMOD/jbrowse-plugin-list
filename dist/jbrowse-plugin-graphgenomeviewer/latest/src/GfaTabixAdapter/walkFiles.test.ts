@@ -1,12 +1,14 @@
 import { existsSync } from 'node:fs'
 
 import { CUT_PRESETS, WalkFile } from '@gmod/gfa-tabix'
+import { TabixIndexedFile } from '@gmod/tabix'
 import { foldedCut } from '@jbrowse/bandage-core/foldedCut'
 import {
   graphFromTables,
   graphTablesGFA,
 } from '@jbrowse/bandage-core/gfa/graphTables'
 import { absentHaplotypesText } from '@jbrowse/bandage-core/graphKey'
+import { tubeMapLayout } from '@jbrowse/bandage-core/layout/tubeMapLayout'
 import { walkRowsOf } from '@jbrowse/bandage-core/layout/walkRowRuns'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
 import { readConfObject } from '@jbrowse/core/configuration'
@@ -15,10 +17,10 @@ import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
-import Adapter from './GfaTabixAdapter.ts'
-import configSchema from './configSchema.ts'
 import { foldedRuns } from '../GraphGenomeView/foldedRuns.ts'
 import { isUnzoomableNodeLimitError } from '../nodeLimitError.ts'
+import Adapter from './GfaTabixAdapter.ts'
+import configSchema from './configSchema.ts'
 
 import type { WalkCut } from './walkCut.ts'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
@@ -228,6 +230,51 @@ test("the haplotypes a walk file's header names", async () => {
   expect(walkNames(gfa)).toEqual(['GRCh38#0#chr1', 'HG002#1#chr1'])
   expect(gfa).toMatch(/^S\t7\t/m)
   expect(gfa).not.toMatch(/^S\t8\t/m)
+})
+
+// header.GRCh38.gaf: reads over the header graph's node ids, HG002#1's
+// allele 7 among them, and one over a node the graph lacks
+test('a walk-indexed cut takes reads from an unindexed GAF, which the tube map lays out with its walks', async () => {
+  const adapter = makeAdapter(headerPrefix, {
+    readsLocation: local(`${headerPrefix}.gaf`),
+  })
+  const cut = await adapter.getSubgraph(chr1(0, 3600))
+  const graph = loadGraph(cut, 'header', { referencePath: 'hg38' })
+  const { records, total } = await adapter.getReads(
+    graph.nodes.map(n => n.name),
+  )
+  expect(records.map(r => r.name)).toEqual([
+    'hg002_allele',
+    'ref_1_2',
+    'reverse_5_4',
+  ])
+  expect(total).toBe(3)
+  graph.reads = records
+  const drawn = tubeMapLayout(graph)?.tubeMap
+  expect(drawn?.layout.reads.map(r => r.name)).toEqual([
+    'hg002_allele',
+    'ref_1_2',
+    'reverse_5_4',
+  ])
+})
+
+test('a walk-indexed cut takes the same reads by a tabix GAF index as read whole', async () => {
+  const names = (slots: Record<string, unknown>) =>
+    makeAdapter(headerPrefix, slots)
+      .getReads(['1', '2', '3', '4', '5', '6', '7'])
+      .then(({ records }) => records.map(r => r.name).sort())
+  const gz = `${headerPrefix}.gaf.gz`
+  const lines = vi.spyOn(TabixIndexedFile.prototype, 'getLines')
+  const indexed = await names({
+    readsLocation: local(gz),
+    readsIndex: { location: local(`${gz}.tbi`) },
+  })
+  expect(lines).toHaveBeenCalled()
+  lines.mockRestore()
+  expect(indexed).toEqual(
+    await names({ readsLocation: local(`${headerPrefix}.gaf`) }),
+  )
+  expect(indexed).toHaveLength(3)
 })
 
 test('an unset walksIndex reads the directory beside the walk file', async () => {

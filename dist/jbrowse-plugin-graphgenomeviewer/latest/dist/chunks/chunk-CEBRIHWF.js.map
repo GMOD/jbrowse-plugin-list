@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../src/gaf/openGaf.ts"],
+  "sourcesContent": ["import { openLocation } from '@jbrowse/core/util/io'\n\nimport { locationIsSet } from '../locationName.ts'\nimport { openTabixSlot } from '../panSNTabix.ts'\nimport { GafFile } from './gafFile.ts'\n\nimport type { BaseFeatureDataAdapter } from '@jbrowse/core/data_adapters/BaseAdapter'\nimport type { FileLocation } from '@jbrowse/core/util/types'\n\n// An adapter's `readsLocation`, read by its `readsIndex` where one is set and\n// whole where none is; undefined where no reads are named\nexport function openGaf(\n  adapter: BaseFeatureDataAdapter,\n  location: FileLocation,\n  index: FileLocation,\n) {\n  return locationIsSet(location)\n    ? new GafFile(\n        openLocation(location, adapter.pluginManager),\n        locationIsSet(index)\n          ? openTabixSlot(adapter, ['readsLocation'], ['readsIndex'])\n          : undefined,\n      )\n    : undefined\n}\n"],
+  "mappings": "2JAWO,SAASA,EACdC,EACAC,EACAC,EACA,CACA,OAAOC,EAAcF,CAAQ,EACzB,IAAIG,EACFC,EAAaJ,EAAUD,EAAQ,aAAa,EAC5CG,EAAcD,CAAK,EACfI,EAAcN,EAAS,CAAC,eAAe,EAAG,CAAC,YAAY,CAAC,EACxD,MACN,EACA,MACN",
+  "names": ["openGaf", "adapter", "location", "index", "locationIsSet", "GafFile", "openLocation", "openTabixSlot"]
+}

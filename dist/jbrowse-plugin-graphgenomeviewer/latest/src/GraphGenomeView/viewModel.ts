@@ -2,8 +2,6 @@ import { BaseViewModel } from '@jbrowse/core/pluggableElementTypes/models'
 import { getSession, isViewContainer } from '@jbrowse/core/util'
 import { isAlive, types } from '@jbrowse/mobx-state-tree'
 
-import { graphTrackChoices } from './graphTrackChoices'
-import { GraphPane, fileName, formatSpanBp } from './model'
 import { ggvSpec } from '../graphSpec/hostSpec'
 import { specWith } from '../graphSpec/specPath'
 import { GraphSpecType, declaredOnly, specRead } from '../graphSpec/specType'
@@ -11,6 +9,8 @@ import {
   canonicalRegion,
   showTrackInLinearView,
 } from '../launchFromGraph/launchFromGraph'
+import { graphTrackChoices } from './graphTrackChoices'
+import { GraphPane, fileName, formatSpanBp } from './model'
 
 import type { SubgraphRegion } from '../GetSubgraph'
 import type { SpecPath } from '../graphSpec/specPath'
@@ -36,6 +36,12 @@ export default function stateModelFactory() {
        * through a session snapshot
        */
       gfaLocation: types.maybe(types.frozen<FileLocation>()),
+      /**
+       * #property
+       * reads aligned to `gfaLocation` as GAF, which the tube map layouts
+       * draw under the paths; read whole, up to 50 MB, with the file
+       */
+      readsLocation: types.maybe(types.frozen<FileLocation>()),
       /**
        * #property
        * the reference window the file or the cut was stated beside
@@ -145,7 +151,11 @@ export default function stateModelFactory() {
           if (!self.displayName) {
             self.setDisplayName(fileName(self.gfaLocation))
           }
-          return self.loadGFAFromLocation(self.gfaLocation, region)
+          return self.loadGFAFromLocation(
+            self.gfaLocation,
+            region,
+            self.readsLocation,
+          )
         }
         if (!self.loadedTrackId || !region) {
           return undefined
@@ -190,6 +200,7 @@ export default function stateModelFactory() {
             self.displayName = undefined
           }
           self.gfaLocation = undefined
+          self.readsLocation = undefined
           self.loadedRegion = undefined
           self.loadedTrackId = ''
         },
@@ -221,20 +232,24 @@ export default function stateModelFactory() {
       retryLoad() {
         void self.load()
       },
-      setGfaLocation(location: FileLocation) {
+      setGfaLocation(location: FileLocation, reads?: FileLocation) {
         self.gfaLocation = location
+        self.readsLocation = reads
       },
       relayoutFrom(_from: LayoutModeValue) {
+        const reading = self.loadedTrackId ? undefined : self.readWholeReads()
         return self.loadedTrackId && self.cutStale
           ? self.load()
-          : self.recomputeLayout()
+          : reading
+            ? reading.then(() => self.recomputeLayout())
+            : self.recomputeLayout()
       },
       // Stated as the source once it loads, so a saved session reopens it; a
       // URL that fails stays in the import form to be corrected.
-      async openGfaLocation(location: FileLocation) {
-        await self.loadGFAFromLocation(location)
+      async openGfaLocation(location: FileLocation, reads?: FileLocation) {
+        await self.loadGFAFromLocation(location, undefined, reads)
         if (isAlive(self) && self.hasGraph) {
-          this.setGfaLocation(location)
+          this.setGfaLocation(location, reads)
           if (!self.displayName) {
             self.setDisplayName(fileName(location))
           }

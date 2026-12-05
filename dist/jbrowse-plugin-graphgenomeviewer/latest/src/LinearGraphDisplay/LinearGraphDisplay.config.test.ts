@@ -9,9 +9,9 @@ import {
   slotChoices,
 } from '@jbrowse/core/configuration'
 
-import { configSchemaFactory } from './configSchema'
 import { HOVER_HIGHLIGHT_VALUES } from '../GraphGenomeView/hoverHighlight'
 import { BANDS, SITE_OPENINGS } from '../sitesDrawn'
+import { configSchemaFactory } from './configSchema'
 import {
   SETTLE_MS,
   WIDTH_PX,

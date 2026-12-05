@@ -1,7 +1,6 @@
-import { lazy } from 'react'
-
 import { AddTrackWorkflowType } from '@jbrowse/core/pluggableElementTypes'
 import { types } from '@jbrowse/mobx-state-tree'
+import { lazy } from 'react'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 

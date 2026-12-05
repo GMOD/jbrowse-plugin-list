@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react'
-
 import { BUBBLE_SPREADS } from '@jbrowse/bandage-core/bubbleSpreads'
 import {
   LINK_WIDTH_PRESETS,
@@ -20,13 +18,14 @@ import {
 import { observer } from 'mobx-react'
 import { makeStyles } from 'tss-react/mui'
 
+import { pickGeneTrack } from '../genes/geneFeatures'
+import { pickRepeatTrack } from '../repeats/repeatFeatures'
 import LabelledSelect from './LabelledSelect'
 import SubgraphContextSelect from './SubgraphContextSelect'
 import SubgraphHaplotypesField from './SubgraphHaplotypesField'
-import { pickGeneTrack } from '../genes/geneFeatures'
-import { pickRepeatTrack } from '../repeats/repeatFeatures'
 
 import type { GraphPaneModel } from '../model'
+import type { ReactNode } from 'react'
 
 const useStyles = makeStyles()({
   section: {

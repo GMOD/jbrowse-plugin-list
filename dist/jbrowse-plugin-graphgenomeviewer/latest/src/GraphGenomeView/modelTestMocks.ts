@@ -95,9 +95,10 @@ export const mockReadFile = vi.fn()
 // A read with no encoding gets bytes, as generic-filehandle2 returns them
 export function ioMock() {
   return {
-    openLocation: () => ({
+    openLocation: (location: unknown) => ({
+      stat: async () => ({ size: 0 }),
       readFile: async (opts?: string | { encoding?: string }) => {
-        const read: unknown = await mockReadFile(opts)
+        const read: unknown = await mockReadFile(opts, location)
         return typeof read === 'string' &&
           typeof opts !== 'string' &&
           !opts?.encoding

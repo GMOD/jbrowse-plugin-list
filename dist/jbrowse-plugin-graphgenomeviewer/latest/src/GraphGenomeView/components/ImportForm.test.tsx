@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-import ImportForm from './ImportForm'
 import { graphTrackChoices } from '../graphTrackChoices'
+import ImportForm from './ImportForm'
 
 import type { GraphGenomeViewModel } from '../viewModel'
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
@@ -27,7 +27,45 @@ test('a file dropped on the form loads as the file button would', () => {
   const { model, form } = renderForm()
   const file = new File(['S\t1\tACGT\n'], 'small.gfa')
   fireEvent.drop(form, { dataTransfer: { files: [file], types: ['Files'] } })
-  expect(model.loadGFAFile).toHaveBeenCalledWith(file, 'small.gfa')
+  expect(model.loadGFAFile).toHaveBeenCalledWith(file, 'small.gfa', undefined)
+})
+
+test('reads named in the form open with the graph', () => {
+  const { model, form } = renderForm()
+  const reads = 'https://example.com/reads.gaf'
+  fireEvent.change(screen.getByTestId('urlInput'), {
+    target: { value: reads },
+  })
+  fireEvent.change(screen.getByLabelText('URL'), {
+    target: { value: 'https://example.com/graph.gfa' },
+  })
+  fireEvent.click(screen.getByText('Open'))
+  expect(model.openGfaLocation).toHaveBeenCalledWith(
+    { uri: 'https://example.com/graph.gfa', locationType: 'UriLocation' },
+    { uri: reads, locationType: 'UriLocation' },
+  )
+  const file = new File(['S\ts1\tACGT\n'], 'small.gfa')
+  fireEvent.drop(form, { dataTransfer: { files: [file], types: ['Files'] } })
+  expect(model.loadGFAFile).toHaveBeenCalledWith(file, 'small.gfa', {
+    uri: reads,
+    locationType: 'UriLocation',
+  })
+})
+
+test('a reads field typed in and emptied again names no reads', () => {
+  const { model } = renderForm()
+  fireEvent.change(screen.getByTestId('urlInput'), {
+    target: { value: 'https://example.com/reads.gaf' },
+  })
+  fireEvent.change(screen.getByTestId('urlInput'), { target: { value: '' } })
+  fireEvent.change(screen.getByLabelText('URL'), {
+    target: { value: 'https://example.com/graph.gfa' },
+  })
+  fireEvent.click(screen.getByText('Open'))
+  expect(model.openGfaLocation).toHaveBeenCalledWith(
+    { uri: 'https://example.com/graph.gfa', locationType: 'UriLocation' },
+    undefined,
+  )
 })
 
 test('a file dragged over the form outlines it until it leaves', () => {

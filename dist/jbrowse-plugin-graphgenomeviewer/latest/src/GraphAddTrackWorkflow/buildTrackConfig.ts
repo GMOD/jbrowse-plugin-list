@@ -1,6 +1,5 @@
 import { makeIndexType } from '@jbrowse/core/util/tracks'
 
-import { besideSegments, segmentsSibling } from './graphManifest'
 import {
   GRAPH_SUFFIX,
   SEGMENTS_SUFFIX,
@@ -10,6 +9,7 @@ import {
   renamed,
   walkFileSample,
 } from '../locationName'
+import { besideSegments, segmentsSibling } from './graphManifest'
 
 import type { GraphManifest } from './graphManifest'
 import type { FileLocation } from '@jbrowse/core/util'

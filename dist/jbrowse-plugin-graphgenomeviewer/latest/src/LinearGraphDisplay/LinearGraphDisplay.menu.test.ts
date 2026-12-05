@@ -1,5 +1,3 @@
-import { createElement } from 'react'
-
 import {
   FOLD_PX,
   THREAD_FOLD_MIN_BP,
@@ -11,8 +9,14 @@ import { LAUNCH_LABEL } from '@jbrowse/core/ui'
 import { getType, onAction } from '@jbrowse/mobx-state-tree'
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
+import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
+import { legendSections } from '../GraphGenomeView/legendSections'
+import { paneBase } from '../GraphGenomeView/pane/paneBase'
+import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 import {
   ASM,
   CONTIG,
@@ -31,11 +35,6 @@ import {
   told,
   wait,
 } from './displayTestSupport'
-import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
-import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
-import { legendSections } from '../GraphGenomeView/legendSections'
-import { paneBase } from '../GraphGenomeView/pane/paneBase'
-import graphGenomeViewModel from '../GraphGenomeView/viewModel'
 
 import type { SubgraphRegion } from '../GetSubgraph'
 import type { MenuItem } from '@jbrowse/core/ui'
@@ -151,7 +150,8 @@ test("the track's launches leave out a linear view of the view it sits in", asyn
   const launch = display
     .trackMenuItems()
     .find(item => 'label' in item && item.label === LAUNCH_LABEL) as
-    { subMenu: MenuItem[] } | undefined
+    | { subMenu: MenuItem[] }
+    | undefined
   const labels = launch?.subMenu.map(item =>
     'label' in item ? String(item.label) : '',
   )

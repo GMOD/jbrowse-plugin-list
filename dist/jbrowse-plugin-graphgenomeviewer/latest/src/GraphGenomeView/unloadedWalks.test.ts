@@ -1,10 +1,10 @@
+import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 import {
   routesNote,
   routesToLoad,
   tubeMapNote,
   tubeMapWalksToLoad,
 } from './unloadedWalks'
-import { EXPAND_NAMED_MAX } from '../GetSubgraph'
 
 import type { WalkRow } from '@jbrowse/bandage-core/layout/walkRows'
 import type { Graph } from '@jbrowse/bandage-core/types'

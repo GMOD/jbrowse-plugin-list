@@ -57,6 +57,8 @@ import { walkPosition } from '@jbrowse/bandage-core/walkKey'
 import { DEFAULT_FRAME } from '../frame'
 import { cutRuleOf, hostBlocks, hostWindow, paneWindow } from '../host'
 import { measureReadout } from '../readoutMeasure'
+import { trackedDpr } from '../trackedDpr'
+import { positionsWithout } from '../viewWindow'
 import { sectionHeadersPx, sectionPlacement } from '../walkRowGroups'
 import { withHostViews } from './hostViews'
 import { fadeEntering } from './morph'
@@ -72,13 +74,11 @@ import {
   sameAxis,
 } from './paneBase'
 import { frameLinks, frameParts, viewFrame } from './viewFrame'
-import { trackedDpr } from '../trackedDpr'
-import { positionsWithout } from '../viewWindow'
 
-import type { BuildView } from './paneBase'
-import type { FrameParts } from './viewFrame'
 import type { SubgraphRegion } from '../../GetSubgraph'
 import type { Frame } from '../frame'
+import type { BuildView } from './paneBase'
+import type { FrameParts } from './viewFrame'
 import type { FacetGrid, FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type {
   GeneGaps,

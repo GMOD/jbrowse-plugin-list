@@ -1,8 +1,7 @@
-import { Fragment } from 'react'
-import type { ReactNode } from 'react'
-
 import { observer } from 'mobx-react'
+import { Fragment } from 'react'
 
+import { countWords, rowPitch, swatchColumn } from '../legendSections'
 import { LegendSwatchView } from './LegendSwatch'
 import {
   HEADING_GAP_PX,
@@ -11,10 +10,10 @@ import {
   legendNoteStyle,
   legendRowStyle,
 } from './legendStyles'
-import { countWords, rowPitch, swatchColumn } from '../legendSections'
 
 import type { LegendRow, drawnLegendSections } from '../legendSections'
 import type { GraphPaneModel } from '../model'
+import type { ReactNode } from 'react'
 
 // One row: its swatch then its words, or a note with neither.
 // `at`, where the hovered node sits on a walk, stands in for the line under

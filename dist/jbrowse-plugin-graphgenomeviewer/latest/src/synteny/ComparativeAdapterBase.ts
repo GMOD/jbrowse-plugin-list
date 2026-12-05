@@ -23,6 +23,11 @@ import type { ComparativeOptions } from '@jbrowse/synteny-core'
  * slot stays in the concrete adapter, for the reason `getAssemblyNamesFromConf`
  * documents: a base generic over the config cannot prove a slot name to
  * `getConf`, so hoisting a read costs the typing that makes it worth having.
+ *
+ * `getFeatures`' choice between anchor and pair features stays in each
+ * adapter too: each checks a different thing first (the GBZ adapter its anchor
+ * and haplotype index, the walk adapter its name lookup), and the GBZ route is
+ * deprecated, so a shared preflight step would serve one adapter.
  */
 export abstract class ComparativeAdapterBase<
   CONF extends AnyConfigurationModel = AnyConfigurationModel,

@@ -1,5 +1,3 @@
-import { useMemo, useState } from 'react'
-
 import {
   walkRowReadoutAt,
   walkRowsKey,
@@ -14,12 +12,13 @@ import {
 import { RAMP_GRADIENT_CSS } from '@jbrowse/bandage-core/referenceRampCss'
 import { isAlive } from '@jbrowse/mobx-state-tree'
 import { observer } from 'mobx-react'
+import { useMemo, useState } from 'react'
 
+import { walkRowSwatch } from '../legendSections'
 import ElTree, { useSvgId } from './ElTree'
 import { LegendSwatchView } from './LegendSwatch'
 import PaneContextMenu from './PaneContextMenu'
 import { legendRowStyle } from './legendStyles'
-import { walkRowSwatch } from '../legendSections'
 
 import type { GraphPaneModel } from '../model'
 import type { RowInk } from '@jbrowse/bandage-core/layout/rowInks'

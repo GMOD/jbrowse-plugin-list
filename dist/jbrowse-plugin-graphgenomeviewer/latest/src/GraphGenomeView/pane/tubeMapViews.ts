@@ -24,6 +24,7 @@ import {
 import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
 import { computed } from 'mobx'
 
+import { trackedDpr } from '../trackedDpr'
 import {
   NO_VALUE_TUBE,
   PANEL_GAP,
@@ -36,7 +37,6 @@ import {
 } from '../tubeMapPanels'
 import { withFitViews } from './fitViews'
 import { HOVER_BRIGHTEN, PAPER, SELECT_BRIGHTEN } from './paneBase'
-import { trackedDpr } from '../trackedDpr'
 
 import type { HoveredTube } from './paneBase'
 import type { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'

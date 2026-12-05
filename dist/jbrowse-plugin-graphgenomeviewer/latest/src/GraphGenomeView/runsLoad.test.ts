@@ -1,9 +1,9 @@
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 
-import stateModelFactory from './viewModel'
 import Adapter from '../GfaTabixAdapter/GfaTabixAdapter.ts'
 import configSchema from '../GfaTabixAdapter/configSchema.ts'
 import { ggvSpec } from '../graphSpec/hostSpec'
+import stateModelFactory from './viewModel'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'

@@ -1,3 +1,4 @@
+import { hostWindow } from '../GraphGenomeView/host'
 import {
   ASM,
   CONTIG,
@@ -9,7 +10,6 @@ import {
   wait,
   windowInk,
 } from './displayTestSupport'
-import { hostWindow } from '../GraphGenomeView/host'
 
 import type { LinearGraphDisplayModel } from './model'
 

@@ -1,5 +1,3 @@
-import { useId } from 'react'
-
 import {
   FormControl,
   InputLabel,
@@ -8,6 +6,7 @@ import {
   Select,
 } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useId } from 'react'
 
 import type { SxProps } from '@mui/material'
 

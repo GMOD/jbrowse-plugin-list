@@ -2,10 +2,10 @@ import { readConfObject } from '@jbrowse/core/configuration'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
-import Adapter from './GfaTabixAdapter.ts'
-import configSchema from './configSchema.ts'
 import { buildAdapterConfig } from '../GraphAddTrackWorkflow/buildTrackConfig.ts'
 import { bubblePrefix } from '../GraphGenomeView/pane/paneBase.ts'
+import Adapter from './GfaTabixAdapter.ts'
+import configSchema from './configSchema.ts'
 
 // gfa-to-tabix 1.5's anchored index of test_data/ecoli_pggb_subgraph.gfa on
 // K12, in format 1 (`pggb_ecoli_f1`, a segs/links pair) and format 2

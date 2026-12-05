@@ -11,17 +11,6 @@ import { updateStatus } from '@jbrowse/core/util'
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 import { getSamplesTsvSources } from '@jbrowse/core/util/samplesTsv'
 
-import { laneRecords } from './placementRecords.ts'
-import {
-  anchorAligner,
-  arrayFeature,
-  cached,
-  chainFeature,
-  departureFeature,
-  departureSpans,
-  lanePairAligner,
-  stepsInWindow,
-} from './walkLanes.ts'
 import { WalkIndex } from '../GfaTabixAdapter/walkReader.ts'
 import { locationIsSet } from '../locationName.ts'
 import { PanSNRefNames, openWalkReader } from '../panSNTabix.ts'
@@ -33,10 +22,21 @@ import {
 } from '../synteny/lanePairs.ts'
 import { laneZoomNotice } from '../synteny/laneZoomNotice.ts'
 import { sheetColorOf } from '../synteny/sheetColors.ts'
+import { laneRecords } from './placementRecords.ts'
+import {
+  anchorAligner,
+  arrayFeature,
+  cached,
+  chainFeature,
+  departureFeature,
+  departureSpans,
+  lanePairAligner,
+  stepsInWindow,
+} from './walkLanes.ts'
 
-import type { GfaWalksSyntenyAdapterConfig } from './configSchema.ts'
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
 import type { LaneFeatureOptions, LanePair } from '../synteny/lanePairs.ts'
+import type { GfaWalksSyntenyAdapterConfig } from './configSchema.ts'
 import type { WalkFragment, WalkNode } from '@gmod/gfa-tabix'
 import type { BaseOptions } from '@jbrowse/core/data_adapters/BaseAdapter'
 import type { Feature } from '@jbrowse/core/util'

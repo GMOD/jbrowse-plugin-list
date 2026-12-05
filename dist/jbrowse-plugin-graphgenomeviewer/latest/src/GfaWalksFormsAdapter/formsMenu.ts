@@ -3,10 +3,10 @@ import { getContainingView, getSession } from '@jbrowse/core/util'
 import { getConfAssemblyNamesOrNone } from '@jbrowse/core/util/tracks'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import { adapterTypeName } from '../adapterNames.ts'
-import { floorOf, pinnedLocus, pinnedOf, warningPrefix } from './pinned.ts'
 import { hostWindow, isLinearHost } from '../GraphGenomeView/host.ts'
+import { adapterTypeName } from '../adapterNames.ts'
 import { trackAdapterSnapshot } from '../graphTrackConfig.ts'
+import { floorOf, pinnedLocus, pinnedOf, warningPrefix } from './pinned.ts'
 
 import type { FloorBp, Pinned } from './pinned.ts'
 import type PluginManager from '@jbrowse/core/PluginManager'

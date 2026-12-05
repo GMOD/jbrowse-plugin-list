@@ -7,8 +7,8 @@ import type { GafReads } from './gaf/gafFile'
 import type { RpcExecuteArgs } from '@jbrowse/core/rpc/RpcRegistry'
 
 // The reads aligned over a cut's segments, from an adapter whose config names
-// a GAF (GbzBaseSyntenyAdapter's `readsLocation`). Asked after the cut is
-// parsed, because the segment names are what a GAF index is keyed by.
+// a GAF (GbzBaseSyntenyAdapter's or GfaTabixAdapter's `readsLocation`). Asked
+// after the cut is parsed, because the reads are picked by its segment names.
 
 export interface GetGraphReadsArgs {
   adapterConfig: Record<string, unknown>

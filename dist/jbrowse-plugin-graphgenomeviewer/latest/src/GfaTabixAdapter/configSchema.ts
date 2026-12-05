@@ -4,6 +4,7 @@ import { GRAPH_SUFFIX } from '../locationName.ts'
 import { WALK_BUDGETS } from '../slotDefaults.ts'
 import {
   fileLocationSlot,
+  readsLocations,
   tabixIndexSchema,
   tbiBeside,
   walksLocations,
@@ -82,11 +83,13 @@ function prefixLocations(snap: Record<string, unknown>) {
 
 function normalizeSnapshot(snap: Record<string, unknown>) {
   const { coarse, baseUri, csi } = snap
-  return walksLocations(
-    prefixLocations(
-      typeof coarse === 'object' && coarse !== null
-        ? { ...snap, coarse: prefixLocations({ baseUri, csi, ...coarse }) }
-        : snap,
+  return readsLocations(
+    walksLocations(
+      prefixLocations(
+        typeof coarse === 'object' && coarse !== null
+          ? { ...snap, coarse: prefixLocations({ baseUri, csi, ...coarse }) }
+          : snap,
+      ),
     ),
   )
 }
@@ -247,6 +250,23 @@ function gfaTabixAdapterSchema(name: string) {
       },
       /**
        * #slot
+       * Reads aligned to the graph as GAF, which the tube map layouts draw
+       * under the haplotypes, so only on a graph with walks or paths. Its step
+       * names have to be the cut's segment names: a walk file's numeric node
+       * ids, or an rGFA's `s1`, `s2`, … (`minigraph --vc`). Empty means no
+       * reads.
+       */
+      readsLocation: fileLocationSlot(''),
+      /**
+       * #slot
+       * The `tabix -p gaf` index of a bgzipped `readsLocation`, which fetches
+       * the reads over each window's node ids, so it serves numeric ids, as a
+       * walk file's are; over an rGFA's `s1`, `s2` the GAF is read whole, as
+       * it is when this is empty, plain or gzipped, up to 50 MB.
+       */
+      readsIndex: tabixIndexSchema('GfaTabixReadsIndex'),
+      /**
+       * #slot
        * A tab-separated table of per-sample metadata, which the graph view's
        * walk rows group by ("Group by..."). Its header row names the columns
        * (`population`, `superpopulation`, ...), and its first column is the
@@ -309,6 +329,12 @@ function gfaTabixAdapterSchema(name: string) {
        * chr22`,
        * ```json
        * { "type": "GfaTabixAdapter", "walksUri": "chr22.GRCh38" }
+       * ```
+       * and `reads` names a GAF as `readsLocation`, over any `readsLocation`
+       * given, with a `.gz` one's `.tbi` beside it as `readsIndex`; on an
+       * rGFA, name a plain `.gaf`, which is read whole:
+       * ```json
+       * { "type": "GfaTabixAdapter", "walksUri": "chr22.GRCh38", "reads": "reads.gaf.gz" }
        * ```
        */
       preProcessSnapshot: normalizeSnapshot,

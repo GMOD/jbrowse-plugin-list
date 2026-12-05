@@ -11,8 +11,8 @@ import {
   parseSegmentLine,
 } from '@gmod/gfa-tabix'
 import { TabixIndexedFile } from '@gmod/tabix'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
+import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import PluginManager from '@jbrowse/core/PluginManager'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { firstValueFrom } from 'rxjs'
@@ -40,17 +40,19 @@ function gfaText(cut: string | WalkCut) {
   return cut
 }
 
-function makeAdapter() {
-  const local = (path: string) => ({
-    localPath: path,
-    locationType: 'LocalPathLocation',
-  })
+const local = (path: string) => ({
+  localPath: path,
+  locationType: 'LocalPathLocation',
+})
+
+function makeAdapter(extra: Record<string, unknown> = {}) {
   return new Adapter(
     configSchema.create({
       segmentsLocation: local(`${prefix}.segs.bed.gz`),
       segmentsIndex: { location: local(`${prefix}.segs.bed.gz.tbi`) },
       linksLocation: local(`${prefix}.links.bed.gz`),
       linksIndex: { location: local(`${prefix}.links.bed.gz.tbi`) },
+      ...extra,
     }),
   )
 }
@@ -151,6 +153,77 @@ test('getSubgraph reaches off-reference neighbours', async () => {
       'L\ts323\t+\ts324\t+\t0M',
     ].join('\n'),
   )
+})
+
+// test_data/ecoli_rgfa_slice.gaf: reads over the slice's segments, named as
+// the rGFA names them, one of them (k12_s1300) outside the cut
+test('reads come from readsLocation over the cut segments, by their rGFA names', async () => {
+  const adapter = makeAdapter({
+    readsLocation: local(
+      require.resolve('../../test_data/ecoli_rgfa_slice.gaf'),
+    ),
+  })
+  const cut = gfaText(await adapter.getSubgraph(k12))
+  const names = convertGFAToGraph(parseGFA(cut)).nodes.map(n => n.name)
+  const { records, total } = await adapter.getReads(names)
+  expect(records.map(r => r.name).sort()).toEqual([
+    'cft073_s1727_s323',
+    'cft073_s323_s1728_s325',
+    'k12_s322_s323',
+    'k12_s323_s324',
+  ])
+  expect(total).toBe(4)
+})
+
+// test_data/ecoli_rgfa_slice.gaf.gz: the same reads bgzipped and indexed
+// with tabix -p gaf, whose index cannot key the rGFA's s322, s323 names
+test('an indexed GAF over rGFA names is read whole, the same reads as unindexed', async () => {
+  const gz = require.resolve('../../test_data/ecoli_rgfa_slice.gaf.gz')
+  const adapter = makeAdapter({
+    readsLocation: local(gz),
+    readsIndex: { location: local(`${gz}.tbi`) },
+  })
+  const cut = gfaText(await adapter.getSubgraph(k12))
+  const names = convertGFAToGraph(parseGFA(cut)).nodes.map(n => n.name)
+  const { records } = await adapter.getReads(names)
+  expect(records.map(r => r.name).sort()).toEqual([
+    'cft073_s1727_s323',
+    'cft073_s323_s1728_s325',
+    'k12_s322_s323',
+    'k12_s323_s324',
+  ])
+})
+
+test('a reads location that cannot open fails the reads and not the cut', async () => {
+  const adapter = makeAdapter({
+    readsLocation: {
+      locationType: 'BlobLocation',
+      blobId: 'gone',
+      name: 'reads.gaf',
+    },
+  })
+  expect(await adapter.getSubgraph(k12)).toMatch(/^S\ts322\t/m)
+  await expect(adapter.getReads(['s322'])).rejects.toThrow()
+})
+
+test('the reads shorthand names readsLocation over any given, and a bgzipped one its .tbi', () => {
+  const config = configSchema.create({
+    uri: 'graph',
+    reads: 'reads.gaf.gz?sig=1',
+    readsLocation: { uri: 'other.gaf', locationType: 'UriLocation' },
+    baseUri: 'https://example.com/',
+  })
+  expect(readConfObject(config, 'readsLocation')).toMatchObject({
+    uri: 'reads.gaf.gz?sig=1',
+    baseUri: 'https://example.com/',
+  })
+  expect(readConfObject(config, ['readsIndex', 'location'])).toMatchObject({
+    uri: 'reads.gaf.gz.tbi?sig=1',
+  })
+  const plain = configSchema.create({ uri: 'graph', reads: 'reads.gaf' })
+  expect(readConfObject(plain, ['readsIndex', 'location'])).toMatchObject({
+    uri: '',
+  })
 })
 
 // node runs the script with type stripping, which refuses a parameter property

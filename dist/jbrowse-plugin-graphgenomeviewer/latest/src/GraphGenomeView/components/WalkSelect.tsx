@@ -1,5 +1,3 @@
-import { useId } from 'react'
-
 import { getSession } from '@jbrowse/core/util'
 import {
   Button,
@@ -11,6 +9,7 @@ import {
   Select,
 } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useId } from 'react'
 import { makeStyles } from 'tss-react/mui'
 
 import { ChooseWalksDialog, WALK_MENU_ITEMS } from '../pane/paneBase'

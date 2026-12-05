@@ -13,16 +13,6 @@ import PhotoCameraIcon from '@mui/icons-material/PhotoCamera'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 
 import {
-  ChooseSamplesDialog,
-  ChooseWalksDialog,
-  HighlightColorDialog,
-  TUBE_MAP_FOLDS,
-  TUBE_MAP_MODES,
-  TUBE_ROUTES,
-  WALK_MENU_ITEMS,
-} from './paneBase'
-import { withRenderingActions } from './renderingActions'
-import {
   GRAPH_DRAWINGS,
   GRAPH_DRAWING_LABEL,
   graphDrawingName,
@@ -51,6 +41,16 @@ import { GENE_ADAPTER_TYPES } from '../genes/geneFeatures'
 import { HOVER_HIGHLIGHT_VALUES } from '../hoverHighlight'
 import { TUBE_MAP_PANELS, tubeMapPanelGroups } from '../tubeMapPanels'
 import { routesNote } from '../unloadedWalks'
+import {
+  ChooseSamplesDialog,
+  ChooseWalksDialog,
+  HighlightColorDialog,
+  TUBE_MAP_FOLDS,
+  TUBE_MAP_MODES,
+  TUBE_ROUTES,
+  WALK_MENU_ITEMS,
+} from './paneBase'
+import { withRenderingActions } from './renderingActions'
 
 import type { SpecPath } from '../../graphSpec/specPath'
 import type { GraphLocation } from '../../launchFromGraph/contributors'

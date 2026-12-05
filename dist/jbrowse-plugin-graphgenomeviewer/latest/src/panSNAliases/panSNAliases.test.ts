@@ -12,11 +12,6 @@ import { linearGenomeViewStateModelFactory } from '@jbrowse/plugin-linear-genome
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
-import PanSNAliasesF from './index'
-import {
-  withCanonicalAssemblyNames,
-  withPanSNAliases,
-} from './trackAdapterConfig'
 import Adapter from '../GbzBaseSyntenyAdapter/GbzBaseSyntenyAdapter'
 import configSchema from '../GbzBaseSyntenyAdapter/configSchema'
 import GbzBaseSyntenyAdapterF from '../GbzBaseSyntenyAdapter/index'
@@ -24,6 +19,11 @@ import WalkAdapter from '../GfaWalksSyntenyAdapter/GfaWalksSyntenyAdapter'
 import walkConfigSchema from '../GfaWalksSyntenyAdapter/configSchema'
 import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
 import GraphTrackF from '../GraphTrack/index'
+import PanSNAliasesF from './index'
+import {
+  withCanonicalAssemblyNames,
+  withPanSNAliases,
+} from './trackAdapterConfig'
 
 import type { AssemblyAliases } from './trackAdapterConfig'
 import type { SyntenyMate } from '@jbrowse/synteny-core'

@@ -1,5 +1,7 @@
 import { reaction } from 'mobx'
 
+import { hostWindow } from '../GraphGenomeView/host'
+import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
 import {
   SETTLE_MS,
   WIDTH_PX,
@@ -10,8 +12,6 @@ import {
   placement,
   wait,
 } from './displayTestSupport'
-import { hostWindow } from '../GraphGenomeView/host'
-import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
 
 import type { LinearGraphDisplayModel } from './model'
 

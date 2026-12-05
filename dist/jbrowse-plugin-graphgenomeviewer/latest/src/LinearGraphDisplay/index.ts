@@ -1,6 +1,5 @@
-import { lazy } from 'react'
-
 import DisplayType from '@jbrowse/core/pluggableElementTypes/DisplayType'
+import { lazy } from 'react'
 
 import { configSchemaFactory } from './configSchema'
 import { stateModelFactory } from './model'

@@ -1,7 +1,7 @@
 import { ConfigurationSchema } from '@jbrowse/core/configuration'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import { WALKS_SUFFIX } from './locationName.ts'
+import { WALKS_SUFFIX, splitUri } from './locationName.ts'
 
 // A file slot whose default is a url, '' for none
 export const fileLocationSlot = (uri: string) => ({
@@ -47,5 +47,23 @@ export function walksLocations(snap: Record<string, unknown>) {
     ...snap,
     walksLocation: { uri: walks, baseUri },
     walksIndex: { uri: `${walks}.idx`, baseUri },
+  }
+}
+
+// The `reads` shorthand: the GAF as `readsLocation`, over any `readsLocation`
+// the snapshot names, and a bgzipped one's `.tbi` beside it, before any query
+// string its url carries
+export function readsLocations(snap: Record<string, unknown>) {
+  const { reads, baseUri } = snap
+  if (typeof reads !== 'string') {
+    return snap
+  }
+  const { name, query } = splitUri(reads)
+  return {
+    ...snap,
+    readsLocation: { uri: reads, baseUri },
+    ...(name.endsWith('.gz')
+      ? { readsIndex: { location: { uri: `${name}.tbi${query}`, baseUri } } }
+      : {}),
   }
 }

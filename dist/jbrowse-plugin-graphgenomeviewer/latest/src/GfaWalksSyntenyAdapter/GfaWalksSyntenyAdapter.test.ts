@@ -8,6 +8,7 @@ import { readConfObject } from '@jbrowse/core/configuration'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
+import { PairTargetError } from '../synteny/lanePairs.ts'
 import Adapter from './GfaWalksSyntenyAdapter.ts'
 import configSchema from './configSchema.ts'
 import GfaWalksSyntenyAdapterF from './index.ts'
@@ -17,7 +18,6 @@ import {
   referenceAligner,
   walkAligner,
 } from './walkLanes.ts'
-import { PairTargetError } from '../synteny/lanePairs.ts'
 
 import type { PairChain } from '@gmod/gbz-base/pairAlignment'
 import type { SyntenyMate } from '@jbrowse/synteny-core'

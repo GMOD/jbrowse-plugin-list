@@ -1,5 +1,3 @@
-import { createElement } from 'react'
-
 import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
@@ -9,8 +7,16 @@ import {
   stripPixels,
 } from '@jbrowse/bandage-core/referenceStrip'
 import { rangeText } from '@jbrowse/bandage-core/walkKey'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
+import { LegendPanel } from '../GraphGenomeView/components/Legend'
+import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
+import { hostWindow } from '../GraphGenomeView/host'
+import { legendSections } from '../GraphGenomeView/legendSections'
+import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
+import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 import {
   REF,
   SETTLE_MS,
@@ -19,13 +25,6 @@ import {
   screenXOf,
   wait,
 } from './displayTestSupport'
-import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
-import { LegendPanel } from '../GraphGenomeView/components/Legend'
-import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
-import { hostWindow } from '../GraphGenomeView/host'
-import { legendSections } from '../GraphGenomeView/legendSections'
-import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
-import { nodesOutsideWindow } from '../GraphGenomeView/viewWindow'
 
 test('a snapped cut panned back to is drawn again without a fetch or a layout, for the last four cuts', async () => {
   const { pane, cuts, layouts, panTo } = await forceGraph()

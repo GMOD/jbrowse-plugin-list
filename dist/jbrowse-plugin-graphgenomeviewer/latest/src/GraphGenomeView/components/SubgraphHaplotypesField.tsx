@@ -1,7 +1,6 @@
-import { useRef, useState } from 'react'
-
 import { Autocomplete, TextField, Typography } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useRef, useState } from 'react'
 import { makeStyles } from 'tss-react/mui'
 
 import { cutsByHaplotype, parseHaplotypes } from '../../graphTrackConfig'

@@ -12,8 +12,8 @@ import { THREAD_PX } from '@jbrowse/bandage-core/renderer/walkLanes'
 import { rulerInk } from '@jbrowse/bandage-core/tubeMap/axis'
 import { observer } from 'mobx-react'
 
-import { useSvgId } from './ElTree'
 import { SWATCH_PX, bandPx, swatchHeight, swatchWidth } from '../legendSections'
+import { useSvgId } from './ElTree'
 
 import type { LegendSwatch, Stop } from '../legendSections'
 

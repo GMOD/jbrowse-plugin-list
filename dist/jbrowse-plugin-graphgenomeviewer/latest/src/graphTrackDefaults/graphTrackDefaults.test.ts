@@ -1,9 +1,9 @@
 import PluginManager from '@jbrowse/core/PluginManager'
 
-import GraphTrackDefaultsF, { withLaneAnchor, withWalkReference } from './index'
 import GfaTabixAdapterF from '../GfaTabixAdapter/index'
 import GfaWalksFormsAdapterF from '../GfaWalksFormsAdapter/index'
 import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
+import GraphTrackDefaultsF, { withLaneAnchor, withWalkReference } from './index'
 
 const uri = (u: string) => ({ uri: u, locationType: 'UriLocation' as const })
 

@@ -7,12 +7,14 @@ import {
 } from '@gmod/gfa-tabix'
 import {
   BaseFeatureDataAdapter,
+  cachedSetup,
   isFeatureAdapter,
 } from '@jbrowse/core/data_adapters/BaseAdapter'
 import { SimpleFeature, updateStatus } from '@jbrowse/core/util'
 import { openLocation } from '@jbrowse/core/util/io'
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 
+import { openGaf } from '../gaf/openGaf.ts'
 import { locationIsSet } from '../locationName.ts'
 import {
   PanSNRefNames,
@@ -25,13 +27,14 @@ import { sourceRepeatNames } from '../repeatNames/sourceNames.ts'
 import { getLines } from '../tabixRange.ts'
 import { WalkIndex } from './walkReader.ts'
 
-import type { GfaTabixAdapterConfig } from './configSchema.ts'
 import type { SubgraphAdapterOptions, SubgraphTier } from '../GetSubgraph.ts'
-import type { WalkCut } from './walkCut.ts'
+import type { GafReads } from '../gaf/gafFile.ts'
 import type {
   CarrierStretch,
   RepeatNameSource,
 } from '../repeatNames/sourceNames.ts'
+import type { GfaTabixAdapterConfig } from './configSchema.ts'
+import type { WalkCut } from './walkCut.ts'
 import type { RgfaSegment } from '@gmod/gfa-tabix'
 import type { TabixIndexedFile } from '@gmod/tabix'
 import type { BaseOptions } from '@jbrowse/core/data_adapters/BaseAdapter'
@@ -57,6 +60,17 @@ export default class GfaTabixAdapter extends BaseFeatureDataAdapter<GfaTabixAdap
   // BedTabixAdapter; none names no haplotype
   protected repeatNameSource: RepeatNameSource | undefined =
     this.assemblyRepeatsSource()
+  // reads aligned to the graph, opened on the first ask for them, so a bad
+  // reads location fails the reads and not the cut
+  private gaf = cachedSetup({
+    label: 'Opening reads',
+    setup: async () =>
+      openGaf(
+        this,
+        this.getConf('readsLocation'),
+        this.getConf(['readsIndex', 'location']),
+      ),
+  })
 
   private assemblyRepeatsSource() {
     const location: FileLocation = this.getConf('assemblyRepeatsLocation')
@@ -136,6 +150,20 @@ export default class GfaTabixAdapter extends BaseFeatureDataAdapter<GfaTabixAdap
    */
   async getHaplotypeNames(opts: BaseOptions = {}) {
     return this.fine.walks?.haplotypeNames(opts)
+  }
+
+  /**
+   * The reads over a cut's segments, from `readsLocation`, sampled down to
+   * what the tube map lays out at interactive speed
+   */
+  async getReads(
+    nodeNames: string[],
+    opts: BaseOptions = {},
+  ): Promise<GafReads> {
+    const gaf = await this.gaf(opts)
+    return gaf
+      ? gaf.readsOver(new Set(nodeNames), opts)
+      : { records: [], total: 0 }
   }
 
   private index(tier: SubgraphTier = 'fine') {

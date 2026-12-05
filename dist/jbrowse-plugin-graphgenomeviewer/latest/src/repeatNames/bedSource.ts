@@ -3,8 +3,8 @@ import {
   bedAlignments,
 } from '../assemblyRepeats/assemblyRepeats.ts'
 
-import type { RepeatNameSource } from './sourceNames.ts'
 import type { AssemblyRepeats } from '../assemblyRepeats/assemblyRepeats.ts'
+import type { RepeatNameSource } from './sourceNames.ts'
 
 export interface FeatureReader {
   getFeatures: (

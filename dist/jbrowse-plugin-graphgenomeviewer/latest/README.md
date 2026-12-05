@@ -1,25 +1,17 @@
 # jbrowse-plugin-graphgenomeviewer
 
-- **In:** one of
-  - a [gfa-to-tabix](https://github.com/GMOD/gfa-to-tabix) walk file
-    (`<prefix>.<sample>.walks.gz` beside its directory `.walks.gz.idx`), opened
-    with File → **Open track**
-  - a gfa-to-tabix graph index (`<prefix>.graph.bed.gz` beside its `.tbi`, or
-    format 1's `.segs.bed.gz` and `.links.bed.gz` pair), opened the same way
-  - a [gbz-base](https://github.com/jltsiren/gbz-base) database (`.gbz.db`),
-    opened the same way
-  - a GFA file (`.gfa` or `.gfa.gz`), opened whole with Add → **Graph genome
-    view**
-- **Out:** a graph track in a linear view, or a separate graph genome view, with
-  haplotypes, bubbles and genes marked
+A JBrowse 2 plugin that draws pangenome graphs, as a track in a linear view or
+in a graph genome view of its own, with haplotypes, bubbles and genes marked. It
+reads [gfa-to-tabix](https://github.com/GMOD/gfa-to-tabix) walk files and graph
+indexes, [gbz-base](https://github.com/jltsiren/gbz-base) databases and GFA
+files ([data and track config](docs/data.md)).
 
 [![C4 as a syng graph under RefSeq genes and two haplotypes' callset rows, each walk threaded round the graph once per pass](img/syng_c4_view.png)](docs/examples.md#syng-graphs-from-impg)
 
-Each walk runs a thread per pass round the
-[syng graph](docs/examples.md#syng-graphs-from-impg)'s ring, so the threads
-count RCCX modules: GRCh38 (grey) has two and HG01978#2 (blue) three. HG01952#1
-(orange) cuts across the HERV-K loop, and its callset row above shows a 6.4 kb
-deletion in C4A and another in C4B, so both its C4 copies are short.
+C4 as a [syng graph](docs/examples.md#syng-graphs-from-impg). Each walk threads
+round the ring once per RCCX module: twice for GRCh38 (grey) and three times for
+HG01978#2 (blue). HG01952#1 (orange) cuts across the HERV-K loop, and its
+callset row shows a 6.4 kb deletion in C4A and another in C4B.
 
 ## Quick start
 
@@ -57,42 +49,25 @@ deletion in C4A and another in C4B, so both its C4 copies are short.
     hovering a node bands its bp in the linear view
   - Export SVG from the track or the view
 
-The [JBrowse tutorials](#tutorials) walk through the whole process with commands
-you can run.
-
 ## Tutorials
 
-In the [JBrowse 2 docs](https://jbrowse.org/jb2/docs/tutorials/):
-
-- **[Hosting your own graph](https://jbrowse.org/jb2/docs/tutorials/pangenome_prepare_graph):**
-  start here
-- [pggb](https://jbrowse.org/jb2/docs/tutorials/pangenome_ecoli) and
-  [Minigraph-Cactus](https://jbrowse.org/jb2/docs/tutorials/pangenome_cactus)
-- [Cattle](https://jbrowse.org/jb2/docs/tutorials/pangenome_cattle) and
-  [mouse](https://jbrowse.org/jb2/docs/tutorials/pangenome_mouse)
-- HPRC release 2:
-  [graph alleles](https://jbrowse.org/jb2/docs/tutorials/pangenome_hprc),
-  [haplotypes](https://jbrowse.org/jb2/docs/tutorials/pangenome_hprc_haplotypes),
-  [repeat lengths](https://jbrowse.org/jb2/docs/tutorials/pangenome_hprc_repeats)
-- [User guide](https://jbrowse.org/jb2/docs/user_guides/graph_genome_view)
+[Hosting your own graph](https://jbrowse.org/jb2/docs/tutorials/pangenome_prepare_graph)
+walks through the whole process with commands you can run. The
+[pangenome tutorials](https://jbrowse.org/jb2/docs/tutorials/#pangenomes) cover
+HPRC, pggb, Minigraph-Cactus, cattle and mouse graphs, and the
+[user guide](https://jbrowse.org/jb2/docs/user_guides/graph_genome_view) covers
+the view.
 
 ## Docs
 
 In reading order:
 
 - [Data and track config](docs/data.md): index a graph and write the track
-- [Layouts, bubbles and genes](docs/layouts.md): the seven layouts, the
-  reference strip, bubble halos, gene outlines, export, and
-  [tube maps](docs/layouts.md#tube-maps), with their axes, box colour, panels,
-  routes and reads
+- [Layouts, bubbles and genes](docs/layouts.md): the seven layouts and tube maps
 - [Haplotypes](docs/haplotypes.md): lifting, panels, colouring, walk rows
-- [Worked examples](docs/examples.md): MaizeGDB's graph of one gene and a
-  Minigraph-Cactus graph of maize chr8, with links that open each view, and C4
-  built as a syng graph with impg and drawn with `bandage-figure`
-- [Config reference](docs/config.md): every slot of the display and the
-  adapters, and the view's props, generated from the schemas
-- [How it works](docs/how-it-works.md): the libraries and data preparation tools
-  the plugin is built on
+- [Worked examples](docs/examples.md): maize, and C4 as a syng graph
+- [Config reference](docs/config.md): every config slot
+- [How it works](docs/how-it-works.md): the libraries behind it
 
 [DEVELOPING.md](DEVELOPING.md) covers building, testing and releasing.
 
@@ -112,13 +87,20 @@ In reading order:
 
 ## See also
 
-- [BandageJS](https://github.com/GMOD/BandageJS): standalone page with the same
-  layouts
-- [ggbandage](https://github.com/GMOD/ggbandage) (R): Bandage layout as ggplot2
-  layers
-- [ggtubemap](https://github.com/GMOD/ggtubemap) (R): tube map as ggplot2 layers
+- [BandageJS](https://github.com/GMOD/BandageJS): the same layouts on a page of
+  their own
+- [ggbandage](https://github.com/GMOD/ggbandage) (R): Bandage layout in ggplot2
+- [ggtubemap](https://github.com/GMOD/ggtubemap) (R): tube maps in ggplot2
 - [haplotubemap](https://github.com/cmdcolin/haplotubemap): our fork of the tube
   map app
+
+## Citation
+
+If you use this in published work, please cite the JBrowse 2 paper:
+
+Diesh C, Stevens G, Hogue G, Stein L, Holmes I. Scaling interactive genome
+visualization in JBrowse 2. _Frontiers in Bioinformatics_ 6 (2026).
+[doi:10.3389/fbinf.2026.2021678](https://www.frontiersin.org/journals/bioinformatics/articles/10.3389/fbinf.2026.2021678/abstract)
 
 ## License
 

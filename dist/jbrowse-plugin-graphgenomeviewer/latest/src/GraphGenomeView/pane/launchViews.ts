@@ -4,8 +4,6 @@ import {
 } from '@jbrowse/bandage-core/anchoredNodes'
 import { getSession } from '@jbrowse/core/util'
 
-import { withGraphViews } from './graphViews'
-import { OWN_GENE_CONTIGS } from './paneBase'
 import {
   contributingAssemblies,
   nodeAssemblySpans,
@@ -25,6 +23,8 @@ import {
   pickGeneTrack,
 } from '../genes/geneFeatures'
 import { isLinearHost } from '../host'
+import { withGraphViews } from './graphViews'
+import { OWN_GENE_CONTIGS } from './paneBase'
 
 import type { LinearHost } from '../host'
 
@@ -79,7 +79,8 @@ export const withLaunchViews = withGraphViews
     get assemblyResolver() {
       const { assemblyManager } = getSession(self)
       const panSN = self.sourceAdapter?.assemblyNameToPanSN as
-        Record<string, string> | undefined
+        | Record<string, string>
+        | undefined
       const byPrefix = new Map(
         Object.entries(panSN ?? {}).map(([asm, prefix]) => [prefix, asm]),
       )

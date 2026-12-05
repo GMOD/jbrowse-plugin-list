@@ -1,9 +1,12 @@
 import { ConfigurationSchema } from '@jbrowse/core/configuration'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import { splitUri } from '../locationName'
 import { GBZ_CUT_DEFAULTS } from '../slotDefaults.ts'
-import { fileLocationSlot, tabixIndexSchema } from '../tabixSlots.ts'
+import {
+  fileLocationSlot,
+  readsLocations,
+  tabixIndexSchema,
+} from '../tabixSlots.ts'
 
 import type { Instance } from '@jbrowse/mobx-state-tree'
 
@@ -169,7 +172,8 @@ const GbzBaseSyntenyAdapter = ConfigurationSchema(
      *
      *
      * preprocessor to allow minimal config, where a `.gz` `reads` is taken to
-     * be bgzipped with a `.tbi` beside it:
+     * be bgzipped with a `.tbi` beside it, and `reads` stands in for any
+     * `readsLocation` given:
      * ```json
      * {
      *   "type": "GbzBaseSyntenyAdapter",
@@ -180,28 +184,14 @@ const GbzBaseSyntenyAdapter = ConfigurationSchema(
      * ```
      */
     preProcessSnapshot: snap => {
-      const { uri, baseUri, reads } = snap
-      return {
+      const { uri, baseUri } = snap
+      return readsLocations({
         ...snap,
         ...(uri ? { gbzDbLocation: { uri, baseUri } } : {}),
-        ...(typeof reads === 'string'
-          ? {
-              readsLocation: { uri: reads, baseUri },
-              ...readsIndexBeside(reads, baseUri),
-            }
-          : {}),
-      }
+      })
     },
   },
 )
-
-// a bgzipped GAF's index, before any query string its url carries
-function readsIndexBeside(reads: string, baseUri: unknown) {
-  const { name, query } = splitUri(reads)
-  return name.endsWith('.gz')
-    ? { readsIndex: { location: { uri: `${name}.tbi${query}`, baseUri } } }
-    : {}
-}
 
 export type GbzBaseSyntenyAdapterConfig = Instance<typeof GbzBaseSyntenyAdapter>
 

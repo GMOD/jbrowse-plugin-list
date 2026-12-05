@@ -1,5 +1,5 @@
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
+import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
 import { tubeMapReferenceLayout } from '@jbrowse/bandage-core/layout/tubeMapLayout'
 import { anchorGraph } from '@jbrowse/bandage-core/pathAnchoring'
 

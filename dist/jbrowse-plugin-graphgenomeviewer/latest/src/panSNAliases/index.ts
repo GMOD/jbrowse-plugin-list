@@ -1,8 +1,8 @@
 import { DisplayType } from '@jbrowse/core/pluggableElementTypes'
 import { getContainingTrack } from '@jbrowse/core/util'
 
-import { trackAdapterConfig } from './trackAdapterConfig'
 import { SYNTENY_DISPLAYS } from '../GraphTrack/index'
+import { trackAdapterConfig } from './trackAdapterConfig'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 import type { IAnyModelType, IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'

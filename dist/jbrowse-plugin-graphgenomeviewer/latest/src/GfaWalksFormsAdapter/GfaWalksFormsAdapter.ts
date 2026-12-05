@@ -9,9 +9,9 @@ import { BaseFeatureDataAdapter } from '@jbrowse/core/data_adapters/BaseAdapter'
 import { SimpleFeature, updateStatus } from '@jbrowse/core/util'
 import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 
+import { openWalkReader } from '../panSNTabix.ts'
 import { formSources, formVariants, formWarnings } from './formRows.ts'
 import { floorOf, pinnedLocus, pinnedOf, warningPrefix } from './pinned.ts'
-import { openWalkReader } from '../panSNTabix.ts'
 
 import type { GfaWalksFormsAdapterConfig } from './configSchema.ts'
 import type { FormVariant } from './formRows.ts'

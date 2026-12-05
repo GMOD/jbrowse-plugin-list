@@ -14,10 +14,10 @@ import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
 import { passBars } from '@jbrowse/bandage-core/passBar'
 import { nodeAnchor } from '@jbrowse/bandage-core/referenceStrip'
 
-import { withLaunchViews } from './launchViews'
-import { WALK_GENE_ROWS } from './paneBase'
 import { resolveLocationAssembly } from '../../launchFromGraph/contributors'
 import { measureReadout } from '../readoutMeasure'
+import { withLaunchViews } from './launchViews'
+import { WALK_GENE_ROWS } from './paneBase'
 
 import type { WalkAxis, WalkRow } from '@jbrowse/bandage-core/layout/walkRows'
 

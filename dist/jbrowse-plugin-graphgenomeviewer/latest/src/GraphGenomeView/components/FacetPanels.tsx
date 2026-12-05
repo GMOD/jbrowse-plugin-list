@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-
 import { FACET_GAP_PX, FACET_TITLE_PX } from '@jbrowse/bandage-core/facetGrid'
 import { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'
 import { autorun, computed } from 'mobx'
 import { observer } from 'mobx-react'
+import { useEffect, useRef, useState } from 'react'
 
-import { hoverLayerStyle } from './HoverLayer'
-import { LegendRowView } from './Legend'
 import { facetKeyRows, walkKeyRow } from '../legendSections'
 import { FACET_KEY_ROW_PX } from '../pane/fitViews'
 import { PAPER_CSS } from '../pane/paneBase'
+import { hoverLayerStyle } from './HoverLayer'
+import { LegendRowView } from './Legend'
 
-import type { PaneHandlers } from './usePaneGestures'
 import type { GraphPaneModel } from '../model'
+import type { PaneHandlers } from './usePaneGestures'
 import type { WalkLift } from '@jbrowse/bandage-core/walkHighlight'
+import type { ReactNode } from 'react'
 
 // The pane faceted by walk: the same layout drawn once per lifted walk, each
 // panel with that walk alone shading along itself, so walks compare by where

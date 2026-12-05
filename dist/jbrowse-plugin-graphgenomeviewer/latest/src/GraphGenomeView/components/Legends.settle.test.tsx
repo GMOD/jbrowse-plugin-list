@@ -1,11 +1,11 @@
 import { readConfObject } from '@jbrowse/core/configuration'
 import { render, waitFor } from '@testing-library/react'
 
-import { Legends } from './GraphCanvas'
 import { legendSections } from '../legendSections'
 import { mockRpcCall, mockSession } from '../modelTestMocks'
 import { fakeRenderer } from '../modelTestSupport'
 import stateModelFactory from '../viewModel'
+import { Legends } from './GraphCanvas'
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('../modelTestMocks')).coreUtilMock(),

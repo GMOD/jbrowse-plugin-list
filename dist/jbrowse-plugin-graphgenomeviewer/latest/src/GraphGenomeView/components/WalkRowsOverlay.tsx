@@ -1,5 +1,3 @@
-import { useCallback, useMemo } from 'react'
-
 import { barEnd, scaleBarTree } from '@jbrowse/bandage-core/layout/walkRowDraw'
 import {
   paintWalkRowBlocks,
@@ -10,13 +8,8 @@ import {
 } from '@jbrowse/bandage-core/layout/walkRowPaint'
 import { computed, untracked } from 'mobx'
 import { observer } from 'mobx-react'
+import { useCallback, useMemo } from 'react'
 
-import ElTree, { useSvgId } from './ElTree'
-import {
-  PaneOverlayCanvas,
-  PaneSvgLayer,
-  PaneTranslateGroup,
-} from './PaneLayer'
 import { dependOn } from '../pane/paneBase'
 import { measureReadout } from '../readoutMeasure'
 import {
@@ -25,6 +18,12 @@ import {
   walkRowTreesPanKey,
 } from '../walkRowGroups'
 import { paintWalkRowSpans, walkRowSpans } from '../walkRowSpans'
+import ElTree, { useSvgId } from './ElTree'
+import {
+  PaneOverlayCanvas,
+  PaneSvgLayer,
+  PaneTranslateGroup,
+} from './PaneLayer'
 
 import type { GraphPaneModel } from '../model'
 import type { El } from '@jbrowse/bandage-core/el'

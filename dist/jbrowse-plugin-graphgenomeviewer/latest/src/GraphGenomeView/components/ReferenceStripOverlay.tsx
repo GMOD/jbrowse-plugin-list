@@ -1,7 +1,6 @@
-import { useCallback } from 'react'
-
 import { drawReferenceStrip } from '@jbrowse/bandage-core/referenceStrip'
 import { observer } from 'mobx-react'
+import { useCallback } from 'react'
 
 import { PaneOverlayCanvas } from './PaneLayer'
 

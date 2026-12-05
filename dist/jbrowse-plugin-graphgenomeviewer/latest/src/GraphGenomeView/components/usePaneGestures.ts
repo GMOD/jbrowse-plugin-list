@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
-
 import {
   findHoveredEdge,
   findHoveredNode,
@@ -8,12 +6,13 @@ import { wheelZoomFactor } from '@jbrowse/bandage-core/util/wheelZoom'
 import { screenToLayout } from '@jbrowse/bandage-core/viewport'
 import { isAlive } from '@jbrowse/mobx-state-tree'
 import { runInAction } from 'mobx'
+import { useEffect, useRef, useState } from 'react'
 
 import { chipReadoutAt } from './LabelLayer'
 import { PANS_WITH_DRAWING } from './PaneLayer'
 
-import type { PaneContextAt } from './PaneContextMenu'
 import type { GraphPaneModel } from '../model'
+import type { PaneContextAt } from './PaneContextMenu'
 
 const WHEEL_LINE_PX = 40
 

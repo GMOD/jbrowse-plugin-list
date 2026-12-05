@@ -1,18 +1,17 @@
-import { useCallback } from 'react'
-
 import { drawTubeMapRuler } from '@jbrowse/bandage-core/tubeMap/axis'
 import { drawTubeMapConnectors } from '@jbrowse/bandage-core/tubeMap/connectors'
 import { drawDeviationMarks } from '@jbrowse/bandage-core/tubeMap/deviations'
 import { drawTubeMap } from '@jbrowse/bandage-core/tubeMap/draw'
 import { drawTubeMapGenes } from '@jbrowse/bandage-core/tubeMap/genes'
 import { observer } from 'mobx-react'
+import { useCallback } from 'react'
 
-import { PaneOverlayCanvas } from './PaneLayer'
 import {
   PANEL_TITLE_FONT,
   drawBundleCounts,
   drawSqueezedLengths,
 } from '../tubeMapPanels'
+import { PaneOverlayCanvas } from './PaneLayer'
 
 // variants folded into a box mark texture under a panel's routes
 const PANEL_TICK_ALPHA = 0.45

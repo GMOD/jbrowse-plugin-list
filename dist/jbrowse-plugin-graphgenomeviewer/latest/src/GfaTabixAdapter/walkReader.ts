@@ -6,8 +6,8 @@ import {
 } from '@gmod/gfa-tabix'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 
-import { walkCutFor } from './walkCut.ts'
 import { DEFAULT_LINKS_DRAWN } from '../linksDrawn.ts'
+import { walkCutFor } from './walkCut.ts'
 
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
 import type { RefNameSource } from '../panSNTabix.ts'

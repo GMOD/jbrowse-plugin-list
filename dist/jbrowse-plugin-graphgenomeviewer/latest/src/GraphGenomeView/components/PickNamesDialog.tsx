@@ -1,6 +1,3 @@
-import { useState } from 'react'
-import type { ReactNode } from 'react'
-
 import { Dialog } from '@jbrowse/core/ui'
 import {
   Autocomplete,
@@ -12,6 +9,9 @@ import {
   Typography,
 } from '@mui/material'
 import { observer } from 'mobx-react'
+import { useState } from 'react'
+
+import type { ReactNode } from 'react'
 
 // A set of names picked by search, in the order picked, committed on confirm
 export default observer(function PickNamesDialog({

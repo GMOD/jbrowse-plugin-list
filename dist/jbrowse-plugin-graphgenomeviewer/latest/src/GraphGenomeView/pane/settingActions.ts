@@ -16,18 +16,6 @@ import { getSession, isSessionModelWithWidgets } from '@jbrowse/core/util'
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
 import { autorun } from 'mobx'
 
-import { LIFTED } from './graphViews'
-import { keepInView, onScreen } from './keepInView'
-import {
-  blendInto,
-  canMorph,
-  morphStarts,
-  motionAllowed,
-  routeStarts,
-  runMorph,
-} from './morph'
-import { VIEWPORT_DEBOUNCE_MS, dependOn, forceLayouts } from './paneBase'
-import { withTubeMapViews } from './tubeMapViews'
 import {
   MERGE,
   THREADS,
@@ -42,16 +30,28 @@ import { specAt } from '../../graphSpec/specPath'
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { BANDS } from '../../sitesDrawn'
+import { LIFTED } from './graphViews'
+import { keepInView, onScreen } from './keepInView'
+import {
+  blendInto,
+  canMorph,
+  morphStarts,
+  motionAllowed,
+  routeStarts,
+  runMorph,
+} from './morph'
+import { VIEWPORT_DEBOUNCE_MS, dependOn, forceLayouts } from './paneBase'
+import { withTubeMapViews } from './tubeMapViews'
 
-import type { ScreenTransform } from './keepInView'
-import type { MorphEntering } from './morph'
-import type { BuildView, HoveredTube } from './paneBase'
 import type { GraphDrawing } from '../../graphDrawing'
 import type { SpecPath } from '../../graphSpec/specPath'
 import type { LinksDrawn } from '../../linksDrawn'
 import type { SiteWidthField } from '../../sitesDrawn'
 import type { HoverHighlight } from '../hoverHighlight'
 import type { WalkRowGroupBy } from '../walkRowGroups'
+import type { ScreenTransform } from './keepInView'
+import type { MorphEntering } from './morph'
+import type { BuildView, HoveredTube } from './paneBase'
 import type { BubbleSpread } from '@jbrowse/bandage-core/bubbleSpreads'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
