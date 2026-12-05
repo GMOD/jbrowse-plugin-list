@@ -211,8 +211,8 @@ test("an AlphaFold model takes the entry's values one to one", async () => {
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  expect(structure.placedVariantEffects?.entityId).toBe('1')
-  const placed = [...(structure.placedVariantEffects?.byLabelSeqId ?? [])]
+  expect(structure.placedValues?.entityId).toBe('1')
+  const placed = [...(structure.placedValues?.byLabelSeqId ?? [])]
   expect(placed.map(([id]) => id)).toEqual([1, 2, 3, 4])
   expect(placed[0]?.[1]).toBeCloseTo(0.3)
   expect(placed[2]?.[1]).toBeCloseTo(0.9)
@@ -247,7 +247,7 @@ test('a PDB entry takes them through SIFTS, on the mapped entity only', async ()
     expect(structure.variantEffectsPending).toBe(false)
   })
   // the construct's first residue, a tag, has no UniProt position
-  expect(structure.placedVariantEffects).toEqual({
+  expect(structure.placedValues).toEqual({
     entityId: '2',
     byLabelSeqId: new Map([
       [2, 0.3],
@@ -274,7 +274,7 @@ test('a source that fails says so beside the structure, and is asked again once 
     severity: 'error',
   })
   expect(structure.error).toBeUndefined()
-  expect(structure.placedVariantEffects).toBeUndefined()
+  expect(structure.placedValues).toBeUndefined()
   const asked = () => vi.mocked(fetch).mock.calls.filter(([u]) => u === url)
   // recording the failure does not set off a retry loop
   await new Promise(resolve => setTimeout(resolve, 10))
@@ -284,7 +284,7 @@ test('a source that fails says so beside the structure, and is asked again once 
   parent.setColor({})
   parent.setColor({ field: 'alphaMissense' })
   await vi.waitFor(() => {
-    expect(structure.placedVariantEffects?.byLabelSeqId.get(1)).toBe(0.7)
+    expect(structure.placedValues?.byLabelSeqId.get(1)).toBe(0.7)
   })
   expect(asked()).toHaveLength(2)
   expect(structure.statusMessage).toBeUndefined()
@@ -302,7 +302,7 @@ test('a model folded from another revision of the entry stays grey', async () =>
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  expect(structure.placedVariantEffects).toBeUndefined()
+  expect(structure.placedValues).toBeUndefined()
   expect(structure.status).toEqual({
     message:
       "AlphaMissense scores for P0OLD1 number a sequence that differs from this model's",
@@ -373,7 +373,7 @@ test("ClinVar lands on a crystal through its alignment to the transcript, not Un
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  expect(structure.placedVariantEffects).toEqual({
+  expect(structure.placedValues).toEqual({
     entityId: '2',
     byLabelSeqId: new Map([
       [2, 1],
@@ -420,7 +420,7 @@ test('a saved 2.x clinvarPathogenicCount counts distinct pathogenic substitution
     expect(structure.variantEffectsPending).toBe(false)
   })
   // M1V; none; V3I (three routes), V3A, V3D; A4T, A4P; a conflicting call
-  expect(structure.placedVariantEffects?.byLabelSeqId).toEqual(
+  expect(structure.placedValues?.byLabelSeqId).toEqual(
     new Map([
       [1, 1],
       [2, 0],
@@ -449,7 +449,7 @@ test('a ClinVar column a filter tests shares the color’s download, and fails c
   })
   // transcript residues 0 and 3; residue 2 has no place on the crystal
   expect(await passingSeqIds(counted)).toEqual(new Set([2, 4]))
-  expect(counted.placedVariantEffects?.byLabelSeqId.get(4)).toBe(2)
+  expect(counted.placedValues?.byLabelSeqId.get(4)).toBe(2)
   // two columns, one download of the transcript's records
   const { fetchClinVarRecords } = await import('./clinVarSource')
   expect(
@@ -593,7 +593,7 @@ test('several lookups in one view each give a column, and one structure reads th
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  expect(structure.placedVariantEffects).toEqual({
+  expect(structure.placedValues).toEqual({
     entityId: '2',
     byLabelSeqId: new Map([
       [2, 1],
@@ -697,7 +697,7 @@ test('a filter that tests a column no lookup gives says so and draws none of the
     [],
   )
   expect(structure.statusMessage).toBe(
-    'The filter tests af, which no lookup gives, so it draws nothing',
+    'The filter on af draws nothing: no lookup gives af',
   )
   expect(await passingSeqIds(structure)).toEqual(new Set())
 })
@@ -880,8 +880,7 @@ test('a filter mark on a column that cannot load says why and draws nothing ther
   })
   expect(structure.markTable(mark)).toEqual({
     pending: false,
-    failure:
-      'The filter on bad draws nothing: Could not fetch Genome track scores for broken: HTTP 500',
+    failure: 'Could not fetch Genome track scores for broken: HTTP 500',
   })
   const colored: FilterMark = {
     filter: [{ field: 'residue', gte: 1 }],
@@ -922,7 +921,7 @@ test('coloring by a session’s values on a structure whose alignment will not c
     dmsLookups,
     {},
   )
-  expect(noSequence.residueValuesStatus?.message).toBe(
+  expect(noSequence.colorPlacement?.message).toBe(
     'there is no transcript sequence to align this structure to',
   )
   expect(noSequence.status).toEqual({
@@ -935,9 +934,9 @@ test('coloring by a session’s values on a structure whose alignment will not c
     dmsLookups,
     { userProvidedTranscriptSequence: 'MKVAL' },
   )
-  expect(skipped.residueValuesStatus?.message).toBeUndefined()
+  expect(skipped.colorPlacement?.message).toBeUndefined()
   skipped.setAlignmentSkipped('This structure has no chain to align')
-  expect(skipped.residueValuesStatus?.message).toBe(
+  expect(skipped.colorPlacement?.message).toBe(
     'This structure has no chain to align',
   )
 })

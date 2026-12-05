@@ -748,7 +748,7 @@ test('the palette menu writes a source field by name, and it lifts as a saved on
   })
   expect(resolvedColor(view.colorSetting, view.colorPresets)).toMatchObject({
     title: 'AlphaMissense pathogenicity',
-    paint: { type: 'linear', domainMin: 0, domainMax: 1, domainMid: 0.5 },
+    paint: { type: 'ramp', domainMin: 0, domainMax: 1, domainMid: 0.5 },
   })
   view.chooseColor({
     encoding: { color: { field: 'clinvarPathogenicCount' } },
@@ -863,7 +863,11 @@ test('the genome-track dialog keeps a held equal beside oneOf, for either stat a
   })
   for (const stat of ['max', 'count'] as const) {
     view.setColor(
-      trackColorSetting(view.colorSetting, { trackId: 'vcf', stat }),
+      trackColorSetting(view.colorSetting, {
+        trackId: 'vcf',
+        stat,
+        read: view.readBesideColor,
+      }),
     )
   }
   expect(view.transform).toEqual([
@@ -1017,7 +1021,7 @@ test('a structure filters on a lookup column of the view’s color setting', () 
       structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
     }),
   ).toThrow(
-    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
   )
 })
 
@@ -1030,7 +1034,7 @@ test('a menu choice the view refuses goes to the session’s notifications, and 
   })
   view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
   expect(notifyError).toHaveBeenCalledWith(
-    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
     expect.any(Error),
   )
   expect(view.encoding.color?.field).toBe('af')
@@ -1053,6 +1057,31 @@ test('a saved color that is refused opens with no color, and the filter on a loo
   expect(view.structures[0]!.filter).toEqual([{ field: 'af', gte: 0.01 }])
 })
 
+test('a saved 3.x session whose chains contradict its filter opens, drawing nothing there under a banner line', () => {
+  const view = ProteinView.create({
+    type: 'ProteinView',
+    structures: [
+      {
+        url: 'a.cif',
+        chains: ['A'],
+        filter: [{ field: 'chain', oneOf: ['B'] }],
+      },
+    ],
+  })
+  expect(view.shownNotices).toContain(
+    'structures[0].filter selects nothing: no chain passes every predicate on it',
+  )
+  expect(() => {
+    view.addStructure({
+      url: 'b.cif',
+      chains: ['A'],
+      filter: [{ field: 'chain', oneOf: ['B'] }],
+    })
+  }).toThrow(
+    'structures[1].filter selects nothing: no chain passes every predicate on it',
+  )
+})
+
 test('a saved session whose lookups do not read still opens, its filter named for the column it tests', () => {
   const view = ProteinView.create({
     type: 'ProteinView',
@@ -1061,8 +1090,13 @@ test('a saved session whose lookups do not read still opens, its filter named fo
   })
   expect(view.transform).toEqual([])
   expect(view.structures[0]!.statusMessage).toBe(
-    'The filter tests af, which no lookup gives, so it draws nothing',
+    'The filter on af draws nothing: no lookup gives af',
   )
+  expect(view.shownNotices).toContain(
+    'encoding.color and transform were dropped on load: transform[1] gives the column af, which transform[0] already gives; give one of them another name with `as` or `fields`',
+  )
+  view.setColor({ encoding: { color: { field: 'chain' } } })
+  expect(view.encoding.color?.field).toBe('chain')
 })
 
 test('a color that drops a column a structure’s filter tests is refused', () => {
@@ -1074,7 +1108,7 @@ test('a color that drops a column a structure’s filter tests is refused', () =
   expect(() => {
     view.setColor({ encoding: { color: { field: 'chain' } } })
   }).toThrow(
-    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
   )
   view.setColor({
     transform: [AF_LOOKUP],
@@ -1209,7 +1243,7 @@ test("the color menu keeps a session's own alignmentSite column a mark reads, an
   const menuPicks = (field: string) => {
     view.chooseColor({
       encoding: { color: { field } },
-      transform: view.stepsReadBesideColor,
+      transform: view.stepsKeptBesideColor,
     })
   }
   menuPicks('chain')
@@ -1278,7 +1312,7 @@ test('a color that drops a column a mark’s filter or color reads is refused', 
   expect(() => {
     view.setColor({ encoding: { color: { field: 'chain' } } })
   }).toThrow(
-    'marks[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"; marks[1].encoding.color.field is a field of the view or a lookup column, not "af"',
+    'marks[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"; marks[1].encoding.color.field is a field of the view or a lookup column, not "af"',
   )
   expect(() => {
     view.applyFigure({
@@ -1603,18 +1637,11 @@ test('a 2.x session’s labelled marks load as text marks and save that way', ()
   ])
 })
 
-test('applyFigure refuses a 2.x plural mark type by name, with the singular one', () => {
+test('applyFigure lifts a 2.x plural mark type to the singular, as a saved session does', () => {
   const view = makeView()
-  const plural = [
-    { site: 'A:1', mark: 'spheres' },
-    { site: 'A:2', mark: 'sticks' },
-  ]
-  expect(() => {
-    // @ts-expect-error the 2.x spelling, which the type no longer has
-    view.applyFigure({ marks: plural })
-  }).toThrow(
-    'marks[0].mark is now "sphere", not "spheres": a mark type is singular, as the host\'s are; marks[1].mark is now "stick", not "sticks": a mark type is singular, as the host\'s are',
-  )
+  // @ts-expect-error the 2.x spelling, which the type no longer has
+  view.applyFigure({ marks: [{ site: 'A:1', mark: 'spheres' }] })
+  expect(view.marks).toEqual([{ site: 'A:1', mark: 'sphere' }])
 })
 
 test('applyFigure takes a mark as the host’s { type } and stores the type', () => {
@@ -1763,7 +1790,7 @@ test('a structure that draws a residue its field gives no value puts the (no val
     kind: 'field',
     field: 'hydrophobicity',
     title: 'Hydrophobicity',
-    paint: { type: 'linear', domainMin: -4.5, domainMax: 4.5 },
+    paint: { type: 'ramp', scale: 'linear', domainMin: -4.5, domainMax: 4.5 },
   } as const
   view.setPaintedColor(painted)
   expect(view.colorKey).toMatchObject({ kind: 'ramp', noValue: undefined })

@@ -103,15 +103,21 @@ const site: Omit<ConnectedDomain, 'fields'> = {
   kind: 'site',
   regions: [{ refName: '11', start: 106, end: 109 }],
 }
-const color = {
-  field: 'accession' as const,
+const scale = {
   domain: ['cd08925', 'site'],
   range: ['#F8766D', '#00BFC4'],
-  labels: ['Hb beta-like', 'heme binding site'],
+  names: ['Hb beta-like', 'heme binding site'],
+}
+const colors = {
+  accession: {
+    field: 'accession',
+    scale: { type: 'ordinal', ...scale },
+    legend: { title: 'Domains' },
+  },
 }
 
 function setup(filter?: StructureFilter) {
-  const connectedDomains: unknown = { features: [outer, site], color }
+  const connectedDomains: unknown = { features: [outer, site], colors }
   const msa = observable({
     id: 'msa',
     type: 'MsaView',
@@ -164,11 +170,7 @@ test("a structure takes the connected alignment's domains and sites, one column 
     seenSites.push(structure.variantEffectStatuses.alignmentSite?.placed)
   })
   expect(structure.statusMessage).toBeUndefined()
-  expect(structure.alignmentDomains?.color).toEqual({
-    domain: color.domain,
-    range: color.range,
-    names: color.labels,
-  })
+  expect(structure.alignmentDomains?.colors.accession?.scale).toEqual(scale)
   // the site is a column of its own, so the cartoon keeps the domain under it
   expect(seen.at(-1)).toEqual({
     entityId: '1',
@@ -185,7 +187,7 @@ test("a structure takes the connected alignment's domains and sites, one column 
   })
 
   runInAction(() => {
-    msa.connectedDomains = { features: [outer], color }
+    msa.connectedDomains = { features: [outer], colors }
   })
   expect(seen.at(-1)?.byLabelSeqId.get(4)).toBe('cd08925')
   expect(seenSites.at(-1)).toBeUndefined()
@@ -194,29 +196,13 @@ test("a structure takes the connected alignment's domains and sites, one column 
   )
 
   runInAction(() => {
-    msa.connectedDomains = { features: [], color }
+    msa.connectedDomains = { features: [], colors }
   })
   expect(seen.at(-1)).toBeUndefined()
   expect(structure.statusMessage).toBe(
     'The connected alignment shows no domains',
   )
   dispose()
-})
-
-test("msaview 5.5.0's array, with no kind, draws every entry on the cartoon", () => {
-  const { structure, msa } = setup()
-  runInAction(() => {
-    msa.connectedDomains = [
-      { ...outer, kind: undefined, color: '#F8766D' },
-      { ...site, kind: undefined, color: '#00BFC4' },
-    ]
-  })
-  expect(structure.placedValues?.byLabelSeqId.get(4)).toBe('site')
-  expect(structure.variantEffectStatuses.alignmentSite?.placed).toBeUndefined()
-  expect(structure.alignmentDomains?.color.range).toEqual([
-    '#F8766D',
-    '#00BFC4',
-  ])
 })
 
 test('the overview rows show whatever the view colors by', () => {
@@ -239,7 +225,7 @@ test('another color reads no domains and says nothing about them', () => {
 test("a domain-only alignment draws no sites and says nothing about them, while a structure's own filter on the sites still fails closed with its reason", () => {
   const { structure, msa } = setup()
   runInAction(() => {
-    msa.connectedDomains = { features: [outer], color }
+    msa.connectedDomains = { features: [outer], colors }
   })
   expect(structure.markTable(ALIGNMENT_SITES_MARK)).toMatchObject({
     pending: false,
@@ -264,7 +250,7 @@ test("a domain-only alignment draws no sites and says nothing about them, while 
 
   const filtered = setup([{ field: 'alignmentSite', valid: true }])
   runInAction(() => {
-    filtered.msa.connectedDomains = { features: [outer], color }
+    filtered.msa.connectedDomains = { features: [outer], colors }
   })
   expect(filtered.structure.statusMessage).toBe(
     'The filter on alignmentSite draws nothing: The connected alignment shows no feature where kind = site',
@@ -292,12 +278,12 @@ test("a step of the session's own that passes no feature fails a mark reading it
   runInAction(() => {
     msa.connectedDomains = {
       features: [{ ...outer, fields: { type: 'Globin' } }],
-      color,
+      colors,
     }
   })
   parent.setColor(zinc([{ field: 'shape', equal: 'Zinc finger' }]))
   expect(structure.markTable(mark).failure).toBe(
-    "The filter on zinc draws nothing: The connected alignment's features carry no field shape; they carry accession, name, kind, type",
+    "The connected alignment's features carry no field shape; they carry accession, name, kind, type",
   )
   expect(structure.variantEffectStatuses.zinc?.severity).toBe('error')
   expect(structure.markTable(ALIGNMENT_SITES_MARK)).toMatchObject({
@@ -307,7 +293,7 @@ test("a step of the session's own that passes no feature fails a mark reading it
 
   parent.setColor(zinc([{ field: 'type', equal: 'Zinc finger' }]))
   expect(structure.markTable(mark).failure).toBe(
-    'The filter on zinc draws nothing: The connected alignment shows no feature where type = Zinc finger',
+    'The connected alignment shows no feature where type = Zinc finger',
   )
 
   runInAction(() => {

@@ -8,12 +8,7 @@ import {
 } from '../../vendor/jbrowse-color/colorScale'
 import { COLOR_SCHEMES } from '../../vendor/jbrowse-color/colorSchemes'
 import { featureFilterProblems, isFeatureFieldName } from '../featureFields'
-import {
-  PROTEIN_FIELDS,
-  isColorField,
-  isProteinField,
-  presetsUnderScheme,
-} from './presets'
+import { PROTEIN_FIELDS, isProteinField, presetsUnderScheme } from './presets'
 import {
   LOOKUP_SOURCE_NAMES,
   MSA_SOURCE,
@@ -27,7 +22,7 @@ import {
 
 import type {
   ColorLegendSlots,
-  ColorSlots,
+  ColorScaleSlots,
   FieldPresets,
 } from '../../vendor/jbrowse-color/colorScale'
 import type { FeatureFilter } from '../featureFields'
@@ -109,9 +104,16 @@ export type ValuesLookup = ValuesMapLookup | ValuesRowsLookup
 
 export type LookupStep = TrackLookup | SourceLookup | MsaLookup | ValuesLookup
 
-/** The host's channel, with the key's name for the residues `scale.invalid`
- * colors: the scale gives their color and the legend their name. */
-export interface ColorChannel extends ColorSlots {
+/**
+ * The view's color channel: the host's `{ field, scale, legend }` or a
+ * constant `{ value }`, never both, and no constant's `name`, which the
+ * view's key does not read. `legend.invalid` names the residues
+ * `scale.invalid` colors.
+ */
+export interface ColorChannel {
+  field?: string
+  value?: string
+  scale?: ColorScaleSlots
   legend?: ColorLegendSlots & { invalid?: string }
 }
 
@@ -187,6 +189,36 @@ export function lookupColumns(
                   step,
                 },
               ],
+  )
+}
+
+function withOps<S extends { ops: readonly unknown[] }>(
+  step: S,
+  ops: S['ops'],
+): S[] {
+  return ops.length > 0 ? [{ ...step, ops }] : []
+}
+
+/**
+ * The lookup steps a newly picked color keeps: every lookup of a session's
+ * values, which only the session can give again, and each column of a
+ * lookup of a track, a source or the alignment that `read` names, the
+ * fields a structure's filter or a mark reads. The rest the color alone
+ * read, and they go with it.
+ */
+export function keptBesideColor(
+  transform: readonly LookupStep[],
+  read: readonly unknown[],
+): LookupStep[] {
+  const reads = (op: { as: string }) => read.includes(op.as)
+  return transform.flatMap((step): LookupStep[] =>
+    isTrackLookup(step)
+      ? withOps(step, step.ops.filter(reads))
+      : isSourceLookup(step)
+        ? withOps(step, step.ops.filter(reads))
+        : isMsaLookup(step)
+          ? withOps(step, step.ops.filter(reads))
+          : [step],
   )
 }
 
@@ -338,6 +370,11 @@ function channelProblems(color: unknown) {
           ...(color.value === undefined || isColor(color.value)
             ? []
             : ['encoding.color.value is a CSS color']),
+          ...(color.field !== undefined && color.value !== undefined
+            ? [
+                'encoding.color writes value beside field: a channel maps a field through its scale or paints one value, not both; write one of them',
+              ]
+            : []),
           ...scaleProblems(color.scale),
           ...legendProblems(color.legend),
           ...Object.keys(color)
@@ -357,7 +394,6 @@ interface OpReading {
   /** what a count counts */
   noun: string
   example: string
-  distinctExample: string
   fieldProblems: (op: unknown, field: unknown, where: string) => string[]
 }
 
@@ -365,7 +401,6 @@ const TRACK_READING: OpReading = {
   ops: LOOKUP_OPS,
   noun: 'features',
   example: "{ op: 'max', field: 'INFO.AF', as: 'af' }",
-  distinctExample: "{ op: 'distinct', field: 'ALT', as: 'alleles' }",
   fieldProblems: (_op, field, where) =>
     field === undefined || isFeatureFieldName(field)
       ? []
@@ -378,7 +413,6 @@ const MSA_READING: OpReading = {
   ops: MSA_OPS,
   noun: 'features',
   example: "{ op: 'smallest', field: 'accession', as: 'domain' }",
-  distinctExample: "{ op: 'smallest', field: 'accession', as: 'domain' }",
   fieldProblems: (_op, field, where) => msaFieldProblems(field, where),
 }
 
@@ -387,8 +421,6 @@ function sourceReading(source: LookupSource): OpReading {
     ops: LOOKUP_OPS,
     noun: 'records',
     example: "{ op: 'distinct', field: 'substitution', as: 'variants' }",
-    distinctExample:
-      "{ op: 'distinct', field: 'substitution', as: 'variants' }",
     fieldProblems: (op, field, where) =>
       sourceFieldProblems(source, op, field, where),
   }
@@ -402,19 +434,19 @@ function aggregateProblems(
   return !isRecord(aggregate)
     ? [`${where} is an object, such as ${reading.example}`]
     : [
-        ...(reading.ops.some(op => op === aggregate.op)
-          ? []
-          : [`${where}.op is one of ${reading.ops.join(', ')}`]),
-        ...(aggregate.op === 'count' && aggregate.field !== undefined
+        ...(!reading.ops.some(op => op === aggregate.op)
           ? [
-              `${where}.field is refused: count counts ${reading.noun} and reads none`,
+              `${where}.op is one of ${reading.ops.join(', ')}, not ${JSON.stringify(aggregate.op)}`,
             ]
-          : reading.fieldProblems(aggregate.op, aggregate.field, where)),
-        ...(aggregate.op === 'distinct' && aggregate.field === undefined
-          ? [
-              `${where} is { op: "distinct" } with no field: name the field whose distinct values it counts, such as ${reading.distinctExample}`,
-            ]
-          : []),
+          : aggregate.op === 'count' && aggregate.field !== undefined
+            ? [
+                `${where}.field is refused: count counts ${reading.noun} and reads none`,
+              ]
+            : aggregate.op === 'distinct' && aggregate.field === undefined
+              ? [
+                  `${where} is { op: "distinct" } with no field: name the field whose distinct values it counts`,
+                ]
+              : reading.fieldProblems(aggregate.op, aggregate.field, where)),
         ...(aggregate.as === undefined
           ? [
               `${where} is ${describeOp(aggregate)} with no as: name the column it makes, such as ${reading.example}`,
@@ -643,25 +675,14 @@ function stepColumns(step: unknown) {
   ]
 }
 
-const RESERVED_COLUMNS: Record<string, string> = {
-  residue:
-    'the author residue number, which the view reads as one of its fields',
-  position:
-    "the view's field of the 1-based transcript position, which keys a lookup's rows",
-}
-
 function shadowProblems(steps: readonly unknown[]) {
   return steps.flatMap((step, i) =>
     stepColumns(step).flatMap(name =>
       isProteinField(name)
         ? [
-            `transform[${i}] names a column ${name}, the view's own field; give it another name with \`as\` or \`fields\``,
+            `transform[${i}] names a column ${name}, the view's own field (${PROTEIN_FIELDS[name].label}); give it another name with \`as\` or \`fields\``,
           ]
-        : Object.hasOwn(RESERVED_COLUMNS, name)
-          ? [
-              `transform[${i}] names a column ${name}, ${RESERVED_COLUMNS[name]}; give it another name with \`as\` or \`fields\``,
-            ]
-          : [],
+        : [],
     ),
   )
 }
@@ -745,11 +766,11 @@ export function colorNotices(setting: ColorSetting, presets: FieldPresets) {
   return color
     ? [
         ...(field === undefined ||
-        isColorField(field) ||
+        isProteinField(field) ||
         columns.includes(field)
           ? []
           : [
-              `encoding.color.field: "${field}" is none of the view's fields (${[...Object.keys(PROTEIN_FIELDS), 'residue', 'position', ...Object.keys(SOURCE_COLORS)].join(', ')})${columns.length > 0 ? ` and no lookup column (${columns.join(', ')})` : ''}, so nothing is colored by it`,
+              `encoding.color.field: "${field}" is none of the view's fields (${[...Object.keys(PROTEIN_FIELDS), ...Object.keys(SOURCE_COLORS)].join(', ')})${columns.length > 0 ? ` and no lookup column (${columns.join(', ')})` : ''}, so nothing is colored by it`,
             ]),
         ...hostColorNotices(color, presetsUnderScheme(color, presets)),
       ]

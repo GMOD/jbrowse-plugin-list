@@ -21,11 +21,13 @@ import {
   withLiftedMarks,
   writtenColumns,
 } from './color/liftColor'
+import { isProteinField } from './color/presets'
 import { colorKeyOf, viewPresets } from './color/resolve'
 import {
   checkedColorSetting,
   colorNotices,
   columnNamesOf,
+  keptBesideColor,
   valuedColumnsOf,
   lookupColumns,
 } from './color/setting'
@@ -48,14 +50,9 @@ import {
   checkedStoredFigure,
   droppedOnLoad,
   markProblems,
-  figurePart,
   partDrawn,
 } from './markProblems'
-import {
-  measurementNotices,
-  storedDistance,
-  syncMeasurements,
-} from './measurements'
+import { measurementNotices, syncMeasurements } from './measurements'
 import { defaultDisplayName } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import {
@@ -73,7 +70,6 @@ import {
 import {
   drawsOn,
   isFilterMark,
-  storedMark,
   syncResidueMarks,
   unmatchedMarkNotices,
 } from './residueMarks'
@@ -95,13 +91,12 @@ import Structure from './structureModel'
 import { drawOnlyTableResidues } from './structurePipeline'
 import { makeStructureSuperposer } from './structureSuperposer'
 import { setStructuresHidden } from './structureVisibility'
-import { storedSurface, syncSurfaces } from './surface'
+import { syncSurfaces } from './surface'
 import { errorMessage } from './util'
 import { attachViewInteractions } from './viewInteractions'
 
-import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
 import type { PaintedColor } from './applyColorTheme'
-import type { ColorSetting, LookupStep } from './color/setting'
+import type { ColorChannel, ColorSetting, LookupStep } from './color/setting'
 import type { FigurePart } from './markProblems'
 import type { DistanceMeasurement } from './measurements'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
@@ -295,7 +290,7 @@ function stateModelFactory() {
          * host's color channel over a protein field (see PROTEIN_FIELDS) or
          * a lookup column; no color is Mol*'s default
          */
-        encoding: types.optional(types.frozen<{ color?: ColorSlots }>(), {}),
+        encoding: types.optional(types.frozen<{ color?: ColorChannel }>(), {}),
         /**
          * #property
          * the lookup steps that join a genome track's features or a
@@ -412,40 +407,41 @@ function stateModelFactory() {
         encoding?: unknown
         transform?: unknown
       } & Record<string, unknown>) => {
-        const read = fieldsRead(snapshot)
-        const lifted = liftColor(
+        const {
+          marks: liftedMarks,
+          dropped,
+          written: { columns, valued },
+          ...setting
+        } = storedColorSetting(
           { color, colorScheme, encoding, transform },
-          read,
+          fieldsRead(snapshot),
         )
         const structures = checkedStructureFilters(
           snapshot.structures,
-          columnNamesOf(lifted.transform),
-          valuedColumnsOf(lifted.transform),
+          columns,
+          valued,
         )
         const marks = Array.isArray(snapshot.marks)
-          ? withLiftedMarks(snapshot.marks, lifted.marks)
-          : (lifted.marks ?? snapshot.marks)
+          ? withLiftedMarks(snapshot.marks, liftedMarks)
+          : (liftedMarks ?? snapshot.marks)
         return withStoredSettings(
           {
             ...checkedStoredFigure(
               { ...snapshot, marks, structures },
               structures,
-              {
-                columns: columnNamesOf(lifted.transform),
-                valued: valuedColumnsOf(lifted.transform),
-              },
+              { columns, valued },
             ),
             displayName:
               snapshot.displayName ??
               defaultDisplayName(snapshot.structures ?? []),
-            droppedOnLoad: droppedOnLoad(
-              { marks: snapshot.marks, distances: snapshot.distances },
-              structures.length,
-            ),
-            ...storedColorSetting(
-              { color, colorScheme, encoding, transform },
-              read,
-            ),
+            droppedOnLoad: [
+              ...dropped,
+              ...droppedOnLoad(
+                { marks: snapshot.marks, distances: snapshot.distances },
+                structures.length,
+              ),
+            ],
+            ...setting,
           },
           readStoredSettings(),
         )
@@ -605,7 +601,17 @@ function stateModelFactory() {
         const lifted = liftColor(color, fieldsRead(self))
         const { encoding, transform } = checkedColorSetting(lifted)
         const marks = withLiftedMarks(self.marks, lifted.marks)
-        const columns = lookupColumns(transform).map(column => column.name)
+        const held = lookupColumns(self.transform).map(column => column.name)
+        // a column the view already lacks is no column this color drops
+        const columns = [
+          ...lookupColumns(transform).map(column => column.name),
+          ...fieldsRead(self).filter(
+            (field): field is string =>
+              typeof field === 'string' &&
+              !isProteinField(field) &&
+              !held.includes(field),
+          ),
+        ]
         const valued = valuedColumnsOf(transform)
         const problems = [
           ...self.structures.flatMap((structure, i) =>
@@ -754,13 +760,13 @@ function stateModelFactory() {
           self.camera = figure.camera
         }
         if (Object.hasOwn(figure, 'surface')) {
-          self.surface = figure.surface && storedSurface(figure.surface)
+          self.surface = figure.surface
         }
         if (Object.hasOwn(figure, 'marks')) {
-          self.marks = figure.marks?.map(storedMark)
+          self.marks = figure.marks
         }
         if (Object.hasOwn(figure, 'distances')) {
-          self.distances = figure.distances?.map(storedDistance)
+          self.distances = figure.distances
         }
         if (
           Object.hasOwn(figure, 'marks') ||
@@ -772,10 +778,10 @@ function stateModelFactory() {
           }
         }
         if (Object.hasOwn(figure, 'silhouettes')) {
-          self.silhouettes = figurePart(figure.silhouettes)
+          self.silhouettes = figure.silhouettes
         }
         if (Object.hasOwn(figure, 'occlusion')) {
-          self.occlusion = figurePart(figure.occlusion)
+          self.occlusion = figure.occlusion
         }
       },
     }))
@@ -829,14 +835,18 @@ function stateModelFactory() {
       },
       /**
        * #getter
-       * The steps giving a column a structure's filter or a mark reads, which
-       * the color menu keeps under whatever color it picks
+       * The fields the view's structure filters and marks read
        */
-      get stepsReadBesideColor() {
-        const read = fieldsRead(self)
-        return self.transform.filter(step =>
-          columnNamesOf([step]).some(name => read.includes(name)),
-        )
+      get readBesideColor() {
+        return fieldsRead(self)
+      },
+      /**
+       * #getter
+       * The steps the color menu keeps under whatever color it picks; see
+       * keptBesideColor
+       */
+      get stepsKeptBesideColor() {
+        return keptBesideColor(self.transform, fieldsRead(self))
       },
       /**
        * #getter

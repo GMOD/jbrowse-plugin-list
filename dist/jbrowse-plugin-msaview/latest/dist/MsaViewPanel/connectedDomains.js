@@ -4,13 +4,10 @@
  *
  * In grammar-of-graphics terms, `features` is the data: each feature's
  * accession, name, `kind` and regions, and in `fields` the value of every
- * field an alignment mark reads. `color` is one color channel: a categorical scale
- * over `accession`, whose `scale.domain` lists the accessions, `scale.range`
- * the fills the alignment draws them in, and `scale.names` what a guide (a
- * legend) names them. The genome track's display and the structure's overview
- * rows read it. `connectedMarks` is the alignment's marks, each its filter
- * and the color object it paints through, pinned to the colors the alignment
- * dealt, which a consumer coloring by one of those fields reads.
+ * field an alignment mark reads. `colors` holds one color object per field:
+ * `accession`'s always, and each field an alignment mark colors by, each an
+ * ordinal scale pinned to the values, fills and names the alignment dealt on
+ * the query row. The genome track's display and the structure read them.
  */
 import { isSiteType } from 'react-msaview';
 import { seqPosToGenomeRegions } from './msaCoordToGenomeCoord';
@@ -27,6 +24,53 @@ function featureField(annotation, field) {
 function fieldColorOf(model, mark) {
     const color = mark.encoding?.color ?? model.encoding?.color;
     return color && 'field' in color ? color : undefined;
+}
+/** each value of `field` the alignment draws on the query row, its fill and its legend name, first fill first */
+function pinnedColor(model, channel, marks) {
+    const scale = model.scaleOf(channel, 'features');
+    const names = new Map(scale.items.flatMap(({ value, label }) => value === undefined ? [] : [[value, label]]));
+    const fills = new Map();
+    for (const i of marks) {
+        const drawn = new Set(model.markFeatures[i]);
+        const colors = model.markStyles[i]?.colors;
+        for (const annotation of model.annotationsByRow[model.querySeqName] ?? []) {
+            const value = featureField(annotation, channel.field);
+            const fill = colors?.get(annotation)?.fill;
+            if (drawn.has(annotation) && value !== undefined && fill) {
+                fills.set(value, fills.get(value) ?? fill);
+            }
+        }
+    }
+    return {
+        field: channel.field,
+        scale: {
+            type: 'ordinal',
+            domain: [...fills.keys()],
+            range: [...fills.values()],
+            names: [...fills.keys()].map(value => names.get(value) ?? value),
+        },
+        legend: { title: scale.title },
+    };
+}
+/** a color object per field the alignment's marks color by, pinned to what they draw */
+function fieldColors(model) {
+    const byField = new Map();
+    if (model.showDomains) {
+        model.alignmentMarks.forEach((mark, i) => {
+            const channel = fieldColorOf(model, mark);
+            if (channel) {
+                const entry = byField.get(channel.field);
+                byField.set(channel.field, {
+                    channel: entry?.channel ?? channel,
+                    marks: [...(entry?.marks ?? []), i],
+                });
+            }
+        });
+    }
+    return Object.fromEntries([...byField].map(([field, { channel, marks }]) => [
+        field,
+        pinnedColor(model, channel, marks),
+    ]));
 }
 /** every field a mark's filter tests or its color reads */
 function markFields(model) {
@@ -144,75 +188,18 @@ export function connectedDomains(model) {
         .toSorted((a, b) => b.residues - a.residues);
     return {
         features: placed.map(p => p.feature),
-        color: {
-            field: 'accession',
-            scale: {
-                domain: placed.map(p => p.feature.accession),
-                range: placed.map(p => p.fill),
-                names: placed.map(p => p.feature.name),
+        colors: {
+            ...fieldColors(model),
+            accession: {
+                field: 'accession',
+                scale: {
+                    type: 'ordinal',
+                    domain: placed.map(p => p.feature.accession),
+                    range: placed.map(p => p.fill),
+                    names: placed.map(p => p.feature.name),
+                },
+                legend: { title: 'Domains' },
             },
         },
     };
-}
-// the accessions of the query row's features a mark draws, each in its fill
-function accessionColor(model, i) {
-    const drawn = new Set(model.markFeatures[i]);
-    const colors = model.markStyles[i]?.colors;
-    const fills = new Map();
-    for (const annotation of model.annotationsByRow[model.querySeqName] ?? []) {
-        const fill = colors?.get(annotation)?.fill;
-        if (drawn.has(annotation) && fill && !fills.has(annotation.accession)) {
-            fills.set(annotation.accession, {
-                fill,
-                name: model.annotationTypes.get(annotation.accession)?.name ??
-                    annotation.name,
-            });
-        }
-    }
-    return {
-        field: 'accession',
-        scale: {
-            domain: [...fills.keys()],
-            range: [...fills.values()].map(f => f.fill),
-            names: [...fills.values()].map(f => f.name),
-        },
-        legend: { title: 'Domains' },
-    };
-}
-function pinnedColor(channel, scale) {
-    const items = scale.items.flatMap(({ value, label, color }) => value !== undefined && color !== undefined ? [{ value, label, color }] : []);
-    return {
-        field: channel.field,
-        scale: scale.kind === 'ordinal'
-            ? {
-                domain: items.map(item => item.value),
-                range: items.map(item => item.color),
-                names: items.map(item => item.label),
-            }
-            : (channel.scale ?? {}),
-        legend: { title: scale.title },
-    };
-}
-/**
- * The alignment's marks while the overlay is on, each with the color object
- * it paints through: its own `encoding.color`, else the view's top-level one,
- * else the accession palette over the query row's features it draws
- */
-export function connectedMarks(model) {
-    return model.showDomains
-        ? model.alignmentMarks.map((mark, i) => {
-            const written = mark.encoding?.color ?? model.encoding?.color;
-            const field = fieldColorOf(model, mark);
-            return {
-                ...(mark.filter ? { filter: mark.filter } : {}),
-                encoding: {
-                    color: field
-                        ? pinnedColor(field, model.scaleOf(field, 'features'))
-                        : written?.value !== undefined
-                            ? { value: written.value }
-                            : accessionColor(model, i),
-                },
-            };
-        })
-        : [];
 }

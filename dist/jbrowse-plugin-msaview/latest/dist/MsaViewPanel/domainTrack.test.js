@@ -18,12 +18,16 @@ const domains = {
             regions: [{ refName: 'chr11', start: 103, end: 107 }],
         },
     ],
-    color: {
-        field: 'accession',
-        scale: {
-            domain: ['cd1', 'cd2'],
-            range: ['#1b9e77', '#d95f02'],
-            names: ['Hb beta-like', 'heme binding site'],
+    colors: {
+        accession: {
+            field: 'accession',
+            scale: {
+                type: 'ordinal',
+                domain: ['cd1', 'cd2'],
+                range: ['#1b9e77', '#d95f02'],
+                names: ['Hb beta-like', 'heme binding site'],
+            },
+            legend: { title: 'Domains' },
         },
     },
 };
@@ -55,6 +59,7 @@ test('the display paints through the domains color channel and titles its key', 
     expect(conf.displays[0].encoding.color).toEqual({
         field: 'accession',
         scale: {
+            type: 'ordinal',
             domain: ['cd1', 'cd2'],
             range: ['#1b9e77', '#d95f02'],
             names: ['Hb beta-like', 'heme binding site'],

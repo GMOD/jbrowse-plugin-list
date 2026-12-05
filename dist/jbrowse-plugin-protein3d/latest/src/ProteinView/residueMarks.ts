@@ -2,11 +2,7 @@ import { proteinColorThemeParams } from './applyColorTheme'
 import { colorKeyOf, resolvedColor } from './color/resolve'
 import { proteinColorThemeOf } from './color/themeNames'
 import loadMolstar from './loadMolstar'
-import {
-  encodedColor,
-  encodedThickness,
-  storedMarkEncoding,
-} from './markEncoding'
+import { encodedColor, encodedThickness } from './markEncoding'
 import { markPlacedKey } from './placedValueRegistry'
 import { filterColumns, residueKeyTest } from './residueFilter'
 import { parseSite, siteExpression } from './residueSpec'
@@ -114,7 +110,8 @@ export type MarkTypeInput<T extends string> = T | { type: T }
 
 export type MarkDefInput =
   | MarkGeometry
-  | { type: MarkGeometry; atoms?: MarkAtoms }
+  | { type: 'sphere' | 'stick'; atoms?: MarkAtoms }
+  | { type: 'cartoon' }
 
 export interface SiteMarkInput extends Omit<SiteMark, 'mark' | 'encoding'> {
   mark?: MarkDefInput
@@ -135,60 +132,9 @@ export interface TextMarkInput extends Omit<TextMark, 'mark' | 'encoding'> {
  * view stores in their full spelling. */
 export type ResidueMarkInput = SiteMarkInput | FilterMarkInput | TextMarkInput
 
-function markTypeOf<T extends string>(mark: MarkTypeInput<T>) {
-  return typeof mark === 'string' ? mark : mark.type
-}
-
-function isTextMarkInput(
-  mark: SiteMarkInput | TextMarkInput,
-): mark is TextMarkInput {
-  return mark.mark !== undefined && markTypeOf(mark.mark) === 'text'
-}
-
-function storedMarkDef(mark: MarkDefInput): MarkDef {
-  return typeof mark === 'string'
-    ? mark
-    : mark.atoms === 'sidechain' && mark.type !== 'cartoon'
-      ? { type: mark.type, atoms: 'sidechain' }
-      : mark.type
-}
-
 /** The geometry a mark draws */
 export function geometryOf(mark: MarkDef | undefined) {
   return typeof mark === 'object' ? mark.type : mark
-}
-
-function storedSiteMark({ mark, encoding, ...rest }: SiteMarkInput): SiteMark {
-  return {
-    ...rest,
-    ...(mark === undefined ? {} : { mark: storedMarkDef(mark) }),
-    ...(encoding === undefined
-      ? {}
-      : { encoding: storedMarkEncoding(encoding) }),
-  }
-}
-
-function storedFilterMark({
-  mark,
-  encoding,
-  ...rest
-}: FilterMarkInput): FilterMark {
-  return {
-    ...rest,
-    ...(mark === undefined ? {} : { mark: storedMarkDef(mark) }),
-    ...(encoding === undefined
-      ? {}
-      : { encoding: storedMarkEncoding(encoding) }),
-  }
-}
-
-/** A mark as the view stores it, its 3.0 shorthands in their full spelling. */
-export function storedMark(mark: ResidueMarkInput): ResidueMark {
-  return 'filter' in mark
-    ? storedFilterMark(mark)
-    : isTextMarkInput(mark)
-      ? { ...mark, mark: 'text', encoding: storedMarkEncoding(mark.encoding) }
-      : storedSiteMark(mark)
 }
 
 export function isFilterMark(mark: ResidueMark): mark is FilterMark {
@@ -255,18 +201,26 @@ export interface MarkColorContext {
   presets: FieldPresets
 }
 
+/** A site mark whose site selects nothing in its loaded structure, by the
+ * index it has among the view's marks. */
+export interface UnmatchedMark {
+  index: number
+  site: string
+  structure?: number
+}
+
 /**
  * One line for each site mark whose site selects nothing in its loaded
- * structure, naming the structure as `structures[i]` in a view of
- * `structureCount` > 1.
+ * structure, naming the mark by its index and the structure as
+ * `structures[i]` in a view of `structureCount` > 1.
  */
 export function unmatchedMarkNotices(
-  unmatched: readonly (SiteMark | TextMark)[],
+  unmatched: readonly UnmatchedMark[],
   structureCount: number,
 ) {
   return unmatched.map(
-    ({ site, structure = 0 }) =>
-      `mark ${site} is not in ${structureCount > 1 ? `structures[${structure}]` : 'the structure'}`,
+    ({ index, site, structure = 0 }) =>
+      `marks[${index}] at ${site} is not in ${onWhich(structure, structureCount)}`,
   )
 }
 
@@ -380,7 +334,7 @@ export function syncResidueMarks({
     )) {
       update.delete(cell.transform.ref)
     }
-    const unmatched: (SiteMark | TextMark)[] = []
+    const unmatched: UnmatchedMark[] = []
     const notices: string[] = []
     const keys: MarkColorKey[] = []
     const drawMark = (
@@ -546,7 +500,11 @@ export function syncResidueMarks({
               Script.getStructureSelection(siteExpression(MS, site), first),
             )
           ) {
-            unmatched.push(mark)
+            unmatched.push({
+              index,
+              site: mark.site,
+              structure: mark.structure,
+            })
           } else if (mark.mark !== 'text') {
             for (const structure of models) {
               const root = structureRootCell(plugin, molstar, structure)

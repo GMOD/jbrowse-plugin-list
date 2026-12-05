@@ -85,12 +85,19 @@ const domains: ConnectedDomains = {
       regions: [{ refName: '12', start: 100, end: 212 }],
     },
   ],
-  color: {
-    domain: ['cd08925', 'cd08925:tetramer', 'cd08925:heme', 'x'],
-    range: ['#F8766D', '#7CAE00', 'rgb(0, 191, 196)', 'blue'],
-    names: ['Hb beta-like', 'tetramer interface', 'heme binding site', 'x'],
+  colors: {
+    accession: {
+      field: 'accession',
+      scale: {
+        domain: ['cd08925', 'cd08925:tetramer', 'cd08925:heme', 'x'],
+        range: ['#F8766D', '#7CAE00', 'rgb(0, 191, 196)', 'blue'],
+        names: ['Hb beta-like', 'tetramer interface', 'heme binding site', 'x'],
+      },
+    },
   },
 }
+
+const accession = domains.colors.accession!.scale
 
 describe('one value per residue, the smallest feature on top', () => {
   const placed = (kind: string) =>
@@ -135,78 +142,59 @@ describe('one value per residue, the smallest feature on top', () => {
 })
 
 describe('readConnectedDomains', () => {
-  test("reads msaview 5.6.0's flat color object, its labels as the names", () => {
-    const { domain, range, names } = domains.color
+  test("reads each field's colors as msaview sends them, a channel under the field it colors", () => {
     expect(
       readConnectedDomains({
         features: domains.features,
-        color: { field: 'accession', domain, range, labels: names },
-      }),
-    ).toEqual(domains)
-  })
-
-  test('reads a color channel', () => {
-    const { domain, range, names } = domains.color
-    expect(
-      readConnectedDomains({
-        features: domains.features,
-        color: {
-          field: 'accession',
-          scale: { domain, range, names },
-          legend: { title: 'Domains' },
+        colors: {
+          accession: {
+            field: 'accession',
+            scale: { type: 'ordinal', ...accession },
+            legend: { title: 'Domains' },
+          },
         },
       }),
-    ).toEqual(domains)
-  })
-
-  test("reads msaview 5.5.0's array, with no kind and a color on each record, as domains", () => {
-    const old = [
-      {
-        name: 'Hb beta-like',
-        accession: 'cd08925',
-        color: '#F8766D',
-        regions: [{ refName: '11', start: 103, end: 109 }],
-      },
-      {
-        name: 'heme binding site',
-        accession: 'cd08925:heme',
-        color: '#00BFC4',
-        regions: [{ refName: '11', start: 106, end: 109 }],
-      },
-    ]
-    expect(readConnectedDomains(old)).toEqual({
-      features: [
-        {
-          name: 'Hb beta-like',
-          accession: 'cd08925',
-          kind: 'domain',
-          fields: {},
-          regions: [{ refName: '11', start: 103, end: 109 }],
-        },
-        {
-          name: 'heme binding site',
-          accession: 'cd08925:heme',
-          kind: 'domain',
-          fields: {},
-          regions: [{ refName: '11', start: 106, end: 109 }],
-        },
-      ],
-      color: {
-        domain: ['cd08925', 'cd08925:heme'],
-        range: ['#F8766D', '#00BFC4'],
-        names: ['Hb beta-like', 'heme binding site'],
-      },
-    })
-  })
-
-  test('a domain with no color is left out of the fallback names', () => {
-    const { names: _names, ...color } = domains.color
-    const read = readConnectedDomains({
+    ).toEqual({
       ...domains,
-      color: { ...color, range: color.range.slice(0, 2) },
+      colors: {
+        accession: { field: 'accession', scale: accession, title: 'Domains' },
+      },
     })
-    expect(read!.color.domain).toEqual(['cd08925', 'cd08925:tetramer'])
-    expect(read!.color.names).toEqual(['cd08925', 'cd08925:tetramer'])
+  })
+
+  test('an older msaview, an array of features or one color object, is nothing', () => {
+    expect(
+      readConnectedDomains(
+        domains.features.map(f => ({ ...f, color: '#F8766D' })),
+      ),
+    ).toBeUndefined()
+    expect(
+      readConnectedDomains({
+        features: domains.features,
+        color: { field: 'accession', scale: accession },
+      }),
+    ).toBeUndefined()
+  })
+
+  test('a scale with no names reads its drawn domain as the names', () => {
+    const { names: _names, ...scale } = accession
+    const read = readConnectedDomains({
+      features: domains.features,
+      colors: {
+        accession: {
+          field: 'accession',
+          scale: { ...scale, range: scale.range.slice(0, 2) },
+        },
+      },
+    })
+    expect(read!.colors.accession!.scale.domain).toEqual([
+      'cd08925',
+      'cd08925:tetramer',
+    ])
+    expect(read!.colors.accession!.scale.names).toEqual([
+      'cd08925',
+      'cd08925:tetramer',
+    ])
   })
 
   test('a kind it does not know reads as a domain', () => {
@@ -220,10 +208,18 @@ describe('readConnectedDomains', () => {
   test('an accession the range gives no color is left out of the domain', () => {
     const short = {
       ...domains,
-      color: { ...domains.color, range: domains.color.range.slice(0, 2) },
+      colors: {
+        accession: {
+          field: 'accession',
+          scale: { ...accession, range: accession.range.slice(0, 2) },
+        },
+      },
     }
     const read = readConnectedDomains(short)!
-    expect(read.color.domain).toEqual(['cd08925', 'cd08925:tetramer'])
+    expect(read.colors.accession!.scale.domain).toEqual([
+      'cd08925',
+      'cd08925:tetramer',
+    ])
     expect(
       domainRows({
         domains: read,
@@ -250,7 +246,7 @@ describe('readConnectedDomains', () => {
     expect(feature!.kind).toBe('site')
   })
 
-  test("a field named like the contract's own reads the contract's member, never a mark's scale for the feature's own field", () => {
+  test("a field named like the contract's own reads the contract's member", () => {
     const read = connectedAlignmentDomains(
       [
         {
@@ -263,16 +259,6 @@ describe('readConnectedDomains', () => {
               fields: { kind: 'catalytic' },
             })),
           },
-          connectedMarks: [
-            {
-              encoding: {
-                color: {
-                  field: 'kind',
-                  scale: { domain: ['catalytic'], range: ['#d00'] },
-                },
-              },
-            },
-          ],
         },
       ],
       'lgv',
@@ -280,13 +266,15 @@ describe('readConnectedDomains', () => {
     expect(read?.features.map(f => featureValue(f, 'kind'))).toEqual(
       domains.features.map(f => f.kind),
     )
-    expect(alignmentScaleOf(read)('kind')).toBeUndefined()
   })
 
   test('no features, or no color object, is nothing', () => {
     expect(readConnectedDomains([])).toBeUndefined()
     expect(readConnectedDomains({ ...domains, features: [] })).toBeUndefined()
     expect(readConnectedDomains({ features: domains.features })).toBeUndefined()
+    expect(
+      readConnectedDomains({ features: domains.features, colors: {} }),
+    ).toBeUndefined()
     expect(readConnectedDomains(undefined)).toBeUndefined()
   })
 })
@@ -296,7 +284,7 @@ const views = [
     id: 'msa',
     type: 'MsaView',
     connectedViewId: 'lgv',
-    connectedDomains: { features: [], color: domains.color },
+    connectedDomains: { features: [], colors: domains.colors },
   },
   {
     id: 'msa2',
@@ -430,24 +418,20 @@ test('reads the first connected alignment that shows domains, and no view after 
       reads.push(`${id} domains`)
       return connectedDomains
     },
-    get connectedMarks() {
-      reads.push(`${id} marks`)
-      return []
-    },
   })
   const { domains: read } = connectedAlignmentDomains(
     [
-      view('empty', { features: [], color: domains.color }),
+      view('empty', { features: [], colors: domains.colors }),
       view('first', domains),
       view('second', domains),
     ],
     'lgv',
   )
   expect(read?.features).toHaveLength(domains.features.length)
-  expect(reads).toEqual(['empty domains', 'first domains', 'first marks'])
+  expect(reads).toEqual(['empty domains', 'first domains'])
 })
 
-test("a field of the alignment's marks reads through their colors, the accession through its one color object", () => {
+test("a field of the alignment's marks reads through the colors it dealt, the accession through its own", () => {
   const read = connectedAlignmentDomains(
     [
       {
@@ -459,26 +443,25 @@ test("a field of the alignment's marks reads through their colors, the accession
             ...f,
             fields: { type: f.kind },
           })),
-        },
-        connectedMarks: [
-          {
-            encoding: {
-              color: {
-                field: 'type',
-                scale: { domain: ['domain', 'site'], range: ['#aaa', '#d00'] },
-                legend: { title: 'Feature type' },
+          colors: {
+            ...domains.colors,
+            type: {
+              field: 'type',
+              scale: {
+                type: 'ordinal',
+                domain: ['domain', 'site'],
+                range: ['#aaa', '#d00'],
               },
+              legend: { title: 'Feature type' },
             },
           },
-          { encoding: { color: { value: '#000' } } },
-        ],
+        },
       },
     ],
     'lgv',
   ).domains
   const scaleOf = alignmentScaleOf(read)
   expect(scaleOf('type')).toEqual({
-    field: 'type',
     scale: {
       domain: ['domain', 'site'],
       range: ['#aaa', '#d00'],
@@ -486,8 +469,16 @@ test("a field of the alignment's marks reads through their colors, the accession
     },
     title: 'Feature type',
   })
-  expect(scaleOf('accession')).toEqual({ scale: domains.color })
+  expect(scaleOf('accession')).toEqual({ scale: accession })
   expect(scaleOf('name')).toBeUndefined()
+  // the contract's own members read as themselves, whatever a mark colors
+  expect(
+    alignmentScaleOf({
+      ...domains,
+      colors: { ...domains.colors, kind: { field: 'kind', scale: accession } },
+    })('kind'),
+  ).toBeUndefined()
+  expect(alignmentScaleOf(domains)('toString')).toBeUndefined()
   expect(alignmentScaleOf(domains)('type')).toBeUndefined()
   expect(
     status(
@@ -563,10 +554,15 @@ describe('the overview rows', () => {
         ],
       },
     ],
-    color: {
-      domain: ['s', 'd'],
-      range: ['#619CFF', '#F8766D'],
-      names: ['heme binding site', 'Hb beta-like'],
+    colors: {
+      accession: {
+        field: 'accession',
+        scale: {
+          domain: ['s', 'd'],
+          range: ['#619CFF', '#F8766D'],
+          names: ['heme binding site', 'Hb beta-like'],
+        },
+      },
     },
   }
   // the structure lacks residue 0; an insertion in the structure puts

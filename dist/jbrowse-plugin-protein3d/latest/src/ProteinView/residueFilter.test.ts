@@ -1,20 +1,31 @@
 import { expect, test } from 'vitest'
 
 import { columnNamesOf, valuedColumnsOf } from './color/setting'
+import { liftedPredicates } from './fieldPredicates'
 import {
   checkedStructureFilters,
-  drawnChains,
+  drawsChain,
   filterColumns,
   filterPairLines,
+  passesNoValueLines,
   filterProblems,
   liftChains,
   tablePredicates,
 } from './residueFilter'
 
+function problemsOf(
+  filter: unknown,
+  where = 'filter',
+  columns: readonly string[] = [],
+  valued: Readonly<Record<string, string>> = {},
+) {
+  return filterProblems(filter, where, columns, valued)
+}
+
 test('a filter that reads has no problems', () => {
-  expect(filterProblems(undefined)).toEqual([])
+  expect(problemsOf(undefined)).toEqual([])
   expect(
-    filterProblems([
+    problemsOf([
       { field: 'residue', lte: 184 },
       { field: 'chain', oneOf: ['B', 'C'] },
     ]),
@@ -31,7 +42,7 @@ test.each([
     { field: 'residue', lte: 4 },
   ],
 ])('%s', (problem, filter) => {
-  expect(filterProblems(filter)).toEqual([problem])
+  expect(problemsOf(filter)).toEqual([problem])
 })
 
 test.each([
@@ -40,23 +51,23 @@ test.each([
     ['residue <= 184'],
   ],
   [
-    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not undefined',
+    'filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not undefined',
     [{ lte: 184 }],
   ],
   [
-    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "residues"',
+    'filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "residues"',
     [{ field: 'residues', lte: 184 }],
   ],
   [
-    'filter[0] tests nothing: a predicate takes field and one of equal, lt, lte, gt, gte, range, oneOf, valid',
+    'filter[0] tests nothing: a predicate takes field and one of equal, lt, lte, gt, gte, oneOf, noneOf, valid',
     [{ field: 'residue' }],
   ],
   [
-    'filter[0].below is not an operator: a predicate takes field and one of equal, lt, lte, gt, gte, range, oneOf, valid',
+    'filter[0].below is not an operator: a predicate takes field and one of equal, lt, lte, gt, gte, oneOf, noneOf, valid',
     [{ field: 'residue', below: 184 }],
   ],
   [
-    'filter[0].lte is refused: chain is a string, so it takes equal or oneOf',
+    'filter[0].lte is refused: chain is a string, so it takes equal, oneOf or noneOf',
     [{ field: 'chain', lte: 4 }],
   ],
   ['filter[0].lte is a number, not "184"', [{ field: 'residue', lte: '184' }]],
@@ -64,12 +75,16 @@ test.each([
   ['filter[0].equal is a number, not "B"', [{ field: 'residue', equal: 'B' }]],
   ['filter[0].equal is a string, not 2', [{ field: 'chain', equal: 2 }]],
   [
-    'filter[0].range is two numbers, the low and high ends, not [4]',
+    'filter[0].range is two numbers [low, high], low first, which reads as gte low and lte high; not [4]',
     [{ field: 'residue', range: [4] }],
   ],
   [
-    'filter[0].range runs low to high; 9 is above 4',
+    'filter[0].range is two numbers [low, high], low first, which reads as gte low and lte high; not [9,4]',
     [{ field: 'residue', range: [9, 4] }],
+  ],
+  [
+    'filter[0].noneOf is a list of strings, not []',
+    [{ field: 'chain', noneOf: [] }],
   ],
   [
     'filter[0].oneOf is a list of numbers, not []',
@@ -85,7 +100,7 @@ test.each([
     [{ field: 'residue', gte: 200, lte: 100 }],
   ],
 ])('%s', (problem, filter) => {
-  expect(filterProblems(filter)).toEqual([problem])
+  expect(problemsOf(filter)).toEqual([problem])
 })
 
 test('every problem of every structure is named, under the structure it is on', () => {
@@ -95,7 +110,7 @@ test('every problem of every structure is named, under the structure it is on', 
       { filter: [{ field: 'chain', gt: 2 }, { field: 'residue' }] },
     ]),
   ).toThrow(
-    'structures[1].filter[0].gt is refused: chain is a string, so it takes equal or oneOf; structures[1].filter[1] tests nothing',
+    'structures[1].filter[0].gt is refused: chain is a string, so it takes equal, oneOf or noneOf; structures[1].filter[1] tests nothing',
   )
 })
 
@@ -118,24 +133,101 @@ test('chains lifts to exactly the chain predicate, in front of the filter', () =
   expect(liftChains(lifted)).toEqual(lifted)
 })
 
-test('the chains a filter draws are the ones every chain predicate passes', () => {
-  expect(drawnChains(undefined)).toBeUndefined()
-  expect(drawnChains([{ field: 'residue', lte: 4 }])).toBeUndefined()
+test('a structure draws the chains every chain predicate passes', () => {
+  const draws = (filter: Parameters<typeof drawsChain>[0]) =>
+    ['A', 'B', 'C'].filter(drawsChain(filter))
+  expect(draws(undefined)).toEqual(['A', 'B', 'C'])
+  expect(draws([{ field: 'residue', lte: 4 }])).toEqual(['A', 'B', 'C'])
   expect(
-    drawnChains([
+    draws([
       { field: 'chain', oneOf: ['A', 'B', 'C'] },
       { field: 'residue', lte: 4 },
       { field: 'chain', equal: 'B' },
     ]),
   ).toEqual(['B'])
   // one predicate ANDs its operators, as passesPredicate does
+  expect(draws([{ field: 'chain', equal: 'A', oneOf: ['A', 'B'] }])).toEqual([
+    'A',
+  ])
+  expect(draws([{ field: 'chain', equal: 'C', oneOf: ['A'] }])).toEqual([])
+  expect(draws([{ field: 'chain', noneOf: ['B'] }])).toEqual(['A', 'C'])
+})
+
+test('predicates on one field that together pass no value are a line of their own, though each alone passes some', () => {
+  const lines = (filter: unknown) => passesNoValueLines(filter, 'filter')
   expect(
-    drawnChains([{ field: 'chain', equal: 'A', oneOf: ['A', 'B', 'B'] }]),
-  ).toEqual(['A'])
-  expect(drawnChains([{ field: 'chain', equal: 'C', oneOf: ['A'] }])).toEqual(
-    [],
-  )
-  expect(drawnChains([{ field: 'chain', oneOf: ['A', 'A'] }])).toEqual(['A'])
+    lines([
+      { field: 'chain', oneOf: ['A'] },
+      { field: 'chain', oneOf: ['B'] },
+    ]),
+  ).toEqual(['filter selects nothing: no chain passes every predicate on it'])
+  expect(
+    lines([
+      { field: 'residue', lt: 10 },
+      { field: 'residue', gt: 20 },
+    ]),
+  ).toEqual([
+    'filter selects nothing: its predicates on residue pass from 20 to 10',
+  ])
+  expect(
+    lines([
+      { field: 'chain', oneOf: ['A', 'B'] },
+      { field: 'chain', noneOf: ['A', 'B'] },
+    ]),
+  ).toEqual(['filter selects nothing: no chain passes every predicate on it'])
+  expect(
+    lines([
+      { field: 'chain', oneOf: ['A', 'B'] },
+      { field: 'chain', noneOf: ['A'] },
+    ]),
+  ).toEqual([])
+  // the matcher compares a number and text apart, so the number 5 passes both
+  expect(
+    lines([
+      { field: 'af', oneOf: [5] },
+      { field: 'af', noneOf: ['5'] },
+    ]),
+  ).toEqual([])
+  // one predicate's own contradiction is equal beside oneOf's line, not this
+  expect(lines([{ field: 'chain', equal: 'C', oneOf: ['A'] }])).toEqual([])
+  expect(
+    problemsOf([
+      { field: 'chain', oneOf: ['A'] },
+      { field: 'chain', oneOf: ['B'] },
+    ]),
+  ).toEqual([])
+})
+
+test("a structure's chains against its own filter is a pair line, which a launch refuses and a saved session draws with a banner", () => {
+  const structures = [
+    { chains: ['A'], filter: [{ field: 'chain', oneOf: ['B'] }] },
+  ]
+  expect(filterPairLines(structures, 'structures')).toEqual([
+    'structures[0].filter selects nothing: no chain passes every predicate on it',
+  ])
+  expect(checkedStructureFilters(structures)).toEqual([
+    {
+      filter: [
+        { field: 'chain', oneOf: ['A'] },
+        { field: 'chain', oneOf: ['B'] },
+      ],
+    },
+  ])
+})
+
+test('a 3.x range lifts to gte and lte, the stricter of each beside a bound written with it', () => {
+  expect(liftedPredicates([{ field: 'residue', range: [10, 20] }])).toEqual([
+    { field: 'residue', gte: 10, lte: 20 },
+  ])
+  expect(
+    liftedPredicates([{ field: 'plddt', range: [0, 100], gte: 70 }]),
+  ).toEqual([{ field: 'plddt', gte: 70, lte: 100 }])
+  expect(
+    liftedPredicates([{ field: 'plddt', range: [0, 100], gt: 70, lte: 90 }]),
+  ).toEqual([{ field: 'plddt', gt: 70, lte: 90 }])
+  expect(
+    liftedPredicates([{ field: 'plddt', range: [50, 100], gt: 10 }]),
+  ).toEqual([{ field: 'plddt', gt: 10, gte: 50, lte: 100 }])
 })
 
 test('structures with no filter pass through', () => {
@@ -149,7 +241,7 @@ test('structures with no filter pass through', () => {
 
 test('a filter reads a lookup column of the color setting as it reads a field', () => {
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'af', gte: 0.01 },
         { field: 'class', oneOf: ['benign', 'likely benign'] },
@@ -160,12 +252,12 @@ test('a filter reads a lookup column of the color setting as it reads a field', 
     ),
   ).toEqual([])
   expect(
-    filterProblems([{ field: 'afs', gte: 0.01 }], 'filter', ['af', 'class']),
+    problemsOf([{ field: 'afs', gte: 0.01 }], 'filter', ['af', 'class']),
   ).toEqual([
-    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position or a lookup column (af, class), not "afs"',
+    'filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position or a lookup column (af, class), not "afs"',
   ])
-  expect(filterProblems([{ field: 'af', gte: 0.01 }])).toEqual([
-    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+  expect(problemsOf([{ field: 'af', gte: 0.01 }])).toEqual([
+    'filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
   ])
 })
 
@@ -173,7 +265,7 @@ test('every structure of a view is checked against the same columns', () => {
   const structures = [{ filter: [{ field: 'af', gte: 0.01 }] }]
   expect(checkedStructureFilters(structures, ['af'])).toEqual(structures)
   expect(() => checkedStructureFilters(structures)).toThrow(
-    'structures[0].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
   )
 })
 
@@ -196,10 +288,10 @@ test('the predicates read per residue are every one a MolScript test cannot hold
 
 test('a filter reads every field of the residue table, each with the tests its values take', () => {
   expect(
-    filterProblems([
+    problemsOf([
       { field: 'plddt', gte: 70 },
       { field: 'bFactor', lt: 80 },
-      { field: 'hydrophobicity', range: [-1, 1] },
+      { field: 'hydrophobicity', gte: -1, lte: 1 },
       { field: 'residueName', oneOf: ['LYS', 'ARG'] },
       { field: 'secondaryStructure', equal: 'alphaHelix' },
       { field: 'moleculeType', equal: 'protein' },
@@ -213,12 +305,12 @@ test('a filter reads every field of the residue table, each with the tests its v
     ]),
   ).toEqual([])
   expect(
-    filterProblems([
+    problemsOf([
       { field: 'residueName', gte: 2 },
       { field: 'exon', equal: '3' },
     ]),
   ).toEqual([
-    'filter[0].gte is refused: residueName is a string, so it takes equal or oneOf',
+    'filter[0].gte is refused: residueName is a string, so it takes equal, oneOf or noneOf',
     'filter[1].equal is a number, not "3"',
   ])
 })
@@ -236,14 +328,14 @@ test.each([
   ['mappedChain', 'mappedChain is never missing'],
   ['chain', 'chain is never missing'],
 ])('valid is refused on %s, which is never missing', (field, reason) => {
-  expect(filterProblems([{ field, valid: false }])).toEqual([
+  expect(problemsOf([{ field, valid: false }])).toEqual([
     `filter[0].valid is refused: ${reason}`,
   ])
 })
 
 test('a field of names refuses a name its reader never gives', () => {
   expect(
-    filterProblems([
+    problemsOf([
       { field: 'moleculeType', equal: 'ligand' },
       { field: 'mappedChain', oneOf: ['mapped', 'partner'] },
       { field: 'secondaryStructure', equal: 'helix' },
@@ -259,7 +351,7 @@ test('a field of names refuses a name its reader never gives', () => {
 
 test('valid is refused on a field every residue has, and beside another test', () => {
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'residue', valid: false },
         { field: 'af', valid: 'no' },
@@ -287,7 +379,7 @@ test('valid is refused on a column a default fills', () => {
   ]
   expect(Object.keys(valuedColumnsOf(transform))).toEqual(['site'])
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'site', valid: false },
         { field: 'dms', valid: false },
@@ -302,10 +394,8 @@ test('valid is refused on a column a default fills', () => {
 })
 
 test('a field only the color reads is refused with the reason', () => {
-  expect(
-    filterProblems([{ field: 'structure', equal: 'structure-1' }]),
-  ).toEqual([
-    'filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
+  expect(problemsOf([{ field: 'structure', equal: 'structure-1' }])).toEqual([
+    'filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
   ])
 })
 
@@ -321,7 +411,7 @@ test('valid is refused on a count column, which reads 0 where no feature falls',
     },
   ]
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'variants', valid: false },
         { field: 'af', valid: false },
@@ -337,7 +427,7 @@ test('valid is refused on a count column, which reads 0 where no feature falls',
 
 test('valid: false on a column another predicate tests a value of is refused', () => {
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'af', valid: false },
         { field: 'af', gte: 0.1 },
@@ -353,7 +443,7 @@ test('valid: false on a column another predicate tests a value of is refused', (
 
 test('valid: false beside valid: true on one field is refused', () => {
   expect(
-    filterProblems(
+    problemsOf(
       [
         { field: 'af', valid: false },
         { field: 'af', valid: true },
@@ -375,7 +465,7 @@ test('valid is refused on a distinct column, which reads 0 where no feature fall
     },
   ]
   expect(
-    filterProblems(
+    problemsOf(
       [{ field: 'alleles', valid: true }],
       'filter',
       columnNamesOf(transform),
@@ -392,7 +482,8 @@ test('equal beside oneOf is a line of its own, not a filter problem, and a numbe
     { field: 'chain', equal: 'C', oneOf: ['A'] },
     { field: 'af', equal: 5, oneOf: ['5'] },
   ]
-  expect(filterProblems(filter.slice(0, 2))).toEqual([])
+  expect(problemsOf(filter.slice(0, 1))).toEqual([])
+  expect(problemsOf(filter.slice(1, 2))).toEqual([])
   expect(filterPairLines([{ filter }], 'structures', 2)).toEqual([
     'structures[2].filter[0] writes equal "A" beside a oneOf listing it: both must pass, so the oneOf adds nothing; write equal alone',
     'structures[2].filter[1] writes equal "C" beside a oneOf not listing it: both must pass, so no value does; write one of them',

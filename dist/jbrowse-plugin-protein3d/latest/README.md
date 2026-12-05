@@ -30,22 +30,19 @@ hour ([scripts/readme-figure.mjs](scripts/readme-figure.mjs)).
 
 ## Documentation
 
-Using it:
-
 - [TP53 tutorial][tp53]: AlphaFold model to crystal structure
 - [Genomes tutorial][genomes]: proteins on genomes.jbrowse.org
 - [Demos](docs/demos.md): live links, including tricky mappings
-- [Your own structures](docs/your-own-structures.md): ColabFold, AF3, Boltz
-- [Launching](docs/launching.md): open a view from a URL or code
+- [Launching](docs/launching.md): open a view from a URL or code, structures of
+  your own included
 - [Sessions](docs/sessions.md): saved views and reproducible figures
 - [Per-residue values](docs/per-residue-values.md): color by a track or data
-
-How it works:
-
-- [Alignment](docs/genome-to-structure-alignment.md): codon to residue mapping
-- [UniProt feature tracks](docs/uniprot-feature-tracks.md): features as tracks
-- [Secret sauce](docs/secret-sauce.md): how the views stay linked
-- [Residue numbering](docs/residue-numbering.md): why a residue has four numbers
+- [How it works](docs/how-it-works.md): the codon to residue alignment, the four
+  numbers a residue has, UniProt features as tracks, and one color scale in
+  every view
+- [schema/](schema/) and [docs/models/](docs/models/): every snapshot member,
+  launch argument and model member, generated from the source
+- [DEVELOPING.md](DEVELOPING.md): building, testing and releasing
 
 [tp53]: https://jbrowse.org/jb2/docs/tutorials/tp53_structures/
 [genomes]: https://jbrowse.org/jb2/docs/tutorials/genomes_proteins/

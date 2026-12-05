@@ -81,7 +81,7 @@ describe('trackColorSetting', () => {
     })
   })
 
-  it('- leaves the view’s other lookups and replaces the one the color read', () => {
+  it('- keeps a session’s values, drops the lookups nothing else reads, and keeps one a filter or mark reads', () => {
     const dms = {
       type: 'lookup',
       from: { values: { 248: -2.1 } },
@@ -100,6 +100,20 @@ describe('trackColorSetting', () => {
       trackColorSetting(setting, {
         trackId: 'phyloP',
         stat: 'max',
+      }).transform,
+    ).toEqual([
+      dms,
+      {
+        type: 'lookup',
+        from: { trackId: 'phyloP' },
+        ops: [{ op: 'max', field: 'score', as: 'max_score' }],
+      },
+    ])
+    expect(
+      trackColorSetting(setting, {
+        trackId: 'phyloP',
+        stat: 'max',
+        read: ['af'],
       }).transform,
     ).toEqual([
       dms,
@@ -127,7 +141,7 @@ describe('trackColorSetting', () => {
     ).toHaveLength(1)
   })
 
-  it('- replaces only the column the color read from a step that gives several', () => {
+  it('- replaces only the column the color read from a step that gives several, where another is read', () => {
     const setting = checkedColorSetting({
       encoding: { color: { field: 'af' } },
       transform: [
@@ -142,7 +156,11 @@ describe('trackColorSetting', () => {
       ],
     })
     expect(
-      trackColorSetting(setting, { trackId: 'cv', stat: 'min' }).transform,
+      trackColorSetting(setting, {
+        trackId: 'cv',
+        stat: 'min',
+        read: ['variants'],
+      }).transform,
     ).toEqual([
       {
         type: 'lookup',
@@ -169,7 +187,7 @@ describe('trackColorSetting', () => {
         ops: [{ op: 'mean', field: 'score', as: 'mean_score' }],
       },
     ])
-    const read = trackColorSetting(sge, { ...chosen, filtered: ['mean_score'] })
+    const read = trackColorSetting(sge, { ...chosen, read: ['mean_score'] })
     expect(read.encoding.color?.field).toBe('mean_score_2')
     expect(read.transform).toEqual([
       sge.transform[0],
@@ -204,7 +222,7 @@ describe('trackColorSetting', () => {
     expect(
       trackColorSetting(counted, {
         ...chosen,
-        filtered: ['count', 'count_2'],
+        read: ['count', 'count_2'],
       }),
     ).toEqual({
       encoding: { color: { field: 'count_3' } },
@@ -218,7 +236,6 @@ describe('trackColorSetting', () => {
       ],
     })
     expect(trackColorSetting(counted, chosen).transform).toEqual([
-      counted.transform[1],
       {
         type: 'lookup',
         from: { trackId: 'sge' },
@@ -241,7 +258,7 @@ describe('trackColorSetting', () => {
       },
     ])
     expect(
-      trackColorSetting(lifted, { ...chosen, filtered: ['alphaMissense'] })
+      trackColorSetting(lifted, { ...chosen, read: ['alphaMissense'] })
         .transform[0],
     ).toEqual(SOURCE_COLORS.alphaMissense.step)
   })

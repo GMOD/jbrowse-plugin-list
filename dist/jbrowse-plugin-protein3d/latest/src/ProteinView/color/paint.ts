@@ -34,11 +34,11 @@ export interface Ramp {
   reverse?: boolean
 }
 
-export type RampScale = 'log' | 'symlog'
+export type RampScale = 'linear' | 'log' | 'symlog'
 
 export interface RampPaint extends Ramp {
-  type: 'linear'
-  scale?: RampScale
+  type: 'ramp'
+  scale: RampScale
   domainMin: number
   domainMax: number
   domainMid?: number
@@ -143,11 +143,7 @@ function symlogFraction(min: number, max: number) {
     : (value: number) => (symlog(value) > low ? 1 : 0)
 }
 
-function clampedFraction(
-  scale: RampScale | undefined,
-  min: number,
-  max: number,
-) {
+function clampedFraction(scale: RampScale, min: number, max: number) {
   const fraction =
     scale === 'symlog'
       ? symlogFraction(min, max)

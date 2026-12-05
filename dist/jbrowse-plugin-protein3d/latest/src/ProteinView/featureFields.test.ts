@@ -66,7 +66,7 @@ test("bounds test a field's number as scoreField reads it, a list's highest", ()
     false,
   )
   expect(
-    passesFeatureFilter(site, [{ field: 'INFO.DP', range: [20, 30] }]),
+    passesFeatureFilter(site, [{ field: 'INFO.DP', gte: 20, lte: 30 }]),
   ).toBe(true)
   expect(passesFeatureFilter(site, [{ field: 'QUAL', equal: 40 }])).toBe(true)
   expect(passesFeatureFilter(site, [{ field: 'INFO.DP', equal: 25 }])).toBe(
@@ -106,8 +106,10 @@ test('a filter reads as a legend phrase', () => {
   expect(
     featureFilterLabel([
       { field: 'FILTER', oneOf: ['PASS', 'LowQual'] },
-      { field: 'INFO.AF', range: [0.01, 0.5] },
+      { field: 'INFO.AF', noneOf: [0.01, 0.5] },
       { field: 'QUAL', gt: 30, lte: 100 },
     ]),
-  ).toBe('FILTER = PASS or LowQual, INFO.AF 0.01–0.5, QUAL > 30, QUAL ≤ 100')
+  ).toBe(
+    'FILTER = PASS or LowQual, INFO.AF not 0.01 or 0.5, QUAL > 30, QUAL ≤ 100',
+  )
 })

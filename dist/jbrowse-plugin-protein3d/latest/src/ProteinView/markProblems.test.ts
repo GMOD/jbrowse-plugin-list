@@ -405,11 +405,11 @@ test('a saved session’s plural mark types, 2.x and 1.24, lift to the singular,
     },
     [{}],
   )
+  // a cartoon at a residue is dropped, drawing over the structure's own
   expect(lifted).toEqual({
     marks: [
       { site: 'A:1', mark: 'sphere' },
       { site: 'A:2', mark: 'stick' },
-      { site: 'A:3', mark: 'cartoon' },
       { site: 'A:2', mark: 'text', encoding: { text: { value: 'x' } } },
     ],
   })
@@ -521,7 +521,7 @@ test("a sphere or stick mark draws each residue's atoms or its side chain, by it
   expect(
     markProblems(
       [
-        { site: 'A:1', mark: { type: 'cartoon', atoms: 'sidechain' } },
+        { site: 'G:*', mark: { type: 'cartoon', atoms: 'sidechain' } },
         { site: 'A:2', mark: { type: 'stick', atoms: 'backbone' } },
         {
           site: 'A:3',
@@ -529,7 +529,7 @@ test("a sphere or stick mark draws each residue's atoms or its side chain, by it
           encoding: { text: { value: 'x' } },
         },
       ],
-      [{}],
+      [{ filter: [{ field: 'chain', equal: 'A' }] }],
     ),
   ).toEqual([
     'marks[0].mark.atoms is refused on a cartoon mark: atoms picks what a sphere or stick mark draws of each residue',
@@ -542,15 +542,15 @@ test('a cartoon or text mark refuses atoms whatever its value, all included', ()
   expect(
     markProblems(
       [
-        { site: 'A:1', mark: { type: 'cartoon', atoms: 'all' } },
-        { site: 'A:2', mark: { type: 'cartoon', atoms: 'backbone' } },
+        { site: 'G:*', mark: { type: 'cartoon', atoms: 'all' } },
+        { site: 'H:*', mark: { type: 'cartoon', atoms: 'backbone' } },
         {
           site: 'A:3',
           mark: { type: 'text', atoms: 'all' },
           encoding: { text: { value: 'x' } },
         },
       ],
-      [{}],
+      [{ filter: [{ field: 'chain', equal: 'A' }] }],
     ),
   ).toEqual([
     'marks[0].mark.atoms is refused on a cartoon mark: atoms picks what a sphere or stick mark draws of each residue',
@@ -1016,10 +1016,10 @@ test('a mark’s filter reads the residue table a structure’s filter reads, co
     { mark: 'stick', filter: [{ field: 'structure', equal: 'x' }] },
   ]
   expect(markProblems(marks, [{}], { columns: ['af'] })).toEqual([
-    'marks[2].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position or a lookup column (af), not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
+    'marks[2].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position or a lookup column (af), not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
   ])
   expect(markProblems(marks.slice(0, 2), [{}], { columns: [] })).toEqual([
-    'marks[1].filter[0].field is one of residue, chain, plddt, bFactor, hydrophobicity, residueName, secondaryStructure, moleculeType, mappedChain, exon, position, not "af"',
+    'marks[1].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
   ])
   // before the view lifts its color, a launch's columns are not known yet
   expect(markProblems(marks.slice(0, 2), [{}])).toEqual([])
@@ -1084,13 +1084,21 @@ test('a filter mark colors by a field through the view color’s channel, and a 
   ])
 })
 
-test('a cartoon on the residues a filter passes is no chain the structure covers', () => {
+test('a cartoon at a residue or on the residues a filter passes is refused, doubling the structure’s own', () => {
   expect(
     markProblems(
-      [{ mark: 'cartoon', filter: [{ field: 'chain', equal: 'G' }] }],
-      [{}],
+      [
+        { mark: 'cartoon', filter: [{ field: 'chain', equal: 'G' }] },
+        { mark: 'cartoon', site: 'A:248' },
+      ],
+      [{ filter: [{ field: 'chain', equal: 'A' }] }],
     ),
-  ).toEqual([])
+  ).toEqual(
+    [0, 1].map(
+      i =>
+        `marks[${i}] is refused: a cartoon mark draws a whole chain, a site such as G:*, beside the structure's own cartoon, and over the residues the structure draws it doubles that cartoon; mark residues with a sphere or stick mark`,
+    ),
+  )
 })
 
 test('a saved filter mark keeps its field color, and a round trip is stable', () => {

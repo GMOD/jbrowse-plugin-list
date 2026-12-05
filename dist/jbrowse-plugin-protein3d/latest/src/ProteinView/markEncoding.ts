@@ -53,26 +53,6 @@ export interface LineEncodingInput extends Omit<LineEncoding, 'strokeWidth'> {
   strokeWidth?: ThicknessInput
 }
 
-export function thicknessChannel(thickness: ThicknessInput) {
-  return typeof thickness === 'number' ? { value: thickness } : thickness
-}
-
-export function storedMarkEncoding<E extends { size?: ThicknessInput }>({
-  size,
-  ...rest
-}: E) {
-  return size === undefined ? rest : { ...rest, size: thicknessChannel(size) }
-}
-
-export function storedLineEncoding({
-  strokeWidth,
-  ...rest
-}: LineEncodingInput): LineEncoding {
-  return strokeWidth === undefined
-    ? rest
-    : { ...rest, strokeWidth: thicknessChannel(strokeWidth) }
-}
-
 export function isMarkColor(value: unknown): value is string {
   return typeof value === 'string' && isCssColor(value)
 }

@@ -40,24 +40,12 @@ export declare function syncGenomeHoverToMsaColumn(self: JBrowsePluginMsaViewMod
  * - `hoverGenomeHighlights` — the residue under the pointer, transient.
  * - `clickGenomeHighlights` — the domain the user clicked, persistent. Also
  *   what protein3d's declarative `initialSelection` lights on load, so a session
- *   spec that pre-selects a domain in the structure now lands in the alignment
- *   too, instead of the caller having to author the same range a second time as
- *   the MSA's own `highlightColumns`.
+ *   spec that pre-selects a domain in the structure lands in the alignment too.
  *
  * Highest-priority non-empty source wins: a hover reads as a transient probe on
  * top of the standing selection, and letting it win means moving the pointer
  * over the structure previews a residue without destroying what was selected.
- * Releasing the hover falls back to the click selection, then to the declarative
- * `highlightColumns` seed.
- *
- * Resolving the seed as the last rung of that stack is what replaced a
- * `proteinDriven` flag this function used to carry. The flag existed because the
- * body could not otherwise tell "no protein highlight, leave the seed alone"
- * from "the protein highlight ended, restore the seed", and getting that wrong
- * wiped the seed on the very first run — the bug that made the BRAF/TP53
- * genome-browser links open with no V600/R248 column lit. Now every source is in
- * one expression, so the result depends only on what the sources currently say
- * and there is no ordering to get wrong.
+ * Releasing the hover falls back to the click selection.
  *
  * A closure remains, but it decides nothing: `written` only suppresses a
  * redundant redraw. Delete it and the highlight is identical, just recomputed

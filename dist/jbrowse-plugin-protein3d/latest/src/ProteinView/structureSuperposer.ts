@@ -1,7 +1,7 @@
 import { isAlive } from '@jbrowse/mobx-state-tree'
 
 import { reportPluginFailure } from './reportPluginFailure'
-import { drawnChains } from './residueFilter'
+import { drawsChain } from './residueFilter'
 import { superposeStructures } from './superposeStructures'
 
 import type { StructureFilter } from './residueFilter'
@@ -86,7 +86,7 @@ function superposedLoad(s: SuperposedStructure): SuperposedLoad {
                   : [[seqId, { transcript, code }] as const]
               }),
             ),
-            drawnChains: drawnChains(s.filter),
+            drawsChain: drawsChain(s.filter),
           }
         : undefined,
   }

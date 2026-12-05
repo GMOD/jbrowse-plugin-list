@@ -17,7 +17,7 @@ vi.mock('@jbrowse/core/util', async importActual => {
 const Session = types.model({ view: stateModelFactory() })
 
 // a structure left unloaded, by a reload that failed or an assembly change,
-// kept "mark A:999 is not in the structure" up beside it
+// kept "marks[0] at A:999 is not in the structure" up beside it
 test("an unloaded structure's mark notices clear", async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { view } = Session.create({
@@ -39,7 +39,7 @@ test("an unloaded structure's mark notices clear", async () => {
     })
     await vi.waitFor(() => {
       expect(view.figureNotices.marks).toEqual([
-        'mark A:999 is not in the structure',
+        'marks[0] at A:999 is not in the structure',
       ])
     })
     structure!.clearMolstarStructures()

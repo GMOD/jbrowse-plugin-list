@@ -1,8 +1,8 @@
 /**
  * The connected alignment's features on a structure. jbrowse-plugin-msaview's
  * `connectedDomains` is the data, one feature per accession with its genome
- * regions, its `kind` and the fields the alignment's marks read, and its
- * `connectedMarks` the color objects those marks paint through. A lookup of
+ * regions, its `kind` and the fields the alignment's marks read, and by field
+ * the colors the alignment deals them. A lookup of
  * the `msa` source places a field of the smallest feature over each residue
  * through the genome (region → transcript residue → structure residue), live
  * as the alignment changes; the overview's rows read the features as they
@@ -45,26 +45,27 @@ export interface ConnectedDomain {
 }
 
 /**
- * msaview's ordinal color over `accession` as the view's alignmentDomain
- * preset reads it: each accession, its color and its name
+ * An ordinal scale the alignment deals a field of its features, pinned to the
+ * colors it drew, with its key's title
  */
 export interface DomainColor {
-  domain: readonly string[]
-  range: readonly string[]
-  names: readonly string[]
-}
-
-/** A field an alignment mark colors by, in the colors it dealt */
-export interface MarkScale extends AlignmentScale {
   field: string
+  scale: {
+    domain: readonly string[]
+    range: readonly string[]
+    names: readonly string[]
+  }
+  title?: string
 }
 
+/**
+ * msaview's `connectedDomains`: its features, and by field the colors the
+ * alignment deals them, `accession` always among them and each other a
+ * field one of its marks colors by.
+ */
 export interface ConnectedDomains {
   features: readonly ConnectedDomain[]
-  color: DomainColor
-  /** msaview 5.23.0's marks' field colors, in drawing order; undefined from
-   * an msaview that sends none */
-  markScales?: readonly MarkScale[]
+  colors: Readonly<Record<string, DomainColor>>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -78,125 +79,72 @@ function strings(value: unknown) {
     : undefined
 }
 
-function featureOf(value: unknown): ConnectedDomain | undefined {
-  if (
-    !isRecord(value) ||
-    typeof value.name !== 'string' ||
-    typeof value.accession !== 'string' ||
-    !Array.isArray(value.regions)
-  ) {
-    return undefined
-  }
-  return {
-    name: value.name,
-    accession: value.accession,
-    kind: value.kind === 'site' ? 'site' : 'domain',
-    fields: Object.fromEntries(
-      Object.entries(isRecord(value.fields) ? value.fields : {}).filter(
-        (entry): entry is [string, string] => typeof entry[1] === 'string',
-      ),
-    ),
-    regions: value.regions.filter(
-      (r): r is GenomeRegion =>
-        isRecord(r) &&
-        typeof r.refName === 'string' &&
-        typeof r.start === 'number' &&
-        typeof r.end === 'number',
-    ),
-  }
+function featureOf(value: unknown): ConnectedDomain[] {
+  return isRecord(value) &&
+    typeof value.name === 'string' &&
+    typeof value.accession === 'string' &&
+    Array.isArray(value.regions)
+    ? [
+        {
+          name: value.name,
+          accession: value.accession,
+          kind: value.kind === 'site' ? 'site' : 'domain',
+          fields: Object.fromEntries(
+            Object.entries(isRecord(value.fields) ? value.fields : {}).filter(
+              (entry): entry is [string, string] =>
+                typeof entry[1] === 'string',
+            ),
+          ),
+          regions: value.regions.filter(
+            (r): r is GenomeRegion =>
+              isRecord(r) &&
+              typeof r.refName === 'string' &&
+              typeof r.start === 'number' &&
+              typeof r.end === 'number',
+          ),
+        },
+      ]
+    : []
 }
 
-function markScaleOf(mark: unknown): MarkScale | undefined {
-  const color =
-    isRecord(mark) && isRecord(mark.encoding) && isRecord(mark.encoding.color)
-      ? mark.encoding.color
-      : {}
-  const scale = isRecord(color.scale) ? color.scale : {}
-  const domain = strings(scale.domain)
-  const range = strings(scale.range)
-  const title = isRecord(color.legend) ? color.legend.title : undefined
-  return typeof color.field === 'string' && domain && range
-    ? {
-        field: color.field,
-        scale: { domain, range, names: strings(scale.names) ?? domain },
-        ...(typeof title === 'string' ? { title } : {}),
-      }
-    : undefined
-}
-
-/**
- * The field colors of msaview's `connectedMarks`, each a categorical scale
- * pinned to what the alignment dealt; a ramp or a constant gives none.
- * Undefined from an msaview that sends no `connectedMarks`.
- */
-export function readMarkScales(value: unknown) {
-  return Array.isArray(value)
-    ? value.flatMap(mark => markScaleOf(mark) ?? [])
-    : undefined
+function colorOf(field: string, color: unknown): DomainColor[] {
+  const { scale, legend } = isRecord(color) ? color : {}
+  const { domain, range, names } = isRecord(scale) ? scale : {}
+  const title = isRecord(legend) ? legend.title : undefined
+  const [d, r, n] = [strings(domain), strings(range), strings(names)]
+  const drawn = d && r ? d.slice(0, r.length) : undefined
+  return drawn && r
+    ? [
+        {
+          field,
+          scale: { domain: drawn, range: r, names: n ?? drawn },
+          ...(typeof title === 'string' ? { title } : {}),
+        },
+      ]
+    : []
 }
 
 /**
- * The one reader of msaview's `connectedDomains`, duck-typed because a store
- * install can pair any two versions. Takes three shapes:
- *
- * - features plus a color channel, `{ field, scale: { domain, range, names } }`
- * - msaview 5.6.0 to 5.13.0's features plus a flat color object, `{ field,
- *   domain, range, labels }`
- * - msaview 5.5.0's array of features, each carrying its own `color` and no
- *   `kind`, read as domains
- *
- * Undefined for anything else and for no features. An accession past the end
- * of `range` has no color, so the reader drops it from `domain`.
+ * The one reader of msaview's `connectedDomains`, duck-typed because the
+ * store can pair any two versions: `{ features, colors }`, each color an
+ * ordinal channel `{ field, scale: { domain, range, names }, legend }` under
+ * the field it colors. Undefined for anything else, for no features and for
+ * no `accession` color. A value past the end of `range` has no color, so the
+ * reader drops it from `domain`.
  */
 export function readConnectedDomains(
   value: unknown,
 ): ConnectedDomains | undefined {
-  if (Array.isArray(value)) {
-    const features: ConnectedDomain[] = []
-    const fills = new Map<string, { fill: string; label: string }>()
-    for (const record of value) {
-      const feature = featureOf(record)
-      if (feature && isRecord(record) && typeof record.color === 'string') {
-        features.push(feature)
-        if (!fills.has(feature.accession)) {
-          fills.set(feature.accession, {
-            fill: record.color,
-            label: feature.name,
-          })
-        }
-      }
-    }
-    return features.length > 0
-      ? {
-          features,
-          color: {
-            domain: [...fills.keys()],
-            range: [...fills.values()].map(f => f.fill),
-            names: [...fills.values()].map(f => f.label),
-          },
-        }
-      : undefined
-  }
-  if (!isRecord(value) || !Array.isArray(value.features)) {
-    return undefined
-  }
-  const features = value.features.flatMap(f => featureOf(f) ?? [])
-  const color = isRecord(value.color) ? value.color : {}
-  const scale = isRecord(color.scale) ? color.scale : color
-  const domain = strings(scale.domain)
-  const range = strings(scale.range)
-  if (features.length === 0 || !domain || !range) {
-    return undefined
-  }
-  const drawn = domain.slice(0, range.length)
-  return {
-    features,
-    color: {
-      domain: drawn,
-      range,
-      names: strings(scale.names) ?? strings(scale.labels) ?? drawn,
-    },
-  }
+  const { features, colors } = isRecord(value) ? value : {}
+  const read = Array.isArray(features) ? features.flatMap(featureOf) : []
+  const dealt = Object.fromEntries(
+    Object.entries(isRecord(colors) ? colors : {}).flatMap(([field, color]) =>
+      colorOf(field, color).map(c => [field, c]),
+    ),
+  )
+  return read.length > 0 && Object.hasOwn(dealt, 'accession')
+    ? { features: read, colors: dealt }
+    : undefined
 }
 
 /** The part of msaview's MsaView model read here */
@@ -204,13 +152,6 @@ interface MsaViewLike {
   type: string
   connectedViewId?: string
   connectedDomains?: unknown
-  connectedMarks?: unknown
-}
-
-function withMarkScales(view: MsaViewLike): ConnectedDomains | undefined {
-  const read = readConnectedDomains(view.connectedDomains)
-  const markScales = read ? readMarkScales(view.connectedMarks) : undefined
-  return read && markScales ? { ...read, markScales } : read
 }
 
 /**
@@ -228,27 +169,32 @@ export function connectedAlignmentDomains(
     : []
   let domains: ConnectedDomains | undefined
   for (const view of alignments) {
-    domains ??= withMarkScales(view)
+    domains ??= readConnectedDomains(view.connectedDomains)
   }
   return { alignments: alignments.length, domains }
 }
 
 /**
- * The scale the alignment deals a field of its features: the accession's
- * one color object, else the first mark coloring by a field of `fields`. A
- * mark coloring by a `kind` or `name` of its own colors values the
- * contract's members do not hold, so those two have none.
+ * The scale the alignment deals a field of its features, if it colors by it.
+ * `name` and `kind` have none: the view reads them from the contract's own
+ * members, and a mark coloring by its own `name` or `kind` colors the
+ * annotation's raw values.
  */
 export function alignmentScaleOf(domains: ConnectedDomains | undefined) {
   return (field: string): AlignmentScale | undefined => {
-    const { domain, range, names } = domains?.color ?? {}
-    return field === 'accession'
-      ? domain && range && names
-        ? { scale: { domain, range, names } }
+    const color =
+      domains &&
+      field !== 'name' &&
+      field !== 'kind' &&
+      Object.hasOwn(domains.colors, field)
+        ? domains.colors[field]
         : undefined
-      : field === 'name' || field === 'kind'
-        ? undefined
-        : domains?.markScales?.find(m => m.field === field)
+    return color
+      ? {
+          scale: color.scale,
+          ...(color.title === undefined ? {} : { title: color.title }),
+        }
+      : undefined
   }
 }
 
@@ -494,10 +440,14 @@ export function domainRows({
   transcriptToStructure: CoordinateMapper['transcriptToStructure']
   structureToAlignment: CoordinateMapper['structureToAlignment']
 }): DomainRow[] {
-  const { color } = domains
+  const scale: DomainColor['scale'] = domains.colors.accession?.scale ?? {
+    domain: [],
+    range: [],
+    names: [],
+  }
   return placeOnTranscript(domains.features, mapping, naming)
     .flatMap(placed => {
-      const index = color.domain.indexOf(placed.feature.accession)
+      const index = scale.domain.indexOf(placed.feature.accession)
       return index === -1 ? [] : [{ ...placed, index }]
     })
     .toSorted((a, b) => a.index - b.index)
@@ -536,8 +486,8 @@ export function domainRows({
         ? [
             {
               accession: feature.accession,
-              label: color.names[index] ?? feature.name,
-              color: color.range[index]!,
+              label: scale.names[index] ?? feature.name,
+              color: scale.range[index]!,
               kind: feature.kind,
               bars,
             },

@@ -273,7 +273,8 @@ test.each([
   ['lte', { lte: 3 }, [1, 2, 3]],
   ['gt', { gt: 10 }, [11, 12]],
   ['gte', { gte: 10 }, [10, 11, 12]],
-  ['range', { range: [4, 6] }, [4, 5, 6]],
+  ['gte and lte', { gte: 4, lte: 6 }, [4, 5, 6]],
+  ['noneOf', { noneOf: [2, 9] }, [1, 3, 4, 5, 6, 7, 8, 10, 11, 12]],
   ['oneOf', { oneOf: [2, 9] }, [2, 9]],
 ] satisfies [string, Omit<FilterPredicate, 'field'>, number[]][])(
   'a filter on residue %s draws the residues it names',

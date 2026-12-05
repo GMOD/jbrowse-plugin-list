@@ -1,4 +1,5 @@
 import { isRecord } from '../../LaunchProteinView/utils/isRecord'
+import { liftedPredicates } from '../fieldPredicates'
 import { numberOf } from './paint'
 import {
   DEFAULT_COLOR_SETTING,
@@ -7,11 +8,12 @@ import {
   checkedColorSetting,
   columnNamesOf,
   settingRefusals,
+  valuedColumnsOf,
 } from './setting'
 import { MSA_SOURCE, SOURCE_COLORS, isSourceColor } from './sources'
 
 import type { FilterMark } from '../residueMarks'
-import type { LookupAggregate } from './setting'
+import type { ColorSetting, LookupAggregate } from './setting'
 
 /**
  * The alignment's sites as 3.0's `alignmentDomain` drew them over the
@@ -135,7 +137,10 @@ function settingsOf(input: unknown): {
   const { color, colorScheme, encoding, transform } = settings
   return encoding !== undefined || transform !== undefined
     ? { encoding, transform }
-    : isRecord(color) && (color.value !== undefined || isRecord(color.scale))
+    : isRecord(color) &&
+        (color.value !== undefined ||
+          isRecord(color.scale) ||
+          isRecord(color.legend))
       ? { encoding: { color }, transform: [] }
       : color !== undefined
         ? liftFlat(color)
@@ -244,6 +249,30 @@ function withLiftedLegend(settings: {
     : settings
 }
 
+function withLiftedFilter(step: unknown) {
+  const filter =
+    isRecord(step) && isRecord(step.from) ? step.from.filter : undefined
+  const lifted = liftedPredicates(filter)
+  return isRecord(step) && isRecord(step.from) && lifted !== filter
+    ? { ...step, from: { ...step.from, filter: lifted } }
+    : step
+}
+
+/** Each lookup step's 3.x `range` predicates as `gte` and `lte`. */
+function withLiftedFilters(settings: {
+  encoding?: unknown
+  transform?: unknown
+}) {
+  const { transform } = settings
+  const lifted = Array.isArray(transform)
+    ? transform.map(withLiftedFilter)
+    : undefined
+  return Array.isArray(transform) &&
+    lifted?.some((step, i) => step !== transform[i])
+    ? { ...settings, transform: lifted }
+    : settings
+}
+
 /** The columns of the steps the lift did not write, those of no `msa` source */
 export function writtenColumns(transform: unknown) {
   return columnNamesOf(
@@ -289,7 +318,7 @@ function alignmentSiteMarks({
  * caller to add.
  */
 export function liftColor(input: unknown, read: readonly unknown[] = []) {
-  const settings = withLiftedLegend(settingsOf(input))
+  const settings = withLiftedFilters(withLiftedLegend(settingsOf(input)))
   const marks = alignmentSiteMarks(settings)
   return {
     ...withSourceSteps(settings, [...read, ...fieldsRead({ marks })]),
@@ -331,18 +360,56 @@ export function withLiftedMarks<T>(
 }
 
 /**
- * None where refused, so a session saved with an unpaintable color opens. Its
- * lookup steps stay when they read on their own, since a structure's filter
- * may test their columns.
+ * The color setting a saved session opens with, lifted once: none where
+ * refused, so a session saved with an unpaintable color opens. Its lookup
+ * steps stay when they read on their own, since a structure's filter may
+ * test their columns. `marks` are what the color drew beside it in an older
+ * spelling, kept whether or not the color is, for the caller to add, `dropped` the banner's line for
+ * what was left out, and `written` the columns the session wrote, which its
+ * filters and marks are read against so that a dropped lookup leaves them
+ * drawing nothing rather than refusing the session.
  */
+interface StoredColorSetting extends ColorSetting {
+  marks?: readonly FilterMark[]
+  written: {
+    columns: readonly string[]
+    valued: Readonly<Record<string, string>>
+  }
+  dropped: readonly string[]
+}
+
 export function storedColorSetting(
   snapshot: unknown,
   read: readonly unknown[] = [],
-) {
+): StoredColorSetting {
   const lifted = liftColor(snapshot, read)
-  return settingRefusals(lifted).length === 0
-    ? checkedColorSetting(lifted)
+  const refusals = settingRefusals(lifted)
+  const written = {
+    columns: columnNamesOf(lifted.transform),
+    valued: valuedColumnsOf(lifted.transform),
+  }
+  return refusals.length === 0
+    ? {
+        ...checkedColorSetting(lifted),
+        ...(lifted.marks ? { marks: lifted.marks } : {}),
+        written,
+        dropped: [],
+      }
     : settingRefusals({ transform: lifted.transform }).length === 0
-      ? checkedColorSetting({ transform: lifted.transform })
-      : DEFAULT_COLOR_SETTING
+      ? {
+          ...checkedColorSetting({ transform: lifted.transform }),
+          ...(lifted.marks ? { marks: lifted.marks } : {}),
+          written,
+          dropped: [
+            `encoding.color was dropped on load: ${refusals.join('; ')}`,
+          ],
+        }
+      : {
+          ...DEFAULT_COLOR_SETTING,
+          ...(lifted.marks ? { marks: lifted.marks } : {}),
+          written,
+          dropped: [
+            `encoding.color and transform were dropped on load: ${refusals.join('; ')}`,
+          ],
+        }
 }

@@ -82,11 +82,12 @@ function isMissing(value: unknown) {
 /**
  * Whether a field's value passes one predicate. A list, such as the failed
  * filters a VCF record's FILTER names, passes `equal` and `oneOf` when any
- * entry does; the bounds test the value as `scoreField` reads it, a list's
- * highest. A value that is not there passes no test but `valid: false`.
+ * entry does, and fails `noneOf` when any entry is listed; the bounds test
+ * the value as `scoreField` reads it, a list's highest. A value that is not
+ * there passes no test but `valid: false` and `noneOf`.
  */
 export function passesPredicate(value: unknown, predicate: FieldPredicate) {
-  const { equal, lt, lte, gt, gte, range, oneOf, valid } = predicate
+  const { equal, lt, lte, gt, gte, oneOf, noneOf, valid } = predicate
   const entries: unknown[] = Array.isArray(value) ? value : [value]
   const n = numberOfField(value)
   return (
@@ -94,11 +95,12 @@ export function passesPredicate(value: unknown, predicate: FieldPredicate) {
     (equal === undefined || entries.some(e => entryEquals(e, equal))) &&
     (oneOf === undefined ||
       entries.some(e => oneOf.some(o => entryEquals(e, o)))) &&
+    (noneOf === undefined ||
+      !entries.some(e => noneOf.some(o => entryEquals(e, o)))) &&
     (lt === undefined || n < lt) &&
     (lte === undefined || n <= lte) &&
     (gt === undefined || n > gt) &&
-    (gte === undefined || n >= gte) &&
-    (range === undefined || (n >= range[0]! && n <= range[1]!))
+    (gte === undefined || n >= gte)
   )
 }
 
@@ -115,8 +117,8 @@ function predicateLabel({
   lte,
   gt,
   gte,
-  range,
   oneOf,
+  noneOf,
   valid,
 }: FieldPredicate) {
   return [
@@ -125,11 +127,11 @@ function predicateLabel({
       : [valid ? `${field} has a value` : `${field} has no value`]),
     ...(equal === undefined ? [] : [`${field} = ${equal}`]),
     ...(oneOf === undefined ? [] : [`${field} = ${oneOf.join(' or ')}`]),
+    ...(noneOf === undefined ? [] : [`${field} not ${noneOf.join(' or ')}`]),
     ...(gt === undefined ? [] : [`${field} > ${gt}`]),
     ...(gte === undefined ? [] : [`${field} ≥ ${gte}`]),
     ...(lt === undefined ? [] : [`${field} < ${lt}`]),
     ...(lte === undefined ? [] : [`${field} ≤ ${lte}`]),
-    ...(range === undefined ? [] : [`${field} ${range[0]}–${range[1]}`]),
   ]
 }
 

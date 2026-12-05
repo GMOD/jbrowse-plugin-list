@@ -1,4 +1,4 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 3578c0c1218ff0b59c00b6db1d50888e5106e56a
+// Copied by scripts/sync-host-color.mjs from jbrowse-components 4398d5990f22527044f4808f1419f1060e08c0fa
 // packages/core/src/ui/colors.ts (category10, dark2, set2, okabeIto, tolBright, tolMuted, set1Published, hexList, vegaTableau10, vegaTableau20, schemePalettes, schemeLaps, schemeLapColors)
 // sha256 dbdf67a984e2a64433fc9e76cb59342fad8da2694995b31020b05371b93f67fb of what follows; edit the host and re-sync.
 

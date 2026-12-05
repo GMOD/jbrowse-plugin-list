@@ -1,52 +1,14 @@
-import {
-  DEFAULT_VALUES_COLUMN,
-  colorColumn,
-  columnNamesOf,
-  isMsaLookup,
-  isSourceLookup,
-  isTrackLookup,
-} from './setting'
+import { colorColumn, columnNamesOf, keptBesideColor } from './setting'
 
-import type {
-  ColorSetting,
-  LookupAggregate,
-  LookupOp,
-  LookupStep,
-} from './setting'
-
-function withoutColumns(
-  step: LookupStep,
-  names: readonly (string | undefined)[],
-): LookupStep[] {
-  return isTrackLookup(step) || isSourceLookup(step)
-    ? step.ops.some(op => !names.includes(op.as))
-      ? [{ ...step, ops: step.ops.filter(op => !names.includes(op.as)) }]
-      : []
-    : isMsaLookup(step)
-      ? step.ops.some(op => !names.includes(op.as))
-        ? [{ ...step, ops: step.ops.filter(op => !names.includes(op.as)) }]
-        : []
-      : 'fields' in step
-        ? step.fields.some(field => !names.includes(field))
-          ? [
-              {
-                ...step,
-                fields: step.fields.filter(field => !names.includes(field)),
-              },
-            ]
-          : []
-        : names.includes(step.as ?? DEFAULT_VALUES_COLUMN)
-          ? []
-          : [step]
-}
+import type { ColorSetting, LookupAggregate, LookupOp } from './setting'
 
 function columnNameOf(op: LookupOp, field: string) {
   return op === 'count' ? 'count' : `${op}_${field.replaceAll('.', '_')}`
 }
 
-function unreadName(name: string, read: readonly string[]) {
+function unreadName(name: string, taken: readonly string[]) {
   let candidate = name
-  for (let i = 2; read.includes(candidate); i++) {
+  for (let i = 2; taken.includes(candidate); i++) {
     candidate = `${name}_${i}`
   }
   return candidate
@@ -54,10 +16,8 @@ function unreadName(name: string, read: readonly string[]) {
 
 /**
  * The setting the genome-track dialog writes: a lookup of the track, its
- * reduction the color's field. It takes the place of the one column the
- * color read from a track or a named source unless a structure's filter or a
- * mark reads it (`filtered`), and leaves the view's other lookups and
- * columns, bar an unread one that gives the same column; a read one keeps its
+ * reduction the color's field, beside the steps any newly picked color keeps
+ * (keptBesideColor, over the fields `read` names). A kept column keeps its
  * name and the new column takes the next free `_2`, `_3`. The same track
  * keeps the filter written on it and the score field it read, unless the
  * dialog asked for one, and on the same scale the color's members, a
@@ -70,13 +30,13 @@ export function trackColorSetting(
     stat,
     scoreField,
     cuts,
-    filtered = [],
+    read = [],
   }: {
     trackId: string
     stat: LookupOp
     scoreField?: string
     cuts?: readonly number[]
-    filtered?: readonly string[]
+    read?: readonly unknown[]
   },
 ): ColorSetting {
   const column = colorColumn(setting)
@@ -92,13 +52,10 @@ export function trackColorSetting(
   const field =
     scoreField ??
     (sameTrack && stat !== 'count' ? sameTrack.aggregate.field : undefined)
-  const replaced =
-    column && column.kind !== 'values' && !filtered.includes(column.name)
-      ? column.name
-      : undefined
+  const kept = keptBesideColor(setting.transform, read)
   const name = unreadName(
     columnNameOf(stat, field ?? 'score'),
-    filtered.filter(read => columnNamesOf(setting.transform).includes(read)),
+    columnNamesOf(kept),
   )
   const aggregate: LookupAggregate =
     stat === 'count'
@@ -126,9 +83,7 @@ export function trackColorSetting(
       },
     },
     transform: [
-      ...setting.transform.flatMap(step =>
-        withoutColumns(step, [replaced, name]),
-      ),
+      ...kept,
       {
         type: 'lookup',
         from: filter ? { trackId, filter } : { trackId },

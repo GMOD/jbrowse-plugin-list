@@ -1,7 +1,7 @@
 import { liftedLegend } from './color/liftColor'
-import { isColorField } from './color/presets'
+import { isProteinField } from './color/presets'
 import { settingRefusals } from './color/setting'
-import { equalAndOneOfLines } from './fieldPredicates'
+import { equalAndOneOfLines, liftedPredicates } from './fieldPredicates'
 import {
   MAX_THICKNESS,
   encodedColor,
@@ -9,13 +9,14 @@ import {
   isThickness,
 } from './markEncoding'
 import {
-  drawnChains,
+  drawsChain,
   filterProblems,
-  filterProblemsOfAnyColumn,
   narrowsWithinChains,
+  passesNoValueLines,
 } from './residueFilter'
 import { DEFAULT_MARK_COLOR, MARK_ATOMS } from './residueMarks'
 import { parseSite } from './residueSpec'
+import { storedFigureOf } from './storedFigure'
 
 import type { FilterPredicate } from './residueFilter'
 
@@ -23,7 +24,7 @@ const MARK_TYPES = ['sphere', 'stick', 'cartoon', 'text']
 
 const ATOM_MARK_TYPES = ['sphere', 'stick']
 
-// the plural names 2.x wrote, which a saved session and a launch lift
+// the plural names 2.x wrote, which every input lifts
 const SINGULAR_MARKS: Readonly<Record<string, string>> = {
   spheres: 'sphere',
   sticks: 'stick',
@@ -99,15 +100,11 @@ function markTypeProblems(where: string, mark: Record<string, unknown>) {
         : [
             `${where}.mark is one of ${MARK_TYPES.join(', ')}, not "none": a mark that writes text alone is ${TEXT_EXAMPLE}, and a none mark with no label drew nothing`,
           ]
-      : typeof type === 'string' && Object.hasOwn(SINGULAR_MARKS, type)
+      : type !== undefined && !MARK_TYPES.some(t => t === type)
         ? [
-            `${where}.mark is now ${JSON.stringify(SINGULAR_MARKS[type])}, not ${JSON.stringify(type)}: a mark type is singular, as the host's are`,
+            `${where}.mark is one of ${MARK_TYPES.join(', ')}, not ${JSON.stringify(type)}`,
           ]
-        : type !== undefined && !MARK_TYPES.some(t => t === type)
-          ? [
-              `${where}.mark is one of ${MARK_TYPES.join(', ')}, not ${JSON.stringify(type)}`,
-            ]
-          : []
+        : []
 }
 
 function thicknessProblems(
@@ -193,7 +190,7 @@ function fieldColorProblems(
           problem => `${where}.${problem}`,
         ),
         ...(typeof field !== 'string' ||
-        isColorField(field) ||
+        isProteinField(field) ||
         columns === undefined ||
         columns.includes(field)
           ? []
@@ -314,10 +311,10 @@ interface DrawnBy {
 /** Whether a structure draws `chain` whole, which a cartoon of the chain
  * would only cover: its filter tests nothing but chains, and passes this one. */
 function drawsWhole(structure: DrawnBy | undefined, chain: string) {
-  const drawn = drawnChains(structure?.filter)
   return (
-    !narrowsWithinChains(structure?.filter) &&
-    (drawn === undefined || drawn.includes(chain))
+    structure !== undefined &&
+    !narrowsWithinChains(structure.filter) &&
+    drawsChain(structure.filter)(chain)
   )
 }
 
@@ -330,8 +327,7 @@ function drawsWhole(structure: DrawnBy | undefined, chain: string) {
  * `valued` are the view's lookup columns a mark's filter reads, unknown before
  * the view lifts its color, when a name that is no field of the view reads as
  * a column.
- * `liftsPlural` reads a 2.x `spheres` or `sticks` as the singular type, as a
- * saved session and a launch do; `applyFigure` refuses one by name. `drops`
+ * `drops`
  * names the entries a saved session or a launch leaves out, which are checked
  * for nothing, so every problem names a mark by the index it was written at.
  */
@@ -339,8 +335,21 @@ export interface MarkReading {
   freshlyWritten?: boolean
   columns?: readonly string[]
   valued?: Readonly<Record<string, string>>
-  liftsPlural?: boolean
   drops?: (entry: unknown) => boolean
+}
+
+const CARTOON_OFF_CHAIN =
+  "a cartoon mark draws a whole chain, a site such as G:*, beside the structure's own cartoon, and over the residues the structure draws it doubles that cartoon; mark residues with a sphere or stick mark"
+
+/** A cartoon mark at a residue, a component or a filter's residues, all of
+ * them residues the structure's own cartoon draws. */
+function cartoonOffChain(entry: unknown) {
+  const { mark, site, filter } = isRecord(entry) ? entry : {}
+  const placed = typeof site === 'string' ? parseSite(site) : undefined
+  return (
+    markTypeName(mark) === 'cartoon' &&
+    (filter !== undefined || (placed !== undefined && placed.kind !== 'chain'))
+  )
 }
 
 const FILTER_EXAMPLE = "{ mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] }"
@@ -353,7 +362,10 @@ function placementProblems(
   return [
     ...filterPlacementProblems(where, mark, { columns, valued }),
     ...(freshlyWritten
-      ? equalAndOneOfLines(mark.filter, `${where}.filter`)
+      ? [
+          ...equalAndOneOfLines(mark.filter, `${where}.filter`),
+          ...passesNoValueLines(mark.filter, `${where}.filter`),
+        ]
       : []),
   ]
 }
@@ -377,9 +389,7 @@ function filterPlacementProblems(
           ? [
               `${where} is a text mark with a filter: text on each residue a filter passes needs encoding.text.field, which the view does not read yet; write a text mark at each site`,
             ]
-          : columns
-            ? filterProblems(mark.filter, `${where}.filter`, columns, valued)
-            : filterProblemsOfAnyColumn(mark.filter, `${where}.filter`)
+          : filterProblems(mark.filter, `${where}.filter`, columns, valued)
 }
 
 /**
@@ -440,6 +450,9 @@ export function markProblems(
               `${where}.legend is now encoding.color.name, the text for the key, such as { value: '#d62728', name: 'active site' }, not ${JSON.stringify(mark.legend)}`,
             ]),
       ...encodingProblems(where, mark, 'size', reading.columns),
+      ...(cartoonOffChain(mark)
+        ? [`${where} is refused: ${CARTOON_OFF_CHAIN}`]
+        : []),
       ...(freshlyWritten &&
       mark.filter === undefined &&
       mark.mark === 'cartoon' &&
@@ -693,11 +706,17 @@ function withLiftedLegend(mark: unknown) {
     : mark
 }
 
-function migratedMarks(list: unknown, liftsPlural: boolean) {
+function withLiftedFilter(mark: unknown) {
+  return isRecord(mark) && mark.filter !== undefined
+    ? { ...mark, filter: liftedPredicates(mark.filter) }
+    : mark
+}
+
+function migratedMarks(list: unknown) {
   const migrated = migratedList(list)
   return Array.isArray(migrated)
     ? migrated.map(mark =>
-        withLiftedLegend(namedLegend(liftsPlural ? singularMark(mark) : mark)),
+        withLiftedFilter(withLiftedLegend(namedLegend(singularMark(mark)))),
       )
     : migrated
 }
@@ -893,11 +912,6 @@ export function liftPart(value: unknown) {
   return typeof value === 'boolean' ? { show: value } : value
 }
 
-/** The part a figure change sets, its boolean shorthand lifted. */
-export function figurePart(part: FigurePart | boolean | undefined) {
-  return typeof part === 'boolean' ? { show: part } : part
-}
-
 export function partProblems(key: string, written: unknown): string[] {
   const part = liftPart(written)
   return part === undefined
@@ -923,10 +937,6 @@ export function isFigurePart(value: unknown): value is FigurePart {
 
 export function partDrawn(part: FigurePart | undefined) {
   return part !== undefined && part.show !== false
-}
-
-function flagProblems(figure: Record<string, unknown>) {
-  return FIGURE_PARTS.flatMap(key => partProblems(key, figure[key]))
 }
 
 /**
@@ -987,40 +997,37 @@ function nameClashProblems(marks: unknown) {
 }
 
 /**
- * The figure properties migrated from the 1.24 spelling of `marks` and
+ * The figure properties migrated from every older spelling of `marks` and
  * `distances`, then refused with every problem found in any of them, after
- * the caller's own `refused`.
+ * the caller's own `refused`, and returned as the view stores them.
  */
 export function checkedFigure<T extends Record<string, unknown>>(
   snapshot: T,
   structures: readonly DrawnBy[],
   reading: MarkReading = {},
   refused: readonly string[] = [],
-): T {
-  const marks = migratedMarks(snapshot.marks, reading.liftsPlural === true)
-  const distances = migratedList(snapshot.distances)
-  const migrated = {
-    ...snapshot,
-    ...(snapshot.surface === undefined
-      ? {}
-      : { surface: liftSurface(snapshot.surface) }),
-    ...Object.fromEntries(
-      FIGURE_PARTS.filter(key => Object.hasOwn(snapshot, key)).map(key => [
-        key,
-        liftPart(snapshot[key]),
-      ]),
-    ),
-  }
+) {
+  const {
+    camera,
+    surface,
+    marks: writtenMarks,
+    distances: writtenDistances,
+    silhouettes,
+    occlusion,
+    ...rest
+  } = snapshot
+  const marks = migratedMarks(writtenMarks)
+  const distances = migratedList(writtenDistances)
   const problems = [
     ...refused,
     ...markProblems(marks, structures, reading),
     ...(reading.freshlyWritten === false
       ? []
-      : nameClashProblems(snapshot.marks)),
+      : nameClashProblems(writtenMarks)),
     ...distanceProblems(distances, structures, reading.drops),
-    ...cameraProblems(migrated.camera),
-    ...surfaceProblems(snapshot.surface),
-    ...flagProblems(migrated),
+    ...cameraProblems(camera),
+    ...surfaceProblems(surface),
+    ...FIGURE_PARTS.flatMap(key => partProblems(key, snapshot[key])),
   ]
   if (problems.length > 0) {
     throw new Error(problems.join('; '))
@@ -1029,12 +1036,17 @@ export function checkedFigure<T extends Record<string, unknown>>(
     Array.isArray(list) && reading.drops
       ? list.filter(entry => !reading.drops?.(entry))
       : list
+  const has = (key: string) => Object.hasOwn(snapshot, key)
   return {
-    ...migrated,
-    ...(snapshot.marks === undefined
-      ? {}
-      : { marks: liftedLabels(kept(marks)) }),
-    ...(snapshot.distances === undefined ? {} : { distances: kept(distances) }),
+    ...rest,
+    ...storedFigureOf({
+      ...(has('camera') ? { camera } : {}),
+      ...(has('surface') ? { surface: liftSurface(surface) } : {}),
+      ...(has('marks') ? { marks: liftedLabels(kept(marks)) } : {}),
+      ...(has('distances') ? { distances: kept(distances) } : {}),
+      ...(has('silhouettes') ? { silhouettes } : {}),
+      ...(has('occlusion') ? { occlusion } : {}),
+    }),
   }
 }
 
@@ -1144,7 +1156,9 @@ function dropReason(entry: unknown, count: number) {
     ? 'a none mark with no label, which draws nothing'
     : isRecord(entry) && pastStructures(entry, count)
       ? `its structure ${String(entry.structure)} is past the view's ${count}`
-      : undefined
+      : cartoonOffChain(entry)
+        ? CARTOON_OFF_CHAIN
+        : undefined
 }
 
 /**
@@ -1191,7 +1205,7 @@ export function checkedStoredFigure<T extends Record<string, unknown>>(
   snapshot: T,
   structures: readonly DrawnBy[],
   reading: MarkReading = {},
-): T {
+) {
   return checkedFigure(
     {
       ...snapshot,
@@ -1206,9 +1220,7 @@ export function checkedStoredFigure<T extends Record<string, unknown>>(
     {
       ...reading,
       freshlyWritten: false,
-      liftsPlural: true,
-      drops: entry =>
-        drawsNothing(entry) || pastStructures(entry, structures.length),
+      drops: entry => dropReason(entry, structures.length) !== undefined,
     },
   )
 }
@@ -1221,7 +1233,7 @@ export function checkedFigureChange<T extends Record<string, unknown>>(
   change: T,
   structures: readonly DrawnBy[],
   reading: MarkReading = {},
-): T {
+) {
   const unknownKeys = Object.keys(change).filter(
     key => !FIGURE_KEY_SET.has(key),
   )

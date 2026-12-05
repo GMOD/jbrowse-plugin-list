@@ -1,6 +1,6 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 3578c0c1218ff0b59c00b6db1d50888e5106e56a
-// packages/core/src/util/color-bits/convert.ts
-// sha256 5a63697a38b0f381c92d256ac7c8e28f1406dc6e9c3085913aa390e6b54902d0 of what follows; edit the host and re-sync.
+// Copied by scripts/sync-host-color.mjs from jbrowse-components 4398d5990f22527044f4808f1419f1060e08c0fa
+// packages/core/src/util/color-bits/convert.ts (multiply, TransferFunction, NAMED_TRANSFER_FN, NAMED_GAMUTS, degToRad, radToDeg, applyTransferFns, OKLAB_TO_LMS_MATRIX, LMS_TO_OKLAB_MATRIX, XYZ_TO_LMS_MATRIX, LMS_TO_XYZ_MATRIX, XYZD65_TO_XYZD50_MATRIX, XYZD50_TO_XYZD65_MATRIX, oklabToXyzd65, xyzd65ToOklab, lchToLab, labToLch, xyzd50ToD65, xyzd65ToD50, srgbToXyzd50, xyzd50ToSrgb, oklchToXyzd50, xyzd50ToOklch)
+// sha256 1c30f97500d1bfd916bde8fc2c729335f164493dbea8fcb371b0abe9259f63da of what follows; edit the host and re-sync.
 
 // Copyright 2022 The Chromium Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license that can be
@@ -13,11 +13,6 @@
  * Implementation of this module and all the tests are heavily influenced by
  * https://source.chromium.org/chromium/chromium/src/+/main:ui/gfx/color_conversions.cc
  */
-
-// https://en.wikipedia.org/wiki/CIELAB_color_space#Converting_between_CIELAB_and_CIEXYZ_coordinates
-const D50_X = 0.9642
-const D50_Y = 1
-const D50_Z = 0.8251
 
 function multiply(
   matrix: [number, number, number][],
@@ -201,18 +196,6 @@ const LMS_TO_XYZ_MATRIX: [number, number, number][] = [
   [-0.07637294974672144, -0.4214933239627915, 1.586924024427242],
 ]
 
-const PRO_PHOTO_TO_XYZD50_MATRIX: [number, number, number][] = [
-  [0.7976700747153241, 0.13519395152800417, 0.03135596341127167],
-  [0.28803902352472205, 0.7118744007923554, 0.00008661179538844252],
-  [2.739876695467402e-7, -0.0000014405226518969991, 0.825211112593861],
-]
-
-const XYZD50_TO_PRO_PHOTO_MATRIX: [number, number, number][] = [
-  [1.3459533710138858, -0.25561367037652133, -0.051116041522131374],
-  [-0.544600415668951, 1.5081687311475767, 0.020535163968720935],
-  [-0.0000013975622054109725, 0.000002717590904589903, 1.2118111696814942],
-]
-
 const XYZD65_TO_XYZD50_MATRIX: [number, number, number][] = [
   [1.0478573189120088, 0.022907374491829943, -0.050162247377152525],
   [0.029570500050499514, 0.9904755577034089, -0.017061518194840468],
@@ -224,54 +207,6 @@ const XYZD50_TO_XYZD65_MATRIX: [number, number, number][] = [
   [-0.028315378228764922, 1.009951351591575, 0.021026001591792402],
   [0.012308773293784308, -0.02050053471777469, 1.3301947294775631],
 ]
-
-const XYZD65_TO_SRGB_MATRIX: [number, number, number][] = [
-  [3.2408089365140573, -1.5375788839307314, -0.4985609572551541],
-  [-0.9692732213205414, 1.876110235238969, 0.041560501141251774],
-  [0.05567030990267439, -0.2040007921971802, 1.0571046720577026],
-]
-
-export function labToXyzd50(
-  l: number,
-  a: number,
-  b: number,
-): [number, number, number] {
-  let y = (l + 16) / 116
-  let x = y + a / 500
-  let z = y - b / 200
-  function labInverseTransferFunction(t: number) {
-    const delta = 24 / 116
-    if (t <= delta) {
-      return (108 / 841) * (t - 16 / 116)
-    }
-    return t * t * t
-  }
-  x = labInverseTransferFunction(x) * D50_X
-  y = labInverseTransferFunction(y) * D50_Y
-  z = labInverseTransferFunction(z) * D50_Z
-  return [x, y, z]
-}
-
-export function xyzd50ToLab(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  function labTransferFunction(t: number) {
-    const deltaLimit = (24 / 116) * (24 / 116) * (24 / 116)
-    if (t <= deltaLimit) {
-      return (841 / 108) * t + 16 / 116
-    }
-    return Math.pow(t, 1 / 3)
-  }
-  x = labTransferFunction(x / D50_X)
-  y = labTransferFunction(y / D50_Y)
-  z = labTransferFunction(z / D50_Z)
-  const l = 116 * y - 16
-  const a = 500 * (x - y)
-  const bOut = 200 * (y - z)
-  return [l, a, bOut]
-}
 
 export function oklabToXyzd65(
   l: number,
@@ -322,118 +257,6 @@ export function labToLch(
   return [l, Math.hypot(a, b), radToDeg(Math.atan2(b, a))]
 }
 
-export function displayP3ToXyzd50(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
-  const [mappedR, mappedG, mappedB] = applyTransferFns(
-    NAMED_TRANSFER_FN.sRGB,
-    r,
-    g,
-    b,
-  )
-  return multiply(NAMED_GAMUTS.displayP3!, [mappedR, mappedG, mappedB])
-}
-
-export function xyzd50ToDisplayP3(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  const rgbOutput = multiply(NAMED_GAMUTS.displayP3_INVERSE!, [x, y, z])
-  return applyTransferFns(
-    NAMED_TRANSFER_FN.sRGB_INVERSE,
-    rgbOutput[0],
-    rgbOutput[1],
-    rgbOutput[2],
-  )
-}
-
-export function proPhotoToXyzd50(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
-  const [mappedR, mappedG, mappedB] = applyTransferFns(
-    NAMED_TRANSFER_FN.proPhotoRGB,
-    r,
-    g,
-    b,
-  )
-  return multiply(PRO_PHOTO_TO_XYZD50_MATRIX, [mappedR, mappedG, mappedB])
-}
-
-export function xyzd50ToProPhoto(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  const rgbOutput = multiply(XYZD50_TO_PRO_PHOTO_MATRIX, [x, y, z])
-  return applyTransferFns(
-    NAMED_TRANSFER_FN.proPhotoRGB_INVERSE,
-    rgbOutput[0],
-    rgbOutput[1],
-    rgbOutput[2],
-  )
-}
-
-export function adobeRGBToXyzd50(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
-  const [mappedR, mappedG, mappedB] = applyTransferFns(
-    NAMED_TRANSFER_FN.k2Dot2,
-    r,
-    g,
-    b,
-  )
-  return multiply(NAMED_GAMUTS.adobeRGB!, [mappedR, mappedG, mappedB])
-}
-
-export function xyzd50ToAdobeRGB(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  const rgbOutput = multiply(NAMED_GAMUTS.adobeRGB_INVERSE!, [x, y, z])
-  return applyTransferFns(
-    NAMED_TRANSFER_FN.k2Dot2_INVERSE,
-    rgbOutput[0],
-    rgbOutput[1],
-    rgbOutput[2],
-  )
-}
-
-export function rec2020ToXyzd50(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
-  const [mappedR, mappedG, mappedB] = applyTransferFns(
-    NAMED_TRANSFER_FN.rec2020,
-    r,
-    g,
-    b,
-  )
-  return multiply(NAMED_GAMUTS.rec2020!, [mappedR, mappedG, mappedB])
-}
-
-export function xyzd50ToRec2020(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  const rgbOutput = multiply(NAMED_GAMUTS.rec2020_INVERSE!, [x, y, z])
-  return applyTransferFns(
-    NAMED_TRANSFER_FN.rec2020_INVERSE,
-    rgbOutput[0],
-    rgbOutput[1],
-    rgbOutput[2],
-  )
-}
-
 export function xyzd50ToD65(
   x: number,
   y: number,
@@ -448,30 +271,6 @@ export function xyzd65ToD50(
   z: number,
 ): [number, number, number] {
   return multiply(XYZD65_TO_XYZD50_MATRIX, [x, y, z])
-}
-
-export function xyzd65TosRGBLinear(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  return multiply(XYZD65_TO_SRGB_MATRIX, [x, y, z])
-}
-
-export function xyzd50TosRGBLinear(
-  x: number,
-  y: number,
-  z: number,
-): [number, number, number] {
-  return multiply(NAMED_GAMUTS.sRGB_INVERSE!, [x, y, z])
-}
-
-export function srgbLinearToXyzd50(
-  r: number,
-  g: number,
-  b: number,
-): [number, number, number] {
-  return multiply(NAMED_GAMUTS.sRGB!, [r, g, b])
 }
 
 export function srgbToXyzd50(

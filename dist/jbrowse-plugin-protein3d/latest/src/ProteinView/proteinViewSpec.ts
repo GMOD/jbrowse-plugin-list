@@ -1,17 +1,13 @@
 import { resolveStructureUrl, structureDisplayLabel } from 'p2s_mapper'
 
-import { checkedFigure, drawsNothing, figurePart } from './markProblems'
-import { storedDistance } from './measurements'
+import { checkedFigure, drawsNothing } from './markProblems'
 import {
   filterPairLines,
   liftChains,
   transformPairLines,
 } from './residueFilter'
-import { storedMark } from './residueMarks'
-import { storedSurface } from './surface'
 
-import type { ColorSlots } from '../vendor/jbrowse-color/colorScale'
-import type { LookupStep } from './color/setting'
+import type { ColorChannel, LookupStep } from './color/setting'
 import type { FIGURE_KEYS, FigurePart } from './markProblems'
 import type { DistanceMeasurementInput } from './measurements'
 import type { StructureFilter } from './residueFilter'
@@ -100,7 +96,7 @@ export interface ProteinViewSpec {
   showAllFeatureTracks?: boolean
   zoomToBaseLevel?: boolean
   autoScrollAlignment?: boolean
-  encoding?: { color?: ColorSlots }
+  encoding?: { color?: ColorChannel }
   transform?: readonly LookupStep[]
   alignmentAlgorithm?: AlignmentAlgorithm
   camera?: SavedCamera
@@ -148,36 +144,18 @@ export function defaultDisplayName(structures: ProteinStructureSpec[]) {
  * beside `oneOf`, which a saved session draws with a notice.
  */
 export function proteinViewSnapshot(spec: ProteinViewSpec) {
-  const {
-    structures,
-    silhouettes,
-    occlusion,
-    marks,
-    distances,
-    surface,
-    ...view
-  } = spec
-  checkedFigure(
-    { marks, distances },
-    structures.map(liftChains),
-    { liftsPlural: true, drops: drawsNothing },
-    [
-      ...filterPairLines(structures, 'structures'),
-      ...transformPairLines(view.transform),
-    ],
-  )
+  const { structures, ...view } = spec
   return {
     type: 'ProteinView' as const,
-    ...view,
-    ...(marks === undefined ? {} : { marks: marks.map(storedMark) }),
-    ...(distances === undefined
-      ? {}
-      : { distances: distances.map(storedDistance) }),
-    ...(surface === undefined ? {} : { surface: storedSurface(surface) }),
-    ...(silhouettes === undefined
-      ? {}
-      : { silhouettes: figurePart(silhouettes) }),
-    ...(occlusion === undefined ? {} : { occlusion: figurePart(occlusion) }),
+    ...checkedFigure(
+      view,
+      structures.map(liftChains),
+      { drops: drawsNothing },
+      [
+        ...filterPairLines(structures, 'structures'),
+        ...transformPairLines(view.transform),
+      ],
+    ),
     structures: structures.map(structure => ({
       ...structure,
       userProvidedTranscriptSequence:

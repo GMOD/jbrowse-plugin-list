@@ -25,21 +25,6 @@ export interface ProteinSurfaceInput {
   encoding?: { opacity?: { value: number } | number }
 }
 
-export function storedSurface({
-  encoding,
-  ...rest
-}: ProteinSurfaceInput): ProteinSurface {
-  const opacity = encoding?.opacity
-  return opacity === undefined
-    ? rest
-    : {
-        ...rest,
-        encoding: {
-          opacity: typeof opacity === 'number' ? { value: opacity } : opacity,
-        },
-      }
-}
-
 export const DEFAULT_SURFACE_OPACITY = 0.45
 
 async function drawSurfaces({

@@ -50,7 +50,7 @@ describe('settingRefusals', () => {
       }),
     ).toEqual([
       'transform[0].from.trackId is a track id',
-      'transform[0].ops[0].op is one of mean, max, min, count, distinct',
+      'transform[0].ops[0].op is one of mean, max, min, count, distinct, not "median"',
       'transform[1].from.values is numbers or names keyed by 1-based transcript position',
       "transform[2] is a lookup step, { type: 'lookup', from, ops or fields }",
     ])
@@ -93,7 +93,7 @@ describe('settingRefusals', () => {
         ],
       }),
     ).toEqual([
-      `transform[0].ops[0] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'ALT', as: 'alleles' }`,
+      `transform[0].ops[0] is { op: "distinct" } with no field: name the field whose distinct values it counts`,
     ])
   })
 
@@ -337,8 +337,8 @@ describe('lookup columns and the view’s fields', () => {
         ],
       }),
     ).toEqual([
-      "transform[0] names a column plddt, the view's own field; give it another name with `as` or `fields`",
-      "transform[1] names a column exon, the view's own field; give it another name with `as` or `fields`",
+      "transform[0] names a column plddt, the view's own field (pLDDT confidence (AlphaFold)); give it another name with `as` or `fields`",
+      "transform[1] names a column exon, the view's own field (Exon); give it another name with `as` or `fields`",
     ])
   })
 
@@ -350,13 +350,13 @@ describe('lookup columns and the view’s fields', () => {
         ],
       }),
     ).toEqual([
-      'transform[0] names a column residue, the author residue number, which the view reads as one of its fields; give it another name with `as` or `fields`',
+      "transform[0] names a column residue, the view's own field (Residue number); give it another name with `as` or `fields`",
     ])
   })
 
   it('- refuses a column named position, the lookup’s key space', () => {
     const refusal =
-      "transform[0] names a column position, the view's field of the 1-based transcript position, which keys a lookup's rows; give it another name with `as` or `fields`"
+      "transform[0] names a column position, the view's own field (Transcript position); give it another name with `as` or `fields`"
     expect(
       settingRefusals({
         transform: [
@@ -537,8 +537,7 @@ describe('a lookup of a named source', () => {
       ]),
     ).toEqual([
       'transform[0].from.filter[0] tests kind for "motif", which the connected alignment never writes; it takes domain, site',
-      'transform[0].ops[0].op is one of smallest',
-      'transform[0].ops[0] is { op: "smallest" } with no field: name the feature field it reads, such as accession',
+      'transform[0].ops[0].op is one of smallest, not "count"',
       'transform[0].ops[1] is { op: "smallest" } with no field: name the feature field it reads, such as accession',
     ])
   })
@@ -574,7 +573,7 @@ describe('a lookup of a named source', () => {
       "transform[0].ops[0].op is mean, but ClinVar's records carry no number; count them with count, or their values with distinct",
       'transform[0].ops[1].op max reads a number, and category is a name; count its values with distinct',
       'transform[0].ops[2].field is refused: count counts records and reads none',
-      `transform[0].ops[3] is { op: "distinct" } with no field: name the field whose distinct values it counts, such as { op: 'distinct', field: 'substitution', as: 'variants' }`,
+      `transform[0].ops[3] is { op: "distinct" } with no field: name the field whose distinct values it counts`,
       'transform[0].ops[4].field is refused: count counts records and reads none',
     ])
     expect(

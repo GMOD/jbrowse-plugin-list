@@ -174,6 +174,14 @@ interface ColumnStatus {
   quiet?: boolean
 }
 
+function failed(name: string, reason: string): ColumnStatus {
+  return {
+    pending: false,
+    reason,
+    message: `The filter on ${name} draws nothing: ${reason}`,
+  }
+}
+
 function filterColumnStatus(
   name: string,
   read: ColumnStatus,
@@ -183,12 +191,7 @@ function filterColumnStatus(
     read.pending || (!read.placed && !read.message && !entityMapped)
   return waiting || (read.placed && read.placed.byLabelSeqId.size > 0)
     ? { ...read, pending: waiting }
-    : {
-        ...read,
-        pending: false,
-        reason: read.message ?? 'no residue has a value',
-        message: `The filter on ${name} draws nothing: ${read.message ?? 'no residue has a value'}`,
-      }
+    : { ...read, ...failed(name, read.message ?? 'no residue has a value') }
 }
 
 export interface ParentProteinView {
@@ -1603,18 +1606,6 @@ const Structure = types
   .views(self => ({
     /**
      * #getter
-     * The standing of the request the view's color reads, and its values
-     * placed on the mapped entity
-     */
-    get variantEffectStatus(): VariantEffectStatus {
-      return (
-        self.variantEffectStatuses[
-          self.parentView.colorSetting.encoding.color?.field ?? ''
-        ] ?? { pending: false }
-      )
-    },
-    /**
-     * #getter
      * Why a pLDDT color shows no confidence on an experimental entry. Mol*'s
      * theme takes an entry as experimental only by a field RCSB's files leave
      * out, so it paints a crystal's B-factors as pLDDT bands; the load reads
@@ -1625,23 +1616,6 @@ const Structure = types
         self.entities &&
         !self.structureConfidence
         ? 'This structure is experimental and has no pLDDT, so the pLDDT color shows no confidence on it'
-        : undefined
-    },
-    /**
-     * #getter
-     * The numbers the view's color object gives per residue, placed on the
-     * mapped entity; undefined while the view colors by something else
-     */
-    get residueValuesStatus() {
-      const column = colorColumn(self.parentView.colorSetting)
-      return column?.kind === 'values'
-        ? residueValuesStatus({
-            values: valuesByPosition(column.step, column.name),
-            fallback: column.step.default,
-            alignmentFailure: self.alignmentFailure,
-            entity: self.mappedEntity,
-            transcriptToStructure: self.coordinateMapper?.transcriptToStructure,
-          })
         : undefined
     },
     /**
@@ -1659,18 +1633,16 @@ const Structure = types
     },
     /**
      * #getter
-     * The exon numbers placed on the mapped entity and the color object
-     * they paint through, undefined while the view colors by something else
+     * The exon numbers placed on the mapped entity, whatever the view colors
+     * by
      */
-    get exonStatus(): ExonStatus | undefined {
-      return self.parentView.colorSetting.encoding.color?.field === 'exon'
-        ? exonStatus({
-            exons: self.transcriptExons,
-            byPosition: self.residueExons,
-            entity: self.mappedEntity,
-            transcriptToStructure: self.coordinateMapper?.transcriptToStructure,
-          })
-        : undefined
+    get exonPlacement(): ExonStatus {
+      return exonStatus({
+        exons: self.transcriptExons,
+        byPosition: self.residueExons,
+        entity: self.mappedEntity,
+        transcriptToStructure: self.coordinateMapper?.transcriptToStructure,
+      })
     },
     /**
      * #getter
@@ -1773,136 +1745,111 @@ const Structure = types
         ? toLabelSeqIds(entity, Object.keys(covered).map(Number))
         : []
     },
+  }))
+  .views(self => ({
     /**
-     * #getter
-     * The transcript positions the view's color reads, undefined while it
-     * colors by something else
+     * #method
+     * Where a field placed on the mapped entity through the alignment stands,
+     * whatever reads it: an exon, a transcript position or a lookup column,
+     * each waiting for its values and then holding them or saying why it has
+     * none. Undefined for any other field.
      */
-    get positionStatus() {
-      return self.parentView.colorSetting.encoding.color?.field === 'position'
-        ? self.transcriptPositions
-        : undefined
+    fieldPlacement(name: string): ColumnStatus | undefined {
+      const column = lookupColumns(self.parentView.colorSetting.transform).find(
+        c => c.name === name,
+      )
+      const exon = name === 'exon' ? self.exonPlacement : undefined
+      const placement =
+        name === 'position'
+          ? self.transcriptPositions
+          : column?.kind === 'values'
+            ? residueValuesStatus({
+                values: valuesByPosition(column.step, name),
+                fallback: column.step.default,
+                alignmentFailure: self.alignmentFailure,
+                entity: self.mappedEntity,
+                transcriptToStructure:
+                  self.coordinateMapper?.transcriptToStructure,
+              })
+            : undefined
+      return exon
+        ? {
+            pending: !exon.placed && !exon.message && !self.alignmentFailure,
+            placed: exon.placed,
+            message: exon.message ?? self.alignmentFailure,
+          }
+        : placement
+          ? {
+              pending: !placement.placed && !placement.message,
+              placed: placement.placed,
+              message: placement.message,
+            }
+          : column
+            ? (self.variantEffectStatuses[name] ?? { pending: false })
+            : undefined
     },
   }))
   .views(self => ({
     /**
      * #getter
-     * The variant-effect field's values on the mapped entity's residues, by
-     * label_seq_id
+     * Where the field the view colors by stands on this structure, when it
+     * is one placed through the alignment; see fieldPlacement
      */
-    get placedVariantEffects(): PlacedValues<number | string> | undefined {
-      return self.variantEffectStatus.placed
-    },
-    /**
-     * #getter
-     * What the view's placed-value field colors this structure's mapped
-     * entity by, by label_seq_id. One getter switching on the field for all
-     * four statuses came out 14 lines longer, with a projection per status
-     * still read by name.
-     */
-    get placedValues(): PlacedValues<number | string> | undefined {
-      return (
-        self.residueValuesStatus?.placed ??
-        self.exonStatus?.placed ??
-        self.positionStatus?.placed ??
-        self.variantEffectStatus.placed
-      )
+    get colorPlacement() {
+      const field = self.parentView.colorSetting.encoding.color?.field
+      return field === undefined ? undefined : self.fieldPlacement(field)
     },
     /**
      * #method
      * Where a field of the residue table stands for a filter that reads it
-     * per residue, with the values a placed field puts on the mapped entity.
-     * A lookup column or an exon waits for its values, and a session's values
-     * for the alignment until it is ruled out; each then fails closed. pLDDT
-     * waits for the load and fails closed on an experimental structure, and
-     * mappedChain waits for the mapped chain. A field of the residue itself
-     * waits only for the structure.
+     * per residue, with the values a placed field puts on the mapped entity
+     * (fieldPlacement), each failing closed with its `reason` once its
+     * values are ruled out. pLDDT waits for the load and fails closed on an
+     * experimental structure, and mappedChain waits for the mapped chain. A
+     * field of the residue itself waits only for the structure.
      */
     tableFieldStatus(name: string): ColumnStatus {
-      const mapped = self.mappedEntity !== undefined
-      const column = lookupColumns(self.parentView.colorSetting.transform).find(
-        c => c.name === name,
-      )
-      const exon =
-        name === 'exon'
-          ? exonStatus({
-              exons: self.transcriptExons,
-              byPosition: self.residueExons,
-              entity: self.mappedEntity,
-              transcriptToStructure:
-                self.coordinateMapper?.transcriptToStructure,
-            })
-          : undefined
-      const values =
-        column?.kind === 'values'
-          ? residueValuesStatus({
-              values: valuesByPosition(column.step, name),
-              fallback: column.step.default,
-              alignmentFailure: self.alignmentFailure,
-              entity: self.mappedEntity,
-              transcriptToStructure:
-                self.coordinateMapper?.transcriptToStructure,
-            })
-          : undefined
-      const position =
-        name === 'position' ? self.transcriptPositions : undefined
-      return exon
-        ? filterColumnStatus(
-            name,
-            {
-              pending: !exon.placed && !exon.message && !self.alignmentFailure,
-              placed: exon.placed,
-              message: exon.message ?? self.alignmentFailure,
-            },
-            mapped,
-          )
-        : position
-          ? filterColumnStatus(
-              name,
-              {
-                pending: !position.placed && !position.message,
-                placed: position.placed,
-                message: position.message,
-              },
-              mapped,
-            )
-          : name === 'plddt'
-            ? self.entities && !self.structureConfidence
-              ? {
-                  pending: false,
-                  message:
-                    'The filter on plddt draws nothing: this structure is experimental and has no pLDDT',
-                }
-              : { pending: !self.entities }
-            : name === 'mappedChain'
-              ? {
-                  pending:
-                    !self.entities ||
-                    (!self.entityChosen && self.alignmentFailure === undefined),
-                }
-              : !isPlacedField(name)
-                ? { pending: false }
-                : !column
-                  ? {
-                      pending: false,
-                      message: `The filter tests ${name}, which no lookup gives, so it draws nothing`,
-                    }
-                  : filterColumnStatus(
-                      name,
-                      values
-                        ? {
-                            pending: !values.placed && !values.message,
-                            placed: values.placed,
-                            message: values.message,
-                          }
-                        : (self.variantEffectStatuses[name] ?? {
-                            pending: false,
-                          }),
-                      mapped,
-                    )
+      const placement = self.fieldPlacement(name)
+      return placement
+        ? filterColumnStatus(name, placement, self.mappedEntity !== undefined)
+        : name === 'plddt'
+          ? self.entities && !self.structureConfidence
+            ? failed(name, 'this structure is experimental and has no pLDDT')
+            : { pending: !self.entities }
+          : name === 'mappedChain'
+            ? {
+                pending:
+                  !self.entities ||
+                  (!self.entityChosen && self.alignmentFailure === undefined),
+              }
+            : isPlacedField(name)
+              ? failed(name, `no lookup gives ${name}`)
+              : { pending: false }
+    },
+    /**
+     * #method
+     * The residue table over fields whose statuses are known
+     */
+    tableOf(statuses: readonly (readonly [string, ColumnStatus])[]) {
+      return {
+        entityId: self.mappedEntity?.entityId ?? '',
+        confidence: !!self.structureConfidence,
+        structureId: self.structureId,
+        placed: Object.fromEntries(
+          statuses.map(([name, status]) => [name, status.placed]),
+        ),
+      }
     },
   }))
   .views(self => ({
+    /**
+     * #getter
+     * What the view's placed-value field colors this structure's mapped
+     * entity by, by label_seq_id
+     */
+    get placedValues(): PlacedValues<number | string> | undefined {
+      return self.colorPlacement?.placed
+    },
     /**
      * #getter
      * Where each field this structure's filter reads per residue stands; see
@@ -1927,14 +1874,7 @@ const Structure = types
       return statuses.length === 0 ||
         statuses.some(([, status]) => status.pending)
         ? undefined
-        : {
-            entityId: self.mappedEntity?.entityId ?? '',
-            confidence: !!self.structureConfidence,
-            structureId: self.structureId,
-            placed: Object.fromEntries(
-              statuses.map(([name, status]) => [name, status.placed]),
-            ),
-          }
+        : self.tableOf(statuses)
     },
     /**
      * #method
@@ -1963,8 +1903,8 @@ const Structure = types
         .map(([name]) => name)
       const failure = statuses.find(
         ([name, status]) =>
-          tested.includes(name) && status.message && !status.quiet,
-      )?.[1].message
+          tested.includes(name) && status.reason !== undefined && !status.quiet,
+      )?.[1].reason
       const colorStatus =
         color === undefined || tested.includes(color)
           ? undefined
@@ -1978,14 +1918,7 @@ const Structure = types
               pending: false,
               ...(quietFields.length > 0 ? { quietFields } : {}),
               ...(colorFailure === undefined ? {} : { colorFailure }),
-              table: {
-                entityId: self.mappedEntity?.entityId ?? '',
-                confidence: !!self.structureConfidence,
-                structureId: self.structureId,
-                placed: Object.fromEntries(
-                  statuses.map(([name, status]) => [name, status.placed]),
-                ),
-              },
+              table: self.tableOf(statuses),
             }
     },
     /**
@@ -2009,8 +1942,7 @@ const Structure = types
      * failed, a load or a fetch, or the line only notes a fact.
      */
     get status(): StructureStatus | undefined {
-      const { error } = self
-      const variantEffects = self.variantEffectStatus
+      const { error, colorPlacement: color } = self
       const filtered = Object.values(self.filterFieldStatuses).find(
         c => c.message !== undefined,
       )
@@ -2018,10 +1950,7 @@ const Structure = types
         ? (note(filtered?.message, filtered?.severity) ??
             note(self.alignmentSkipped) ??
             note(self.plddtMissing) ??
-            note(variantEffects.message, variantEffects.severity) ??
-            note(self.residueValuesStatus?.message) ??
-            note(self.exonStatus?.message) ??
-            note(self.positionStatus?.message))
+            note(color?.message, color?.severity))
         : { message: errorMessage(error), severity: 'error' }
     },
   }))

@@ -92,11 +92,12 @@ function closedValueProblems(
   predicate: unknown,
   where: string,
 ) {
-  const { field, equal, oneOf } = isRecord(predicate) ? predicate : {}
+  const { field, equal, oneOf, noneOf } = isRecord(predicate) ? predicate : {}
   const values = Object.entries(fields).find(([f]) => f === field)?.[1].values
   const listed: unknown[] = [
     ...(equal === undefined ? [] : [equal]),
     ...(Array.isArray(oneOf) ? oneOf : []),
+    ...(Array.isArray(noneOf) ? noneOf : []),
   ]
   const unknown = listed.filter(v => !values?.some(value => value === v))
   return values && unknown.length > 0

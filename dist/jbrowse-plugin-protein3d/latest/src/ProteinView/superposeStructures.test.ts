@@ -37,11 +37,11 @@ function mapped(
   n: number,
   {
     start = 0,
-    drawnChains,
+    drawsChain,
     code = 'A',
   }: {
     start?: number
-    drawnChains?: string[]
+    drawsChain?: (chain: string) => boolean
     code?: string
   } = {},
 ) {
@@ -53,7 +53,7 @@ function mapped(
         (_, i) => [i + 1, { transcript: start + i, code }] as const,
       ),
     ),
-    drawnChains,
+    drawsChain,
   }
 }
 
@@ -183,7 +183,7 @@ test('of several copies the first drawn one is aligned', async () => {
     [gene],
     mapped('1', 40),
     dimer,
-    mapped('1', 40, { drawnChains: ['B'] }),
+    mapped('1', 40, { drawsChain: chain => chain === 'B' }),
     { drawChains: ['B'] },
   )
   expect(drawn.outcome?.structure.chain).toBe('B')

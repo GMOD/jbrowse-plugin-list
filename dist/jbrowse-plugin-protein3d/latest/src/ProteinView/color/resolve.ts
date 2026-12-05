@@ -150,7 +150,7 @@ function strings(list: readonly unknown[] | undefined) {
 }
 
 function rampScaleOf(type: string) {
-  return type === 'log' || type === 'symlog' ? type : undefined
+  return type === 'log' || type === 'symlog' ? type : 'linear'
 }
 
 function scalePaint(
@@ -199,7 +199,7 @@ function scalePaint(
           invalid,
         })
       : {
-          type: 'linear',
+          type: 'ramp',
           scale: rampScaleOf(type),
           ...ramp,
           domainMin,
@@ -236,7 +236,7 @@ export function resolvedColor(
         title:
           color.legend?.title ??
           preset.legend?.title ??
-          (isProteinField(field) ? PROTEIN_FIELDS[field] : field),
+          (isProteinField(field) ? PROTEIN_FIELDS[field].label : field),
         invalidLabel: color.legend?.invalid,
       }
     : color?.value
@@ -285,7 +285,7 @@ function groupedEntries(
 }
 
 function rampKey(
-  paint: Extract<ScalePaint, { type: 'linear' }>,
+  paint: Extract<ScalePaint, { type: 'ramp' }>,
   title: string,
   noValue: KeyEntry | undefined,
 ): ColorKey {
@@ -301,7 +301,7 @@ function rampKey(
 }
 
 function tableKey(
-  paint: Exclude<ScalePaint, { type: 'linear' }>,
+  paint: Exclude<ScalePaint, { type: 'ramp' }>,
   title: string,
   noValue: KeyEntry | undefined,
   groupLabel?: (values: readonly string[]) => string,
@@ -347,7 +347,7 @@ export function colorKeyOf(
           color: paint.invalid ?? NO_VALUE_CSS,
         }
       : undefined
-  return paint.type === 'linear'
+  return paint.type === 'ramp'
     ? rampKey(paint, title, noValueEntry)
     : tableKey(paint, title, noValueEntry, groupLabel)
 }

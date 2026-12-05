@@ -102,7 +102,7 @@ describe('resolvedColor', () => {
     expect(r).toMatchObject({
       kind: 'field',
       title: 'ClinVar VCF (max INFO.AF per codon where FILTER = PASS)',
-      paint: { type: 'linear', domainMin: 0.01, domainMax: 0.6 },
+      paint: { type: 'ramp', domainMin: 0.01, domainMax: 0.6 },
     })
   })
 
@@ -114,7 +114,7 @@ describe('resolvedColor', () => {
         ops: [{ op: 'max', as: 'strand' }],
       },
     ])
-    expect(resolved(s, { numbers: [1, 2] })?.paint.type).toBe('linear')
+    expect(resolved(s, { numbers: [1, 2] })?.paint.type).toBe('ramp')
   })
 
   it('- deals chains first seen first, and keys one row per color', () => {
@@ -208,7 +208,7 @@ describe('review fixes', () => {
     ])
     const r = resolved(s, { numbers: [0.25, 2, 16, 0] })!
     expect(r.paint).toMatchObject({
-      type: 'linear',
+      type: 'ramp',
       scale: 'log',
       domainMin: 0.25,
       domainMax: 16,

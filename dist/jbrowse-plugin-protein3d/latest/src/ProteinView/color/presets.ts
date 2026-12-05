@@ -85,40 +85,98 @@ export const MOLECULE_TYPE_DOMAIN = [
   'unknown',
 ]
 
+/** One of the view's own fields, the residue table's columns. */
+export interface ViewField {
+  /** the color menu's name for it */
+  label: string
+  kind: 'number' | 'string'
+  /** why `valid` tests nothing on it */
+  valued?: string
+  /** its values come through the alignment, so it reads nothing until they
+   * arrive */
+  placed?: true
+  /** why a filter does not read it */
+  unfiltered?: string
+  /** a launch or a session names it; the color menu lists it not */
+  unlisted?: true
+}
+
 /**
- * The view's own fields, each a residue or structure property, with the
- * name its color menu shows.
+ * The view's own fields, each a residue or structure property, which the
+ * color, a structure's `filter` and a mark's read alike. `residue` is the
+ * author residue number (`auth_seq_id`) a paper cites and `marks` address,
+ * `chain` the author chain id (`auth_asym_id`), and `position` the 1-based
+ * position on the transcript's protein a `values` lookup keys on, missing off
+ * the alignment.
  */
 export const PROTEIN_FIELDS = {
-  plddt: 'pLDDT confidence (AlphaFold)',
-  chain: 'Chain',
-  structure: 'Structure',
-  secondaryStructure: 'Secondary structure',
-  hydrophobicity: 'Hydrophobicity (Kyte-Doolittle)',
-  residueName: 'Residue type',
-  bFactor: 'B-factor / uncertainty',
-  moleculeType: 'Molecule type',
-  mappedChain: 'Mapped chain',
-  exon: 'Exon',
-} as const
+  plddt: { label: 'pLDDT confidence (AlphaFold)', kind: 'number' },
+  chain: { label: 'Chain', kind: 'string', valued: 'chain is never missing' },
+  structure: {
+    label: 'Structure',
+    kind: 'string',
+    unfiltered:
+      "structure is a color field: a structure's filter reads its own residues, and a mark names its structure with structure",
+  },
+  secondaryStructure: {
+    label: 'Secondary structure',
+    kind: 'string',
+    valued:
+      'secondaryStructure names every residue of a polymer and says nothing of a ligand',
+  },
+  hydrophobicity: { label: 'Hydrophobicity (Kyte-Doolittle)', kind: 'number' },
+  residueName: {
+    label: 'Residue type',
+    kind: 'string',
+    valued: 'residueName is never missing',
+  },
+  bFactor: { label: 'B-factor / uncertainty', kind: 'number' },
+  moleculeType: {
+    label: 'Molecule type',
+    kind: 'string',
+    valued:
+      'moleculeType is never missing; a type Mol* cannot tell reads unknown',
+  },
+  mappedChain: {
+    label: 'Mapped chain',
+    kind: 'string',
+    valued: 'mappedChain is never missing',
+  },
+  exon: { label: 'Exon', kind: 'number', placed: true },
+  residue: {
+    label: 'Residue number',
+    kind: 'number',
+    valued: 'residue is never missing',
+    unlisted: true,
+  },
+  position: {
+    label: 'Transcript position',
+    kind: 'number',
+    placed: true,
+    unlisted: true,
+  },
+} as const satisfies Record<string, ViewField>
 
 export type ProteinField = keyof typeof PROTEIN_FIELDS
-
-/** The ends a ramp over a bounded field takes while the color leaves them unset. */
-export const FIELD_ENDS: Partial<
-  Record<ProteinField, readonly [number, number]>
-> = { plddt: [0, 100] }
 
 export function isProteinField(field: unknown): field is ProteinField {
   return typeof field === 'string' && Object.hasOwn(PROTEIN_FIELDS, field)
 }
 
-/** The fields the color reads off the residues itself: the menu's, the
- * author residue number and the transcript position, which a launch or a
- * session names. */
-export function isColorField(field: unknown) {
-  return isProteinField(field) || field === 'residue' || field === 'position'
+export function viewField(field: ProteinField) {
+  const spec: ViewField = PROTEIN_FIELDS[field]
+  return spec
 }
+
+/** The fields the color menu lists, in its order. */
+export const MENU_FIELDS = Object.keys(PROTEIN_FIELDS)
+  .filter(isProteinField)
+  .filter(field => !viewField(field).unlisted)
+
+/** The ends a ramp over a bounded field takes while the color leaves them unset. */
+export const FIELD_ENDS: Partial<
+  Record<ProteinField, readonly [number, number]>
+> = { plddt: [0, 100], hydrophobicity: [-4.5, 4.5] }
 
 /**
  * Each field's preset in the host's form: the scale it paints through while
@@ -229,10 +287,20 @@ export const PROTEIN_FIELD_PRESETS = {
   },
 } as const satisfies FieldPresets & Record<ProteinField, unknown>
 
+/** The values a field of names takes where its preset names them all, so a
+ * predicate naming another passes no residue. */
+export function fieldLevels(field: string) {
+  const preset = isProteinField(field)
+    ? PROTEIN_FIELD_PRESETS[field]
+    : undefined
+  return preset && 'closed' in preset ? preset.scale.domain : undefined
+}
+
 /**
- * `presets` with the color's field's preset `range` left out where the color
- * writes a `scheme` and no `range`: the scheme the reader asked for wins over
- * the preset's default colors, as a written `range` would.
+ * `presets` with the color's field's preset `range` and `unknown` left out
+ * where the color writes a `scheme` and no `range`: the scheme the reader
+ * asked for wins over the preset's default colors, as a written `range`
+ * would.
  */
 export function presetsUnderScheme(
   color: ColorSlots | undefined,
@@ -240,7 +308,7 @@ export function presetsUnderScheme(
 ): FieldPresets {
   const field = color?.field ?? ''
   const preset = presetOf(presets, field)
-  const { range, ...scale } = preset.scale
+  const { range, unknown: _unknown, ...scale } = preset.scale
   return range?.length &&
     color?.scale?.scheme !== undefined &&
     !color.scale.range?.length

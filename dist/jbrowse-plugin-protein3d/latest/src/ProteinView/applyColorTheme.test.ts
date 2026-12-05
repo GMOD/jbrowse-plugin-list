@@ -388,7 +388,7 @@ test('residue paints N to C over the polymers’ author numbers by default', asy
       kind: 'field',
       field: 'residue',
       title: 'Residue number',
-      paint: { type: 'linear', domainMin: 1, domainMax: 4 },
+      paint: { type: 'ramp', domainMin: 1, domainMax: 4 },
     })
     const byResidue = colorByResidue(structures[0]!, painted!)
     const ramp =

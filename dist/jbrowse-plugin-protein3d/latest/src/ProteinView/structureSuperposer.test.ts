@@ -320,7 +320,7 @@ test('hands over the mapped chain, its residues by label_seq_id', () => {
       [5, { transcript: 10, code: 'M' }],
       [7, { transcript: 12, code: 'V' }],
     ]),
-    drawnChains: undefined,
+    drawsChain: expect.any(Function),
   })
 })
 
@@ -332,10 +332,8 @@ test('aligns by the copy the filter’s chain predicates draw', () => {
     { field: 'residue', lte: 184 },
   ])
   run()
-  expect(mockSuperpose.mock.calls[0]?.[1][1]?.mapping?.drawnChains).toEqual([
-    'B',
-    'D',
-  ])
+  const drawsChain = mockSuperpose.mock.calls[0]?.[1][1]?.mapping?.drawsChain
+  expect(['A', 'B', 'C', 'D'].filter(c => drawsChain?.(c))).toEqual(['B', 'D'])
 })
 
 test('re-superposes when the chain picker maps another chain', async () => {

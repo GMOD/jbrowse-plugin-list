@@ -5,18 +5,15 @@ import { isAlive } from '@jbrowse/mobx-state-tree';
 import { transaction, untracked } from 'mobx';
 import { fetchSeq } from '../LaunchMsaView/components/fetchSeq';
 import { getTranscriptFeatures } from '../LaunchMsaView/util';
+import { transcriptIdMatches } from '../utils/transcriptId';
 import { errorMessage } from './util';
-function stripVersion(id) {
-    return id.replace(/\.\d+$/, '');
-}
 function transcriptMatches(transcript, id) {
-    const target = stripVersion(id);
-    return [
+    return transcriptIdMatches([
         transcript.get('name'),
         transcript.get('id'),
         transcript.get('transcript_id'),
         transcript.id(),
-    ].some(c => typeof c === 'string' && (c === id || stripVersion(c) === target));
+    ], id);
 }
 function plainRegions(regions) {
     return regions.map(r => ({

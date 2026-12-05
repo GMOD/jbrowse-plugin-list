@@ -113,7 +113,7 @@ const VALUES = [
 
 describe('the painter matches the host', () => {
   it.each(RAMPS)('- a ramp over %o', ramp => {
-    const paint = cssPainterOf({ type: 'linear', ...ramp })
+    const paint = cssPainterOf({ type: 'ramp', scale: 'linear', ...ramp })
     for (const value of VALUES) {
       expect(paint(value)).toBe(hostRamp(ramp, value))
     }

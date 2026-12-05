@@ -15,7 +15,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Tooltip from '@mui/material/Tooltip'
 import { observer } from 'mobx-react'
 
-import { PROTEIN_FIELDS, isProteinField } from '../color/presets'
+import { MENU_FIELDS, PROTEIN_FIELDS, isProteinField } from '../color/presets'
 import { colorColumn } from '../color/setting'
 import { SOURCE_COLORS, isSourceColor } from '../color/sources'
 import { ColorKey, GradientKey } from './ColorKey'
@@ -38,8 +38,7 @@ type MenuField = ProteinField | SourceColorField
 // a session's own values have no menu entry, since only a session can give
 // them; a source's color is written by its field's name, which lifts to its
 // lookup (liftColor)
-const PROTEIN_CHOICES: MenuField[] =
-  Object.keys(PROTEIN_FIELDS).filter(isProteinField)
+const PROTEIN_CHOICES: MenuField[] = MENU_FIELDS
 
 const FIELD_CHOICES = PROTEIN_CHOICES.toSpliced(
   PROTEIN_CHOICES.indexOf('mappedChain') + 1,
@@ -51,7 +50,7 @@ const FIELD_CHOICES = PROTEIN_CHOICES.toSpliced(
 
 function fieldLabel(field: MenuField) {
   return isProteinField(field)
-    ? PROTEIN_FIELDS[field]
+    ? PROTEIN_FIELDS[field].label
     : SOURCE_COLORS[field].label
 }
 
@@ -81,7 +80,7 @@ const ColorMenu = observer(function ColorMenu({
     if (field !== model.encoding.color?.field) {
       model.chooseColor({
         encoding: field ? { color: { field } } : {},
-        transform: model.stepsReadBesideColor,
+        transform: model.stepsKeptBesideColor,
       })
     }
     setAnchorEl(null)

@@ -129,9 +129,9 @@ test('a residue named as a paper does is located in every numbering', () => {
 // the feature names CDS alone, so its numbers count coding exons
 test('colored by exon, each mapped residue takes its exon number', () => {
   const { parent, structure } = setup()
-  expect(structure.exonStatus).toBeUndefined()
+  expect(structure.placedValues).toBeUndefined()
   parent.setColor({ field: 'exon' })
-  expect(structure.exonStatus?.placed?.byLabelSeqId).toEqual(
+  expect(structure.exonPlacement.placed?.byLabelSeqId).toEqual(
     new Map([
       [1, 1],
       [2, 1],
@@ -141,7 +141,7 @@ test('colored by exon, each mapped residue takes its exon number', () => {
       [6, 2],
     ]),
   )
-  expect(structure.placedValues).toEqual(structure.exonStatus?.placed)
+  expect(structure.placedValues).toEqual(structure.exonPlacement.placed)
   expect(structure.statusMessage).toBeUndefined()
   structure.setHoveredPosition({ structureSeqPos: 3 })
   expect(structure.hoverString).toMatch(/Coding exon 2$/)

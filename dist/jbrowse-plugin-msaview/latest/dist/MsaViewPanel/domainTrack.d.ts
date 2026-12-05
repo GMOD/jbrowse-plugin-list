@@ -74,17 +74,7 @@ export declare function domainTrackConf({ viewId, assemblyName, name, strand, do
         type: string;
         displayId: string;
         encoding: {
-            color: {
-                legend: {
-                    title: string;
-                };
-                field: "accession";
-                scale: {
-                    domain: string[];
-                    range: string[];
-                    names: string[];
-                };
-            };
+            color: import("./connectedDomains").ConnectedColor;
         };
     }[];
 };

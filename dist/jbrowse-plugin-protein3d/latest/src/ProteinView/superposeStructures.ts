@@ -31,8 +31,8 @@ export interface LoadMapping {
   /** each aligned residue's transcript position and one-letter code, by
    * label_seq_id */
   residues: ReadonlyMap<number, { transcript: number; code: string }>
-  /** the author chains drawn, when only some are */
-  drawnChains?: readonly string[]
+  /** whether the structure draws an author chain */
+  drawsChain?: (chain: string) => boolean
 }
 
 export interface SuperposedLoad {
@@ -66,7 +66,7 @@ export function superposeStructures(
 function primaryCopy(
   { StructureElement, StructureProperties: SP }: Molstar,
   structure: Structure,
-  { entityId, drawnChains }: LoadMapping,
+  { entityId, drawsChain }: LoadMapping,
 ) {
   const copies = structure.units.flatMap(unit => {
     const location = StructureElement.Location.create(
@@ -84,8 +84,7 @@ function primaryCopy(
         ]
       : []
   })
-  const first =
-    copies.find(c => drawnChains?.includes(c.chain) ?? true) ?? copies[0]
+  const first = copies.find(c => drawsChain?.(c.chain) ?? true) ?? copies[0]
   return first
     ? {
         chain: first.chain,

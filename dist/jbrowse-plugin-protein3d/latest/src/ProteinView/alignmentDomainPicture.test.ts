@@ -99,19 +99,23 @@ const covalent = {
   regions: codons(3, 16),
 }
 
-const CONTRACT_5_22 = {
+const CONNECTED_DOMAINS = {
   features: [nucleotide, switchII, pocket, covalent],
-  color: {
-    field: 'accession',
-    scale: {
-      domain: ['cd00876', 'switchII', 'pocket', 'covalent'],
-      range: ['#8fb3d9', '#e6a157', '#0f6e52', '#b2182b'],
-      names: [
-        'P-loop NTPase',
-        'switch II',
-        'switch II pocket',
-        'covalent site',
-      ],
+  colors: {
+    accession: {
+      field: 'accession',
+      legend: { title: 'Domains' },
+      scale: {
+        type: 'ordinal',
+        domain: ['cd00876', 'switchII', 'pocket', 'covalent'],
+        range: ['#8fb3d9', '#e6a157', '#0f6e52', '#b2182b'],
+        names: [
+          'P-loop NTPase',
+          'switch II',
+          'switch II pocket',
+          'covalent site',
+        ],
+      },
     },
   },
 }
@@ -186,18 +190,6 @@ function stickAtoms(plugin: PluginContext) {
   }
   return byResidue
 }
-
-const CONTRACT_5_23_MARKS = [
-  {
-    encoding: {
-      color: {
-        field: 'accession',
-        scale: CONTRACT_5_22.color.scale,
-        legend: { title: 'Domains' },
-      },
-    },
-  },
-]
 
 const blue = 'rgb(143, 179, 217)'
 const orange = 'rgb(230, 161, 87)'
@@ -304,11 +296,6 @@ const LIFTED = {
   ],
 }
 
-const CONTRACTS = [
-  ['5.22.0', {}],
-  ['5.23.0', { connectedMarks: CONTRACT_5_23_MARKS }],
-] as const
-
 // Mol*'s auto preset draws a chain this short in atomic detail; size
 // thresholds that read it as large draw its polymer as a cartoon instead
 const CARTOON_THRESHOLDS = {
@@ -318,7 +305,6 @@ const CARTOON_THRESHOLDS = {
 }
 
 async function drawSession(
-  connectedMarks: object,
   thresholds: typeof Structure.DefaultSizeThresholds | undefined,
   check: (
     plugin: PluginContext,
@@ -330,8 +316,7 @@ async function drawSession(
     {
       type: 'MsaView',
       connectedViewId: 'lgv',
-      connectedDomains: CONTRACT_5_22,
-      ...connectedMarks,
+      connectedDomains: CONNECTED_DOMAINS,
     },
   ]
   const { view } = Session.create({
@@ -378,52 +363,46 @@ function drawnTypes(plugin: PluginContext) {
   }))
 }
 
-test.each(CONTRACTS)(
-  "a 3.0 session colored by alignmentDomain draws main's cartoon, side-chain sticks and key entries against msaview %s",
-  async (_version, connectedMarks) => {
-    await drawSession(connectedMarks, CARTOON_THRESHOLDS, (plugin, view) => {
-      expect(drawnTypes(plugin)).toEqual([{ type: 'cartoon', drawn: true }])
-      expect(residueColors(plugin, false)).toEqual(MAIN_CARTOON)
-      expect(residueColors(plugin, true)).toEqual(
-        Object.fromEntries(
-          Object.entries(MAIN_STICKS).map(([k, { color }]) => [k, color]),
-        ),
-      )
-      expect(stickAtoms(plugin)).toEqual(
-        Object.fromEntries(
-          Object.entries(MAIN_STICKS).map(([k, { atoms }]) => [k, atoms]),
-        ),
-      )
-      const key = [
-        view.colorKey,
-        ...view.markColorKeys.map(({ key }) => key),
-      ].flatMap(k => (k?.kind === 'table' ? [k] : []))
-      expect(key.map(k => k.entries)).toEqual([
-        [...MAIN_KEY[0]!.entries, { label: '(no value)', color: '#cccccc' }],
-        MAIN_KEY[1]!.entries,
-      ])
-      expect(key.map(k => k.title)).toEqual([
-        'Domains from the alignment',
-        'Sites from the alignment',
-      ])
-    })
-  },
-)
+test("a 3.0 session colored by alignmentDomain draws main's cartoon, side-chain sticks and key entries", async () => {
+  await drawSession(CARTOON_THRESHOLDS, (plugin, view) => {
+    expect(drawnTypes(plugin)).toEqual([{ type: 'cartoon', drawn: true }])
+    expect(residueColors(plugin, false)).toEqual(MAIN_CARTOON)
+    expect(residueColors(plugin, true)).toEqual(
+      Object.fromEntries(
+        Object.entries(MAIN_STICKS).map(([k, { color }]) => [k, color]),
+      ),
+    )
+    expect(stickAtoms(plugin)).toEqual(
+      Object.fromEntries(
+        Object.entries(MAIN_STICKS).map(([k, { atoms }]) => [k, atoms]),
+      ),
+    )
+    const key = [
+      view.colorKey,
+      ...view.markColorKeys.map(({ key }) => key),
+    ].flatMap(k => (k?.kind === 'table' ? [k] : []))
+    expect(key.map(k => k.entries)).toEqual([
+      [...MAIN_KEY[0]!.entries, { label: '(no value)', color: '#cccccc' }],
+      MAIN_KEY[1]!.entries,
+    ])
+    expect(key.map(k => k.title)).toEqual([
+      'Domains from the alignment',
+      'Sites from the alignment',
+    ])
+  })
+})
 
-test.each(CONTRACTS)(
-  "Mol*'s atomic-detail ball-and-stick takes the domain color at a site residue, where main took the site's, against msaview %s",
-  async (_version, connectedMarks) => {
-    await drawSession(connectedMarks, undefined, plugin => {
-      expect(drawnTypes(plugin)).toEqual([
-        { type: 'ball-and-stick', drawn: true },
-      ])
-      expect(residueColors(plugin, false)).toEqual({
-        ...MAIN_BALL_AND_STICK,
-        A26: blue,
-        A109: blue,
-        A110: blue,
-        A113: blue,
-      })
+test("Mol*'s atomic-detail ball-and-stick takes the domain color at a site residue, where main took the site's,", async () => {
+  await drawSession(undefined, plugin => {
+    expect(drawnTypes(plugin)).toEqual([
+      { type: 'ball-and-stick', drawn: true },
+    ])
+    expect(residueColors(plugin, false)).toEqual({
+      ...MAIN_BALL_AND_STICK,
+      A26: blue,
+      A109: blue,
+      A110: blue,
+      A113: blue,
     })
-  },
-)
+  })
+})
