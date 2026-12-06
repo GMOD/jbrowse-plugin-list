@@ -24,7 +24,10 @@ export function countedPaint<T>(
 // app-level ready marker, the capture tools and jb.waitReady all report
 // "loading", so a wait lands once every structure is drawn, aligned,
 // SIFTS-mapped, its color field's values placed and the cartoon painted with
-// them, and several loaded are superposed, rather than on a guessed timer. The
+// them, several loaded are superposed, and Mol* has finished the tasks and
+// the renderables its toast narrates, rather than on a guessed timer. A camera
+// move and a visibility change run outside any Mol* task, so a reader that
+// follows one holds for a moment, as capture and jb.waitReady do. The
 // view's own `protein-view-ready` test id reads the same value. A structure's
 // own `loading` leaves the values out, so a selection and the camera do not
 // wait on a slow AlphaMissense or track fetch; a capture does, since a cartoon
@@ -39,6 +42,7 @@ export function showLoading(
     minimized: boolean
     error: unknown
     paintsPending: number
+    molstarBusy: boolean
     structures: (KeyedStructure & {
       loading: boolean
       variantEffectsPending: boolean
@@ -49,6 +53,7 @@ export function showLoading(
     !view.minimized &&
     !view.error &&
     (view.paintsPending > 0 ||
+      view.molstarBusy ||
       view.structures.some(s => s.loading || s.variantEffectsPending) ||
       !structuresSuperposed(view))
   )

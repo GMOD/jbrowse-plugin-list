@@ -222,11 +222,13 @@ const ProteinAlignment = observer(function ProteinAlignment({
     ),
     selectsResidue: true,
   })
+  const featuresPending =
+    !featureErrorMessage && !isoformAccession && featureLoading
   const featureStatus =
     featureErrorMessage ??
     (isoformAccession
       ? `UniProt features are numbered for ${uniprotId}; this model is isoform ${isoformAccession}`
-      : featureLoading
+      : featuresPending
         ? 'Loading UniProt features...'
         : '')
 
@@ -311,6 +313,7 @@ const ProteinAlignment = observer(function ProteinAlignment({
         label: <GutterLabel label="UniProt" title={featureStatus} />,
         content: (
           <span
+            data-busy={featuresPending || undefined}
             className={cx(
               classes.trackMessage,
               featureErrorMessage && classes.trackError,

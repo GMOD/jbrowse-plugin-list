@@ -33,6 +33,7 @@ const base = {
   minimized: false,
   error: undefined,
   paintsPending: 0,
+  molstarBusy: false,
   superposedKeys: noKeys,
   superposing: false,
 }
@@ -60,6 +61,20 @@ test('a view is loading while a paint is queued', () => {
   ).toBe(true)
   expect(
     showLoading({ ...base, paintsPending: 0, structures: [settled] }),
+  ).toBe(false)
+})
+
+test('a view is loading while Mol* is still working', () => {
+  expect(
+    showLoading({ ...base, molstarBusy: true, structures: [settled] }),
+  ).toBe(true)
+  expect(
+    showLoading({
+      ...base,
+      minimized: true,
+      molstarBusy: true,
+      structures: [settled],
+    }),
   ).toBe(false)
 })
 

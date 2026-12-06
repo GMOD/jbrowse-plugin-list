@@ -53,6 +53,7 @@ import {
   partDrawn,
 } from './markProblems'
 import { measurementNotices, syncMeasurements } from './measurements'
+import { watchMolstarActivity } from './molstarActivity'
 import { defaultDisplayName } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import {
@@ -500,6 +501,12 @@ function stateModelFactory() {
       paintsPending: 0,
       /**
        * #volatile
+       * Mol* is running a task it reports or has renderables left to commit,
+       * as its toast over the canvas says; the ready marker waits for it
+       */
+      molstarBusy: false,
+      /**
+       * #volatile
        * the ids of the structures the `structure` color has dealt a color,
        * first seen first and kept after a structure leaves, so neither a
        * reorder nor a removal recolors the rest
@@ -519,6 +526,12 @@ function stateModelFactory() {
        */
       countPaint(delta: number) {
         self.paintsPending += delta
+      },
+      /**
+       * #action
+       */
+      setMolstarBusy(busy: boolean) {
+        self.molstarBusy = busy
       },
     }))
 
@@ -1289,6 +1302,26 @@ function stateModelFactory() {
 
         // Mol*'s click and hover, heard once for the whole view
         attachViewInteractions(self)
+
+        let unwatch = () => {}
+        addDisposer(self, () => {
+          unwatch()
+        })
+        addDisposer(
+          self,
+          autorun(() => {
+            const plugin = self.molstarPluginContext
+            unwatch()
+            self.setMolstarBusy(false)
+            unwatch = plugin
+              ? watchMolstarActivity(plugin, busy => {
+                  if (isAlive(self)) {
+                    self.setMolstarBusy(busy)
+                  }
+                })
+              : () => {}
+          }),
+        )
       },
     }))
     .views(self => ({

@@ -22,4 +22,6 @@ measurements: `agent-docs/reference/molstar.md`.
 - Pair an MSA hover with a structure through the genome codon
   (`connectedHoverHighlights`), never by column number.
 - A new pending stage of a structure joins its `loading` getter, which
-  `protein-view-ready` and `showLoading` read.
+  `protein-view-ready` and `showLoading` read; a fetch a component runs outside
+  the model puts `data-busy` on its loading line, or `@jbrowse/capture` shoots
+  the view mid-load.
