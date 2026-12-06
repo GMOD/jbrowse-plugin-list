@@ -3,11 +3,11 @@ import {
   CHEVRON_INK,
   chevronPoints,
 } from '@jbrowse/bandage-core/layout/walkRowDraw'
-import { NOT_LOADED_RIM_PX } from '@jbrowse/bandage-core/renderer/colorBits'
 import {
-  LINE_END_SWATCH_HALF_WIDTH,
-  lineEndSwatch,
-} from '@jbrowse/bandage-core/renderer/looseEnds'
+  NOT_LOADED_RIM_PX,
+  abgrToCssRgba,
+} from '@jbrowse/bandage-core/renderer/colorBits'
+import { motifPath } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import { THREAD_PX } from '@jbrowse/bandage-core/renderer/walkLanes'
 import { rulerInk } from '@jbrowse/bandage-core/tubeMap/axis'
 import { observer } from 'mobx-react'
@@ -143,14 +143,7 @@ export function SvgSwatch({
       )
     }
     case 'line':
-      return swatch.arch ? (
-        <path
-          d={`M${x + 2},${mid + 4} Q${x + SWATCH_PX / 2},${mid - 8} ${x + SWATCH_PX - 2},${mid + 4}`}
-          fill="none"
-          stroke={swatch.color}
-          strokeWidth={1.5}
-        />
-      ) : swatch.short ? (
+      return swatch.short ? (
         <line
           x1={x + 5}
           x2={x + SWATCH_PX - 5}
@@ -158,16 +151,6 @@ export function SvgSwatch({
           y2={mid}
           stroke={swatch.color}
           strokeWidth={1.5}
-        />
-      ) : swatch.dashed ? (
-        <line
-          x1={x + 1}
-          x2={x + SWATCH_PX}
-          y1={mid}
-          y2={mid}
-          stroke={swatch.color}
-          strokeWidth={3}
-          strokeDasharray="4 3"
         />
       ) : (
         <rect
@@ -207,24 +190,33 @@ export function SvgSwatch({
         />
       )
     }
-    case 'lineEnd': {
-      const mark = lineEndSwatch(LINE_END_SWATCH_HALF_WIDTH)
+    case 'motif':
       return (
-        <g
-          transform={`translate(${x} ${mid})`}
-          fill="none"
-          stroke={swatch.color}
-          strokeLinecap="round"
-        >
-          <path d={mark.line} strokeWidth={mark.lineWidth} />
-          <path
-            d={mark.tip}
-            strokeWidth={mark.tipWidth}
-            strokeLinejoin="round"
-          />
+        <g transform={`translate(${x} ${mid})`}>
+          {swatch.motif.blocks.map(b => (
+            <rect
+              key={b.x}
+              x={b.x}
+              y={b.y}
+              width={b.width}
+              height={b.height}
+              fill={abgrToCssRgba(b.ink)}
+            />
+          ))}
+          {swatch.motif.strokes.map(s => (
+            <path
+              key={motifPath(s)}
+              d={motifPath(s)}
+              fill="none"
+              stroke={abgrToCssRgba(s.ink)}
+              strokeWidth={s.width}
+              strokeDasharray={s.dash?.join(' ')}
+              strokeLinecap={s.round ? 'round' : undefined}
+              strokeLinejoin={s.round ? 'round' : undefined}
+            />
+          ))}
         </g>
       )
-    }
     case 'glyph':
       return (
         <text

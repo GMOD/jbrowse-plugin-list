@@ -1,6 +1,6 @@
 import { alignInsertionSite } from './align';
-import { buildArrayBlocks, mergeInsertionSites, normalizeInsertions, reanchorInsertions, } from './alleles';
-import { clusterReads } from './clusters';
+import { buildArrayBlocks, flankWindows, mergeInsertionSites, normalizeInsertions, reanchorInsertions, } from './alleles';
+import { REFERENCE_ALLELE, arrayEvent, clusterAlleles, insertionEvent, } from './clusters';
 import { ABSENT, SPANNED_GAP, byStart, clipInsertions, getReadNames, parseRead, } from './readLayout';
 import { findReferenceArrays, mergeArrays } from './repeats';
 export { clipInsertions, parseCigar, parseRead } from './readLayout';
@@ -240,6 +240,7 @@ export function planTviewMsa({ features, refName, start, end, sequence, sampleOf
         })
         : normalized;
     const arrays = buildArrayBlocks(anchored, intervals);
+    const arrayAnchors = expansionAnchors(parsed, intervals, start, end);
     const ownedByArray = new Set();
     for (const array of arrays) {
         for (let pos = array.start; pos <= array.end; pos++) {
@@ -262,11 +263,36 @@ export function planTviewMsa({ features, refName, start, end, sequence, sampleOf
         arrays,
         subject,
         referenceName,
-        clusters: clusterReads(aligned, arrays, { start, end }, referenceName),
+        arrayAnchors,
+        ...clusterAlleles(aligned, arrays, { start, end }, referenceName),
         samples: [
             ...new Set(features.map((_, i) => sampleOf?.(i)).filter(s => s !== undefined)),
         ],
     };
+}
+/**
+ * For each array some read expands, the positions enough reads' expansions
+ * were aligned at: an insertion of a copy or more in or beside the array, as
+ * the file has it and before it is re-filed under the array.
+ */
+function expansionAnchors(reads, intervals, start, end) {
+    return new Map(flankWindows(intervals).flatMap(({ array, from, to }) => {
+        const positions = reads.flatMap(read => [...read.insertions].flatMap(([pos, ins]) => pos >= Math.max(from, start) &&
+            pos <= Math.min(to, end) &&
+            ins.length >= array.period
+            ? [pos]
+            : []));
+        const counts = new Map();
+        for (const pos of positions) {
+            counts.set(pos, (counts.get(pos) ?? 0) + 1);
+        }
+        const shared = [...counts]
+            .filter(([, n]) => n >= MIN_LANDMARK_READS &&
+            n >= MIN_LANDMARK_FRACTION * positions.length)
+            .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+            .map(([pos]) => pos);
+        return shared.length > 0 ? [[array.start, shared]] : [];
+    }));
 }
 export function renderRows({ reads, layout }) {
     return reads.map(r => renderRow(r, layout));
@@ -278,20 +304,51 @@ export function renderTviewMsa(plan) {
     return toFasta(plan, renderRows(plan));
 }
 /**
+ * A heading for each named allele of each sample, such as `+50bp, 22 reads`,
+ * keyed by the row the view draws first in the group: the one with the most
+ * copies at the subject array, and the earliest of those.
+ */
+function alleleHeadings(reads, clusters, alleles, subject) {
+    const groups = new Map();
+    for (const { name, sample } of reads) {
+        if (alleles.has(name)) {
+            const key = `${sample}\n${clusters.get(name) ?? ''}`;
+            const copies = subject?.copiesByName.get(name) ?? 0;
+            const group = groups.get(key);
+            groups.set(key, group
+                ? {
+                    first: copies > group.copies ? name : group.first,
+                    copies: Math.max(copies, group.copies),
+                    n: group.n + 1,
+                }
+                : { first: name, copies, n: 1 });
+        }
+    }
+    return new Map([...groups.values()].map(({ first, n }) => [
+        first,
+        `${alleles.get(first)}, ${n} reads`,
+    ]));
+}
+/**
  * What each row is, keyed by its name: the sample it came from, its allele
  * group within the sample and, where there is a subject array, the copies it
  * carries there and their length in bp.
  */
-export function planRowData({ reads, subject, clusters, }) {
+export function planRowData({ reads, subject, clusters, alleles, }) {
+    const headings = alleleHeadings(reads, clusters, alleles, subject);
     return Object.fromEntries(reads.map(({ name, sample }) => {
         const copies = subject?.copiesByName.get(name);
         const alleleBp = subject?.lengthByName.get(name);
         const cluster = clusters.get(name);
+        const allele = alleles.get(name);
+        const alleleHeading = headings.get(name);
         return [
             name,
             {
                 ...(sample === undefined ? {} : { sample }),
                 ...(cluster === undefined ? {} : { cluster }),
+                ...(allele === undefined ? {} : { allele }),
+                ...(alleleHeading === undefined ? {} : { alleleHeading }),
                 ...(copies === undefined ? {} : { copies }),
                 ...(alleleBp === undefined ? {} : { alleleBp }),
             },
@@ -310,11 +367,16 @@ function commonest(values) {
 // has an insertion site every few bases, so only the sites carrying the most
 // inserted sequence are marked.
 const MAX_INSERTION_BRACKETS = 100;
-/**
- * A bracket over the runs of columns that are not one reference base: the
- * insertion sites, and each array block. Columns are the file's, 1-based.
- */
-export function planHighlights({ reads, layout, region, referenceName, }) {
+// An event enough reads share is marked in one colour over its columns here
+// and over its position in the genome view: the colour of the one allele named
+// for it, or this one where no allele or several are.
+const LANDMARK_COLOR = '#0072b2';
+const MAX_LANDMARKS = 4;
+/** the opacity, as two hex digits, of the fill over a coloured event's columns */
+export const BAND_ALPHA = '33';
+const MIN_LANDMARK_FRACTION = 0.15;
+const MIN_LANDMARK_READS = 2;
+function planBrackets({ reads, layout, region, referenceName, arrayAnchors, alleleEvents, alleleColors, }) {
     const { start, offsets, insWidths, arrays } = layout;
     const n = (x) => x.toLocaleString('en-US');
     const column = (pos) => offsets[pos - start] + 1;
@@ -331,26 +393,99 @@ export function planHighlights({ reads, layout, region, referenceName, }) {
         .filter(([, width]) => width > 0)
         .sort((a, b) => insertedBases(b[0]) - insertedBases(a[0]) || a[0] - b[0])
         .slice(0, MAX_INSERTION_BRACKETS)
-        .map(([pos, width]) => ({
-        start: column(pos),
-        end: column(pos) + width - 1,
-        label: `+${commonest(lengthsAt.get(pos) ?? [width])}bp after ${region.refName}:${n(pos)}`,
-    }));
-    const blocks = arrays.map(array => {
+        .map(([pos, width]) => {
+        const sharers = lengthsAt.get(pos)?.length ?? 0;
+        return {
+            start: column(pos),
+            end: column(pos) + width - 1,
+            label: `+${commonest(lengthsAt.get(pos) ?? [width])}bp after ${region.refName}:${n(pos)}`,
+            genome: [{ start: pos, end: pos }],
+            at: insertionEvent(pos),
+            weight: sharers >= MIN_LANDMARK_READS &&
+                sharers >= MIN_LANDMARK_FRACTION * reads.length
+                ? insertedBases(pos)
+                : 0,
+        };
+    });
+    const blocks = arrays.map((array) => {
         const copies = referenceName
             ? array.copiesByName.get(referenceName)
             : undefined;
+        const anchors = arrayAnchors.get(array.start);
+        const referenceRow = referenceName
+            ? array.rowByName.get(referenceName)
+            : undefined;
+        const expanded = [
+            ...(referenceRow?.matchAll(new RegExp(`${SPANNED_GAP}+`, 'g')) ?? []),
+        ]
+            .filter(run => run[0].length >= array.period)
+            .map(run => ({
+            start: column(array.start) + run.index,
+            end: column(array.start) + run.index + run[0].length - 1,
+        }));
         return {
             start: column(array.start),
             end: column(array.start) + array.width - 1,
             label: copies === undefined
                 ? `(${array.unit})n`
                 : `(${array.unit})x${copies} in the reference`,
+            ...(anchors && expanded.length > 0
+                ? {
+                    genome: anchors.map(pos => ({ start: pos, end: pos })),
+                    fills: expanded,
+                }
+                : { genome: [{ start: array.start, end: array.end }] }),
+            at: arrayEvent(array),
+            weight: Infinity,
         };
     });
-    return [...insertions, ...blocks]
+    const brackets = [...insertions, ...blocks];
+    const alleleColor = (bracket) => {
+        const named = [...alleleEvents].filter(([allele, at]) => at === bracket.at && alleleColors.get(allele));
+        const alternates = named.filter(([allele]) => allele !== REFERENCE_ALLELE);
+        return alternates.length === 1
+            ? alleleColors.get(alternates[0][0])
+            : undefined;
+    };
+    const shared = new Set(brackets
+        .filter(bracket => bracket.weight > 0)
+        .sort((a, b) => b.weight - a.weight || a.start - b.start)
+        .slice(0, MAX_LANDMARKS));
+    return brackets
         .sort((a, b) => a.start - b.start)
-        .map((h) => ({ ...h, mark: 'bracket' }));
+        .map(bracket => ({
+        ...bracket,
+        color: alleleColor(bracket) ??
+            (shared.has(bracket) ? LANDMARK_COLOR : undefined),
+    }));
+}
+/**
+ * A bracket over the runs of columns that are not one reference base: the
+ * insertion sites, and each array block. Columns are the file's, 1-based.
+ */
+export function planHighlights(plan) {
+    return planBrackets(plan).flatMap(({ start, end, label, color, fills }) => [
+        {
+            start,
+            end,
+            label,
+            mark: 'bracket',
+            ...(color === undefined ? {} : { color }),
+        },
+        ...(color === undefined
+            ? []
+            : (fills ?? [{ start, end }]).map(fill => ({
+                ...fill,
+                mark: 'band',
+                color: `${color}${BAND_ALPHA}`,
+            }))),
+    ]);
+}
+/** where on the reference each coloured bracket's event is, in its colour */
+export function planLandmarks(plan) {
+    return planBrackets(plan).flatMap(({ genome, color }) => color === undefined
+        ? []
+        : genome.map(span => ({ refName: plan.region.refName, ...span, color })));
 }
 export function buildTviewMsa(args) {
     const plan = planTviewMsa(args);

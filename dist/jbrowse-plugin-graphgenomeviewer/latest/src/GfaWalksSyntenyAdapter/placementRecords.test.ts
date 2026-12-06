@@ -5,7 +5,7 @@ import {
 } from './placementRecords.ts'
 import { arrayFeature } from './walkLanes.ts'
 
-import type { PairChain } from '@gmod/gbz-base/pairAlignment'
+import type { PairChain } from './sharedNodePairs.ts'
 
 // Reference >1>2>3>4, four 100 bp nodes from 0 to 400; node 9 is 40 bp of a
 // haplotype's own and node 8 25 bp

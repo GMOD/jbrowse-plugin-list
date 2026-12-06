@@ -1,6 +1,6 @@
-import { appendEdit } from './walkLanes.ts'
+import { appendEdit } from './sharedNodePairs.ts'
 
-import type { PairChain, PairEdit } from '@gmod/gbz-base/pairAlignment'
+import type { PairChain, PairEdit } from './sharedNodePairs.ts'
 import type { WalkFragment, WalkNode } from '@gmod/gfa-tabix'
 
 interface Place {

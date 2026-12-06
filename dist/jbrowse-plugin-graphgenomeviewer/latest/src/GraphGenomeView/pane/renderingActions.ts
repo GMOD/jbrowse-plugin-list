@@ -4,6 +4,12 @@ import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
 import { autorun, computed, reaction } from 'mobx'
 
 import {
+  READ_EVERY,
+  hollowWalkNames,
+  withAsked,
+  withoutAsked,
+} from '../../hollowWalks'
+import {
   bubbleForLgvHover,
   hoverFromPair,
   hoverInRegion,
@@ -14,7 +20,7 @@ import {
 import { walksForRow } from '../../hoverSync/rowWalks'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { trackedDpr } from '../trackedDpr'
-import { routesToLoad, tubeMapWalksToLoad } from '../unloadedWalks'
+import { routesToLoad } from '../unloadedWalks'
 import { withLoadActions } from './loadActions'
 import { EMPTY_BATCH, TUBE_MAP_MODES, dependOn } from './paneBase'
 
@@ -425,10 +431,13 @@ export const withRenderingActions = withLoadActions
             // A key that changed is measured, the fit beside it made and the
             // build window settled on it before the drawing is built, as the
             // key's column moves the fit the build is made at
+            // and a graph that replaced the one laid out keeps the drawing on
+            // screen whole until its own layout lands
             if (
               self.keyAwaitsMeasure ||
               self.fitPending ||
-              self.buildViewPending
+              self.buildViewPending ||
+              self.awaitsLayout
             ) {
               return false
             }
@@ -585,6 +594,12 @@ export const withRenderingActions = withLoadActions
                   groupBy: self.walkRowGroupBy,
                   table: self.walkRowGroupBy && self.walkRowSampleTable?.length,
                   tubes: self.tubes,
+                  // set once the sample table is read, which may be after
+                  // the first layout
+                  splitBy:
+                    self.tubes?.stat || self.tubes?.sort
+                      ? self.tubeMapColoring?.field
+                      : undefined,
                 })
               : undefined,
           (facet, was) => {
@@ -607,39 +622,53 @@ export const withRenderingActions = withLoadActions
     },
   }))
   .actions(self => ({
-    expandWalks(names: string[]) {
-      const more = names.filter(name => !self.expandedWalks.includes(name))
+    wantWalks(names: string[]) {
+      const more = names.filter(name => !self.walksWanted.includes(name))
       if (more.length > 0) {
-        self.setExpandedWalks([...self.expandedWalks, ...more])
+        self.walksWanted = [...self.walksWanted, ...more]
       }
+    },
+    // The user's own ask for one haplotype in full, which the spec keeps
+    // after those asked for before it; the cut reads them for certain and
+    // then as many others as fit
+    loadInFull(haplotype: string) {
+      const asked = withAsked(
+        self.unabridged,
+        haplotype,
+        self.hollowHaplotypes.find(held => held.haplotype === haplotype)
+          ?.status,
+      )
+      if (asked !== self.unabridged) {
+        self.loadingInFull = haplotype
+        self.setUnabridged(asked)
+      }
+    },
+    loadAllInFull() {
+      self.setUnabridged(READ_EVERY)
+    },
+    // Back to as many as fit, less one haplotype asked for or with none
+    showLengthOnly(haplotype?: string) {
+      self.setUnabridged(withoutAsked(self.unabridged, haplotype))
     },
   }))
   .actions(self => ({
-    expandWalk(name: string) {
-      self.expandWalks([name])
-    },
-    // A lifted walk's key states its length, a tube map draws the nodes of
-    // the walks it shows while they are few enough, and ribbons, shared blocks
-    // and the shared order compare nodes, so the cut fetches the steps of such
-    // walks it left out. Walk rows draw a walk the same either way, so they
-    // fetch only what a comparison needs.
+    // A lifted walk's key states its length, and ribbons, shared blocks and
+    // the shared order compare nodes, so where a cut left such walks abridged
+    // the next reads them in full, few as they are beside every walk
     afterAttach() {
       addDisposer(
         self,
         reaction(
           () => {
-            const lifted = self.abridged
-              .map(walk => walk.name)
-              .filter(name => self.walkLayers.some(l => l.walk === name))
-            const tubeMap = TUBE_MAP_MODES.has(self.chosenLayoutMode)
-              ? tubeMapWalksToLoad(self.graph, self.abridged)
-              : []
+            const lifted = hollowWalkNames(self.abridged).filter(name =>
+              self.walkLayers.some(l => l.walk === name),
+            )
             return Array.from(
-              new Set(lifted.concat(tubeMap, routesToLoad(self.comparedRows))),
+              new Set(lifted.concat(routesToLoad(self.comparedRows))),
             )
           },
           names => {
-            self.expandWalks(names)
+            self.wantWalks(names)
           },
           {
             fireImmediately: true,

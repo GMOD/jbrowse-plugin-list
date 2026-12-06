@@ -3,18 +3,19 @@ import { getSession } from '@jbrowse/core/util';
 import { addDisposer, isAlive, types } from '@jbrowse/mobx-state-tree';
 import { autorun } from 'mobx';
 import { MSAModelF } from 'react-msaview';
+import { fetchTviewPlan } from '../LaunchTView/fetchTviewPlan';
+import { MAX_CELLS } from '../LaunchTView/limits';
+import { REFERENCE } from '../LaunchTView/tview';
 import { hoverPosition, lowerBound } from './genome';
 import { initRegion, initSources, missingTrackIds } from './init';
 import { tviewInitMenuItems } from './initMenu';
 import { MODIFICATION_MARK, modificationAnnotations, modificationMenu, } from './modifications';
-import { fetchTviewPlan } from '../LaunchTView/fetchTviewPlan';
-import { MAX_CELLS } from '../LaunchTView/limits';
-import { REFERENCE } from '../LaunchTView/tview';
 // how much of the alignment the fitted column width aims to put on screen
 const FIT_WIDTH_PX = 3000;
 const GENOME_HOVER = 'genome-hover';
 const LOAD_BRACKETS = 'tview-load';
 const ROW_HEIGHT = 12;
+const TEXT_FAMILY = 'Helvetica, Arial, sans-serif';
 const MSA_DEFAULT_GAPPYNESS = 100;
 /**
  * Below this many rows an inserted column only one read has stays on screen,
@@ -35,28 +36,41 @@ function oneRowGappyness(rows) {
 const DNA_RESIDUES = {
     encoding: { fill: { field: 'letter', scale: { scheme: 'jbrowse_dna' } } },
 };
-const CLUSTER_STRIP = {
-    mark: 'rect',
-    name: 'group',
-    width: 8,
-    encoding: {
-        color: {
-            field: 'cluster',
-            scale: { type: 'ordinal', scheme: 'okabeito' },
-            legend: { title: 'allele group' },
+function alleleStrip(alleleColors) {
+    return {
+        mark: 'rect',
+        name: '',
+        width: 8,
+        encoding: {
+            color: {
+                field: 'allele',
+                scale: {
+                    type: 'ordinal',
+                    domain: alleleColors.map(([allele]) => allele),
+                    range: alleleColors.map(([, color]) => color),
+                },
+                legend: { title: 'Allele' },
+            },
         },
-    },
+    };
+}
+const ALLELE_HEADINGS = {
+    mark: 'text',
+    name: 'Allele',
+    width: 'fit',
+    encoding: { text: { field: 'alleleHeading' } },
 };
 const COPY_PANELS = [
     {
         mark: 'bar',
-        name: 'copies',
+        name: 'Copies',
         width: 60,
         encoding: { x: { field: 'copies', scale: { domainMin: 0 } } },
     },
     {
         mark: 'text',
-        width: 40,
+        name: '',
+        width: 'fit',
         encoding: { text: { field: 'copies' } },
     },
 ];
@@ -82,6 +96,7 @@ export default function stateModelFactory() {
         .compose('TView', BaseViewModel, MSAModelF({
         maxInlineSnapshotBytes: 0,
         defaults: {
+            text: { family: TEXT_FAMILY, size: 11 },
             colWidth: MAX_COL_WIDTH,
             rowHeight: ROW_HEIGHT,
             labels: { align: 'right' },
@@ -91,6 +106,7 @@ export default function stateModelFactory() {
                 conservation: { show: false },
             },
             consensusInGaps: true,
+            gapsAsLines: true,
             keepReferenceColumns: true,
         },
     }), types.model({
@@ -111,6 +127,12 @@ export default function stateModelFactory() {
          * #property
          */
         zoomToBaseLevel: types.optional(types.boolean, false),
+        /**
+         * #property
+         * whether the connected genome view marks the insertions and repeats
+         * whose brackets are coloured
+         */
+        markGenomeView: types.optional(types.boolean, true),
     }))
         .volatile(() => ({
         /**
@@ -118,6 +140,7 @@ export default function stateModelFactory() {
          * the reference region the loaded alignment spans
          */
         loadedRegion: undefined,
+        loadedLandmarks: [],
         /**
          * #volatile
          * the base modification calls the last load placed, when its reads had any
@@ -333,6 +356,7 @@ export default function stateModelFactory() {
             const bySubject = result.hasSubject;
             const rebuilt = new Set(highlights.map(highlightKey));
             self.loadedRegion = region;
+            self.loadedLandmarks = result.landmarks;
             self.setMSA(result.msa);
             this.setModifications(result.modifications);
             self.data.setTree(undefined);
@@ -343,7 +367,9 @@ export default function stateModelFactory() {
                 sort: [REFERENCE, ...result.samples],
             });
             self.setRowPanels([
-                ...(hasClusters ? [CLUSTER_STRIP] : []),
+                ...(hasClusters
+                    ? [alleleStrip(result.alleleColors), ALLELE_HEADINGS]
+                    : []),
                 ...(bySubject ? COPY_PANELS : []),
             ]);
             self.setRowCoordinates([
@@ -370,6 +396,12 @@ export default function stateModelFactory() {
          */
         setZoomToBaseLevel(arg) {
             self.zoomToBaseLevel = arg;
+        },
+        /**
+         * #action
+         */
+        setMarkGenomeView(arg) {
+            self.markGenomeView = arg;
         },
         /**
          * #action
@@ -509,6 +541,14 @@ export default function stateModelFactory() {
                         checked: self.zoomToBaseLevel,
                         onClick: () => {
                             self.setZoomToBaseLevel(!self.zoomToBaseLevel);
+                        },
+                    },
+                    {
+                        label: 'Mark insertions and repeats in the genome view',
+                        type: 'checkbox',
+                        checked: self.markGenomeView,
+                        onClick: () => {
+                            self.setMarkGenomeView(!self.markGenomeView);
                         },
                     },
                 ];

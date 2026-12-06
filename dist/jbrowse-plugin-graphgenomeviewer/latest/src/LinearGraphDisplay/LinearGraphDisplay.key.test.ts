@@ -456,7 +456,7 @@ test("the key's column is sized by every row the key could show, so the drawing'
     )
   const shown = () => legendSections(pane).map(section => section.testid)
   const tip = sizer()
-  expect(tip).toContain('leads to sequence outside the loaded region')
+  expect(tip).toContain('continues outside the region')
   pane.setShown(['ends'], false)
   await wait(SETTLE_MS)
   expect(shown()).not.toContain('graph-line-end-legend')

@@ -1,3 +1,5 @@
+import { ALWAYS_IN_FULL_TEXT } from '@jbrowse/bandage-core/abridgedKey'
+import { Tooltip } from '@mui/material'
 import { observer } from 'mobx-react'
 import { Fragment } from 'react'
 
@@ -27,6 +29,7 @@ export const LegendRowView = observer(function LegendRowView({
   after,
   column,
   bare = false,
+  onRemoveAsked,
 }: {
   row: LegendRow
   at?: string
@@ -34,6 +37,7 @@ export const LegendRowView = observer(function LegendRowView({
   after?: ReactNode
   column?: number
   bare?: boolean
+  onRemoveAsked?: (haplotype?: string) => void
 }) {
   const indent = column === undefined ? undefined : { paddingLeft: column + 5 }
   return row.swatch ? (
@@ -80,10 +84,47 @@ export const LegendRowView = observer(function LegendRowView({
         <div style={indent}>{row.under}</div>
       ) : null}
     </div>
+  ) : row.asked && !bare ? (
+    <div style={legendNoteStyle}>
+      <span style={askedStyle}>{ALWAYS_IN_FULL_TEXT}</span>
+      {row.asked.map(({ name, text, remove }) => (
+        <Fragment key={text}>
+          {' '}
+          <span style={askedStyle} data-testid="graph-asked-in-full">
+            {text}
+            <Tooltip title={remove}>
+              <button
+                type="button"
+                style={removeStyle}
+                aria-label={remove}
+                onClick={() => {
+                  onRemoveAsked?.(name)
+                }}
+              >
+                ×
+              </button>
+            </Tooltip>
+          </span>
+        </Fragment>
+      ))}
+    </div>
   ) : (
     <div style={legendNoteStyle}>{row.label}</div>
   )
 })
+
+// The list's heading, and each asked-for haplotype with its ×, kept on one
+// line, so the list breaks between them
+const askedStyle = { whiteSpace: 'pre' as const }
+
+const removeStyle = {
+  pointerEvents: 'auto' as const,
+  cursor: 'pointer',
+  border: 'none',
+  background: 'none',
+  padding: '0 2px',
+  font: 'inherit',
+}
 
 // The count and its sizer share one cell, which the sizer's words make as
 // wide as the count can come to, so the count widens the key as much with
@@ -150,6 +191,7 @@ export const LegendPanel = observer(function LegendPanel({
                 row={row}
                 column={column}
                 bare={bare}
+                onRemoveAsked={model.showLengthOnly}
                 at={row.walk && !bare ? model.hoveredOn(row.walk) : undefined}
                 after={
                   row.closesBubble && bare ? (

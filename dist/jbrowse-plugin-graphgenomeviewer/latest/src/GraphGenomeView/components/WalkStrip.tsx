@@ -168,6 +168,7 @@ const WalkStrip = observer(function WalkStrip({
     genes: stripGeneGaps(frame, model.walkRowGenes, model.walkRowGeneGaps),
     annotation: model.walkRowAnnotation,
     markUnloaded: true,
+    abridged: model.abridged,
     inks: model.walkStripInks,
     pitch: frame,
   })

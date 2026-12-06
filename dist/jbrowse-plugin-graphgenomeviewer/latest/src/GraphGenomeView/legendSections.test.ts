@@ -2,6 +2,7 @@ import { COMPRESSED_KEY } from '@jbrowse/bandage-core/bubbleSpreads'
 import { resolvedSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { keyMotif } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
 
 import {
@@ -79,6 +80,7 @@ function keyModel(
     walkLift: undefined,
     bubbleHalos: [],
     pathLegend: [],
+    askedInFullChips: [],
     tubeMapKeys: {},
     drawnGraph: graph,
     graphKey: graphKey(graph, layout, {
@@ -175,20 +177,28 @@ test("the legend draws bandage-core's key, each section under the plugin's testi
   ])
 })
 
-// review 5: a short skip drawn in link ink had no key entry
-test('a plain link is keyed in a graph with walks, and a graph without walks keeps its key', () => {
+test('a plain link has no key row, with walks or without', () => {
   const { paths: _, ...rgfa } = DEPTHS
-  expect(rowsOf(keyModel(DEPTHS), 'graph-link-legend')).toMatchObject([
-    { label: 'link', swatch: { kind: 'line' } },
-  ])
-  expect(rowsOf(keyModel(rgfa), 'graph-link-legend')).toBeUndefined()
+  for (const graph of [DEPTHS, rgfa]) {
+    expect(
+      legendSections(keyModel(graph)).flatMap(s => s.rows.map(r => r.label)),
+    ).not.toContain('link')
+  }
 })
 
-test('a tip drawn where a line leads outside the loaded region has its key row among the marks, and none drawn has none', () => {
+test('a tip drawn where a line continues outside the region has its key row among the marks, and none drawn has none', () => {
   const drawn = keyModel(DEPTHS, { marks: { ...MARKS, ends: true } })
   expect(drawn.graphKey.map(section => section.id)).toContain('line-ends')
   expect(rowsOf(drawn, 'graph-line-end-legend')).toMatchObject([
-    { swatch: { kind: 'lineEnd' } },
+    {
+      label: 'continues outside the region',
+      swatch: {
+        kind: 'motif',
+        motif: expect.objectContaining({
+          width: keyMotif({ kind: 'lineEnd', ink: 0, node: 0 }).width,
+        }),
+      },
+    },
   ])
   expect(
     legendSections(drawn).find(s => s.testid === 'graph-line-end-legend')

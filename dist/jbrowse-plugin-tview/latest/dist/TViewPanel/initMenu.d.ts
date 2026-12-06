@@ -1,5 +1,5 @@
-import type { TviewInit } from './init';
 import type { RegionLaunch } from '../LaunchTView/launch';
+import type { TviewInit } from './init';
 import type { MenuItem } from '@jbrowse/core/ui';
 import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree';
 export declare const TRACKS_LABEL = "Tracks";

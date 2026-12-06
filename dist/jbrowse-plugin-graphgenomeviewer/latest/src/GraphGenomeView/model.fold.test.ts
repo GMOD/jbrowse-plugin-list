@@ -196,7 +196,7 @@ test('Show small sites is off by default; turned on, it draws every node, neithe
   expect(stateModelFactory().create(snapshot).smallSites).toBe('nodes')
 })
 
-// BandageJS's chrM:8,000-8,300: a skip drawn at one fit was too short to
+// panbandage's chrM:8,000-8,300: a skip drawn at one fit was too short to
 // draw at the next, and a key column that followed the key back and forth
 // re-fitted the drawing without end
 test('while fitted, a key that shrinks keeps the column and the floor its fit was made beside; once the user moves the view, they follow it', async () => {

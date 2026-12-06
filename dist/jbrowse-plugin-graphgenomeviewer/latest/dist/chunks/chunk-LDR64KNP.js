@@ -1,0 +1,2 @@
+var e=JBrowseExports.mobx,o=t=>e!=null&&t in Object(e)?e[t]:Object.assign(function(){throw new Error("This JBrowse does not provide '"+t+"' from 'mobx' to plugins: GraphGenomeView was built for a different JBrowse version, so update the plugin or JBrowse")},{jbrowseHostMissing:t});var r=o("autorun");var s=o("computed");var n=o("observable");var c=o("reaction");var a=o("runInAction");var p=o("untracked");var l=o("when"),i=e&&e.__esModule?e.default:e;export{r as a,s as b,n as c,c as d,a as e,p as f,l as g};
+//# sourceMappingURL=chunk-LDR64KNP.js.map

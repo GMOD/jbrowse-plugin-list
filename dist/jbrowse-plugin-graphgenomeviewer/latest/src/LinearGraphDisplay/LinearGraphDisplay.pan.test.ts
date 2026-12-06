@@ -149,3 +149,56 @@ test('a wide and a snapped cut the adapter refuses over its node limit fall back
   expect(pane.displayPhase).not.toBe('tooLarge')
   expect(pane.graph).toBeDefined()
 })
+
+test('a snapped cut that leaves a haplotype asked for hollow for its size gives way to the window alone, the key says how far to zoom in, and zooming in cuts a narrower window that reads it', async () => {
+  const env = createEnvironment({ paths: true })
+  env.setMissedAbove(50_000)
+  const { view, cuts } = env
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack(
+    'walks',
+    {},
+    {
+      type: 'LinearGraphDisplay',
+      layout: { mode: 'force' },
+      data: { unabridged: ['HG1#1'] },
+    },
+  )
+  const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  pane.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  expect(cuts.map(c => c.region.start)).toEqual([950_272, 1_000_000])
+  expect(pane.cutRung).toBe('window')
+  expect(pane.missedNote).toBe(
+    'HG1#1 is too large to read in full here, so it stays length only. Zoom in to about 50 kb to read it.',
+  )
+  expect(pane.askedInFullChips).toEqual([
+    {
+      name: 'HG1#1',
+      text: 'HG1#1 (too large here)',
+      remove: 'Show HG1#1 as length only again',
+    },
+  ])
+  const recuts = pane.recuts
+  view.horizontalScroll(10)
+  await wait(SETTLE_MS)
+  expect(pane.cutRung).toBe('window')
+
+  view.zoomTo(40_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(pane.recuts).toBeGreaterThan(recuts)
+  expect(pane.cutRung).toBe('window')
+  const { start, end } = pane.cutRegion!
+  expect(end - start).toBeLessThanOrEqual(50_000)
+  expect(pane.missedNote).toBeUndefined()
+  expect(pane.askedInFullChips).toMatchObject([
+    { name: 'HG1#1', text: 'HG1#1' },
+  ])
+
+  pane.showLengthOnly('HG1#1')
+  await wait(SETTLE_MS)
+  view.horizontalScroll(10)
+  await wait(SETTLE_MS)
+  expect(pane.cutRung).not.toBe('window')
+})

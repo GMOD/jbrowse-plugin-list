@@ -2,8 +2,8 @@ import React from 'react'
 
 import { getSession } from '@jbrowse/core/util'
 
-import MsaToGenomeHighlight from './MsaToGenomeHighlight'
 import { isTView } from '../TViewPanel/model'
+import MsaToGenomeHighlight from './MsaToGenomeHighlight'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
 

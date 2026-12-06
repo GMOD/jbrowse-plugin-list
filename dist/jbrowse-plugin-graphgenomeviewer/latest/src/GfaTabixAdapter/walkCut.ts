@@ -1,19 +1,20 @@
-import { abridgedWalks } from '@gmod/gfa-tabix'
 import { walkRowRuns } from '@jbrowse/bandage-core/layout/walkRowRuns'
 
-import type { AbridgedWalk } from '@gmod/gfa-tabix'
+import { sentAbridged } from '../hollowWalks.ts'
+
+import type { AbridgedCut } from '../hollowWalks.ts'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { WalkRunsTables } from '@jbrowse/bandage-core/gfa/walkRuns'
 import type { WalkRowRuns } from '@jbrowse/bandage-core/layout/walkRowRuns'
 
 /**
- * A cut: the tables, the walks it abridged, and for walk rows the rows' runs
- * over the window, which the main thread draws without a Graph of the walks'
- * steps
+ * A cut: the tables, what the cut left hollow, and for walk rows the rows'
+ * runs over the window, which the main thread draws without a Graph of the
+ * walks' steps
  */
 export type WalkCut = GraphTables & {
   walkRowRuns?: WalkRowRuns
-  abridged?: AbridgedWalk[]
+  abridged?: AbridgedCut
 }
 
 /**
@@ -22,15 +23,19 @@ export type WalkCut = GraphTables & {
  */
 export interface RunsCut {
   runs: WalkRunsTables
+  abridged: AbridgedCut
 }
 
+// `abridged` is a walk file's cut's, which a cut of any other source has none
+// of
 export function walkCutFor(
   tables: GraphTables,
   region: { start: number; end: number },
   walkRows: boolean | undefined,
+  abridged?: AbridgedCut,
 ): WalkCut {
-  const abridged = abridgedWalks(tables)
-  return walkRows
-    ? { ...tables, abridged, walkRowRuns: walkRowRuns(tables, region) }
-    : { ...tables, abridged }
+  const cut = abridged
+    ? { ...tables, abridged: sentAbridged(abridged) }
+    : tables
+  return walkRows ? { ...cut, walkRowRuns: walkRowRuns(tables, region) } : cut
 }

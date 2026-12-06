@@ -117,6 +117,12 @@ export function colorChannelSchema<const F extends string>(
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
+const isNames = (value: unknown) =>
+  isArray(value) && value.every(name => typeof name === 'string' && name !== '')
+
+const isOnly = (value: unknown) =>
+  isRecord(value) && Object.keys(value).join() === 'only' && isNames(value.only)
+
 // Core's bound on a value: the test, and what it takes
 interface Bound {
   holds: (value: unknown) => boolean
@@ -142,11 +148,15 @@ export const BOUNDS = {
       finite(value) && Number.isInteger(value) && value >= 1,
     wants: 'a whole number of 1 or more',
   },
-  names: {
+  names: { holds: isNames, wants: 'a list of names' },
+  unabridged: {
     holds: (value: unknown) =>
-      isArray(value) &&
-      value.every(name => typeof name === 'string' && name !== ''),
-    wants: 'a list of names',
+      value === 'auto' ||
+      value === 'all' ||
+      value === 'none' ||
+      isNames(value) ||
+      isOnly(value),
+    wants: '`auto`, `all`, `none`, a list of names or `{ only }` with a list',
   },
 } satisfies Record<string, Bound>
 

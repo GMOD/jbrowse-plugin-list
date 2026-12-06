@@ -1,5 +1,6 @@
 import { createForceLayoutCache } from '@jbrowse/bandage-core/layout/forceCache'
 import { viewportOf } from '@jbrowse/bandage-core/viewport'
+import { ElementId } from '@jbrowse/core/util/types/mst'
 import { types } from '@jbrowse/mobx-state-tree'
 import { RenderLifecycleMixin } from '@jbrowse/render-core/RenderLifecycleMixin'
 import { lazy } from 'react'
@@ -13,12 +14,12 @@ import { EMPTY_LEDGER } from '../../repeatNames/repeatNames'
 
 import type { SubgraphRegion } from '../../GetSubgraph'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
+import type { AbridgedCut } from '../../hollowWalks'
 import type { NamedHaplotype } from '../../repeatNames/sourceNames'
 import type { RepeatArray } from '../repeats/repeatFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { SampleRow } from '../walkRowGroups'
 import type { MorphEntering } from './morph'
-import type { AbridgedWalk } from '@gmod/gfa-tabix'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
 import type { TransformStep } from '@jbrowse/bandage-core/grammar/spec'
@@ -243,7 +244,7 @@ export function paneViewportOf(model: {
 // picking a reference path calls `recomputeLayout` whether or not the current
 // mode reads it, which in force mode was a multi-second re-run of an identical
 // layout.
-// Both are hits. The cache itself is core's, which BandageJS keeps too.
+// Both are hits. The cache itself is core's, which panbandage keeps too.
 export const forceLayouts = createForceLayoutCache()
 
 export const paneBase = types
@@ -251,6 +252,12 @@ export const paneBase = types
     'GraphPane',
     RenderLifecycleMixin(),
     types.model({
+      /**
+       * #property
+       * the view's or display's own id, which the details of a length-only
+       * stretch find it by, in a restored session too
+       */
+      id: ElementId,
       /**
        * #property
        * whether the toolbar spells out `fetch 12371ms · layout 4ms · geom
@@ -301,8 +308,18 @@ export const paneBase = types
     // a walk-rows cut's tables and runs, which draw the rows in place of the
     // graph's walks
     walkCut: undefined as WalkCut | undefined,
-    // the walks the cut left steps of unloaded, each with its counts
-    abridged: [] as AbridgedWalk[],
+    // what a walk file's cut left hollow, and which of the walks asked for
+    // by name it missed
+    abridged: undefined as AbridgedCut | undefined,
+    // the graph the layout on screen was computed for
+    laidOutGraph: undefined as Graph | undefined,
+    // what that graph's cut left hollow
+    laidOutAbridged: undefined as AbridgedCut | undefined,
+    // the haplotype a Load is reading in full, until its cut lands
+    loadingInFull: undefined as string | undefined,
+    // the walks the view itself draws the nodes of, which a cut reads in full
+    // beside those the spec states: never written to the spec
+    walksWanted: [] as readonly string[],
     // the reference window the graph on screen was cut for, set with it
     graphRegion: undefined as SubgraphRegion | undefined,
     // the haplotypes the graph on screen was cut for, set with it

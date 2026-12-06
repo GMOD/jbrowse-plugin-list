@@ -12,9 +12,12 @@ import { ObservableCreate } from '@jbrowse/core/util/rxjs'
 import { getSamplesTsvSources } from '@jbrowse/core/util/samplesTsv'
 
 import { WalkIndex } from '../GfaTabixAdapter/walkReader.ts'
+import { lengthOnlyNotes } from '../hollowWalks.ts'
+import { isRecord } from '../isRecord.ts'
 import { locationIsSet } from '../locationName.ts'
 import { PanSNRefNames, openWalkReader } from '../panSNTabix.ts'
 import { ComparativeAdapterBase } from '../synteny/ComparativeAdapterBase.ts'
+import SyntenyFeature from '../synteny/SyntenyFeature.ts'
 import {
   laneAssemblyName,
   lanePairsStatus,
@@ -30,8 +33,9 @@ import {
   chainFeature,
   departureFeature,
   departureSpans,
-  lanePairAligner,
+  lanePairReading,
   stepsInWindow,
+  withoutRibbonFeature,
 } from './walkLanes.ts'
 
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
@@ -44,6 +48,24 @@ import type { Region } from '@jbrowse/core/util/types'
 
 const haplotypeOf = ({ name }: { name: string }) => panSNHaplotype(name) ?? name
 
+// A record of a lane whose haplotype was read as length only says so, and
+// states no identity: part of the sequence it would be measured over was
+// never read
+function describedBy(feature: SyntenyFeature, notes: Map<string, string>) {
+  const description = notes.get(mateAssemblyOf(feature))
+  const { identity, numMatches, blockLen, ...record } = feature.toJSON()
+  return description === undefined
+    ? feature
+    : new SyntenyFeature({ ...record, description })
+}
+
+function mateAssemblyOf(feature: Feature) {
+  const mate: unknown = feature.get('mate')
+  return isRecord(mate) && typeof mate.assemblyName === 'string'
+    ? mate.assemblyName
+    : ''
+}
+
 type HeaderOptions = BaseOptions & { readsLanesAgainstAnchor?: true }
 
 interface LaneReading {
@@ -54,6 +76,7 @@ interface LaneReading {
   rank: (walk: { name: string }) => number
   laneOf: (walk: { name: string }) => string
   walking: Set<string>
+  statesRead: boolean
 }
 
 function alignedLanes({
@@ -93,8 +116,11 @@ function placedLanes({
   rank,
   laneOf,
   walking,
+  statesRead,
 }: LaneReading) {
   const readLane = laneRecords(nodes)
+  const readOf = ({ hapStart, hapEnd }: WalkFragment) =>
+    statesRead ? { readStart: hapStart, readEnd: hapEnd } : undefined
   const lanes = new Map<string, WalkFragment[]>()
   for (const fragment of fragments) {
     const haplotype = haplotypeOf(fragment)
@@ -123,6 +149,7 @@ function placedLanes({
             assemblyName: region.assemblyName,
             refName: region.refName,
             mateAssemblyName: laneOf(fragment),
+            attributes: readOf(fragment),
           }),
         )
         .concat(
@@ -134,6 +161,7 @@ function placedLanes({
               refName: region.refName,
               targetName: refName,
               mateAssemblyName: laneOf(fragment),
+              attributes: readOf(fragment),
             }),
           ),
         ),
@@ -255,9 +283,11 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
 
   // The window's walks for the haplotypes named and the reference, with
   // every departure from the reference over it and no link read; a window
-  // past a budget fails as a zoom-in notice for lanes. Named lanes come back
-  // in full where the walk file abridged them, so a lane draws the nodes its
-  // haplotype walks rather than runs of steps not fetched.
+  // past a budget fails as a zoom-in notice for lanes. Where the walk file
+  // abridged a lane's walk the reader reads it in full if it fits, as a cut
+  // for the graph display does by default, and a lane too large for that
+  // draws the stretch as sequence of its length the reference lacks, which
+  // each of its records says in its description.
   private async laneWalks(
     refName: string,
     region: Region,
@@ -272,7 +302,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
           ...this.walks.cutOptions(),
           signal: opts.signal,
           keep,
-          expand: keep,
+          unabridged: 'auto',
           links: 'none',
         })
         .catch((error: unknown) => {
@@ -323,7 +353,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
     }
     const { start, end } = region
     const status = `Reading walks ${region.refName}:${start.toLocaleString()}-${end.toLocaleString()}`
-    const { graph, fragments, departures } = await this.laneWalks(
+    const { graph, fragments, departures, abridged } = await this.laneWalks(
       refName,
       region,
       prefixes,
@@ -357,10 +387,12 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       rank,
       laneOf,
       walking,
+      statesRead: !this.readsAgainstReference(opts),
     }
-    const walked = this.readsAgainstReference(opts)
-      ? placedLanes(reading)
-      : alignedLanes(reading)
+    const walked =
+      opts.readsLanesAgainstAnchor === true
+        ? placedLanes(reading)
+        : alignedLanes(reading)
     const spanning = departures
       .filter(
         departure =>
@@ -380,9 +412,16 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
           }),
         ],
       }))
+    const notes = new Map(
+      lengthOnlyNotes(abridged).map(({ haplotype, note }) => [
+        laneOf({ name: haplotype }),
+        note,
+      ]),
+    )
     return [...walked, ...spanning]
       .sort((a, b) => a.rank - b.rank)
       .flatMap(lane => lane.features)
+      .map(feature => describedBy(feature, notes))
   }
 
   /**
@@ -409,25 +448,44 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       opts,
       lanePairsStatus(pairs),
     )
-    const align = lanePairAligner(graph.nodes)
     const walksOf = (prefix: string) =>
       fragments.filter(f => panSNMatchesPrefix(f.name, prefix))
-    return sides.flatMap(({ pair, featurePrefix, matePrefix }) =>
-      walksOf(featurePrefix).flatMap(target =>
-        walksOf(matePrefix).flatMap(query =>
-          align(query, target).map(chain =>
-            chainFeature({
-              chain,
-              target,
-              query,
-              assemblyName: pair.queryAssemblyName,
-              refName: panSNContig(target.name),
-              mateAssemblyName: pair.targetAssemblyName,
-            }),
-          ),
-        ),
-      ),
-    )
+    return sides.flatMap(({ pair, featurePrefix, matePrefix }) => {
+      const queries = walksOf(matePrefix)
+      const targets = walksOf(featurePrefix)
+      const { records, queryBp, targetBp } = lanePairReading(
+        graph.nodes,
+        queries,
+        targets,
+      )
+      const [firstTarget] = targets
+      const [firstQuery] = queries
+      return records
+        .map(({ chain, query, target }) =>
+          chainFeature({
+            chain,
+            target,
+            query,
+            assemblyName: pair.queryAssemblyName,
+            refName: panSNContig(target.name),
+            mateAssemblyName: pair.targetAssemblyName,
+          }),
+        )
+        .concat(
+          firstTarget && firstQuery && queryBp + targetBp > 0
+            ? [
+                withoutRibbonFeature({
+                  target: firstTarget,
+                  query: firstQuery,
+                  assemblyName: pair.queryAssemblyName,
+                  mateAssemblyName: pair.targetAssemblyName,
+                  targetBp,
+                  queryBp,
+                }),
+              ]
+            : [],
+        )
+    })
   }
 
   // The files are filed under the reference alone, so a window on a

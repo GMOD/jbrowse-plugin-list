@@ -425,7 +425,7 @@ export const withLaunchActions = withRenderingActions
         },
         layerItem('Show node lengths', ['labels', 'lengths'], self.showLengths),
         layerItem(
-          'Show a tip where sequence goes on outside the loaded region',
+          'Show a tip where sequence continues outside the region',
           ['ends'],
           self.showEnds,
         ),

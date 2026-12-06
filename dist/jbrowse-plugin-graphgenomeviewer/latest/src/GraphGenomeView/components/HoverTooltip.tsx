@@ -1,5 +1,6 @@
 import { againstHoverText } from '@jbrowse/bandage-core/againstReference'
 import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
+import { deletionHoverText } from '@jbrowse/bandage-core/deletionEdges'
 import {
   foldedNodeLines,
   foldedNodeTitle,
@@ -9,7 +10,6 @@ import {
   edgeHoverText,
   nodeEndLabel,
   nodeHoverName,
-  placeholderHoverText,
   regionLabel,
   replacedStretchText,
   skipAt,
@@ -18,6 +18,7 @@ import { referenceLabel } from '@jbrowse/bandage-core/reference'
 import { observer } from 'mobx-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 
+import { hollowHover, hollowHoverAction } from '../../hollowWalks'
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
 import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 
@@ -94,7 +95,8 @@ function hoverTip(
     ? model.hoverNodeById?.get(model.hoveredNode)
     : undefined
   if (node) {
-    const placeholder = placeholderHoverText(node)
+    const placeholder = hollowHover(node, model.abridged)
+    const hollowAction = hollowHoverAction(node, model.abridged)
     const name = nodeHoverName(model.graph, node)
     const merged = model.hoverDrawing?.members.get(node.id)
     const own = nodeOwnLocation(node)
@@ -129,6 +131,12 @@ function hoverTip(
           body: (
             <>
               {placeholder}
+              {hollowAction ? (
+                <>
+                  <br />
+                  {hollowAction}
+                </>
+              ) : null}
               {genesLine}
             </>
           ),
@@ -196,13 +204,12 @@ function hoverTip(
         return end ? nodeEndLabel(graph, end, strand, side) : `${id}${strand}`
       },
     )
-    // a link that skips reference sequence says how much, naming the
-    // reference as the key does, and no event
+    // a link that skips reference sequence says how much in the key's words
     const reference = referenceLabel(graph)
     return {
       body: text.deletion ? (
         <>
-          {`skips ${text.deletion.bp ? `${text.deletion.bp} of ` : ''}${reference ?? 'the reference'} sequence`}
+          {deletionHoverText(text.deletion.bp, reference)}
           {text.deletion.where ? (
             <>
               <br />

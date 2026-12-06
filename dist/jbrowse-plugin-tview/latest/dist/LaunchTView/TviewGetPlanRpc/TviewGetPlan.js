@@ -4,7 +4,7 @@ import { getFeatureAdapterOrThrow } from '@jbrowse/core/data_adapters/getFeature
 import { RpcMethodType } from '@jbrowse/core/pluggableElementTypes';
 import { assembleLocString } from '@jbrowse/core/util';
 import { planModifications } from '../modifications';
-import { planHighlights, planRowData, planTviewMsa, renderRows, toFasta, } from '../tview';
+import { planHighlights, planLandmarks, planRowData, planTviewMsa, renderRows, toFasta, } from '../tview';
 /**
  * Drains an adapter's feature observable into an array.
  *
@@ -106,9 +106,11 @@ export default class TviewGetPlan extends RpcMethodType {
             cellCount: plan.cellCount,
             rowData: planRowData(plan),
             highlights: planHighlights(plan),
+            landmarks: planLandmarks(plan),
+            alleleColors: [...plan.alleleColors],
             region: plan.region,
             hasSubject: plan.subject !== undefined,
-            hasClusters: plan.clusters.size > 0,
+            hasClusters: plan.alleles.size > 0,
             samples: plan.samples,
         };
         // the render is the expensive half and the only part bounded by rows x

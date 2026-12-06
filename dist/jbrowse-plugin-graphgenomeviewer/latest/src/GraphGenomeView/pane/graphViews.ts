@@ -94,6 +94,7 @@ import {
 } from '../../graphSpec/hostSpec'
 import { specWith } from '../../graphSpec/specPath'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
+import { askedNames, statedUnabridged } from '../../hollowWalks'
 import {
   canonicalAssemblyName,
   trackAssemblies,
@@ -182,8 +183,6 @@ function walkRowsFromCut(
 }
 
 const NO_PINS: GenePin[] = []
-
-const NO_NAMES: readonly string[] = []
 
 // the rows' `kept` entry that follows the lifted walks
 export const LIFTED = 'lifted'
@@ -373,7 +372,7 @@ export const withGraphViews = paneBase
       get chosenHover(): HoverHighlight {
         return this.fullSpec.hover ?? 'nodes'
       },
-      // a tip where a line's sequence goes on outside the loaded region
+      // a tip where a line's sequence continues outside the region
       get showEnds() {
         return this.fullSpec.ends?.show !== false
       },
@@ -490,9 +489,15 @@ export const withGraphViews = paneBase
       get subgraphHaplotypes() {
         return this.statedSpec.data?.haplotypes
       },
-      // abridged walks the user asked to load in full
-      get expandedWalks() {
-        return this.statedSpec.data?.expand ?? NO_NAMES
+      // the abridged walks a cut reads in full, `auto` unless the spec states
+      // otherwise
+      get unabridged() {
+        return statedUnabridged(this.statedSpec.data ?? {})
+      },
+      // the haplotypes the user asked to always read in full, in the order
+      // asked
+      get askedInFull() {
+        return askedNames(this.unabridged)
       },
       get legendShown() {
         return this.fullSpec.legend?.show !== false
@@ -587,8 +592,22 @@ export const withGraphViews = paneBase
     // The graph the drawing's node ids address: a tube map's, which is the
     // window it drew with each merged run one node, the cut otherwise. Hover,
     // details and labels read it, so a box reports its own span and length.
+    // While a graph that replaced the one laid out waits for its own
+    // layout, that is still the one laid out.
     get drawnGraph() {
-      return self.layoutResult?.tubeMap?.graph ?? self.graph
+      return (
+        self.layoutResult?.tubeMap?.graph ??
+        (this.awaitsLayout ? self.laidOutGraph : self.graph)
+      )
+    },
+    // What the cut of the drawing on screen left hollow, which the key
+    // counts: the cut laid out, until one that replaced it is laid out too
+    get drawnAbridged() {
+      return this.awaitsLayout ? self.laidOutAbridged : self.abridged
+    },
+    // whether the layout on screen is of a graph another has replaced
+    get awaitsLayout() {
+      return self.laidOutGraph !== undefined && self.laidOutGraph !== self.graph
     },
   }))
   .views(self => {

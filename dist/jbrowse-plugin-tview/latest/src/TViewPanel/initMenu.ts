@@ -1,15 +1,15 @@
 import { getSession } from '@jbrowse/core/util'
 
-import { entryTrackId, trackLabel } from './init'
 import {
   alignmentsTrackIds,
   isGenomeView,
   regionLaunch,
   wholeBaseRegions,
 } from '../LaunchTView/launch'
+import { entryTrackId, trackLabel } from './init'
 
-import type { TviewInit } from './init'
 import type { RegionLaunch } from '../LaunchTView/launch'
+import type { TviewInit } from './init'
 import type { MenuItem } from '@jbrowse/core/ui'
 import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'
 

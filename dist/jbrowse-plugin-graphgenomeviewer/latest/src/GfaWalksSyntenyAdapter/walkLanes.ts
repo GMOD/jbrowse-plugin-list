@@ -1,12 +1,16 @@
-import { weightedLcs } from '@gmod/gbz-base/lcs'
-import { pairAlignments, pairCigar } from '@gmod/gbz-base/pairAlignment'
 import { panSNContig } from '@jbrowse/bandage-core/pansn'
 
 import SyntenyFeature from '../synteny/SyntenyFeature.ts'
 import { matchFeature } from '../synteny/matchFeature.ts'
+import {
+  lanePasses,
+  pairCigar,
+  repeatBasesWithoutRibbon,
+  sharedNodeAligner,
+} from './sharedNodePairs.ts'
 
 import type { ArrayRecord } from './placementRecords.ts'
-import type { PairChain, PairEdit } from '@gmod/gbz-base/pairAlignment'
+import type { PairChain, PairEdit } from './sharedNodePairs.ts'
 import type { WalkDeparture, WalkFragment, WalkNode } from '@gmod/gfa-tabix'
 
 // The longest bubble with equal bases on both sides that is written as
@@ -37,15 +41,6 @@ export function bubblesAsMismatches(edits: PairEdit[]) {
   return out
 }
 
-// A walk's steps as the handles gbz-base reads, 2 * id + reversed
-function handlesOf({ ids, rev }: WalkFragment) {
-  const handles = new Array<number>(ids.length)
-  for (let i = 0; i < ids.length; i++) {
-    handles[i] = 2 * ids[i]! + rev[i]!
-  }
-  return handles
-}
-
 export function cached<K, V>(compute: (key: K) => V) {
   const held = new Map<K, { value: V }>()
   return (key: K) => {
@@ -58,204 +53,74 @@ export function cached<K, V>(compute: (key: K) => V) {
   }
 }
 
-function nodeLength(nodes: Map<number, WalkNode>, id: number) {
-  const node = nodes.get(id)
-  return node === undefined ? 0 : node.end - node.start
-}
-
 /**
- * Aligns one walk fragment to another on the nodes both visit, from node
- * lengths alone: the fragments' steps as the handles gbz-base's chainer reads,
- * and a stand-in sequence of each node's length.
+ * Aligns one lane's walk fragment to another's: every run of the shared-node
+ * pairing, either way, that holds MIN_SHARED_BP
  */
-export function walkAligner(nodes: Map<number, WalkNode>) {
-  const standIn = new Map<number, string>()
-  const sequenceOf = (id: number) => {
-    const length = nodeLength(nodes, id)
-    let sequence = standIn.get(length)
-    if (sequence === undefined) {
-      sequence = 'N'.repeat(length)
-      standIn.set(length, sequence)
-    }
-    return sequence
-  }
-  const cachedHandles = cached(handlesOf)
-  return (query: WalkFragment, target: WalkFragment) =>
-    pairAlignments({
-      query: cachedHandles(query),
-      target: cachedHandles(target),
-      sequenceOf,
-      bases: false,
-    })
-}
-
-// The fewest bases on shared nodes a record against the reference keeps,
-// gbz-base's floor for a pair record
-const MIN_MATCH_BP = 100
-
-export function appendEdit(edits: PairEdit[], op: PairEdit[0], len: number) {
-  const last = edits.at(-1)
-  if (len > 0) {
-    if (last?.[0] === op) {
-      last[1] += len
-    } else {
-      edits.push([op, len])
-    }
-  }
-}
-
-/**
- * Aligns a haplotype's walk fragment to the reference's as gbz-base aligns a
- * walk to its reference path: the heaviest common subsequence of their steps,
- * each node weighing its length, read in whichever direction shares more. A
- * pair chain leaves out every node either walk passes twice, which is the
- * whole of a collapsed copy-number array (amylase, KIV-2); the subsequence
- * matches one pass over it, and the other copies are insertions.
- */
-export function referenceAligner(nodes: Map<number, WalkNode>) {
-  const align = referenceAlignment(nodes)
+export function lanePairAligner(nodes: Map<number, WalkNode>) {
+  const align = sharedNodeAligner(nodes)
   return (query: WalkFragment, target: WalkFragment) =>
     align(query, target).records
 }
 
-// `turnedBases` is the most the walk read the other way could share with the
-// reference: every step on a node the reference passes in the other direction
-function referenceAlignment(nodes: Map<number, WalkNode>) {
-  const lengthOf = (handle: number) => nodeLength(nodes, handle >> 1)
-  const offsets = (handles: number[]) => {
-    const out = new Float64Array(handles.length + 1)
-    for (let i = 0; i < handles.length; i++) {
-      out[i + 1] = out[i]! + lengthOf(handles[i]!)
-    }
-    return out
-  }
-  const referenceOf = cached((target: WalkFragment) => {
-    const handles = handlesOf(target)
-    return { handles, at: offsets(handles), passed: new Set(handles) }
-  })
-  const basesTurned = (hap: number[], passed: Set<number>) => {
-    let bases = 0
-    for (const handle of hap) {
-      if (passed.has(handle ^ 1)) {
-        bases += lengthOf(handle)
-      }
-    }
-    return bases
-  }
-
-  return (
-    query: WalkFragment,
-    target: WalkFragment,
-  ): { records: PairChain[]; turnedBases: number } => {
-    const { handles: ref, at: refAt, passed } = referenceOf(target)
-    const hap = handlesOf(query)
-    const turnedBases = basesTurned(hap, passed)
-    const [same, sameWeight] = weightedLcs(hap, ref, lengthOf)
-    const [turned, turnedWeight] =
-      turnedBases > sameWeight
-        ? weightedLcs(hap.map(handle => handle ^ 1).reverse(), ref, lengthOf)
-        : [[], 0]
-    const reverse = turnedWeight > sameWeight
-    const pairs = reverse ? turned : same
-    const sharedBases = Math.max(sameWeight, turnedWeight)
-    if (sharedBases < MIN_MATCH_BP) {
-      return { records: [], turnedBases }
-    }
-    const hapAt = offsets(hap)
-    // a pair's haplotype step, counted along the haplotype
-    const stepOf = (k: number) =>
-      reverse ? hap.length - 1 - pairs[k]![0] : pairs[k]![0]
-    const edits: PairEdit[] = []
-    for (let k = 0; k < pairs.length; k++) {
-      const r = pairs[k]![1]
-      if (k > 0) {
-        const from = stepOf(k - 1)
-        const to = stepOf(k)
-        appendEdit(
-          edits,
-          'I',
-          hapAt[Math.max(from, to)]! - hapAt[Math.min(from, to) + 1]!,
-        )
-        appendEdit(edits, 'D', refAt[r]! - refAt[pairs[k - 1]![1] + 1]!)
-      }
-      appendEdit(edits, '=', lengthOf(ref[r]!))
-    }
-    const first = stepOf(0)
-    const last = stepOf(pairs.length - 1)
-    return {
-      turnedBases,
-      records: [
-        {
-          queryStart: hapAt[Math.min(first, last)]!,
-          queryEnd: hapAt[Math.max(first, last) + 1]!,
-          targetStart: refAt[pairs[0]![1]]!,
-          targetEnd: refAt[pairs.at(-1)![1] + 1]!,
-          strand: reverse ? '-' : '+',
-          edits,
-          sharedBases,
-        },
-      ],
-    }
-  }
-}
-
-// Each node a walk visits once, with the direction it passes it
-function singleVisits(fragment: WalkFragment) {
-  const rev = new Map<number, number>()
-  const twice = new Set<number>()
-  fragment.ids.forEach((id, i) => {
-    if (rev.has(id)) {
-      twice.add(id)
-    } else {
-      rev.set(id, fragment.rev[i]!)
-    }
-  })
-  for (const id of twice) {
-    rev.delete(id)
-  }
-  return rev
-}
-
-// The bases on singly visited nodes two walks pass the same way and the
-// opposite way
-function directionShares(nodes: Map<number, WalkNode>) {
-  const visitsOf = cached(singleVisits)
-  return (query: WalkFragment, target: WalkFragment) => {
-    const theirs = visitsOf(target)
-    let same = 0
-    let opposite = 0
-    for (const [id, rev] of visitsOf(query)) {
-      const other = theirs.get(id)
-      if (other === rev) {
-        same += nodeLength(nodes, id)
-      } else if (other !== undefined) {
-        opposite += nodeLength(nodes, id)
-      }
-    }
-    return { same, opposite }
-  }
-}
-
 /**
- * Aligns one lane's walk fragment to another's. The weighted subsequence
- * (`referenceAligner`) is the fast route and matches through copy-number
- * arrays, but it reads one direction per pair, so an inversion between the
- * lanes comes out as an insertion beside a deletion. A pair sharing 100 bp
- * (MIN_MATCH_BP) or more of singly visited nodes in each direction goes to
- * pair chaining (`walkAligner`) instead, which answers the inverted stretch as
- * a reverse-strand record of its own. Chaining leaves out every node a walk
- * passes twice, so counting singly visited nodes misses no inversion it could
- * draw.
+ * One lane pair's records, every walk of the query lane aligned to every walk
+ * of the target lane, with each lane's bases on nodes both lanes pass and
+ * either passes more than once that no record pairs: `targetBp` on the
+ * target lane, `queryBp` on the query lane
  */
-export function lanePairAligner(nodes: Map<number, WalkNode>) {
-  const subsequence = referenceAligner(nodes)
-  const chained = walkAligner(nodes)
-  const shares = directionShares(nodes)
-  return (query: WalkFragment, target: WalkFragment) => {
-    const { same, opposite } = shares(query, target)
-    return same >= MIN_MATCH_BP && opposite >= MIN_MATCH_BP
-      ? chained(query, target)
-      : subsequence(query, target)
+export function lanePairReading(
+  nodes: Map<number, WalkNode>,
+  queries: WalkFragment[],
+  targets: WalkFragment[],
+) {
+  const align = sharedNodeAligner(nodes)
+  const paired = new Map<WalkFragment, Uint8Array>()
+  const pairedOf = (fragment: WalkFragment) => {
+    let steps = paired.get(fragment)
+    if (steps === undefined) {
+      steps = new Uint8Array(fragment.ids.length)
+      paired.set(fragment, steps)
+    }
+    return steps
+  }
+  const records = targets.flatMap(target =>
+    queries.flatMap(query => {
+      const read = align(query, target)
+      const queryPaired = pairedOf(query)
+      const targetPaired = pairedOf(target)
+      read.queryPaired.forEach((used, i) => {
+        queryPaired[i] ||= used
+      })
+      read.targetPaired.forEach((used, j) => {
+        targetPaired[j] ||= used
+      })
+      return read.records.map(chain => ({ chain, query, target }))
+    }),
+  )
+  const queryPasses = lanePasses(queries)
+  const targetPasses = lanePasses(targets)
+  const withoutRibbon = (
+    fragments: WalkFragment[],
+    own: Map<number, number>,
+    other: Map<number, number>,
+  ) =>
+    fragments.reduce(
+      (sum, fragment) =>
+        sum +
+        repeatBasesWithoutRibbon(
+          nodes,
+          fragment,
+          pairedOf(fragment),
+          own,
+          other,
+        ),
+      0,
+    )
+  return {
+    records,
+    queryBp: withoutRibbon(queries, queryPasses, targetPasses),
+    targetBp: withoutRibbon(targets, targetPasses, queryPasses),
   }
 }
 
@@ -264,31 +129,25 @@ export function lanePairAligner(nodes: Map<number, WalkNode>) {
 const TURNED_MIN_BP = 10_000
 
 /**
- * Aligns a haplotype's walk fragment to the reference's as `referenceAligner`
- * does, then adds the stretches it reads the other way. A walk sharing
- * TURNED_MIN_BP or more of singly visited nodes in each direction is chained
- * too, and the chained records on the strand the subsequence did not take are
- * its turned stretches. The subsequence record stays, so a copy-number array,
- * which chaining leaves out, still matches one pass alike in every lane.
+ * Aligns a haplotype's walk fragment to the reference's for the anchor
+ * window: the shared-node pairing's first chain, whole, and each further one
+ * the other way holding TURNED_MIN_BP, which the display draws as an inversion.
+ * The display places each lane from these records, so a further copy running
+ * the same way as the first is left out.
  */
 export function anchorAligner(nodes: Map<number, WalkNode>) {
-  const subsequence = referenceAlignment(nodes)
-  const chained = walkAligner(nodes)
-  const shares = directionShares(nodes)
-  const turnsEnough = (query: WalkFragment, target: WalkFragment) => {
-    const { same, opposite } = shares(query, target)
-    return Math.min(same, opposite) >= TURNED_MIN_BP
-  }
+  const align = sharedNodeAligner(nodes, { records: 'chains' })
   return (query: WalkFragment, target: WalkFragment) => {
-    const { records, turnedBases } = subsequence(query, target)
-    const taken = records[0]?.strand
-    return taken === undefined ||
-      turnedBases < TURNED_MIN_BP ||
-      !turnsEnough(query, target)
-      ? records
+    const [first, ...rest] = align(query, target).records
+    return first === undefined
+      ? []
       : [
-          ...records,
-          ...chained(query, target).filter(chain => chain.strand !== taken),
+          first,
+          ...rest.filter(
+            record =>
+              record.strand !== first.strand &&
+              record.sharedBases >= TURNED_MIN_BP,
+          ),
         ]
   }
 }
@@ -304,6 +163,7 @@ export function chainFeature({
   assemblyName,
   refName,
   mateAssemblyName,
+  attributes,
 }: {
   chain: PairChain
   target: Pick<WalkFragment, 'name' | 'hapStart'>
@@ -311,6 +171,7 @@ export function chainFeature({
   assemblyName: string
   refName: string
   mateAssemblyName: string
+  attributes?: Record<string, number>
 }) {
   const edits = bubblesAsMismatches(chain.edits)
   return matchFeature({
@@ -332,6 +193,7 @@ export function chainFeature({
     cigar: pairCigar(edits),
     matches: edits.reduce((sum, [op, n]) => sum + (op === '=' ? n : 0), 0),
     columns: edits.reduce((sum, [, n]) => sum + n, 0),
+    attributes,
   })
 }
 
@@ -348,6 +210,7 @@ export function arrayFeature({
   refName,
   targetName,
   mateAssemblyName,
+  attributes = {},
 }: {
   record: ArrayRecord
   query: WalkFragment
@@ -355,6 +218,7 @@ export function arrayFeature({
   refName: string
   targetName: string
   mateAssemblyName: string
+  attributes?: Record<string, number>
 }) {
   const { queryStart, queryEnd, targetStart, targetEnd, strand } = record
   const mateStart = query.hapStart + queryStart
@@ -373,10 +237,52 @@ export function arrayFeature({
     againstBp: record.againstBp,
     hapWalks: record.hapWalks,
     refWalks: record.refWalks,
+    ...attributes,
     mate: {
       refName: panSNContig(query.name),
       start: mateStart,
       end: mateEnd,
+      assemblyName: mateAssemblyName,
+    },
+  })
+}
+
+/**
+ * A lane pair's bases on nodes both lanes pass, either more than once, that
+ * no record pairs, as a record of their own: on the target lane's first walk
+ * with the query lane's first walk as its mate, both points, so it draws
+ * nothing and reaches the display whether or not the pair has a ribbon
+ */
+export function withoutRibbonFeature({
+  target,
+  query,
+  assemblyName,
+  mateAssemblyName,
+  targetBp,
+  queryBp,
+}: {
+  target: Pick<WalkFragment, 'name' | 'hapStart'>
+  query: Pick<WalkFragment, 'name' | 'hapStart'>
+  assemblyName: string
+  mateAssemblyName: string
+  targetBp: number
+  queryBp: number
+}) {
+  const id = `${target.name}|${query.name}:withoutRibbon`
+  return new SyntenyFeature({
+    uniqueId: id,
+    assemblyName,
+    refName: panSNContig(target.name),
+    start: target.hapStart,
+    end: target.hapStart,
+    type: 'withoutRibbon',
+    syntenyId: id,
+    repeatBpWithoutRibbon: targetBp,
+    mateRepeatBpWithoutRibbon: queryBp,
+    mate: {
+      refName: panSNContig(query.name),
+      start: query.hapStart,
+      end: query.hapStart,
       assemblyName: mateAssemblyName,
     },
   })

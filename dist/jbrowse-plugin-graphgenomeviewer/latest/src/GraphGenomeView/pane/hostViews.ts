@@ -11,8 +11,18 @@ import { deviationMarks } from '@jbrowse/bandage-core/tubeMap/deviations'
 import { tubeMapPicture } from '@jbrowse/bandage-core/tubeMap/draw'
 import { tubeMapGenes } from '@jbrowse/bandage-core/tubeMap/genes'
 
+import {
+  askedChips,
+  hollowByHaplotype,
+  hollowLabel,
+  missedNote,
+  unmatchedNote,
+  unreadError,
+} from '../../hollowWalks'
 import { hostBlocks, hostFrame } from '../host'
 import { withWalkRowViews } from './walkRowViews'
+
+import type { WalkApp } from '../../hollowWalks'
 
 export const withHostViews = withWalkRowViews
   .views(self => ({
@@ -183,5 +193,38 @@ export const withHostViews = withWalkRowViews
     // the strip, and the gap the fit leaves under it
     get referenceStripZonePx() {
       return self.referenceStripShown ? REFERENCE_STRIP_ZONE_PX : 0
+    },
+  }))
+  .views(self => ({
+    // Whose advice a missed walk's notice gives: zooming a hosting linear
+    // view cuts again, and a view of its own draws the one region it opened
+    get walkApp(): WalkApp {
+      return self.host ? 'plugin' : 'panbandage'
+    },
+    get hollowHaplotypes() {
+      return hollowByHaplotype(self.abridged)
+    },
+  }))
+  .views(self => ({
+    // the haplotype a walk left hollow belongs to, as a Load names it
+    hollowHaplotype(walk: string) {
+      const haplotype = hollowLabel(walk)
+      return self.hollowHaplotypes.find(held => held.haplotype === haplotype)
+    },
+    unreadError(walk: string) {
+      return unreadError(self.abridged, walk)
+    },
+    get missedNote() {
+      return missedNote(self.abridged, self.walkApp)
+    },
+    get unmatchedNote() {
+      return unmatchedNote(self.unabridged, self.abridged)
+    },
+    // whether a cut has said which walks it left hollow
+    get hollowKnown() {
+      return self.abridged !== undefined
+    },
+    get askedInFullChips() {
+      return askedChips(self.unabridged, self.abridged)
     },
   }))

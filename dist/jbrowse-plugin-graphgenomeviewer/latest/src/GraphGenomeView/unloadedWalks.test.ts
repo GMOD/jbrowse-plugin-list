@@ -1,13 +1,7 @@
-import { EXPAND_NAMED_MAX } from '../GetSubgraph'
-import {
-  routesNote,
-  routesToLoad,
-  tubeMapNote,
-  tubeMapWalksToLoad,
-} from './unloadedWalks'
+import { WALKS_WANTED_MAX } from '../GetSubgraph'
+import { routesNote, routesToLoad } from './unloadedWalks'
 
 import type { WalkRow } from '@jbrowse/bandage-core/layout/walkRows'
-import type { Graph } from '@jbrowse/bandage-core/types'
 
 const rowOf = (name: string, unloadedBp?: number): WalkRow => ({
   name,
@@ -34,59 +28,21 @@ test('a few compared rows with steps not fetched are fetched whole, and the note
 })
 
 test('as many as the limit are still fetched whole', () => {
-  expect(routesToLoad(rows(EXPAND_NAMED_MAX))).toHaveLength(EXPAND_NAMED_MAX)
-  expect(routesNote(rows(EXPAND_NAMED_MAX))).toBe(
-    `Fetching node-level detail for ${EXPAND_NAMED_MAX} rows`,
+  expect(routesToLoad(rows(WALKS_WANTED_MAX))).toHaveLength(WALKS_WANTED_MAX)
+  expect(routesNote(rows(WALKS_WANTED_MAX))).toBe(
+    `Fetching node-level detail for ${WALKS_WANTED_MAX} rows`,
   )
 })
 
 test('more than that are left out, and the note says how many and why', () => {
-  const many = rows(EXPAND_NAMED_MAX + 1)
+  const many = rows(WALKS_WANTED_MAX + 1)
   expect(routesToLoad(many)).toEqual([])
   expect(routesNote(many)).toBe(
-    `Leaves out ${EXPAND_NAMED_MAX + 1} rows: node-level detail is fetched for at most ${EXPAND_NAMED_MAX} at a time. Choose up to ${EXPAND_NAMED_MAX} samples under Samples to include them.`,
+    `Leaves out ${WALKS_WANTED_MAX + 1} rows: node-level detail is fetched for at most ${WALKS_WANTED_MAX} at a time. Choose up to ${WALKS_WANTED_MAX} samples under Samples to include them.`,
   )
 })
 
 test('rows with every step fetched need nothing', () => {
   expect(routesToLoad([rowOf('A#1#c')])).toEqual([])
   expect(routesNote([rowOf('A#1#c')])).toBeUndefined()
-})
-
-// a graph of `n` haplotypes' walks, the first stepping through a placeholder,
-// which the cut's abridged list names
-function graphOf(n: number): Graph {
-  return {
-    name: 'g',
-    nodes: [
-      { id: 's1', name: 's1', length: 10, depth: 1 },
-      { id: 'p', name: 'p', length: 300, depth: 1, placeholder: true },
-    ],
-    edges: [],
-    paths: Array.from({ length: n }, (_, i) => ({
-      name: `S${i}#1#c`,
-      sample: `S${i}`,
-      haplotype: 1,
-      nodeIds: i === 0 ? ['s1', 'p'] : ['s1'],
-    })),
-  }
-}
-
-const abridged = [{ name: 'S0#1#c', bp: 300 }]
-
-test('a tube map fetches the nodes of the walks it shows, up to the limit', () => {
-  expect(tubeMapWalksToLoad(graphOf(EXPAND_NAMED_MAX), abridged)).toEqual([
-    'S0#1#c',
-  ])
-  expect(tubeMapWalksToLoad(graphOf(EXPAND_NAMED_MAX + 1), abridged)).toEqual(
-    [],
-  )
-})
-
-test('a tube map says why its boxes stay unfilled only past the limit', () => {
-  expect(tubeMapNote(graphOf(EXPAND_NAMED_MAX), abridged)).toBeUndefined()
-  expect(tubeMapNote(graphOf(EXPAND_NAMED_MAX + 1), [])).toBeUndefined()
-  expect(tubeMapNote(graphOf(EXPAND_NAMED_MAX + 1), abridged)).toBe(
-    `Node-level detail is fetched for at most ${EXPAND_NAMED_MAX} haplotypes at a time. Choose ${EXPAND_NAMED_MAX} or fewer under Load in the track menu, or in Graph settings, to see it.`,
-  )
 })

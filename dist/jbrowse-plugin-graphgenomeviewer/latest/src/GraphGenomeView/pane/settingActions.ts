@@ -1,3 +1,4 @@
+import { loadingText } from '@jbrowse/bandage-core/abridgedKey'
 import { foldedCut } from '@jbrowse/bandage-core/foldedCut'
 import { widthAt } from '@jbrowse/bandage-core/grammar/channels'
 import {
@@ -6,7 +7,11 @@ import {
   NODE_WIDTH_PRESETS,
 } from '@jbrowse/bandage-core/grammar/presets'
 import { walkSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
-import { nodeHoverName } from '@jbrowse/bandage-core/hoverText'
+import {
+  nodeHoverName,
+  placeholderWalk,
+  regionLabel,
+} from '@jbrowse/bandage-core/hoverText'
 import { segmentAt } from '@jbrowse/bandage-core/layout/walkStrip'
 import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
 import { anchorFromPaths } from '@jbrowse/bandage-core/pathAnchoring'
@@ -58,6 +63,7 @@ import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
 import type {
   FoldStep,
+  GraphData,
   SiteSpan,
   TransformStep,
   WalkColorField,
@@ -143,8 +149,14 @@ export const withSettingActions = withTubeMapViews
       self.isLoading = false
       self.statusMessage = ''
     },
+    // A Load says it is loading its haplotype until its drawing lands,
+    // whatever stage of the load is running, less the ellipsis the status
+    // line draws after every message
     setStatusMessage(message: string) {
-      self.statusMessage = message
+      self.statusMessage =
+        message === '' || self.loadingInFull === undefined
+          ? message
+          : loadingText(self.loadingInFull).replace(/…$/, '')
     },
     setFetchMs(ms: number) {
       self.lastFetchMs = ms
@@ -351,8 +363,8 @@ export const withSettingActions = withTubeMapViews
     setSubgraphHops(hops: number) {
       self.writeSpec(['data', 'hops'], hops)
     },
-    setExpandedWalks(walks: readonly string[]) {
-      self.writeSpec(['data', 'expand'], walks.length > 0 ? walks : undefined)
+    setUnabridged(unabridged: GraphData['unabridged']) {
+      self.writeSpec(['data', 'unabridged'], unabridged)
     },
     // A width preset, at the thickness the spec states, or where it states
     // none the thick threads' that core draws walks folded to threads at
@@ -660,7 +672,18 @@ export const withSettingActions = withTubeMapViews
         // highlights on hover.
         const span = region ? self.nodeSpan(nodeId) : undefined
         const name = nodeHoverName(self.graph, node)
-        if (isSessionModelWithWidgets(session)) {
+        const walk = placeholderWalk(node)
+        const own = nodeOwnLocation(node)
+        if (isSessionModelWithWidgets(session) && walk !== undefined) {
+          session.showWidget(
+            session.addWidget('HollowWalkWidget', 'hollowWalk', {
+              pane: self.id,
+              walk,
+              bp: node.length,
+              place: own && regionLabel(own),
+            }),
+          )
+        } else if (isSessionModelWithWidgets(session)) {
           session.showWidget(
             session.addWidget('BaseFeatureWidget', 'baseFeature', {
               featureData: {

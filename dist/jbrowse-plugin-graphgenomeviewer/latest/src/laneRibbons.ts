@@ -1,6 +1,6 @@
 export type LaneRibbons = 'reference' | 'neighbours'
 
-export const DEFAULT_LANE_RIBBONS: LaneRibbons = 'reference'
+export const DEFAULT_LANE_RIBBONS: LaneRibbons = 'neighbours'
 
 export const LANE_RIBBONS_LABEL = 'Lane ribbons'
 

@@ -4,6 +4,7 @@ import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/labelLayout'
 import { ROW_HEIGHT_PX } from '@jbrowse/bandage-core/layout/rowSpacing'
 import { Canvas2DRenderer } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'
 import { buildGeometry } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { keyMotif } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import { recordingCanvas } from '@jbrowse/bandage-core/renderer/recordingCanvas'
 import { types } from '@jbrowse/mobx-state-tree'
 import { autorun } from 'mobx'
@@ -956,8 +957,22 @@ describe('what the row axis draws, in pixels', () => {
     })
     expect(deletionRows(shown)).toMatchObject([
       {
-        label: expect.stringMatching(/^skips .* sequence/),
-        swatch: { kind: 'line', dashed: true },
+        label: expect.stringMatching(/^deletion from /),
+        swatch: {
+          kind: 'motif',
+          motif: expect.objectContaining({
+            strokes: [
+              expect.objectContaining({
+                points: keyMotif({
+                  kind: 'skip',
+                  ink: 0,
+                  dashed: true,
+                  nodes: [0, 0, 0],
+                }).strokes[0]!.points,
+              }),
+            ],
+          }),
+        },
       },
     ])
     expect(deletionRows(await fitted({ deletions: { show: false } }))).toEqual(

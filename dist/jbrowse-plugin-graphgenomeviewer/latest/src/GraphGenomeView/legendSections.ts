@@ -1,3 +1,4 @@
+import { ALWAYS_IN_FULL_TEXT } from '@jbrowse/bandage-core/abridgedKey'
 import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import { unlabelledText, walkKeyEntry } from '@jbrowse/bandage-core/graphKey'
@@ -19,6 +20,7 @@ import { RAMP_GRADIENT_STOPS } from '@jbrowse/bandage-core/referenceRampCss'
 import { arrowheadOutline } from '@jbrowse/bandage-core/renderer/Canvas2DRenderer'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { abgrToCssRgba } from '@jbrowse/bandage-core/renderer/colorBits'
+import { keyMotif } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import {
   LANE_HEADS_AGAINST_KEY,
   LANE_HEAD_HALO_PX,
@@ -26,10 +28,6 @@ import {
   LANE_HEAD_MIN_PX,
   laneHeadInk,
 } from '@jbrowse/bandage-core/renderer/laneHeads'
-import {
-  LINE_END_SWATCH_HALF_WIDTH,
-  lineEndSwatch,
-} from '@jbrowse/bandage-core/renderer/looseEnds'
 import { THREAD_PX } from '@jbrowse/bandage-core/renderer/walkLanes'
 import { deviationInk } from '@jbrowse/bandage-core/tubeMap/deviations'
 import { backwardsHeadInk } from '@jbrowse/bandage-core/tubeMap/draw'
@@ -38,11 +36,11 @@ import {
   REVERSE_READ_COLORS,
 } from '@jbrowse/bandage-core/tubeMap/reads'
 
-import { EXPAND_NAMED_MAX } from '../GetSubgraph'
+import { WALKS_WANTED_MAX } from '../GetSubgraph'
 import { CALL_TOLERANCE } from './repeats/walkCalls'
 import { PANEL_REFERENCE_TUBE } from './tubeMapPanels'
-import { tubeMapNote } from './unloadedWalks'
 
+import type { AskedChip } from '../hollowWalks'
 import type { GraphPaneModel } from './model'
 import type {
   GraphKey,
@@ -52,12 +50,14 @@ import type {
   KeyStop,
 } from '@jbrowse/bandage-core/graphKey'
 import type { KeySwatch } from '@jbrowse/bandage-core/layout/walkRowDraw'
+import type { KeyMotif } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import type { LiftedWalk } from '@jbrowse/bandage-core/walkHighlight'
 
 // The legend as data, so the screen's panel and the exported figure's key
 // draw the same rows from one place
 
 export const SWATCH_PX = 18
+const MOTIF_HEIGHT_PX = 14
 const BAR_PX = 32
 
 const STRIP_SAMPLES = 6
@@ -89,8 +89,11 @@ export type LegendSwatch =
     }
   // the reference strip, a band per lifted walk
   | { kind: 'bands'; bands: Stop[][] }
-  // a link's stroke; `short`, a plain stroke; `arch`, a skip's arch
-  | { kind: 'line'; color: string; dashed?: true; short?: true; arch?: true }
+  // a link's stroke; `short`, a plain stroke inside the swatch
+  | { kind: 'line'; color: string; short?: true }
+  // a skip over grey reference nodes, or a line end leaving one, as core's
+  // keyMotif draws it
+  | { kind: 'motif'; motif: KeyMotif }
   | { kind: 'halo'; color: string }
   | {
       kind: 'outline'
@@ -99,7 +102,6 @@ export type LegendSwatch =
       radius: number
       height: number
     }
-  | { kind: 'lineEnd'; color: string }
   | { kind: 'glyph'; char: string }
   | { kind: 'tick'; color: string; height: number; backing?: string }
   | { kind: 'bracket' }
@@ -133,6 +135,9 @@ export interface LegendRow {
   title?: string
   walk?: LiftedWalk
   closesBubble?: true
+  // the haplotypes asked for in full, each of which its × takes off the
+  // list; one with no name is every haplotype
+  asked?: readonly AskedChip[]
 }
 
 interface LegendSection {
@@ -148,8 +153,8 @@ interface LegendSection {
 export function swatchWidth(swatch: LegendSwatch) {
   return swatch.kind === 'fill'
     ? (swatch.width ?? SWATCH_PX)
-    : swatch.kind === 'lineEnd'
-      ? Math.max(SWATCH_PX, lineEndSwatch(LINE_END_SWATCH_HALF_WIDTH).width)
+    : swatch.kind === 'motif'
+      ? Math.max(SWATCH_PX, swatch.motif.width)
       : SWATCH_PX
 }
 
@@ -164,8 +169,9 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'line':
       return 3
     case 'halo':
-    case 'lineEnd':
       return 10
+    case 'motif':
+      return MOTIF_HEIGHT_PX
     case 'outline':
     case 'tick':
       return swatch.height
@@ -287,11 +293,10 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
         rim: css(swatch.rim),
       }
     case 'line':
-      return swatch.arch
-        ? { kind: 'line', color: css(swatch.ink), arch: true }
-        : swatch.dashed
-          ? { kind: 'line', color: css(swatch.ink), dashed: true }
-          : { kind: 'line', color: css(swatch.ink), short: true }
+      return { kind: 'line', color: css(swatch.ink), short: true }
+    case 'skip':
+    case 'lineEnd':
+      return { kind: 'motif', motif: keyMotif(swatch) }
     case 'outline':
       return {
         kind: 'outline',
@@ -304,8 +309,6 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
       return { kind: 'halo', color: css(swatch.ink) }
     case 'threads':
       return { kind: 'threads' }
-    case 'lineEnd':
-      return { kind: 'lineEnd', color: css(swatch.ink) }
     case 'heads':
       return headsSwatch(swatch.ink, swatch.haloed)
   }
@@ -317,7 +320,7 @@ export function keyRow(entry: GraphKeyEntry): LegendRow {
     label: entry.text,
     ...(entry.swatch ? { swatch: legendSwatch(entry.swatch) } : {}),
     ...(entry.strong === undefined ? {} : { strong: entry.strong }),
-    ...(entry.under === undefined ? {} : { under: entry.under }),
+    ...(entry.under ? { under: entry.under } : {}),
     ...(entry.hover === undefined ? {} : { title: entry.hover }),
     ...(entry.walk ? { walk: entry.walk } : {}),
   }
@@ -337,9 +340,10 @@ export function widestUnlabelledCount(model: GraphPaneModel) {
   )
 }
 
-// The rows of one section of bandage-core's key. The line core keeps under
-// "nodes not shown" for the unlabelled count rides that row instead, blank
-// and sized by the widest it can come to
+// The rows of one section of bandage-core's key. The unlabelled count core
+// reserves a line for under its length-only row rides that row instead, blank
+// and sized by the widest it can come to, so the line under is the count of
+// haplotypes alone
 function keyRowsOf(
   model: GraphPaneModel,
   id: GraphKeySectionId,
@@ -348,10 +352,10 @@ function keyRowsOf(
   return (
     key
       .find(section => section.id === id)
-      ?.entries.map(({ under, ...entry }) =>
-        under === ''
+      ?.entries.map(({ reserved, ...entry }) =>
+        reserved
           ? { ...keyRow(entry), count: '', sizer: widestUnlabelledCount(model) }
-          : keyRow(under === undefined ? entry : { ...entry, under }),
+          : keyRow(entry),
       ) ?? []
   )
 }
@@ -448,11 +452,26 @@ function stripRows(model: GraphPaneModel): LegendRow[] {
   ]
 }
 
-function tubeMapNoteRows(model: GraphPaneModel): LegendRow[] {
-  const note = model.layoutResult?.tubeMap
-    ? tubeMapNote(model.graph, model.abridged)
-    : undefined
-  return note ? [{ key: 'tube-not-shown', label: note }] : []
+// The haplotypes the spec asks for in full, which hold across regions, each
+// to be taken off the list
+function askedRows(model: GraphPaneModel): LegendRow[] {
+  const asked = model.askedInFullChips
+  return asked.length > 0
+    ? [
+        {
+          key: 'asked',
+          label: `${ALWAYS_IN_FULL_TEXT} ${asked.map(chip => chip.text).join(', ')}`,
+          asked,
+        },
+      ]
+    : []
+}
+
+function missedRows(model: GraphPaneModel): LegendRow[] {
+  return [
+    { key: 'unmatched', label: model.unmatchedNote },
+    { key: 'missed', label: model.missedNote },
+  ].flatMap(({ key, label }) => (label ? [{ key, label }] : []))
 }
 
 function foldRows(model: GraphPaneModel): LegendRow[] {
@@ -671,8 +690,9 @@ function walkRowsRows(model: GraphPaneModel): LegendRow[] {
       ramp: model.referenceRampDomain,
       genes: model.walkRowGeneKey,
       annotation: model.walkRowAnnotation,
+      abridged: model.drawnAbridged,
       ...(model.rowVisitsNeeded
-        ? { comparing: { fetchLimit: EXPAND_NAMED_MAX } }
+        ? { comparing: { fetchLimit: WALKS_WANTED_MAX } }
         : {}),
     }).map(entry => ({
       key: `rows-${entry.label}`,
@@ -736,15 +756,13 @@ export function legendSections(
     // the swatch and range line are the whole ramp key: a ticked bp bar under
     // them, for Ordered's stretched bp, was declined as too busy
     core('graph-ramp-legend', 'ramp', 'Color'),
+    core('graph-node-color-legend', 'node-color', 'Color'),
     core('graph-link-color-legend', 'link-color', 'Color'),
     core('graph-walk-readout', 'walks', 'Walks'),
     core('graph-width-legend', 'node-width', 'Node thickness'),
     core('graph-link-width-legend', 'link-width', 'Link thickness'),
     core('graph-opacity-legend', 'opacity', 'Opacity'),
     core('graph-halo-legend', 'halo', 'Marks'),
-    ...(model.drawnGraph?.paths?.length
-      ? [core('graph-link-legend', 'links', 'Marks')]
-      : []),
     core('graph-deletion-legend', 'skips', 'Marks'),
     core('graph-line-end-legend', 'line-ends', 'Marks'),
     core('graph-not-shown-legend', 'not-shown', 'Marks'),
@@ -753,7 +771,7 @@ export function legendSections(
     { testid: 'graph-path-legend', rows: pathRows(model), group: 'Paths' },
     {
       testid: 'graph-tube-map-legend',
-      rows: [...tubeMapRows(model), ...tubeMapNoteRows(model)],
+      rows: tubeMapRows(model),
       group: 'Tube map',
     },
     {
@@ -768,6 +786,8 @@ export function legendSections(
     },
     core('graph-compressed-legend', 'compressed'),
     { testid: 'graph-fold-legend', rows: foldRows(model) },
+    { testid: 'graph-asked-legend', rows: askedRows(model) },
+    { testid: 'graph-missed-legend', rows: missedRows(model) },
   ].filter(section => section.rows.length > 0)
   const groups = new Set(sections.flatMap(section => section.group ?? []))
   if (groups.size < 2) {

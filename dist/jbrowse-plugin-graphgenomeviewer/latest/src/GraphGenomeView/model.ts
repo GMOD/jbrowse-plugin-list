@@ -15,6 +15,7 @@ import {
 } from '@jbrowse/mobx-state-tree'
 import { computed, reaction, untracked } from 'mobx'
 
+import { hollowPanes } from '../HollowWalkWidget/hollowPanes'
 import { DEFAULT_GRAPH_DRAWING } from '../graphDrawing'
 import {
   configHaplotypes,
@@ -22,6 +23,7 @@ import {
   offReferenceProblem,
   walkIndexed,
 } from '../graphTrackConfig'
+import { cutUnabridged } from '../hollowWalks'
 import { canonicalAssemblyName } from '../launchFromGraph/launchFromGraph'
 import {
   REPEAT_NAMES_STOPPED,
@@ -170,6 +172,7 @@ export const GraphPane = withLaunchActions
             genePins: self.genePins,
             halos: self.bubbleHalos,
             unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
+            abridged: self.drawnAbridged,
           })
         : []
     }
@@ -480,6 +483,11 @@ export const GraphPane = withLaunchActions
     },
   }))
   .views(self => ({
+    get cutUnabridged() {
+      return cutUnabridged(self.unabridged, self.walksWanted)
+    },
+  }))
+  .views(self => ({
     get cutOptions(): SubgraphCutOptions {
       return {
         hops: self.subgraphHops,
@@ -498,9 +506,8 @@ export const GraphPane = withLaunchActions
             }
           : {}),
         ...(self.cutsWholeWalks ? { snarls: 'overlapping' as const } : {}),
-        ...(self.expandedWalks.length > 0
-          ? { expand: self.expandedWalks }
-          : {}),
+        unabridged: self.cutUnabridged,
+        ...(self.modeDrawsNodes ? { nodeLimit: self.maxGraphNodes } : {}),
         ...(self.forcedByteBudget
           ? { forcedByteBudget: self.forcedByteBudget }
           : {}),
@@ -563,6 +570,10 @@ export const GraphPane = withLaunchActions
   }))
   .actions(self => ({
     afterAttach() {
+      hollowPanes.set(self.id, self)
+      addDisposer(self, () => {
+        hollowPanes.delete(self.id)
+      })
       let namesRead: AbortController | undefined
       addDisposer(self, () => {
         namesRead?.abort()

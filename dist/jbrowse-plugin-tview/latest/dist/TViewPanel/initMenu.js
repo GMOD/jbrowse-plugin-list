@@ -1,6 +1,6 @@
 import { getSession } from '@jbrowse/core/util';
-import { entryTrackId, trackLabel } from './init';
 import { alignmentsTrackIds, isGenomeView, regionLaunch, wholeBaseRegions, } from '../LaunchTView/launch';
+import { entryTrackId, trackLabel } from './init';
 export const TRACKS_LABEL = 'Tracks';
 export const CURRENT_REGION_LABEL = "Show the connected view's current region";
 /** the alignments tracks open in the genome view, then any others `init` reads */

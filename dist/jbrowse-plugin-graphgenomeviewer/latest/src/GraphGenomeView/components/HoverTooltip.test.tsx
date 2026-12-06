@@ -105,8 +105,9 @@ const pinOver = (
 })
 
 test('a node and a folded node both list the genes over them, a copy off the reference with its haplotype', () => {
-  const tipOf = (node: Record<string, unknown>) => {
+  const tipOf = (node: Record<string, unknown>, abridged?: unknown) => {
     const model = {
+      abridged,
       hoveredNode: '7',
       hoveredEdge: null,
       hoveredWalkRowText: undefined,
@@ -134,8 +135,62 @@ test('a node and a folded node both list the genes over them, a copy off the ref
     placeholder: true,
     stable: { refName: 'HG00097#1#CM1', start: 500, rank: 1 },
   })
-  expect(folded).toContain('nodes not shown')
+  expect(folded).toContain(`HG00097#1: 1.2 kb here, not read yet`)
+  expect(folded).not.toContain('Right-click')
   expect(folded).toContain(genes)
+})
+
+test.each([
+  [
+    'can load says where the action is',
+    'loadable',
+    'HG00097#1: 1.2 kb here, not read yetRight-click to load HG00097#1 in full',
+  ],
+  [
+    'is too large to read here says so, and offers nothing',
+    'tooLarge',
+    'HG00097#1: 1.2 kb here, too large to read in this region',
+  ],
+  [
+    'could not be read says so, and offers nothing',
+    'failed',
+    'HG00097#1: 1.2 kb here, sequence could not be read',
+  ],
+])('a hollow node whose walk the cut %s', (_, status, text) => {
+  const model = {
+    abridged: {
+      walks: [
+        {
+          name: 'HG00097#1#CM1',
+          haplotype: 'HG00097#1',
+          bp: 1200,
+          status,
+        },
+      ],
+    },
+    hoveredNode: '7',
+    hoveredEdge: null,
+    hoveredWalkRowText: undefined,
+    hoveredTubeText: undefined,
+    tooltipRightPx: 8,
+    deletions: [],
+    genePins: [],
+    hoverNodeById: new Map([
+      [
+        '7',
+        {
+          id: '7',
+          name: 'HG00097#1#CM1:500-1700',
+          length: 1200,
+          depth: 1,
+          placeholder: true,
+          stable: { refName: 'HG00097#1#CM1', start: 500, rank: 1 },
+        },
+      ],
+    ]),
+  } as unknown as GraphPaneModel
+  const { container } = render(<HoverTooltip model={model} chip={undefined} />)
+  expect(container.textContent).toBe(text)
 })
 
 // HG002 takes the 1 to 3 link past node 2, 50 bp of GRCh38 chr1
@@ -151,7 +206,7 @@ const SKIP_GFA = [
   'W\tHG002\t1\tchr1\t0\t200\t>1>3',
 ].join('\n')
 
-test('a link skipping reference sequence says the bp it skips of the named reference, and names no event', () => {
+test("a link skipping reference sequence is a deletion of its bp from the named reference, in the key's words", () => {
   const graph = loadGraph(SKIP_GFA, 'skip', { referencePath: 'GRCh38#0#chr1' })
   const deletions = deletionEdges(graph)
   const hoveredEdge = deletions[0]!.edgeIndex
@@ -171,10 +226,9 @@ test('a link skipping reference sequence says the bp it skips of the named refer
       chip={undefined}
     />,
   )
-  expect(screen.getByText(/^skips/).textContent).toBe(
-    'skips 50 bp of GRCh38 chr1 sequenceGRCh38#0#chr1:101-150',
+  expect(screen.getByText(/^deletion of/).textContent).toBe(
+    'deletion of 50 bp from GRCh38 chr1GRCh38#0#chr1:101-150',
   )
-  expect(screen.queryByText(/Deletion/)).toBeNull()
 })
 
 // SV-rep-1k-10k: HG01109's 2 bp in place of 1,839 bp of GRCh38, whose
@@ -217,13 +271,13 @@ test("a padded foot a force layout routed says what its walk's run skips", () =>
       chip={undefined}
     />,
   )
-  expect(screen.queryByText(/skips/)?.textContent).toBe(
-    'skips 1,839 bp of GRCh38 chr5 sequenceGRCh38#0#chr5:2,001-3,839',
+  expect(screen.queryByText(/^deletion/)?.textContent).toBe(
+    'deletion of 1,839 bp from GRCh38 chr5GRCh38#0#chr5:2,001-3,839',
   )
 })
 
 // walks >r1>x>r3 and >r1>x>y>r4 share r1→x but skip different stretches
-test('a padded foot whose walks skip different stretches says only that it skips reference sequence', () => {
+test('a padded foot whose walks skip different stretches says only that it is a deletion from the reference', () => {
   const graph = loadGraph(
     [
       `S\tr1\t${'A'.repeat(2000)}`,
@@ -267,8 +321,8 @@ test('a padded foot whose walks skip different stretches says only that it skips
       chip={undefined}
     />,
   )
-  expect(screen.queryByText(/skips/)?.textContent).toBe(
-    'skips GRCh38 chr5 sequence',
+  expect(screen.queryByText(/^deletion/)?.textContent).toBe(
+    'deletion from GRCh38 chr5',
   )
 })
 

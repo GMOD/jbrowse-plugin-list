@@ -111,11 +111,12 @@ function gfaWalksSyntenyAdapterSchema(name: string) {
       samplesTsvLocation: fileLocationSlot(''),
       /**
        * #slot
-       * what each lane's ribbons join it to: `reference`, the reference, read
-       * from where the walk file places each step, or `neighbours`, the lane
-       * above, each pair aligned on the nodes both walk. A multi-way display
-       * that does not say it reads lanes against the reference, as JBrowse
-       * releases before it did not, gets `neighbours` whatever this says
+       * what each lane's ribbons join it to: `reference`, the reference, or
+       * `neighbours`, the lane above, each pair aligned on the nodes both walk.
+       * Either way a lane is placed from where the walk file places each step.
+       * A multi-way display that does not say it reads lanes against the
+       * reference, as JBrowse releases before it did not, gets `neighbours`
+       * whatever this says, its lanes placed by aligning them to the reference
        */
       laneRibbons: {
         type: 'stringEnum',

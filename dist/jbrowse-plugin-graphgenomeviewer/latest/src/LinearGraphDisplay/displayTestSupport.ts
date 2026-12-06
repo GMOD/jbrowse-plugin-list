@@ -1,3 +1,4 @@
+import { gfaTables } from '@jbrowse/bandage-core/gfa/gfaTables'
 import PluginManager from '@jbrowse/core/PluginManager'
 import {
   ConfigurationReference,
@@ -67,6 +68,19 @@ export type Paths = boolean | 'unfoldable' | 'twins' | 'repathable'
 export const NO_PATHS: Paths = false
 
 export const NO_HOVER: unknown = undefined
+
+// The reference's walk over a region, two nodes of it, as a walk file's cut
+// with no other walk read
+function referenceAlone({ start, end }: SubgraphRegion) {
+  const half = Math.floor((end - start) / 2)
+  return [
+    'H\tVN:Z:1.0',
+    `S\ta\t*\tLN:i:${half}\tSN:Z:${REF}\tSO:i:${start}\tSR:i:0`,
+    `S\tb\t*\tLN:i:${end - start - half}\tSN:Z:${REF}\tSO:i:${start + half}\tSR:i:0`,
+    'L\ta\t+\tb\t+\t0M',
+    `W\t${ASM}\t0\t${REF}\t${start}\t${end}\t>a>b`,
+  ].join('\n')
+}
 
 export function syntheticGraph(
   tier: SubgraphTier,
@@ -474,6 +488,9 @@ export function createEnvironment({
   const signals: AbortSignal[] = []
   // a GBZ cut of more than this many bp fails over its node limit
   let denseAbove = Infinity
+  // a cut of more than this many bp leaves the haplotypes it is asked for by
+  // name hollow, as too large to read in full
+  let missedAbove = Infinity
   // a GBZ cut under a forced byte budget of fewer bytes than this fails where
   // no zoom fits
   let unzoomableBytes = 0
@@ -493,6 +510,7 @@ export function createEnvironment({
           forcedByteBudget?: number
           links?: string
           walkRows?: boolean
+          unabridged?: 'auto' | boolean | readonly string[]
         }
         options?: { engine: string }
         graph?: EngineRequest['graph']
@@ -572,6 +590,41 @@ export function createEnvironment({
         loopAtStart,
         loopInside,
       )
+      const stated = args.opts?.unabridged
+      const asked =
+        typeof stated === 'object' &&
+        cut.region.end - cut.region.start > missedAbove
+          ? stated
+          : undefined
+      const tables = asked && gfaTables(referenceAlone(cut.region))
+      if (asked && tables) {
+        return Promise.resolve({
+          ...tables,
+          abridged: {
+            walks: asked.map(name => ({
+              name: `${name}#c`,
+              haplotype: name,
+              bp: 500,
+              fragmentBp: 500,
+              status: 'tooLarge',
+              requestedAs: name,
+            })),
+            haplotypes: asked.length,
+            requested: asked,
+            unmatched: [],
+            advice: { fitsBp: missedAbove, zoomHelps: true },
+            region: {
+              refName: cut.region.refName,
+              start: cut.region.start,
+              end: cut.region.end,
+              context: 0,
+              contained: false,
+              attachBp: 0,
+            },
+            replay: { read: [], windowOnly: [] },
+          },
+        })
+      }
       const hold = held
       return hold
         ? new Promise<string>(resolve => {
@@ -671,6 +724,9 @@ export function createEnvironment({
     rpcCall,
     setDenseAbove(bp: number) {
       denseAbove = bp
+    },
+    setMissedAbove(bp: number) {
+      missedAbove = bp
     },
     setUnzoomableBytes(bytes: number) {
       unzoomableBytes = bytes

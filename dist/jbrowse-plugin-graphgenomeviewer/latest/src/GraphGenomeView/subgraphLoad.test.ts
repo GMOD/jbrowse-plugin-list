@@ -1,14 +1,19 @@
 import { gfaTables } from '@jbrowse/bandage-core/gfa/gfaTables'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { types } from '@jbrowse/mobx-state-tree'
-import { reaction } from 'mobx'
 
 import { walkCutFor } from '../GfaTabixAdapter/walkCut.ts'
 import { ggvSpec } from '../graphSpec/hostSpec'
 import { hoverInRegion } from '../hoverSync/lgvHover'
+import { legendSections } from './legendSections'
 import { fakeRenderer } from './modelTestSupport'
 import stateModelFactory from './viewModel'
 
+import type { SubgraphCutOptions } from '../GetSubgraph'
+import type {
+  AbridgedCut,
+  AbridgedWalk,
+} from '@jbrowse/bandage-core/abridgedKey'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { readConfObject } from '@jbrowse/core/configuration'
@@ -142,9 +147,39 @@ const keysOff = (model: ReturnType<typeof createView>) =>
     section.entries.some(entry => entry.key === 'off'),
   )
 
-// the cut as the adapter hands it over, with the walks it abridged
-const cutOf = (tables: GraphTables) =>
-  walkCutFor(tables, { start: 32000000, end: 32001900 }, false)
+// the cut as the adapter hands it over, with what it left hollow
+const cutOf = (tables: GraphTables, abridged?: AbridgedCut) =>
+  walkCutFor(tables, { start: 32000000, end: 32001900 }, false, abridged)
+
+const hollowWalk = (name: string, loadable = true): AbridgedWalk => ({
+  name,
+  bp: 200,
+  fragmentBp: 200,
+  haplotype: name.split('#').slice(0, 2).join('#'),
+  status: loadable ? 'loadable' : 'tooLarge',
+})
+
+const abridgedOf = (
+  walks: AbridgedWalk[],
+  { read = [], ...more }: Partial<AbridgedCut> & { read?: string[] } = {},
+): AbridgedCut => ({
+  walks,
+  haplotypes: 2,
+  requested: [],
+  unmatched: [],
+  region: {
+    refName: 'GRCh38#0#chr6',
+    start: 32000000,
+    end: 32001900,
+    context: 1000,
+    contained: false,
+    attachBp: 65536,
+  },
+  replay: { read, windowOnly: [] },
+  ...more,
+})
+
+const NA20809 = 'NA20809#2#CM094351.1'
 
 function answerCutsWith(cut: unknown) {
   mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
@@ -198,6 +233,50 @@ test('the key counts the haplotypes the cut was asked for that it holds no walk 
       .find(entry => entry.key === 'absent')?.text,
   ).toBe('2 of 3 haplotypes have no walk here')
 })
+
+test.each([
+  ['can be loaded', true, 'length only: sequence not read yet'],
+  ['cannot', false, 'length only: too large to read here'],
+])(
+  "the key's hollow row says whether a walk here %s, and counts the haplotypes with a hollow stretch under it",
+  async (_, loadable, text) => {
+    const tables = gfaTables(
+      [
+        GFA,
+        'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
+        'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
+      ].join('\n'),
+    )!
+    tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
+      name === 'h1' ? 1 : 0,
+    )
+    mockRpcCall.mockImplementation(
+      (_sid: unknown, method: string, request: EngineRequest) =>
+        method === 'GetSubgraph'
+          ? Promise.resolve(
+              cutOf(tables, abridgedOf([hollowWalk(NA20809, loadable)])),
+            )
+          : method === 'GraphComputeLayout'
+            ? layoutEngine(request)
+            : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+    const model = createView({
+      loadedTrackId: TRACK.trackId,
+      loadedRegion: ON_HG38,
+      spec: { layout: { mode: 'auto' }, transform: [] },
+    })
+    await model.load()
+    model.startRenderingBackend(fakeRenderer())
+    model.setWidth(800)
+    const row = legendSections(model)
+      .flatMap(section => section.rows)
+      .find(row => row.key === 'not-shown')
+    expect(row).toMatchObject({ label: text, under: '1 of 2 haplotypes' })
+    expect(legendSections(model).map(section => section.testid)).not.toEqual(
+      expect.arrayContaining(['graph-asked-legend', 'graph-missed-legend']),
+    )
+  },
+)
 
 // review 3: the note read the picker, so picking two others over a drawing
 // cut for three said "2 of 2 haplotypes have no walk here" of a cut that
@@ -438,25 +517,382 @@ describe('canceling and retrying', () => {
     })
   })
 
-  test('expanding a walk cuts again with its name', async () => {
+  test('loading a haplotype in full cuts again with it after those the spec states, within the most nodes the view draws', async () => {
     answerCutsWith(GFA)
     const model = attachedView()
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
+    expect(mockRpcCall.mock.calls.at(-1)?.[2]).toMatchObject({
+      opts: { unabridged: 'auto', nodeLimit: 20_000 },
+    })
     mockRpcCall.mockClear()
-    model.expandWalk('HG002#1#chr1')
-    model.expandWalk('HG002#1#chr1')
-    expect(model.expandedWalks).toEqual(['HG002#1#chr1'])
+    model.loadInFull('HG002#1')
+    model.loadInFull('HG002#1')
+    expect(model.unabridged).toEqual(['HG002#1'])
     await vi.waitFor(() => {
       expect(mockRpcCall).toHaveBeenCalledTimes(1)
     })
     expect(mockRpcCall.mock.calls[0]?.[2]).toMatchObject({
-      opts: { expand: ['HG002#1#chr1'] },
+      opts: { unabridged: ['HG002#1'] },
+    })
+    model.loadInFull('HG002#2')
+    expect(model.unabridged).toEqual(['HG002#1', 'HG002#2'])
+  })
+
+  test('a haplotype taken off the list leaves the others, the last one leaves as many as fit, and every haplotype goes back to that too', async () => {
+    answerCutsWith(GFA)
+    const model = attachedView({
+      spec: { data: { unabridged: ['HG002#1', 'HG002#2'] } },
+    })
+    await vi.waitFor(() => {
+      expect(model.hasGraph).toBe(true)
+    })
+    model.showLengthOnly('HG002#1')
+    expect(model.unabridged).toEqual(['HG002#2'])
+    model.showLengthOnly('HG002#2')
+    expect(model.statedSpec.data?.unabridged).toBeUndefined()
+    model.loadAllInFull()
+    expect(model.unabridged).toBe('all')
+    expect(model.askedInFullChips).toEqual([
+      {
+        text: 'every haplotype',
+        remove: 'Read as many haplotypes in full as fit',
+      },
+    ])
+    model.showLengthOnly()
+    expect(model.unabridged).toBe('auto')
+  })
+
+  test('a Load under every haplotype asks for that haplotype in their place, and one under none reads it with no others, until it is taken off again', async () => {
+    answerCutsWith(GFA)
+    const every = attachedView({ spec: { data: { unabridged: 'all' } } })
+    await vi.waitFor(() => {
+      expect(every.hasGraph).toBe(true)
+    })
+    every.loadInFull('HG002#1')
+    expect(every.unabridged).toEqual(['HG002#1'])
+    const none = attachedView({ spec: { data: { unabridged: 'none' } } })
+    await vi.waitFor(() => {
+      expect(none.hasGraph).toBe(true)
+    })
+    expect(
+      mockRpcCall.mock.calls.findLast(
+        ([, method]) => method === 'GetSubgraph',
+      )?.[2],
+    ).toMatchObject({ opts: { unabridged: 'none' } })
+    none.loadInFull('HG002#1')
+    expect(none.unabridged).toEqual({ only: ['HG002#1'] })
+    none.showLengthOnly('HG002#1')
+    expect(none.unabridged).toBe('none')
+  })
+
+  test.each([
+    ['a list', ['NA20809'], ['HG002#1', 'NA20809'], ['NA20809', 'HG002#1']],
+    [
+      'a list read with no others',
+      { only: ['NA20809'] },
+      { only: ['HG002#1', 'NA20809'] },
+      { only: ['NA20809', 'HG002#1'] },
+    ],
+  ])(
+    'a Load of a haplotype the others left no room for puts it first in %s, where one after the names that fill the room is missed, and a Load of one not read yet puts it last',
+    async (_, unabridged, first, last) => {
+      const cutLeaving = (status: 'crowded' | 'loadable') =>
+        cutOf(
+          gfaTables(GFA)!,
+          abridgedOf([{ ...hollowWalk('HG002#1#chr1'), status }], {
+            requested: ['NA20809'],
+          }),
+        )
+      for (const [status, asked] of [
+        ['crowded', first],
+        ['loadable', last],
+      ] as const) {
+        answerCutsWith(cutLeaving(status))
+        const model = attachedView({ spec: { data: { unabridged } } })
+        await vi.waitFor(() => {
+          expect(model.hollowHaplotypes).toMatchObject([
+            { haplotype: 'HG002#1', status, named: false },
+          ])
+        })
+        model.loadInFull('HG002#1')
+        expect(model.unabridged).toEqual(asked)
+      }
+    },
+  )
+
+  test('a name asked for in full that matches no haplotype of the cut is listed as not matching, with a × and one sentence on how to name one', async () => {
+    answerCutsWith(
+      cutOf(
+        gfaTables(GFA)!,
+        abridgedOf([hollowWalk(NA20809)], {
+          requested: ['Nope', 'NA20809'],
+          unmatched: ['Nope'],
+        }),
+      ),
+    )
+    const model = attachedView({
+      spec: { data: { unabridged: ['Nope', 'NA20809'] } },
+    })
+    await vi.waitFor(() => {
+      expect(model.hasGraph).toBe(true)
+    })
+    expect(model.askedInFullChips).toEqual([
+      {
+        name: 'Nope',
+        text: 'Nope (no match here)',
+        remove: 'Show Nope as length only again',
+      },
+      {
+        name: 'NA20809',
+        text: 'NA20809',
+        remove: 'Show NA20809 as length only again',
+      },
+    ])
+    const note =
+      'No haplotype here matches Nope. Name a sample, such as NA20809, a haplotype, such as NA20809#2, or a sequence, such as NA20809#2#CM094351.1.'
+    expect(model.unmatchedNote).toBe(note)
+    expect(
+      legendSections(model)
+        .find(section => section.testid === 'graph-missed-legend')
+        ?.rows.map(row => row.label),
+    ).toEqual([note])
+    model.showLengthOnly('Nope')
+    expect(model.unabridged).toEqual(['NA20809'])
+  })
+
+  test('the sentence on a name that matches no haplotype keeps its examples from one cut to the next, whichever walk the next cut lists first', async () => {
+    const cutListing = (...names: string[]) =>
+      cutOf(
+        gfaTables(GFA)!,
+        abridgedOf(
+          names.map(name => hollowWalk(name)),
+          { requested: ['Nope'], unmatched: ['Nope'] },
+        ),
+      )
+    answerCutsWith(cutListing(NA20809, 'HG002#1#chr1'))
+    const model = attachedView({ spec: { data: { unabridged: ['Nope'] } } })
+    await vi.waitFor(() => {
+      expect(model.unmatchedNote).toMatch(/such as HG002#1#chr1\.$/)
+    })
+    const first = model.unmatchedNote
+    answerCutsWith(cutListing('HG002#1#chr1', NA20809))
+    const drawn = model.abridged
+    model.loadInFull('HG002#1')
+    await vi.waitFor(() => {
+      expect(model.abridged).not.toBe(drawn)
+      expect(model.isLoading).toBe(false)
+    })
+    expect(model.unmatchedNote).toBe(first)
+  })
+
+  test('a graph that replaces the one laid out waits for its own layout, so the drawing on screen stays whole until then and the key goes on counting the cut it draws', async () => {
+    const tables = gfaTables(GFA)!
+    const layouts: (() => void)[] = []
+    mockRpcCall.mockImplementation(
+      (
+        _sid: unknown,
+        method: string,
+        request: EngineRequest & { opts?: SubgraphCutOptions },
+      ) =>
+        method === 'GetSubgraph'
+          ? Promise.resolve(
+              cutOf(
+                tables,
+                typeof request.opts?.unabridged === 'object'
+                  ? abridgedOf([], { read: ['HG002#1#chr1'] })
+                  : abridgedOf([hollowWalk('HG002#1#chr1')]),
+              ),
+            )
+          : method === 'GraphComputeLayout'
+            ? new Promise(resolve => {
+                layouts.push(() => {
+                  resolve(layoutEngine(request))
+                })
+              })
+            : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+    const model = attachedView({ spec: { layout: { mode: 'force' } } })
+    await vi.waitFor(() => {
+      expect(layouts).toHaveLength(1)
+    })
+    expect(model.awaitsLayout).toBe(false)
+    layouts[0]!()
+    await vi.waitFor(() => {
+      expect(model.isLoading).toBe(false)
+    })
+    const drawn = model.graph
+    model.loadInFull('HG002#1')
+    await vi.waitFor(() => {
+      expect(layouts).toHaveLength(2)
+    })
+    expect(model.graph).not.toBe(drawn)
+    expect(model.laidOutGraph).toBe(drawn)
+    expect(model.awaitsLayout).toBe(true)
+    expect(model.abridged?.replay.read).toEqual(['HG002#1#chr1'])
+    expect(model.drawnAbridged?.replay.read).toEqual([])
+    layouts[1]!()
+    await vi.waitFor(() => {
+      expect(model.isLoading).toBe(false)
+    })
+    expect(model.awaitsLayout).toBe(false)
+    expect(model.drawnAbridged).toBe(model.abridged)
+  })
+
+  test('a cut refused as too large says to open a smaller region in a view of its own, which no zoom cuts again', async () => {
+    mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
+      method === 'GetSubgraph'
+        ? Promise.reject(
+            Object.assign(
+              new Error(
+                'Zoom in to about 13.9Kbp, or choose fewer haplotypes, to see the graph',
+              ),
+              { name: 'NodeLimitError', regionTooLarge: true, fitsBp: 13_932 },
+            ),
+          )
+        : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+    const model = attachedView()
+    await vi.waitFor(() => {
+      expect(String(model.error)).toBe(
+        'NodeLimitError: Open a region of about 13 kb or smaller to see the graph.',
+      )
     })
   })
 
-  test('lifting a walk through a run not fetched cuts again with its name', async () => {
+  // each cut by what it was asked to read in full: a list, or as many as fit
+  function answerCutsBy(
+    asked: (tables: GraphTables) => unknown,
+    fitted: (tables: GraphTables) => unknown,
+  ) {
+    const tables = gfaTables(GFA)!
+    mockRpcCall.mockImplementation(
+      (_sid: unknown, method: string, args: { opts: SubgraphCutOptions }) =>
+        method === 'GetSubgraph'
+          ? Promise.resolve(
+              typeof args.opts.unabridged === 'object'
+                ? asked(tables)
+                : fitted(tables),
+            )
+          : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+  }
+
+  test('a haplotype asked for in full that does not fit keeps the drawing: a notice says so once, and the key goes on saying it beside the list', async () => {
+    answerCutsBy(
+      tables =>
+        cutOf(
+          tables,
+          abridgedOf(
+            [
+              {
+                ...hollowWalk('HG002#1#chr1', false),
+                requestedAs: 'HG002#1',
+                advice: { fitsBp: 9000, zoomHelps: true },
+              },
+            ],
+            {
+              requested: ['HG002#1'],
+              advice: { fitsBp: 12_000, zoomHelps: true },
+            },
+          ),
+        ),
+      tables => cutOf(tables, abridgedOf([hollowWalk('HG002#1#chr1')])),
+    )
+    const model = attachedView()
+    await vi.waitFor(() => {
+      expect(model.hasGraph).toBe(true)
+    })
+    expect(model.missedNote).toBeUndefined()
+    expect(legendSections(model).map(section => section.testid)).not.toContain(
+      'graph-missed-legend',
+    )
+    mockSession.notify.mockClear()
+    model.loadInFull('HG002#1')
+    const note =
+      'HG002#1 is too large to read in full here, so it stays length only. Open a region of about 12 kb or smaller to read it.'
+    await vi.waitFor(() => {
+      expect(model.missedNote).toBe(note)
+    })
+    expect(model.hasGraph).toBe(true)
+    expect(model.error).toBeUndefined()
+    expect(model.unabridged).toEqual(['HG002#1'])
+    expect(mockSession.notify).toHaveBeenCalledTimes(1)
+    expect(mockSession.notify).toHaveBeenCalledWith(note, 'warning')
+    const rows = legendSections(model).flatMap(section => section.rows)
+    expect(rows.map(row => row.label)).toEqual(
+      expect.arrayContaining([
+        note,
+        'Always read in full: HG002#1 (too large here)',
+      ]),
+    )
+    expect(model.hollowHaplotype('HG002#1#chr1')).toMatchObject({
+      status: 'tooLarge',
+      advice: { fitsBp: 9000, zoomHelps: true },
+    })
+  })
+
+  test('a load says Loading while the drawing stays, through every stage of the load and with no ellipsis of its own before the one the status line draws, and as it lands that the haplotype is read in full and how many it pushed out', async () => {
+    const landed: (() => void)[] = []
+    answerCutsBy(
+      tables =>
+        new Promise(resolve => {
+          landed.push(() => {
+            resolve(
+              cutOf(
+                tables,
+                abridgedOf([hollowWalk(NA20809)], { read: ['HG002#1#chr1'] }),
+              ),
+            )
+          })
+        }),
+      tables =>
+        cutOf(
+          tables,
+          abridgedOf([hollowWalk('HG002#1#chr1')], { read: [NA20809] }),
+        ),
+    )
+    const model = attachedView()
+    await vi.waitFor(() => {
+      expect(model.hasGraph).toBe(true)
+      expect(model.isLoading).toBe(false)
+    })
+    mockSession.notify.mockClear()
+    const drawn = model.graph
+    model.loadInFull('HG002#1')
+    await vi.waitFor(() => {
+      expect(landed).toHaveLength(1)
+    })
+    expect(model.statusMessage).toBe('Loading HG002#1')
+    expect(model.graph).toBe(drawn)
+    model.setStatusMessage('Computing layout')
+    expect(model.statusMessage).toBe('Loading HG002#1')
+    landed[0]!()
+    await vi.waitFor(() => {
+      expect(mockSession.notify).toHaveBeenCalledWith(
+        'Loaded HG002#1 in full. To make room, 1 other haplotype is length only now',
+        'success',
+      )
+    })
+    expect(model.loadingInFull).toBeUndefined()
+    expect(model.missedNote).toBeUndefined()
+  })
+
+  test('a window too large to draw is cut once, with the most nodes the view draws for the reader to keep to, and is not read again with no walk in full', async () => {
+    answerCutsWith(cutOf(gfaTables(GFA)!, abridgedOf([], { read: [NA20809] })))
+    const model = attachedView({ spec: { data: { limits: { nodes: 2 } } } })
+    await vi.waitFor(() => {
+      expect(String(model.error)).toMatch(/Graph too large to draw: 3 nodes/)
+    })
+    expect(
+      mockRpcCall.mock.calls
+        .filter(([, method]) => method === 'GetSubgraph')
+        .map(call => (call[2] as { opts: SubgraphCutOptions }).opts),
+    ).toMatchObject([{ unabridged: 'auto', nodeLimit: 2 }])
+  })
+
+  test('lifting a walk through a run not fetched cuts again with its name first on the list the reader takes, and the spec is left as it was', async () => {
     const tables = gfaTables(
       [
         GFA,
@@ -469,7 +905,7 @@ describe('canceling and retrying', () => {
     )
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
-        ? Promise.resolve(cutOf(tables))
+        ? Promise.resolve(cutOf(tables, abridgedOf([hollowWalk(NA20809)])))
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = attachedView()
@@ -477,15 +913,50 @@ describe('canceling and retrying', () => {
       expect(model.hasGraph).toBe(true)
     })
     model.liftWalks(['GRCh38#0#chr6'])
-    expect(model.expandedWalks).toEqual([])
+    expect(model.walksWanted).toEqual([])
     mockRpcCall.mockClear()
     model.liftWalks(['GRCh38#0#chr6', 'NA20809#2#CM094351.1'])
-    expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
+    expect(model.walksWanted).toEqual(['NA20809#2#CM094351.1'])
+    expect(model.statedSpec.data?.unabridged).toBeUndefined()
     await vi.waitFor(() => {
       expect(mockRpcCall).toHaveBeenCalledTimes(1)
     })
     expect(mockRpcCall.mock.calls[0]?.[2]).toMatchObject({
-      opts: { expand: ['NA20809#2#CM094351.1'] },
+      opts: { unabridged: ['NA20809#2#CM094351.1'] },
+    })
+  })
+
+  test('lifting a walk through a run not fetched under a spec that reads none cuts again reading that walk and no other, and the spec is left as it was', async () => {
+    const tables = gfaTables(
+      [
+        GFA,
+        'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
+        'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
+      ].join('\n'),
+    )!
+    tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
+      name === 'h1' ? 1 : 0,
+    )
+    mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
+      method === 'GetSubgraph'
+        ? Promise.resolve(cutOf(tables, abridgedOf([hollowWalk(NA20809)])))
+        : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+    const model = attachedView({ spec: { data: { unabridged: 'none' } } })
+    await vi.waitFor(() => {
+      expect(model.hasGraph).toBe(true)
+    })
+    model.liftWalks(['GRCh38#0#chr6'])
+    expect(model.walksWanted).toEqual([])
+    mockRpcCall.mockClear()
+    model.liftWalks(['GRCh38#0#chr6', 'NA20809#2#CM094351.1'])
+    expect(model.walksWanted).toEqual(['NA20809#2#CM094351.1'])
+    expect(model.statedSpec.data?.unabridged).toBe('none')
+    await vi.waitFor(() => {
+      expect(mockRpcCall).toHaveBeenCalledTimes(1)
+    })
+    expect(mockRpcCall.mock.calls[0]?.[2]).toMatchObject({
+      opts: { unabridged: { only: ['NA20809#2#CM094351.1'] } },
     })
   })
 
@@ -509,7 +980,7 @@ describe('canceling and retrying', () => {
     })
     mockRpcCall.mockClear()
     model.liftWalks(['GRCh38#0#chr6', 'NA20809#2#CM094351.1'])
-    expect(model.expandedWalks).toEqual([])
+    expect(model.walksWanted).toEqual([])
     expect(mockRpcCall).not.toHaveBeenCalled()
   })
 
@@ -533,11 +1004,11 @@ describe('canceling and retrying', () => {
     })
     mockRpcCall.mockClear()
     model.setWalkRowSamples(['NA20809'])
-    expect(model.expandedWalks).toEqual([])
+    expect(model.walksWanted).toEqual([])
     expect(mockRpcCall).not.toHaveBeenCalled()
   })
 
-  test('a tube map of few haplotypes fetches the nodes of the walks it shows', async () => {
+  test('a tube map over walks a cut left hollow draws that cut: the cut already read as many walks in full as fit, and the spec is left as it was', async () => {
     const tables = gfaTables(
       [
         GFA,
@@ -550,50 +1021,22 @@ describe('canceling and retrying', () => {
     )
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
-        ? Promise.resolve(cutOf(tables))
+        ? Promise.resolve(cutOf(tables, abridgedOf([hollowWalk(NA20809)])))
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = attachedView({ spec: { layout: { mode: 'tubemap' } } })
-    await vi.waitFor(() => {
-      expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
-    })
-  })
-
-  test('a tube map lays out only the cut that fetched the nodes of its walks', async () => {
-    const tables = gfaTables(
-      [
-        GFA,
-        'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
-        'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
-      ].join('\n'),
-    )!
-    tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
-      name === 'h1' ? 1 : 0,
-    )
-    mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
-      method === 'GetSubgraph'
-        ? Promise.resolve(cutOf(tables))
-        : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
-    )
-    const model = attachedView({ spec: { layout: { mode: 'tubemap' } } })
-    const layouts: unknown[] = []
-    reaction(
-      () => model.layoutResult,
-      result => {
-        if (result) {
-          layouts.push(result)
-        }
-      },
-    )
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
       expect(model.isLoading).toBe(false)
     })
-    expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
-    expect(mockRpcCall.mock.calls.at(-1)?.[2]).toMatchObject({
-      opts: { expand: ['NA20809#2#CM094351.1'] },
-    })
-    expect(layouts).toHaveLength(1)
+    const cuts = mockRpcCall.mock.calls.filter(
+      ([, method]) => method === 'GetSubgraph',
+    )
+    expect(cuts).toHaveLength(1)
+    expect(cuts[0]?.[2]).toMatchObject({ opts: { unabridged: 'auto' } })
+    expect(model.abridged?.walks.map(walk => walk.name)).toEqual([NA20809])
+    expect(model.walksWanted).toEqual([])
+    expect(model.statedSpec.data?.unabridged).toBeUndefined()
   })
 
   test('turning on ribbons in walk rows reads the routes of the rows they would leave out', async () => {
@@ -610,16 +1053,20 @@ describe('canceling and retrying', () => {
     tables.walks.abridgedSteps = Float64Array.from([Number.NaN, 40])
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
-        ? Promise.resolve(tables)
+        ? Promise.resolve({
+            ...tables,
+            abridged: abridgedOf([hollowWalk(NA20809)]),
+          })
         : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
     )
     const model = attachedView({ spec: { layout: { mode: 'walkrows' } } })
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
-    expect(model.expandedWalks).toEqual([])
+    expect(model.walksWanted).toEqual([])
     model.setShown(['rows', 'ribbons'], true)
-    expect(model.expandedWalks).toEqual(['NA20809#2#CM094351.1'])
+    expect(model.walksWanted).toEqual(['NA20809#2#CM094351.1'])
+    expect(model.statedSpec.data?.unabridged).toBeUndefined()
   })
 
   test('a cut option changed on a drawn view cuts again with it', async () => {
@@ -670,15 +1117,15 @@ describe('canceling and retrying', () => {
     })
   })
 
-  test('closing the graph forgets the walks it expanded', async () => {
+  test('closing the graph forgets the walks it read in full by name', async () => {
     answerCutsWith(GFA)
     const model = attachedView()
     await vi.waitFor(() => {
       expect(model.hasGraph).toBe(true)
     })
-    model.expandWalk('HG002#1#chr1')
+    model.loadInFull('HG002#1')
     model.clearGraph()
-    expect(model.expandedWalks).toEqual([])
+    expect(model.unabridged).toBe('auto')
   })
 
   test('a newer cut aborts the one it replaces', () => {

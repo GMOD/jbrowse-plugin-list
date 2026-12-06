@@ -13,6 +13,25 @@ round the ring once per RCCX module: twice for GRCh38 (grey) and three times for
 HG01978#2 (blue). HG01952#1 (orange) cuts across the HERV-K loop, and its
 callset row shows a 6.4 kb deletion in C4A and another in C4B.
 
+## Genes on the graph
+
+With a gene track in the session, the plugin marks the genes on the graph:
+
+- Each exon is a gold outline on the node it lies on, with the gene's name under
+  it
+- Hovering a node lists the genes over it
+- A tube map in a graph genome view has gene rows above the tubes
+- In walk rows, each haplotype's bar is boxed with the genes annotated on that
+  haplotype's assembly
+
+![GSTM1 and GSTM2 outlined and named on a force layout, under the RefSeq track the plugin read them from](img/genes_gstm1.png)
+
+The genes come from a gene track already in the session, such as a RefSeq GFF3
+on the reference assembly. The plugin picks the track by its type and name, and
+**Graph settings... → Gene track** chooses another.
+[Genes on the graph](docs/genes.md) has a config example, the rules of the pick,
+and haplotype assemblies.
+
 ## Quick start
 
 - Add the plugin to your JBrowse 5.0.0-beta.20 or later config:
@@ -64,6 +83,8 @@ In reading order:
 
 - [Data and track config](docs/data.md): index a graph and write the track
 - [Layouts, bubbles and genes](docs/layouts.md): the seven layouts and tube maps
+- [Genes on the graph](docs/genes.md): adding a gene track, which track is read,
+  haplotype assemblies, the repeat track
 - [Haplotypes](docs/haplotypes.md): lifting, panels, colouring, walk rows
 - [Worked examples](docs/examples.md): maize, and C4 as a syng graph
 - [Config reference](docs/config.md): every config slot
@@ -87,12 +108,12 @@ In reading order:
 
 ## See also
 
-- [BandageJS](https://github.com/GMOD/BandageJS): the same layouts on a page of
-  their own
+- [panbandage](https://github.com/GMOD/panbandage): the same layouts on a page
+  of their own
 - [ggbandage](https://github.com/GMOD/ggbandage) (R): Bandage layout in ggplot2
 - [ggtubemap](https://github.com/GMOD/ggtubemap) (R): tube maps in ggplot2
-- [haplotubemap](https://github.com/cmdcolin/haplotubemap): our fork of the tube
-  map app
+- [pantubemap](https://github.com/cmdcolin/pantubemap): our fork of the tube map
+  app
 
 ## Citation
 

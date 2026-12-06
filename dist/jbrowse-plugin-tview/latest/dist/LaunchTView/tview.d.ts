@@ -98,6 +98,17 @@ export interface TviewPlan {
     samples: string[];
     /** each read's allele group within its sample, by row name */
     clusters: Map<string, string>;
+    /** what each grouped read's group has, by row name */
+    alleles: Map<string, string>;
+    /** the event each allele is named for, by allele */
+    alleleEvents: Map<string, string>;
+    /**
+     * the positions the aligner put the insertions an array took over at, by the
+     * array's start, commonest first; an array no read expands has none
+     */
+    arrayAnchors: Map<number, number[]>;
+    /** the colour each allele is drawn in, by allele, in legend order */
+    alleleColors: Map<string, string>;
 }
 export interface PlanArgs {
     features: AlignmentFeature[];
@@ -123,12 +134,21 @@ export declare function renderTviewMsa(plan: TviewPlan): string;
  * group within the sample and, where there is a subject array, the copies it
  * carries there and their length in bp.
  */
-export declare function planRowData({ reads, subject, clusters, }: TviewPlan): RowDataInput;
+export declare function planRowData({ reads, subject, clusters, alleles, }: TviewPlan): RowDataInput;
+/** the opacity, as two hex digits, of the fill over a coloured event's columns */
+export declare const BAND_ALPHA = "33";
 /**
  * A bracket over the runs of columns that are not one reference base: the
  * insertion sites, and each array block. Columns are the file's, 1-based.
  */
-export declare function planHighlights({ reads, layout, region, referenceName, }: TviewPlan): Highlight[];
+export declare function planHighlights(plan: TviewPlan): Highlight[];
+/** where on the reference each coloured bracket's event is, in its colour */
+export declare function planLandmarks(plan: TviewPlan): {
+    color: string;
+    start: number;
+    end: number;
+    refName: string;
+}[];
 export declare function buildTviewMsa(args: PlanArgs): {
     msa: string;
     rowData: RowDataInput;

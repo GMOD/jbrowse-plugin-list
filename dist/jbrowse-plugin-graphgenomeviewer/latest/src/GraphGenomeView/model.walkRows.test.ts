@@ -8,7 +8,7 @@ import {
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { resolveSubMenu } from '@jbrowse/core/ui'
-import { getSnapshot } from '@jbrowse/mobx-state-tree'
+import { getSnapshot, types } from '@jbrowse/mobx-state-tree'
 import { autorun } from 'mobx'
 
 import { facetKeyRows, legendSections } from './legendSections'
@@ -1359,6 +1359,41 @@ describe('walk rows grouped by a sample column', () => {
     })
     expect(model.tubeMapColoring?.field).toBe('superpopulation')
     expect(model.tubeMapKeys.values).toBeUndefined()
+  })
+
+  // The C4 routes-by-population figure drew a route of 35 haplotypes as one
+  // EUR tube: the table landed after the layout, and nothing laid out again
+  test('a tube map of routes laid out before its sample table is read lays out again once it is, each route split by the column', async () => {
+    rpcRespond()
+    mockReadFile.mockResolvedValue(TSV)
+    // in a tree, as a session holds a view, so its reactions run
+    const model = types.model({ view: stateModelFactory() }).create({
+      view: {
+        type: 'GraphGenomeView',
+        loadedTrackId: 'gbz-track',
+        spec: {
+          data: SAMPLES,
+          layout: { mode: 'tubemap' },
+          tubes: {
+            stat: 'route',
+            encoding: { color: { field: 'superpopulation' } },
+          },
+        },
+      } as never,
+    }).view
+    await model.loadGFA(GFA, 'walks')
+    model.startRenderingBackend(fakeRenderer())
+    const bundles = () =>
+      model
+        .drawnGraph!.paths!.map(p => p.members?.length ?? 1)
+        .sort((a, b) => b - a)
+    // A#2, D#1 and E walk the reference's route, A#1 and C#1 another
+    expect(bundles()).toEqual([3, 2, 1, 1])
+    await model.loadWalkRowSampleTable()
+    // A#2 is AFR, and D#1 and E are in no row of the table by their sample
+    await vi.waitFor(() => {
+      expect(bundles()).toEqual([2, 2, 1, 1, 1])
+    })
   })
 
   test("a walk row opens and reads genes on its haplotype's own contig", async () => {

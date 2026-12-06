@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../src/HollowWalkWidget/hollowPanes.ts"],
+  "sourcesContent": ["import { observable } from 'mobx'\n\nimport type { HollowHaplotype, WalkApp } from '../hollowWalks'\n\n// What a hollow stretch's details ask of the pane that drew it\nexport interface HollowPane {\n  loadingInFull: string | undefined\n  walkApp: WalkApp\n  hollowKnown: boolean\n  hollowHaplotype: (walk: string) => HollowHaplotype | undefined\n  unreadError: (walk: string) => string\n  loadInFull: (haplotype: string) => void\n}\n\n// The panes alive in this window, by the id each hands its details, which a\n// saved session keeps for both\nexport const hollowPanes = observable.map<string, HollowPane>(\n  {},\n  { deep: false },\n)\n"],
+  "mappings": "wCAgBO,IAAMA,EAAcC,EAAW,IACpC,CAAC,EACD,CAAE,KAAM,EAAM,CAChB",
+  "names": ["hollowPanes", "observable"]
+}

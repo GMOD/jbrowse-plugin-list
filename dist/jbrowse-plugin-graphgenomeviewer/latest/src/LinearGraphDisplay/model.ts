@@ -44,6 +44,7 @@ import {
   cutsByHaplotype,
   trackLanes,
 } from '../graphTrackConfig'
+import { missedForItsSize } from '../hollowWalks'
 import { pushLaunchItem } from '../launchFromGraph/pushLaunchItem'
 import {
   isDrawLimitError,
@@ -151,6 +152,10 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       cutWantBp: unknownWant(),
       // the drawing the cut on its rung was made for
       cutDrawing: undefined as GraphDrawing | undefined,
+      // the cut options under which a snapped cut left a walk asked for
+      // hollow that a narrower cut would read, so the ladder gives the
+      // window alone while they hold
+      windowForAsked: undefined as string | undefined,
     }))
     .views(self => ({
       // the config's graph spec, its slots as written
@@ -319,12 +324,15 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
     }))
     .views(self => ({
       // The wide snapped cut, else the snapped cut, else the window: a cut
-      // past the bp cap or found over the node limit is passed over. Bandage's
-      // drawing, unfolded, takes no wide cut, which would run over the limit
+      // past the bp cap or found over the node limit is passed over, and
+      // both snapped cuts once one left a walk asked for hollow that a
+      // narrower cut would read. Bandage's drawing, unfolded, takes no wide
+      // cut, which would run over the limit
       cutFor(seen: HostWindow) {
         const cap = self.capFor(self.tierAt(seen.bpPerPx))
         const takes = (region: SubgraphRegion) =>
           self.snapsHostCut &&
+          self.windowForAsked !== self.cutKey &&
           region.end - region.start <= cap &&
           !self.overLimit.has(self.overLimitKey(region, seen))
         const wide = snappedCut(seen, HOLD_TIMES)
@@ -347,6 +355,26 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       get cutSnapped() {
         return self.snapsHostCut && snaps(self.cutRung)
       },
+      // whether the cut on screen left a walk asked for hollow that a
+      // narrower cut would read
+      get missedForSize() {
+        return missedForItsSize(self.abridged)
+      },
+    }))
+    .views(self => ({
+      // Whether the window's own cut is narrower than the cut held, which
+      // left a walk asked for hollow for its size, so zooming in reads again
+      narrowerWouldRead(seen: HostWindow) {
+        const held = self.cutRegion
+        const { region } = self.cutFor(seen)
+        return (
+          self.missedForSize &&
+          held !== undefined &&
+          region.end - region.start < held.end - held.start
+        )
+      },
+    }))
+    .views(self => ({
       // A snapped cut, wide or not, holds while the view is inside it and
       // its fold still serves the view; the window alone holds while the
       // ladder still gives it, and a cut of no known rung holds nothing
@@ -362,7 +390,9 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
               self.cutRegion,
               seen,
               layoutModeByValue(self.chosenLayoutMode).cutMargins,
-            ) && !self.foldDrifted(seen.bpPerPx)
+            ) &&
+              !self.foldDrifted(seen.bpPerPx) &&
+              !self.narrowerWouldRead(seen)
       },
     }))
     .views(self => ({
@@ -541,6 +571,9 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
     }))
     .actions(self => ({
+      narrowsMissedCut() {
+        return self.cutSnapped && self.missedForSize && !self.error
+      },
       recutAt(seen: HostWindow) {
         self.settledWindow = seen
         const tier = self.tierAt(seen.bpPerPx)
@@ -565,18 +598,26 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           const region = self.cutRegion
           const snapped = self.cutSnapped
           void Promise.resolve(cut).then(overNodeLimit => {
-            if (
-              isAlive(self) &&
-              followed === latest &&
-              (overNodeLimit === true || isNodeLimitError(self.error))
-            ) {
-              if (snapped && region) {
-                this.refuseSnappedCut(region, seen)
-              } else {
-                this.refuseDenseCut(seen)
+            if (isAlive(self) && followed === latest) {
+              if (overNodeLimit === true || isNodeLimitError(self.error)) {
+                if (snapped && region) {
+                  this.refuseSnappedCut(region, seen)
+                } else {
+                  this.refuseDenseCut(seen)
+                }
+              } else if (self.narrowsMissedCut()) {
+                this.narrowForAsked(seen)
               }
             }
           })
+        },
+        // A snapped cut that left a walk asked for hollow for its size holds
+        // nothing, so the window alone is cut, which may read it, and
+        // zooming in cuts a narrower one
+        narrowForAsked(seen: HostWindow) {
+          self.windowForAsked = self.cutKey
+          self.cutRegion = undefined
+          this.settleOn(self.settledWindow ?? seen)
         },
         // The settle clock. A window the cut still holds fetches nothing;
         // one past its edge re-cuts, on the tier the zoom asks for, as

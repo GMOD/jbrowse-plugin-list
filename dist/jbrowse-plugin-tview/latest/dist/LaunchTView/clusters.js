@@ -17,6 +17,11 @@ const MIN_SITE_DEPTH = 0.5;
 const MAX_DISTANCE = 0.3;
 const MIN_GROUP_FRACTION = 0.15;
 const UNKNOWN = -1;
+export const REFERENCE_ALLELE = 'reference';
+const REFERENCE_COLOR = '#9e9e9e';
+const ALLELE_COLORS = ['#8c564b', '#17becf', '#bcbd22', '#e377c2'];
+export const insertionEvent = (pos) => `insertion:${pos}`;
+export const arrayEvent = (array) => `array:${array.start}`;
 function charAt(read, pos) {
     const i = pos - read.start;
     return i >= 0 && i < read.refChars.length ? read.refChars[i] : ABSENT;
@@ -65,7 +70,13 @@ function insertionSites(reads, skip) {
                 states.set(read.name, 2 * length >= typical ? 1 : 0);
             }
         }
-        return { bp: typical, pos, states };
+        return {
+            bp: typical,
+            pos,
+            states,
+            at: insertionEvent(pos),
+            describe: state => (state === 1 ? `+${typical}bp` : REFERENCE_ALLELE),
+        };
     });
 }
 /**
@@ -102,7 +113,17 @@ function baseSites(reads, reference, skip, window) {
                         states.set(read.name, char === alt ? 1 : 0);
                     }
                 }
-                sites.push({ bp: 1, pos, states });
+                sites.push({
+                    bp: 1,
+                    pos,
+                    states,
+                    at: `base:${pos}`,
+                    describe: state => state === 0
+                        ? REFERENCE_ALLELE
+                        : alt === SPANNED_GAP
+                            ? `deletion at ${(pos + 1).toLocaleString('en-US')}`
+                            : `${alt} at ${(pos + 1).toLocaleString('en-US')}`,
+                });
             }
         }
     }
@@ -112,8 +133,16 @@ function baseSites(reads, reference, skip, window) {
  * A site per boundary between two copy counts the sample's reads call as
  * alleles, each read above or below the midpoint between them
  */
-function arraySites(reads, arrays) {
+function arraySites(reads, arrays, reference) {
     return arrays.flatMap(array => {
+        const referenceCopies = reference && array.copiesByName.get(reference.name);
+        const describe = (_state, members) => {
+            const copies = commonestLength(members.flatMap(name => {
+                const c = array.copiesByName.get(name);
+                return c === undefined ? [] : [c];
+            }));
+            return copies === referenceCopies ? REFERENCE_ALLELE : `${copies} copies`;
+        };
         const copies = reads.flatMap(read => {
             const c = array.copiesByName.get(read.name);
             return c === undefined ? [] : [c];
@@ -128,7 +157,13 @@ function arraySites(reads, arrays) {
                     states.set(read.name, 2 * c > lower + upper ? 1 : 0);
                 }
             }
-            return { bp: (upper - lower) * array.period, pos: array.start, states };
+            return {
+                bp: (upper - lower) * array.period,
+                pos: array.start,
+                states,
+                at: arrayEvent(array),
+                describe,
+            };
         });
     });
 }
@@ -181,18 +216,22 @@ function compareGroups(a, b) {
         ? b.members.length - a.members.length
         : mode(a.counts[differing]) - mode(b.counts[differing]);
 }
-function clusterSample(reads, reference, arrays, window) {
+/** the sites enough of `reads` span and disagree at, heaviest first */
+function variantSites(reads, reference, arrays, window) {
     const skip = (pos) => pos < window.start ||
         pos >= window.end ||
         arrays.some(array => pos >= array.start && pos <= array.end);
-    const sites = [
-        ...arraySites(reads, arrays),
+    return [
+        ...arraySites(reads, arrays, reference),
         ...insertionSites(reads, skip),
         ...baseSites(reads, reference, skip, window),
     ]
         .filter(site => site.states.size >= MIN_SITE_DEPTH * reads.length &&
         isInformative(site.states))
         .sort((a, b) => b.bp - a.bp || a.pos - b.pos);
+}
+function clusterSample(reads, reference, arrays, window) {
+    const sites = variantSites(reads, reference, arrays, window);
     const weights = sites.map(site => 1 + Math.log2(site.bp));
     const vectors = new Map(reads.map(read => [
         read.name,
@@ -233,15 +272,30 @@ function clusterSample(reads, reference, arrays, window) {
         return ret.filter(group => group.members.length > 0);
     };
     const groups = regroup(regroup(seeds.filter(big)).filter(big));
-    return groups.length > 1 ? groups.sort(compareGroups) : [];
+    const sorted = groups.length > 1 ? groups.sort(compareGroups) : [];
+    const telling = sites.findIndex((_, i) => sorted.some(group => alleleAt(group, i) !== alleleAt(sorted[0], i)));
+    const site = sites[telling];
+    return sorted.map(group => ({
+        members: group.members,
+        at: site?.at,
+        allele: site?.describe(alleleAt(group, telling), group.members),
+    }));
+}
+/** the state most of a group's reads have at a site */
+function alleleAt(group, site) {
+    const [ref, alt] = group.counts[site];
+    return alt > ref ? 1 : 0;
 }
 const groupLabel = (index) => String.fromCharCode(65 + (index % 26));
 /**
- * Each read's group within its sample by row name, `A` the first. A sample
- * whose reads agree has no groups, and a read spanning none of its sample's
- * sites is in none.
+ * Each read's group within its sample by row name, `A` the first, and what the
+ * group has at the heaviest site its sample's groups differ at. A sample whose
+ * reads agree has no groups, and is named for what most of them have at the
+ * heaviest site the samples together differ at. A read spanning none of its
+ * sample's sites is in no group. Each allele also has the event it is named
+ * for and a colour, the reference grey and the others in the order met.
  */
-export function clusterReads(reads, arrays, window, referenceName) {
+export function clusterAlleles(reads, arrays, window, referenceName) {
     const reference = reads.find(read => read.name === referenceName);
     const bySample = new Map();
     for (const read of reads) {
@@ -251,14 +305,49 @@ export function clusterReads(reads, arrays, window, referenceName) {
             bySample.set(read.sample, sampleReads);
         }
     }
-    const ret = new Map();
+    const clusters = new Map();
+    const alleles = new Map();
+    const alleleEvents = new Map();
+    const [shared] = bySample.size > 1
+        ? variantSites(reads.filter(read => read !== reference), reference, arrays, window)
+        : [];
     for (const sampleReads of bySample.values()) {
-        clusterSample(sampleReads, reference, arrays, window).forEach((group, i) => {
+        const groups = clusterSample(sampleReads, reference, arrays, window);
+        groups.forEach((group, i) => {
             for (const name of group.members) {
-                ret.set(name, groupLabel(i));
+                clusters.set(name, groupLabel(i));
+                if (group.allele !== undefined) {
+                    alleles.set(name, group.allele);
+                }
+            }
+            if (group.allele !== undefined && group.at !== undefined) {
+                alleleEvents.set(group.allele, group.at);
             }
         });
+        if (groups.length === 0 && shared) {
+            const members = sampleReads
+                .map(read => read.name)
+                .filter(name => shared.states.has(name));
+            const alt = members.filter(name => shared.states.get(name) === 1).length;
+            const allele = shared.describe(2 * alt > members.length ? 1 : 0, members);
+            for (const name of members) {
+                alleles.set(name, allele);
+            }
+            if (members.length > 0 && !alleleEvents.has(allele)) {
+                alleleEvents.set(allele, shared.at);
+            }
+        }
     }
-    return ret;
+    const alternates = [...alleleEvents.keys()].filter(allele => allele !== REFERENCE_ALLELE);
+    const alleleColors = new Map([
+        ...(alleleEvents.has(REFERENCE_ALLELE)
+            ? [[REFERENCE_ALLELE, REFERENCE_COLOR]]
+            : []),
+        ...alternates.map((allele, i) => [allele, ALLELE_COLORS[i % ALLELE_COLORS.length]]),
+    ]);
+    return { clusters, alleles, alleleEvents, alleleColors };
+}
+export function clusterReads(reads, arrays, window, referenceName) {
+    return clusterAlleles(reads, arrays, window, referenceName).clusters;
 }
 //# sourceMappingURL=clusters.js.map

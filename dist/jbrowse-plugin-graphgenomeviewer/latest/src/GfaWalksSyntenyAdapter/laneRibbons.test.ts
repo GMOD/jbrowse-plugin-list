@@ -121,9 +121,17 @@ test('a display that says it reads lanes against the reference gets the header s
   expect(turned).toEqual(READ_FROM_PLACEMENT)
 })
 
+test('under laneRibbons neighbours such a display gets the records read from the stored placement too, and no header statement', async () => {
+  const { header, turned } = await inversion(
+    { laneRibbons: 'neighbours' },
+    { readsLanesAgainstAnchor: true },
+  )
+  expect(header).not.toHaveProperty('lanesReadAgainstAnchor')
+  expect(turned).toEqual(READ_FROM_PLACEMENT)
+})
+
 test.each([
   ['reference', {}],
-  ['neighbours', { readsLanesAgainstAnchor: true }],
   ['neighbours', {}],
 ] as const)(
   'laneRibbons %s with %o answers as before: no header statement, and records aligned to the reference',
@@ -134,21 +142,73 @@ test.each([
   },
 )
 
-test('the default laneRibbons is reference', async () => {
-  const { header } = await inversion({}, { readsLanesAgainstAnchor: true })
-  expect(header.lanesReadAgainstAnchor).toBe(true)
+test('the default laneRibbons is neighbours', async () => {
+  const { header, turned } = await inversion(
+    {},
+    { readsLanesAgainstAnchor: true },
+  )
+  expect(header).not.toHaveProperty('lanesReadAgainstAnchor')
+  expect(turned).toEqual(READ_FROM_PLACEMENT)
 })
 
 const GOLDEN = require.resolve('./test_data/neighbours-10.5.1.json')
 
-test.each([
-  [{}, {}],
-  [{ laneRibbons: 'neighbours' }, { readsLanesAgainstAnchor: true }],
-] as const)(
-  "with %o and %o every fixture's header and records are 10.5.1's, byte for byte",
-  async (slots, opts) => {
-    expect(JSON.stringify(await everyReading(slots, opts))).toBe(
-      JSON.stringify(JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))),
-    )
-  },
-)
+test("with {} and {} every fixture's header and records are 10.5.1's, byte for byte", async () => {
+  expect(JSON.stringify(await everyReading({}, {}))).toBe(
+    JSON.stringify(JSON.parse(fs.readFileSync(GOLDEN, 'utf8'))),
+  )
+})
+
+const recordsOf = (reading: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(reading).filter(([key]) => !key.endsWith(' header')),
+  )
+
+const withoutRead = (reading: Record<string, unknown>) =>
+  JSON.parse(
+    JSON.stringify(reading, (key, value: unknown) =>
+      key === 'readStart' || key === 'readEnd' ? undefined : value,
+    ),
+  ) as unknown
+
+test("a display that reads lanes against the reference gets every fixture's records the same under laneRibbons neighbours as under reference, but for the read stretch neighbours states", async () => {
+  expect(
+    withoutRead(
+      recordsOf(
+        await everyReading(
+          { laneRibbons: 'neighbours' },
+          { readsLanesAgainstAnchor: true },
+        ),
+      ),
+    ),
+  ).toEqual(
+    recordsOf(
+      await everyReading(
+        { laneRibbons: 'reference' },
+        { readsLanesAgainstAnchor: true },
+      ),
+    ),
+  )
+})
+
+test("under laneRibbons neighbours each record states the stretch of its haplotype's walk the read holds, and under reference none does", async () => {
+  const read = async (laneRibbons: string) =>
+    (
+      await records(makeAdapter('inversion', { laneRibbons }), [0, 55_000], {
+        readsLanesAgainstAnchor: true,
+      })
+    ).map(f => [f.get('readStart'), f.get('readEnd')])
+  const neighbours = await read('neighbours')
+  expect(neighbours.length).toBeGreaterThan(0)
+  expect(
+    neighbours.every(
+      ([start, end]) =>
+        typeof start === 'number' && typeof end === 'number' && end > start,
+    ),
+  ).toBe(true)
+  expect(
+    (await read('reference')).every(
+      ([start, end]) => start === undefined && end === undefined,
+    ),
+  ).toBe(true)
+})

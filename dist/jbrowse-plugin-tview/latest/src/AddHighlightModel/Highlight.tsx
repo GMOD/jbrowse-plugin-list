@@ -12,11 +12,14 @@ const Highlight = observer(function Highlight2({
   refName,
   start,
   end,
+  color,
 }: {
   model: LinearGenomeViewModel
   refName: string
   start: number
   end: number
+  /** a landmark's colour; unset draws the hover band */
+  color?: string
 }) {
   const { classes } = useStyles()
   const s = model.bpToPx({ refName, coord: start })
@@ -27,6 +30,9 @@ const Highlight = observer(function Highlight2({
       style={{
         left: Math.min(s.offsetPx, e.offsetPx) - model.offsetPx,
         width: Math.max(Math.abs(e.offsetPx - s.offsetPx), 4),
+        ...(color === undefined
+          ? {}
+          : { background: `${color}33`, border: `1px solid ${color}` }),
       }}
     />
   ) : null
