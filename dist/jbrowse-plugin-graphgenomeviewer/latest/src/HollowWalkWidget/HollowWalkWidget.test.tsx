@@ -47,7 +47,7 @@ test("a hollow stretch's details lead with what it is and why, where it sits, an
   render(<HollowWalkWidget model={model} />)
   expect(lines()).toEqual([
     'HG1#1: 12 kb not read yet',
-    'Only the length of this stretch was read, to keep the region quick to open.',
+    'Only the length of this stretch has been read so far.',
     'c:501-12,900',
     'Load HG1#1 in full',
   ])
@@ -107,7 +107,7 @@ test.each([
     render(<HollowWalkWidget model={model} />)
     expect(lines()[0]).toBe(title)
     expect(lines()).not.toContain(
-      'Only the length of this stretch was read, to keep the region quick to open.',
+      'Only the length of this stretch has been read so far.',
     )
     expect(lines()[1]).toBe(why)
     expect(lines().slice(2)).toEqual(['c:501-12,900', reason])
@@ -128,7 +128,7 @@ test('a haplotype left length only to make room for the others says so, and offe
   render(<HollowWalkWidget model={model} />)
   expect(lines().slice(0, 2)).toEqual([
     'HG1#1: 12 kb not read, to make room for the others',
-    'Only the length of this stretch was read, to make room for the haplotypes read in full. Read alone, this haplotype would likely fit here.',
+    'Only the length of this stretch was read, to make room for the haplotypes read in full. Read alone, this haplotype may fit here.',
   ])
   expect(screen.queryByTestId('graph-hollow-reason')).toBeNull()
   expect(screen.getByRole('button').textContent).toBe('Load HG1#1 in full')
@@ -147,7 +147,7 @@ test('a haplotype already named that the others left no room for has what would 
   render(<HollowWalkWidget model={model} />)
   expect(lines()).toEqual([
     'HG1#1: 12 kb not read, to make room for the others',
-    'Only the length of this stretch was read, to make room for the haplotypes read in full. Read alone, this haplotype would likely fit here.',
+    'Only the length of this stretch was read, to make room for the haplotypes read in full. Read alone, this haplotype may fit here.',
     'c:501-12,900',
     'Read fewer haplotypes in full to read it.',
   ])
