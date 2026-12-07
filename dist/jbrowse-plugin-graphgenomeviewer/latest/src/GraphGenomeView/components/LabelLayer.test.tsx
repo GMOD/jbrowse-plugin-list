@@ -53,6 +53,7 @@ test("a pass's name is drawn in its thread's colour, with a leader to the thread
         },
       ],
     },
+    highlightLabels: [],
     paneWidth: 400,
     canvasHeight: 300,
     hoveredBubble: null,

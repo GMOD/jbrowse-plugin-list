@@ -54,6 +54,7 @@ function alleleStrip(alleleColors) {
         },
     };
 }
+const NO_SAMPLE = '';
 const ALLELE_HEADINGS = {
     mark: 'text',
     name: 'Allele',
@@ -361,10 +362,14 @@ export default function stateModelFactory() {
             this.setModifications(result.modifications);
             self.data.setTree(undefined);
             self.setRowData(result.rowData);
-            self.setRowSort(bySubject ? [BY_COPIES, BY_CLUSTER] : [BY_CLUSTER]);
+            self.setRowSort([
+                REFERENCE,
+                ...(bySubject ? [BY_COPIES, BY_CLUSTER] : [BY_CLUSTER]),
+            ]);
             self.setFacet({
                 field: 'sample',
-                sort: [REFERENCE, ...result.samples],
+                sort: [NO_SAMPLE, ...result.samples],
+                labelDirection: 'up',
             });
             self.setRowPanels([
                 ...(hasClusters

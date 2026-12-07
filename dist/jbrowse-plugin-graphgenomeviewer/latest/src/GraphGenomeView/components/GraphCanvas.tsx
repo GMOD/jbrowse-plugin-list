@@ -13,6 +13,7 @@ import FacetPanels from './FacetPanels'
 import GenePins from './GenePins'
 import GraphToolbar from './GraphToolbar'
 import HaplotypeSwitch from './HaplotypeSwitch'
+import HighlightSpans from './HighlightSpans'
 import HoverLayer from './HoverLayer'
 import HoverTooltip from './HoverTooltip'
 import { DIMMED_OPACITY } from './LabelChip'
@@ -391,6 +392,7 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             <ReferenceStripOverlay model={model} />
             <RowLabels model={model} />
             <GraphSizeLabels model={model} />
+            <HighlightSpans model={model} />
             <BubbleHalos model={model} />
             <GenePins model={model} />
             <LabelLayer model={model} />

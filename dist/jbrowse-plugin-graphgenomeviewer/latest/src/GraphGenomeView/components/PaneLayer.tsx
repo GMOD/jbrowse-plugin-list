@@ -34,6 +34,7 @@ export const PaneSvgLayer = observer(function PaneSvgLayer({
   overflow = 'hidden',
   testId,
   pansWithDrawing,
+  blend,
   children,
 }: {
   model: GraphPaneModel
@@ -41,6 +42,7 @@ export const PaneSvgLayer = observer(function PaneSvgLayer({
   overflow?: 'hidden' | 'visible'
   testId?: string
   pansWithDrawing?: boolean
+  blend?: 'multiply'
   children?: ReactNode
 }) {
   return (
@@ -50,6 +52,7 @@ export const PaneSvgLayer = observer(function PaneSvgLayer({
         userSelect: pansWithDrawing ? 'none' : undefined,
         clipPath: model.drawingClip,
         maskImage: model.drawingMask,
+        mixBlendMode: blend,
       }}
       width={model.paneWidth}
       height={model.canvasHeight}

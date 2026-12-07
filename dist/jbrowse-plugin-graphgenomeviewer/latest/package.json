@@ -1,6 +1,6 @@
 {
   "name": "jbrowse-plugin-graphgenomeviewer",
-  "version": "11.3.0",
+  "version": "11.4.0",
   "description": "JBrowse 2 graph genome (pangenome) view: rGFA reference-anchored layouts, the Bandage force-directed engine, and haplotype lanes read from gfa-to-tabix walk files",
   "license": "GPL-3.0-or-later",
   "repository": {
@@ -42,7 +42,7 @@
     "@eslint/js": "^10.0.1",
     "@gmod/gfa": "^1.1.0",
     "@gmod/gfa-tabix": "^13.2.4",
-    "@jbrowse/autogen": "^1.2.1",
+    "@jbrowse/autogen": "^2.0.1",
     "@jbrowse/bandage-core": "^27.2.1",
     "@jbrowse/cli": "5.0.0-beta.20",
     "@jbrowse/mobx-state-tree": "^6.10.1",
@@ -77,7 +77,7 @@
     "tss-react": "^4.9.21",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
-    "typescript7": "npm:typescript@^7.0.2",
+    "typescript7": "npm:typescript@7.1.1-rc",
     "vitest": "^5.1.2"
   },
   "peerDependencies": {

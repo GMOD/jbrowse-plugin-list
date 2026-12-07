@@ -6,11 +6,15 @@ import {
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { geneCoverageNote } from '@jbrowse/bandage-core/labelLayout'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
+import { boxAt, overlaps } from '@jbrowse/bandage-core/overlayLabels'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { types } from '@jbrowse/mobx-state-tree'
 import { autorun, reaction } from 'mobx'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
+import PaneSvg from './components/PaneSvg'
 import { legendSections } from './legendSections'
 import { mockRpcCall, mockSession } from './modelTestMocks'
 import { fakeRenderer } from './modelTestSupport'
@@ -485,4 +489,83 @@ test("the reference walk row takes the gene track's genes only while x lies alon
   await model.recomputeLayout()
   expect(model.walkRowBars!.reference.name).toContain('HG00097')
   expect(referenceGenes()).toBeUndefined()
+})
+
+// A highlight's name is placed around the gene chips over its mark, not
+// behind them, and the SVG export draws its mark in JBrowse's highlight
+// colour where no app theme is mounted
+test("a linear view's highlight is marked on the nodes, named clear of the gene chips, and exported", async () => {
+  const model = await drawn('lgv')
+  const label = "N2's 19 kb element"
+  mockSession.views = [
+    {
+      id: 'lgv',
+      highlights: [
+        {
+          assemblyName: 'hg38',
+          refName: 'chr1',
+          start: 1005,
+          end: 1025,
+          label,
+        },
+      ],
+    },
+  ]
+  try {
+    expect(model.highlightSpans).toHaveLength(1)
+    const [placed] = model.highlightLabels
+    expect(placed?.text).toBe(label)
+    const box = placed && boxAt(placed.x, placed.y, placed.w)
+    for (const chip of model.overlayLabels.genes) {
+      expect(box && overlaps(box, boxAt(chip.x, chip.y, chip.w))).toBe(false)
+    }
+    const svg = renderToStaticMarkup(
+      createElement(PaneSvg, { model, idPrefix: 'export' }),
+    )
+    expect(svg).toContain('data-testid="graph-highlight-spans"')
+    expect(svg).toContain('stroke="rgba(255, 177, 29, 0.2)"')
+    expect(svg).toContain('data-testid="graph-highlight-label"')
+  } finally {
+    mockSession.views = []
+  }
+})
+
+// A frame that only moves the nodes slices the marks it has: with no
+// highlight it recomputes nothing, and with one, even with a gene's node
+// moved, it walks the graph no more
+test("a frame that moves the nodes, a gene's among them, walks the graph for no highlight", async () => {
+  const model = await drawn('lgv')
+  const seen: unknown[] = []
+  const observed = () =>
+    autorun(() => {
+      seen.push(model.highlightSpans)
+    })
+  const idle = observed()
+  model.setPositionsDirty()
+  expect(seen).toHaveLength(1)
+  idle()
+  mockSession.views = [
+    {
+      id: 'lgv',
+      highlights: [
+        { assemblyName: 'hg38', refName: 'chr1', start: 1005, end: 1025 },
+      ],
+    },
+  ]
+  const lit = observed()
+  try {
+    const marks = model.highlightMarks
+    const pins = model.genePins
+    const carrier = pins[0]?.body[0]?.nodeId
+    expect(carrier).toBeDefined()
+    expect(model.highlightSpans).toHaveLength(1)
+    model.moveNode(carrier ?? '', 5, 5)
+    model.setPositionsDirty()
+    expect(seen).toHaveLength(3)
+    expect(model.genePins).not.toBe(pins)
+    expect(model.highlightMarks).toBe(marks)
+  } finally {
+    lit()
+    mockSession.views = []
+  }
 })

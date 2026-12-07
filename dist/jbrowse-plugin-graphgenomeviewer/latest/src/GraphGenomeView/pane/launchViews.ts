@@ -5,6 +5,7 @@ import {
 import { panSNContig, panSNSample } from '@jbrowse/bandage-core/pansn'
 import { featuresOnBackbone } from '@jbrowse/bandage-core/reference'
 import { getSession } from '@jbrowse/core/util'
+import { computed } from 'mobx'
 
 import { readSelectedFeature } from '../../hoverSync/lgvHover'
 import {
@@ -31,6 +32,9 @@ import { OWN_GENE_CONTIGS } from './paneBase'
 
 import type { LinearHost } from '../host'
 
+const sameNames = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((name, i) => name === b[i])
+
 export const withLaunchViews = withGraphViews
   .views(self => ({
     // The linear view this pane draws inside, when a display hosts it: x is
@@ -50,48 +54,58 @@ export const withLaunchViews = withGraphViews
   }))
   // the paired view's highlights, on the backbone or the highlight's own
   // assembly's contigs, and the feature selected
-  .views(self => ({
-    get highlighted() {
-      const id = self.pairedViewId
-      const view = getSession(self).views.find(v => v.id === id)
-      const regions = highlightRegionsOf(view)
-      const { backbone, geneAssembly } = self
-      const spellings = geneAssembly
-        ? [geneAssembly.name, ...(geneAssembly.aliases ?? [])]
-        : []
-      const onBackbone =
-        backbone && self.genesBindBackbone
-          ? featuresOnBackbone(
-              regions.filter(
-                r =>
-                  r.assemblyName === undefined ||
-                  spellings.includes(r.assemblyName),
-              ),
-              backbone,
-            )
+  .views(self => {
+    const geneContigs = computed(
+      () => [...new Set(self.genePins.map(pin => pin.gene.refName))],
+      { equals: sameNames },
+    )
+    return {
+      get highlighted() {
+        const id = self.pairedViewId
+        const view = getSession(self).views.find(v => v.id === id)
+        const regions = highlightRegionsOf(view)
+        const { backbone, geneAssembly } = self
+        const spellings = geneAssembly
+          ? [geneAssembly.name, ...(geneAssembly.aliases ?? [])]
           : []
-      const contigs = new Set(self.genePins.map(pin => pin.gene.refName))
-      const { assemblyManager } = getSession(self)
-      const onContigs = regions.flatMap(({ assemblyName = '', ...region }) => {
-        const names = [
-          assemblyName,
-          ...(assemblyManager.get(assemblyName)?.aliases ?? []),
-        ]
-        return [...contigs]
-          .filter(
-            refName =>
-              names.includes(panSNSample(refName)) &&
-              panSNContig(refName) === region.refName,
-          )
-          .map(refName => ({ ...region, refName }))
-      })
-      const name = readSelectedFeature(getSession(self).selection)?.featureName
-      return {
-        regions: [...onBackbone, ...onContigs],
-        genes: name ? [name] : [],
-      }
-    },
-  }))
+        const onBackbone =
+          backbone && self.genesBindBackbone
+            ? featuresOnBackbone(
+                regions.filter(
+                  r =>
+                    r.assemblyName === undefined ||
+                    spellings.includes(r.assemblyName),
+                ),
+                backbone,
+              )
+            : []
+        const { assemblyManager } = getSession(self)
+        const onContigs = regions.flatMap(
+          ({ assemblyName = '', ...region }) => {
+            const names = [
+              assemblyName,
+              ...(assemblyManager.get(assemblyName)?.aliases ?? []),
+            ]
+            return geneContigs
+              .get()
+              .filter(
+                refName =>
+                  names.includes(panSNSample(refName)) &&
+                  panSNContig(refName) === region.refName,
+              )
+              .map(refName => ({ ...region, refName }))
+          },
+        )
+        const name = readSelectedFeature(
+          getSession(self).selection,
+        )?.featureName
+        return {
+          regions: [...onBackbone, ...onContigs],
+          genes: name ? [name] : [],
+        }
+      },
+    }
+  })
   .views(self => ({
     // Every assembly this graph names a segment from, with the locus each one
     // contributes here. rGFA's SN tag is what makes this knowable: the graph
@@ -279,6 +293,8 @@ interface HighlightRegion {
   refName: string
   start: number
   end: number
+  label?: string
+  color?: string
 }
 
 function isRegion(value: unknown): value is HighlightRegion {
@@ -290,7 +306,9 @@ function isRegion(value: unknown): value is HighlightRegion {
     'start' in value &&
     typeof value.start === 'number' &&
     'end' in value &&
-    typeof value.end === 'number'
+    typeof value.end === 'number' &&
+    (!('label' in value) || typeof value.label === 'string') &&
+    (!('color' in value) || typeof value.color === 'string')
   )
 }
 

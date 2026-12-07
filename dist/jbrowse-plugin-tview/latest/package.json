@@ -1,5 +1,5 @@
 {
-  "version": "3.5.0",
+  "version": "3.7.0",
   "license": "MIT",
   "name": "jbrowse-plugin-tview",
   "repository": {
@@ -76,7 +76,7 @@
     "puppeteer": "^26.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-msaview": "^13.3.0",
+    "react-msaview": "^13.4.0",
     "rimraf": "^6.1.4",
     "tss-react": "^4.9.21",
     "tsx": "^4.23.15",

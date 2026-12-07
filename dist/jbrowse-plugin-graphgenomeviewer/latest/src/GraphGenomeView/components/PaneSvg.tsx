@@ -17,6 +17,7 @@ import {
 import { PANE_RULE_CSS } from '../pane/paneBase'
 import BubbleHalos from './BubbleHalos'
 import GenePins from './GenePins'
+import HighlightSpans from './HighlightSpans'
 import { DIMMED_OPACITY } from './LabelChip'
 import LabelLayer from './LabelLayer'
 import { SvgSwatch } from './LegendSwatch'
@@ -455,6 +456,7 @@ export default function PaneSvg({
         {/* in the screen's stacking order, bottom first */}
         {model.facetPanels ? null : (
           <>
+            <HighlightSpans model={model} />
             <BubbleHalos model={model} />
             <GenePins model={model} />
             <SizeLabels model={model} />

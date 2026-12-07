@@ -12,8 +12,10 @@ import { panSNContig } from '@jbrowse/bandage-core/pansn'
 import { passLeader } from '@jbrowse/bandage-core/passLabels'
 import { abgrToCssRgba } from '@jbrowse/bandage-core/renderer/colorBits'
 import { isAlive } from '@jbrowse/mobx-state-tree'
+import { useTheme } from '@mui/material'
 import { observer } from 'mobx-react'
 
+import { highlightInk } from './HighlightSpans'
 import LabelChip, { DIMMED_OPACITY, inChip } from './LabelChip'
 import { PaneSvgLayer } from './PaneLayer'
 
@@ -22,9 +24,10 @@ import type { BubbleHalo } from '@jbrowse/bandage-core/bubbles/bubbleHalos'
 import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
 
 // Every chip drawn over the graph, above all of its ink: bubble names, gene
-// names on their pins, each lifted walk's passes by name, and the leader from
-// a placeholder's length stacked off its loop. `overlayLabels` has placed
-// them against each other and against the row labels already.
+// names on their pins, each lifted walk's passes by name, the leader from a
+// placeholder's length stacked off its loop, and the linear view's highlights
+// by name. `overlayLabels` has placed them against each other and against the
+// row labels already, and `highlightLabels` the highlights around them.
 
 const GENE_INK = '#1c1c22'
 const TICK_PX = 9
@@ -52,8 +55,17 @@ const LabelLayer = observer(function LabelLayer({
 }: {
   model: GraphPaneModel
 }) {
+  const { palette } = useTheme()
   const { bubbles, genes, ticks, passes } = model.overlayLabels
-  if (bubbles.length + genes.length + ticks.length + passes.length === 0) {
+  const highlights = model.highlightLabels
+  if (
+    bubbles.length +
+      genes.length +
+      ticks.length +
+      passes.length +
+      highlights.length ===
+    0
+  ) {
     return null
   }
   const { contigThickness, hoveredBubble, nodeInk, walkLift, notDrawn } = model
@@ -218,6 +230,18 @@ const LabelLayer = observer(function LabelLayer({
               model.setHoveredBubble(hovered ? h.bubble : null)
             }
           }}
+        />
+      ))}
+      {highlights.map(({ item, x, y, w, text }) => (
+        <LabelChip
+          key={item.key}
+          x={x}
+          y={y}
+          w={w}
+          text={text}
+          color={GENE_INK}
+          edge={highlightInk(item.color, palette)}
+          testId="graph-highlight-label"
         />
       ))}
       {hoveredTick ? (

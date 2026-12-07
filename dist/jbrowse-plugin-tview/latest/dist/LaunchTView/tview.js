@@ -2,6 +2,7 @@ import { alignInsertionSite } from './align';
 import { buildArrayBlocks, flankWindows, mergeInsertionSites, normalizeInsertions, reanchorInsertions, } from './alleles';
 import { REFERENCE_ALLELE, arrayEvent, clusterAlleles, insertionEvent, } from './clusters';
 import { ABSENT, SPANNED_GAP, byStart, clipInsertions, getReadNames, parseRead, } from './readLayout';
+import { realignReadEnds } from './realignEnds';
 import { findReferenceArrays, mergeArrays } from './repeats';
 export { clipInsertions, parseCigar, parseRead } from './readLayout';
 /**
@@ -189,7 +190,7 @@ export function renderRow(read, layout) {
     return ret + ABSENT.repeat(totalColumns - offsets[to - start]);
 }
 /**
- * The reference row's name, and the sample its row table entry gives it. Not
+ * The reference row's name, and the sample its layout groups it under. Not
  * the sequence's own name: react-msaview prints a row's residues as
  * `<row>:<index>`, and `chr4:25` would read as a genome coordinate when it is an
  * index into the window.
@@ -201,37 +202,42 @@ function alleleSpread(array) {
     return lengths.length ? Math.max(...lengths) - Math.min(...lengths) : 0;
 }
 /**
- * Works out the shape of the alignment without materializing it. Everything
- * here is proportional to the sequence data, unlike the render, which is
- * proportional to rows x columns and can be far larger.
+ * The reference laid out as a row like any other, which is what lets it be one
+ * of the alleles an array block squares up rather than a thing the block has to
+ * be compared against afterwards.
  */
-export function planTviewMsa({ features, refName, start, end, sequence, sampleOf, }) {
-    const names = getReadNames(features, [REFERENCE]);
-    const parsed = features
-        .map((f, i) => parseRead(f, names[i], sampleOf?.(i)))
-        .sort(byStart);
-    // The reference is laid out as a row like any other, which is what lets it be
-    // one of the alleles an array block squares up rather than a thing the block
-    // has to be compared against afterwards.
-    const referenceName = sequence ? REFERENCE : undefined;
-    const referenceRead = sequence
-        ? {
-            name: REFERENCE,
-            sample: REFERENCE,
-            start,
-            refChars: sequence.toUpperCase(),
-            insertions: new Map(),
-        }
-        : undefined;
+function referenceRow(sequence, start) {
+    return {
+        name: REFERENCE,
+        sample: REFERENCE,
+        start,
+        refChars: sequence.toUpperCase(),
+        insertions: new Map(),
+    };
+}
+/**
+ * The rows the reads are grouped by, when they differ from the rows drawn.
+ * Rows draw what each read's CIGAR aligns, and a read whose clipped or
+ * mismatched end spells an indel the drawn rows carry is grouped as carrying
+ * it. The indels are taken from the drawn rows once their insertion sites are
+ * settled, so a read given one only adds to a site the drawn rows keep.
+ */
+function rowsToGroup(parsed, drawn, referenceRead, intervals, layOut) {
+    const { reads, realigned } = realignReadEnds(parsed, { seq: referenceRead.refChars, start: referenceRead.start }, intervals, drawn.anchored);
+    return realigned.size ? layOut(reads.sort(byStart)) : drawn;
+}
+/**
+ * The rows as the alignment lays them out: insertions re-filed under the arrays
+ * that own them and normalized, tandem arrays squared into blocks, and inserted
+ * bases given columns of their own.
+ */
+function layOutRows(parsed, { referenceRead, intervals, start, end, }) {
     const clipped = clipInsertions(referenceRead ? [referenceRead, ...parsed] : parsed, start, end);
     // The intervals come from the reference and nothing here moves them. What
     // moves is each read's insertions, re-filed under the array they belong to
     // before anything is measured or laid out — see reanchorInsertions. Both
     // steps below read the re-anchored reads, so an insertion the array took over
     // is rendered inside its block and not also as a column of its own.
-    const intervals = sequence
-        ? mergeArrays(findReferenceArrays(sequence, start))
-        : [];
     const normalized = normalizeInsertions(reanchorInsertions(clipped, intervals), intervals, start);
     const anchored = referenceRead
         ? mergeInsertionSites(normalized, intervals, {
@@ -240,14 +246,41 @@ export function planTviewMsa({ features, refName, start, end, sequence, sampleOf
         })
         : normalized;
     const arrays = buildArrayBlocks(anchored, intervals);
-    const arrayAnchors = expansionAnchors(parsed, intervals, start, end);
     const ownedByArray = new Set();
     for (const array of arrays) {
         for (let pos = array.start; pos <= array.end; pos++) {
             ownedByArray.add(pos);
         }
     }
-    const aligned = alignInsertionColumns(anchored, ownedByArray);
+    return {
+        anchored,
+        aligned: alignInsertionColumns(anchored, ownedByArray),
+        arrays,
+        ownedByArray,
+    };
+}
+/**
+ * Works out the shape of the alignment without materializing it. Everything
+ * here is proportional to the sequence data, unlike the render, which is
+ * proportional to rows x columns and can be far larger.
+ */
+export function planTviewMsa({ features, refName, start, end, sequence, sampleOf, }) {
+    const names = getReadNames(features, [REFERENCE]);
+    const intervals = sequence
+        ? mergeArrays(findReferenceArrays(sequence, start))
+        : [];
+    const parsed = features
+        .map((f, i) => parseRead(f, names[i], sampleOf?.(i)))
+        .sort(byStart);
+    const referenceName = sequence ? REFERENCE : undefined;
+    const referenceRead = sequence ? referenceRow(sequence, start) : undefined;
+    const layOut = (reads) => layOutRows(reads, { referenceRead, intervals, start, end });
+    const drawn = layOut(parsed);
+    const { aligned, arrays, ownedByArray } = drawn;
+    const arrayAnchors = expansionAnchors(parsed, intervals, start, end);
+    const grouped = referenceRead
+        ? rowsToGroup(parsed, drawn, referenceRead, intervals, layOut)
+        : drawn;
     // With several arrays in view the subject is the one the rows disagree most
     // about, since ordering rows by two copy numbers at once is not a thing rows
     // can do and an array every row agrees on orders nothing.
@@ -264,7 +297,7 @@ export function planTviewMsa({ features, refName, start, end, sequence, sampleOf
         subject,
         referenceName,
         arrayAnchors,
-        ...clusterAlleles(aligned, arrays, { start, end }, referenceName),
+        ...clusterAlleles(grouped.aligned, grouped.arrays, { start, end }, referenceName),
         samples: [
             ...new Set(features.map((_, i) => sampleOf?.(i)).filter(s => s !== undefined)),
         ],
@@ -332,20 +365,23 @@ function alleleHeadings(reads, clusters, alleles, subject) {
 /**
  * What each row is, keyed by its name: the sample it came from, its allele
  * group within the sample and, where there is a subject array, the copies it
- * carries there and their length in bp.
+ * carries there and their length in bp. The reference belongs to no sample, so
+ * it sits in no sample's band, and its allele heading names it: a band one row
+ * tall has no room for a label running up its bar.
  */
-export function planRowData({ reads, subject, clusters, alleles, }) {
+export function planRowData({ reads, subject, clusters, alleles, referenceName, }) {
     const headings = alleleHeadings(reads, clusters, alleles, subject);
     return Object.fromEntries(reads.map(({ name, sample }) => {
+        const isReference = name === referenceName;
         const copies = subject?.copiesByName.get(name);
         const alleleBp = subject?.lengthByName.get(name);
         const cluster = clusters.get(name);
         const allele = alleles.get(name);
-        const alleleHeading = headings.get(name);
+        const alleleHeading = isReference ? REFERENCE : headings.get(name);
         return [
             name,
             {
-                ...(sample === undefined ? {} : { sample }),
+                ...(sample === undefined || isReference ? {} : { sample }),
                 ...(cluster === undefined ? {} : { cluster }),
                 ...(allele === undefined ? {} : { allele }),
                 ...(alleleHeading === undefined ? {} : { alleleHeading }),

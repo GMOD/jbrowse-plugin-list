@@ -35,6 +35,7 @@ import {
   siteNameCarriers,
   siteNamesOf,
 } from '../repeatNames/repeatNames'
+import { placeHighlightLabels } from './highlightLabels'
 import { withLaunchActions } from './pane/launchActions'
 import { VIEWPORT_DEBOUNCE_MS, sameBounds } from './pane/paneBase'
 
@@ -333,6 +334,17 @@ export const GraphPane = withLaunchActions
     },
     get genesForDeeperZoom() {
       return self.layoutResult ? genesForDeeperZoom(self.labelSource) : 0
+    },
+  }))
+  .views(self => ({
+    get highlightLabels() {
+      return self.labelFrameSettled
+        ? placeHighlightLabels(
+            self.highlightSpans,
+            self.labelSource,
+            self.overlayLabels,
+          )
+        : []
     },
   }))
   // What "Repeat names" asks for: the sites whose lengths are placed, not yet

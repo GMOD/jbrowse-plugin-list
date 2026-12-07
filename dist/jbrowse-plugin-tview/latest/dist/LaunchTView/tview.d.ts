@@ -70,7 +70,7 @@ export declare function rowSpan(read: ReadLayout, layout: ColumnLayout): {
  */
 export declare function renderRow(read: ReadLayout, layout: ColumnLayout): string;
 /**
- * The reference row's name, and the sample its row table entry gives it. Not
+ * The reference row's name, and the sample its layout groups it under. Not
  * the sequence's own name: react-msaview prints a row's residues as
  * `<row>:<index>`, and `chr4:25` would read as a genome coordinate when it is an
  * index into the window.
@@ -132,9 +132,11 @@ export declare function renderTviewMsa(plan: TviewPlan): string;
 /**
  * What each row is, keyed by its name: the sample it came from, its allele
  * group within the sample and, where there is a subject array, the copies it
- * carries there and their length in bp.
+ * carries there and their length in bp. The reference belongs to no sample, so
+ * it sits in no sample's band, and its allele heading names it: a band one row
+ * tall has no room for a label running up its bar.
  */
-export declare function planRowData({ reads, subject, clusters, alleles, }: TviewPlan): RowDataInput;
+export declare function planRowData({ reads, subject, clusters, alleles, referenceName, }: TviewPlan): RowDataInput;
 /** the opacity, as two hex digits, of the fill over a coloured event's columns */
 export declare const BAND_ALPHA = "33";
 /**

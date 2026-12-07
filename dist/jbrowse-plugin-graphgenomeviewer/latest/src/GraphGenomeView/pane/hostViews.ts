@@ -19,7 +19,9 @@ import {
   unmatchedNote,
   unreadError,
 } from '../../hollowWalks'
+import { highlightMarks, highlightPaths } from '../highlightSpans'
 import { hostBlocks, hostFrame } from '../host'
+import { dependOn } from './paneBase'
 import { withWalkRowViews } from './walkRowViews'
 
 import type { WalkApp } from '../../hollowWalks'
@@ -50,6 +52,26 @@ export const withHostViews = withWalkRowViews
         self.xIsReferenceBp &&
         !hostBlocks(host).some(b => b.refName === region.refName && b.reversed)
       )
+    },
+  }))
+  .views(self => ({
+    get highlightMarks() {
+      const { graph } = self
+      const { regions } = self.highlighted
+      return graph && regions.length > 0 && self.drawsNodes && !self.hostPlacesX
+        ? highlightMarks(graph, regions)
+        : []
+    },
+  }))
+  .views(self => ({
+    get highlightSpans() {
+      const marks = self.highlightMarks
+      const positions =
+        marks.length > 0 ? self.layoutResult?.nodePositions : undefined
+      if (positions) {
+        dependOn(self.positionsVersion)
+      }
+      return positions ? highlightPaths(marks, positions, self.notDrawn) : []
     },
   }))
   .views(self => ({
