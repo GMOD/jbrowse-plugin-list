@@ -1,9 +1,10 @@
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-
+import { gfaRecords } from '../gfaRecordsTestSupport.ts'
 import Adapter from './GfaTabixAdapter.ts'
 import configSchema from './configSchema.ts'
 
 import type { WalkCut } from './walkCut.ts'
+
+const TIER_TAGS = ['ct', 'cn', 'cl']
 
 // A level-of-detail tier: the same two files the adapter always reads, but one
 // node per bubble instead of one per GFA segment. Built by
@@ -50,16 +51,18 @@ const wholeChromosome = {
 // layout does not get better with more nodes"), and the fine tier over the same
 // span would be six figures of segments.
 test('a whole chromosome collapses to a drawable node count', async () => {
-  const graph = parseGFA(
+  const graph = gfaRecords(
     gfaText(await makeAdapter().getSubgraph(wholeChromosome)),
+    TIER_TAGS,
   )
   expect(graph.nodes.length).toBe(114)
   expect(graph.nodes.length).toBeLessThan(500)
 })
 
 test('the collapse summary reaches GraphNode.tags', async () => {
-  const graph = parseGFA(
+  const graph = gfaRecords(
     gfaText(await makeAdapter().getSubgraph(wholeChromosome)),
+    TIER_TAGS,
   )
   const bubbles = graph.nodes.filter(n => n.tags.ct === 'bubble')
   const backbone = graph.nodes.filter(n => n.tags.ct === 'backbone')
@@ -77,8 +80,9 @@ test('the collapse summary reaches GraphNode.tags', async () => {
 // It is drawn 1 bp wide and states its real size in cl, which is why the
 // producer thresholds on content rather than on `end - start`.
 test('a pure insertion survives as a 1 bp node stating its true length', async () => {
-  const graph = parseGFA(
+  const graph = gfaRecords(
     gfaText(await makeAdapter().getSubgraph(wholeChromosome)),
+    TIER_TAGS,
   )
   const insertions = graph.nodes.filter(
     n => n.tags.ct === 'bubble' && n.length === 1,
@@ -91,7 +95,7 @@ test('a pure insertion survives as a 1 bp node stating its true length', async (
 // rather than islands, which is what makes it pan-able as a graph.
 test('the tier is a connected alternating chain', async () => {
   const gfa = gfaText(await makeAdapter().getSubgraph(wholeChromosome))
-  const graph = parseGFA(gfa)
+  const graph = gfaRecords(gfa, TIER_TAGS)
   const rank = new Map(graph.nodes.map(n => [n.id, n.tags.ct]))
   expect(graph.links.length).toBe(113)
   expect(

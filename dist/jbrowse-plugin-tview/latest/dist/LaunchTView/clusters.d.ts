@@ -1,6 +1,6 @@
 import type { ArrayBlock } from './alleles';
 import type { ReadLayout } from './readLayout';
-export declare const REFERENCE_ALLELE = "reference";
+export declare const REFERENCE_ALLELE = "Reference";
 export declare const insertionEvent: (pos: number) => string;
 export declare const arrayEvent: (array: ArrayBlock) => string;
 /**

@@ -304,14 +304,14 @@
         "alignment"
       ],
       "license": "MIT",
-      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.4.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-      "integrity": "sha384-1RrBmVXenonF/IAQZcuorqeU4H4YCmTsvmv5Vz2Q4EBiRxhieTF2Q6WXN8cMeHm5",
+      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.5.0/dist/jbrowse-plugin-tview.umd.production.min.js",
+      "integrity": "sha384-6FD1PWYTe609qw1O8dhor4RnotMyrGsM6jQ7vGWPO9Gny78wVAJpQuf9neaCj1qz",
       "versions": [
         {
-          "pluginVersion": "3.4.0",
+          "pluginVersion": "3.5.0",
           "jbrowseRange": ">=5.0.0",
-          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.4.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-          "integrity": "sha384-1RrBmVXenonF/IAQZcuorqeU4H4YCmTsvmv5Vz2Q4EBiRxhieTF2Q6WXN8cMeHm5"
+          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.5.0/dist/jbrowse-plugin-tview.umd.production.min.js",
+          "integrity": "sha384-6FD1PWYTe609qw1O8dhor4RnotMyrGsM6jQ7vGWPO9Gny78wVAJpQuf9neaCj1qz"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-tview/latest/dist/jbrowse-plugin-tview.umd.production.min.js"
@@ -330,12 +330,12 @@
       ],
       "license": "GPL-3.0-or-later",
       "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/graphgenomeview.png",
-      "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-graphgenomeviewer/11.1.0/dist/jbrowse-plugin-graphgenomeviewer.esm.js",
+      "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-graphgenomeviewer/11.2.0/dist/jbrowse-plugin-graphgenomeviewer.esm.js",
       "versions": [
         {
-          "pluginVersion": "11.1.0",
+          "pluginVersion": "11.2.0",
           "jbrowseRange": ">=5.0.0",
-          "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-graphgenomeviewer/11.1.0/dist/jbrowse-plugin-graphgenomeviewer.esm.js"
+          "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-graphgenomeviewer/11.2.0/dist/jbrowse-plugin-graphgenomeviewer.esm.js"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-graphgenomeviewer/latest/dist/jbrowse-plugin-graphgenomeviewer.esm.js"

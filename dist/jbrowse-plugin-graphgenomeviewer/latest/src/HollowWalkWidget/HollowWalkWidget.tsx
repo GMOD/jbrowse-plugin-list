@@ -1,5 +1,6 @@
 import {
   hollowDetailsBodyText,
+  loadInFullText,
   loadedInFullText,
   loadingText,
 } from '@jbrowse/bandage-core/abridgedKey'
@@ -7,13 +8,7 @@ import { Button, Paper, Typography } from '@mui/material'
 import { observer } from 'mobx-react'
 import { makeStyles } from 'tss-react/mui'
 
-import {
-  canLoad,
-  cannotLoad,
-  hollowLabel,
-  hollowTitle,
-  loadsHere,
-} from '../hollowWalks'
+import { cannotLoad, hollowLabel, hollowTitle, loadsHere } from '../hollowWalks'
 import { hollowPanes } from './hollowPanes'
 
 import type { HollowWalkWidgetModel } from './index'
@@ -82,7 +77,7 @@ const HollowWalkWidget = observer(function HollowWalkWidget({
                 pane.loadInFull(haplotype)
               }}
             >
-              {loading ? loadingText(haplotype) : canLoad(held).label}
+              {loading ? loadingText(haplotype) : loadInFullText(haplotype)}
             </Button>
           ) : null}
         </>

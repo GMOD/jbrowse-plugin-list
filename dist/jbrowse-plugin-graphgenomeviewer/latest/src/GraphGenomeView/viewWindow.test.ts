@@ -1,5 +1,4 @@
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 
 import {
   genesInWindow,
@@ -31,7 +30,7 @@ const GFA = [
   'L\ta3\t+\tr4\t+\t0M',
 ].join('\n')
 
-const graph = convertGFAToGraph(parseGFA(GFA))
+const graph = gfaGraph(GFA)
 const view = { start: 15_000, end: 30_000 }
 
 test('the nodes left out are those off the reference that branch only outside the view', () => {

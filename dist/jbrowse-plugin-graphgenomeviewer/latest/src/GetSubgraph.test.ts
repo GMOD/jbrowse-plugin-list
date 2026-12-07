@@ -1,8 +1,4 @@
-import {
-  parseGFA,
-  stableCoordinate,
-} from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 import { anchoredLayout } from '@jbrowse/bandage-core/layout/anchoredLayout'
 import PluginManager from '@jbrowse/core/PluginManager'
 import { getAdapter } from '@jbrowse/core/data_adapters/dataAdapterCache'
@@ -115,11 +111,15 @@ test('reads a text cut into tables, buffers to transfer', async () => {
   expect(transferables.length).toBeGreaterThan(0)
 })
 
-test('hands back as text a cut the tables cannot hold', async () => {
+test('reads every text cut into tables, the tags a drawing reads included', async () => {
   const text = 'S\t1\tACGT\tSM:Z:K12.1\n'
   adapterWith({ getSubgraph: vi.fn().mockResolvedValue(text) })
 
-  expect(await makeMethod().execute(makeArgs())).toBe(text)
+  const result = await makeMethod().execute(makeArgs())
+  expect(isRpcResult(result)).toBe(true)
+  expect((result as RpcResult).value).toMatchObject({
+    nodes: { names: ['1'], samples: [['K12.1']] },
+  })
 })
 
 // A walk-indexed cut's tables go to postMessage with their buffers listed, so
@@ -237,9 +237,9 @@ const SUBGRAPH_GFA = [
 ].join('\n')
 
 test('a sequenceless subgraph keeps its lengths and stable coordinates', () => {
-  const gfa = parseGFA(SUBGRAPH_GFA)
-  expect(gfa.nodes.map(n => n.length)).toEqual([226, 75, 74, 4264, 7093])
-  expect(gfa.nodes.map(n => stableCoordinate(n))).toEqual([
+  const graph = gfaGraph(SUBGRAPH_GFA)
+  expect(graph.nodes.map(n => n.length)).toEqual([226, 75, 74, 4264, 7093])
+  expect(graph.nodes.map(n => n.stable)).toEqual([
     { refName: 'CFT073#1#chr', start: 1044024, rank: 2 },
     { refName: 'CFT073#1#chr', start: 1048515, rank: 2 },
     { refName: 'K12#1#chr', start: 993236, rank: 0 },
@@ -249,7 +249,7 @@ test('a sequenceless subgraph keeps its lengths and stable coordinates', () => {
 })
 
 test('a subgraph lays out anchored, without the layout WASM', () => {
-  const graph = convertGFAToGraph(parseGFA(SUBGRAPH_GFA), 'test')
+  const graph = gfaGraph(SUBGRAPH_GFA, 'test')
   const layout = anchoredLayout(graph)
   expect(layout).toBeDefined()
   // node ids carry the canonical strand, so `s322` becomes `s322+`

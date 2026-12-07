@@ -17,9 +17,9 @@ const MIN_SITE_DEPTH = 0.5;
 const MAX_DISTANCE = 0.3;
 const MIN_GROUP_FRACTION = 0.15;
 const UNKNOWN = -1;
-export const REFERENCE_ALLELE = 'reference';
+export const REFERENCE_ALLELE = 'Reference';
 const REFERENCE_COLOR = '#9e9e9e';
-const ALLELE_COLORS = ['#8c564b', '#17becf', '#bcbd22', '#e377c2'];
+const ALLELE_COLORS = ['#9467bd', '#17becf', '#e377c2', '#bcbd22'];
 export const insertionEvent = (pos) => `insertion:${pos}`;
 export const arrayEvent = (array) => `array:${array.start}`;
 function charAt(read, pos) {

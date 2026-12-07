@@ -19,14 +19,13 @@ export const REPEAT_NAMES_STOPPED =
   'Repeat names stopped for this session: three RepeatMasker files in a row could not be read, so no more sites will be named.'
 
 /**
- * The sites among `nodes` to name, at most `budget` of them: each one's chip
- * carrier, of the haplotypes named, with where that haplotype is named from
+ * The sites among `nodes` to name: each one's chip carrier, of the haplotypes
+ * named, with where that haplotype is named from
  */
 export function siteNameCarriers(
   graph: { nodes: readonly Pick<GraphNode, 'id' | 'carriers'>[] },
   nodes: readonly string[],
   haplotypes: Readonly<Record<string, NamedHaplotype>>,
-  budget: number,
 ) {
   const byId = new Map(graph.nodes.map(node => [node.id, node]))
   const namedOf = (path: string) => {
@@ -35,17 +34,15 @@ export function siteNameCarriers(
       ? haplotypes[haplotype]
       : undefined
   }
-  return [...new Set(nodes)]
-    .flatMap(node => {
-      const carrier = chipCarrier(
-        byId.get(node)?.carriers ?? [],
-        haplotype => Object.hasOwn(haplotypes, haplotype),
-        ATTACH_BP,
-      )
-      const named = carrier && namedOf(carrier.path)
-      return carrier && named ? [{ node, carrier, named }] : []
-    })
-    .slice(0, budget)
+  return [...new Set(nodes)].flatMap(node => {
+    const carrier = chipCarrier(
+      byId.get(node)?.carriers ?? [],
+      haplotype => Object.hasOwn(haplotypes, haplotype),
+      ATTACH_BP,
+    )
+    const named = carrier && namedOf(carrier.path)
+    return carrier && named ? [{ node, carrier, named }] : []
+  })
 }
 
 /** What a site's name is read as: the file and the carrier's stretch */
@@ -79,7 +76,6 @@ export const siteNamesOf = (
       graph,
       graph.nodes.map(node => node.id),
       haplotypes,
-      Infinity,
     ).flatMap(({ node, carrier, named }): [string, SiteName][] => {
       const name = names.get(repeatReadKey(named.repeats, carrier))
       return name ? [[node, siteNameOf(carrier, name, named.assembly)]] : []

@@ -1,5 +1,4 @@
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 import { tubeMapReferenceLayout } from '@jbrowse/bandage-core/layout/tubeMapLayout'
 import { anchorGraph } from '@jbrowse/bandage-core/pathAnchoring'
 
@@ -35,7 +34,7 @@ const GFA = [
 ].join('\n')
 
 function graph() {
-  return anchorGraph(convertGFAToGraph(parseGFA(GFA)), 'ref')
+  return anchorGraph(gfaGraph(GFA), 'ref')
 }
 
 test('a panel per sample holds its haplotypes, per walk each walk alone', () => {

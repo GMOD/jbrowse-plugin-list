@@ -17,7 +17,6 @@ import {
   hollowTotalText,
   hollowWalkOf,
   hollowWalks,
-  loadInFullText,
   missedText,
   missedWalks,
   regionTooLargeText,
@@ -103,7 +102,7 @@ export const loadsHere = ({
   status === 'loadable' || (status === 'crowded' && !named)
 
 // What a drawing with no Load says of each haplotype it drew as length only:
-// its bp summed over its stretches in the region
+// its bp summed over its stretches in the read
 export const lengthOnlyNotes = (abridged: AbridgedCut) =>
   byHaplotype(abridged).map(({ haplotype, bp, status }) => ({
     haplotype,
@@ -190,13 +189,6 @@ export const cannotLoad = (
           label: tooLargeHereText(haplotype),
           under: advice ? tooLargeAdviceText(advice, app) : '',
         }
-
-// Load for a haplotype, and the line under it: its bp summed over its
-// stretches in the region, and why they were not read
-export const canLoad = ({ haplotype, bp, status }: HollowHaplotype) => ({
-  label: loadInFullText(haplotype),
-  under: hollowTotalText(bp, status),
-})
 
 // what a spec's data states to read in full, `auto` where it states nothing
 export const statedUnabridged = unabridgedOf

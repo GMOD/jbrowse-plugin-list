@@ -202,10 +202,10 @@ test('a settled view lays its labels out once on the laid-out graph', async () =
     transform: [26.446666666666665, -26312.066666666666, 70],
     chips: [
       ['CFH', 531.2999999999993, 49],
-      ['CFHR3', 491.2999999999993, 52],
+      ['CFHR3', 531.2999999999993, 122],
     ],
     // the reference's nodes carry no length
-    sizes: [['10 bp', 531.2999999999993, 106]],
+    sizes: [],
     bubbles: [],
   })
 })

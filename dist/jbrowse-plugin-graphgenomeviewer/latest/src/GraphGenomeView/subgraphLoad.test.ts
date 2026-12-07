@@ -207,7 +207,7 @@ test('the key counts the haplotypes the cut was asked for that it holds no walk 
       'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
       'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
     ].join('\n'),
-  )!
+  )
   mockRpcCall.mockImplementation(
     (_sid: unknown, method: string, request: EngineRequest) =>
       method === 'GetSubgraph'
@@ -246,7 +246,7 @@ test.each([
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
       name === 'h1' ? 1 : 0,
     )
@@ -288,7 +288,7 @@ test('the note on haplotypes with no walk counts the ones the drawing on screen 
       'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
       'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
     ].join('\n'),
-  )!
+  )
   mockRpcCall.mockImplementation(
     (_sid: unknown, method: string, request: EngineRequest) =>
       method === 'GetSubgraph'
@@ -600,7 +600,7 @@ describe('canceling and retrying', () => {
     async (_, unabridged, first, last) => {
       const cutLeaving = (status: 'crowded' | 'loadable') =>
         cutOf(
-          gfaTables(GFA)!,
+          gfaTables(GFA),
           abridgedOf([{ ...hollowWalk('HG002#1#chr1'), status }], {
             requested: ['NA20809'],
           }),
@@ -625,7 +625,7 @@ describe('canceling and retrying', () => {
   test('a name asked for in full that matches no haplotype of the cut is listed as not matching, with a × and one sentence on how to name one', async () => {
     answerCutsWith(
       cutOf(
-        gfaTables(GFA)!,
+        gfaTables(GFA),
         abridgedOf([hollowWalk(NA20809)], {
           requested: ['Nope', 'NA20809'],
           unmatched: ['Nope'],
@@ -665,7 +665,7 @@ describe('canceling and retrying', () => {
   test('the sentence on a name that matches no haplotype keeps its examples from one cut to the next, whichever walk the next cut lists first', async () => {
     const cutListing = (...names: string[]) =>
       cutOf(
-        gfaTables(GFA)!,
+        gfaTables(GFA),
         abridgedOf(
           names.map(name => hollowWalk(name)),
           { requested: ['Nope'], unmatched: ['Nope'] },
@@ -688,7 +688,7 @@ describe('canceling and retrying', () => {
   })
 
   test('a graph that replaces the one laid out waits for its own layout, so the drawing on screen stays whole until then and the key goes on counting the cut it draws', async () => {
-    const tables = gfaTables(GFA)!
+    const tables = gfaTables(GFA)
     const layouts: (() => void)[] = []
     mockRpcCall.mockImplementation(
       (
@@ -766,7 +766,7 @@ describe('canceling and retrying', () => {
     asked: (tables: GraphTables) => unknown,
     fitted: (tables: GraphTables) => unknown,
   ) {
-    const tables = gfaTables(GFA)!
+    const tables = gfaTables(GFA)
     mockRpcCall.mockImplementation(
       (_sid: unknown, method: string, args: { opts: SubgraphCutOptions }) =>
         method === 'GetSubgraph'
@@ -880,7 +880,7 @@ describe('canceling and retrying', () => {
   })
 
   test('a window too large to draw is cut once, with the most nodes the view draws for the reader to keep to, and is not read again with no walk in full', async () => {
-    answerCutsWith(cutOf(gfaTables(GFA)!, abridgedOf([], { read: [NA20809] })))
+    answerCutsWith(cutOf(gfaTables(GFA), abridgedOf([], { read: [NA20809] })))
     const model = attachedView({ spec: { data: { limits: { nodes: 2 } } } })
     await vi.waitFor(() => {
       expect(String(model.error)).toMatch(/Graph too large to draw: 3 nodes/)
@@ -899,7 +899,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
       name === 'h1' ? 1 : 0,
     )
@@ -933,7 +933,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
       name === 'h1' ? 1 : 0,
     )
@@ -967,7 +967,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.walks.abridgedSteps = Float64Array.from([Number.NaN, 40])
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
@@ -991,7 +991,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.walks.abridgedSteps = Float64Array.from([Number.NaN, 40])
     mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
       method === 'GetSubgraph'
@@ -1015,7 +1015,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
       name === 'h1' ? 1 : 0,
     )
@@ -1046,7 +1046,7 @@ describe('canceling and retrying', () => {
         'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
         'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
       ].join('\n'),
-    )!
+    )
     tables.nodes.placeholders = Uint8Array.from(tables.nodes.names, name =>
       name === 'h1' ? 1 : 0,
     )

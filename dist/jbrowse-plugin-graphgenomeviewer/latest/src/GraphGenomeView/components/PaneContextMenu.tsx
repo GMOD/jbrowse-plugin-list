@@ -1,4 +1,7 @@
-import { loadAllInFullText } from '@jbrowse/bandage-core/abridgedKey'
+import {
+  loadAllInFullText,
+  loadInFullText,
+} from '@jbrowse/bandage-core/abridgedKey'
 import { placeholderWalk, regionLabel } from '@jbrowse/bandage-core/hoverText'
 import { ContextMenu } from '@jbrowse/core/ui'
 import FilterListIcon from '@mui/icons-material/FilterList'
@@ -7,7 +10,7 @@ import InfoIcon from '@mui/icons-material/Info'
 import LineStyleIcon from '@mui/icons-material/LineStyle'
 import { observer } from 'mobx-react'
 
-import { canLoad, cannotLoad, loadsHere } from '../../hollowWalks'
+import { cannotLoad, loadsHere } from '../../hollowWalks'
 import { nodeLaunchMenuItems } from '../../launchFromGraph/graphMenuItems'
 
 import type { GraphPaneModel } from '../model'
@@ -47,8 +50,7 @@ function hollowItems(
               onClick: inert,
             }
           : {
-              label: canLoad(held).label,
-              subLabel: canLoad(held).under,
+              label: loadInFullText(held.haplotype),
               onClick: () => {
                 model.loadInFull(held.haplotype)
               },

@@ -1,6 +1,5 @@
 import { genePins } from '@jbrowse/bandage-core/genes/genePins'
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 import {
   featuresOnBackbone,
   graphBackbone,
@@ -228,7 +227,7 @@ S\ta1\tTTT\tSN:Z:foo\tSO:i:0\tSR:i:1
 L\tv1\t+\tv2\t+\t0M
 L\tv1\t+\ta1\t+\t0M
 L\ta1\t+\tv2\t+\t0M`
-const graph = convertGFAToGraph(parseGFA(GFA))
+const graph = gfaGraph(GFA)
 const positions = {
   'v1+': [
     { x: 0, y: 0 },
@@ -271,9 +270,7 @@ test('exons land on the backbone stretch they cover, and the name at the midpoin
 })
 
 test('a PanSN-named backbone carries a gene named by its contig once renamed onto it', () => {
-  const pansn = convertGFAToGraph(
-    parseGFA(GFA.replaceAll('SN:Z:chr1', 'SN:Z:GRCh38#0#chr1')),
-  )
+  const pansn = gfaGraph(GFA.replaceAll('SN:Z:chr1', 'SN:Z:GRCh38#0#chr1'))
   const genes = geneModelsFrom([gene])
   expect(genePins(pansn, genes, positions)).toEqual([])
   const renamed = featuresOnBackbone(genes, graphBackbone(pansn)!)
@@ -290,16 +287,14 @@ test('a gene on another sequence pins nothing', () => {
 // `long` begins 990 bp before the gene and still carries its first 5 bp, so
 // the search has to reach back by the longest node, not start at the gene.
 test('a gene inside a long node that begins well before it still lands on it', () => {
-  const long = convertGFAToGraph(
-    parseGFA(
-      [
-        'S\tlong\t*\tLN:i:1000\tSN:Z:chr1\tSO:i:0\tSR:i:0',
-        'S\tnext\t*\tLN:i:10\tSN:Z:chr1\tSO:i:1000\tSR:i:0',
-        'S\tlast\t*\tLN:i:10\tSN:Z:chr1\tSO:i:1010\tSR:i:0',
-        'L\tlong\t+\tnext\t+\t0M',
-        'L\tnext\t+\tlast\t+\t0M',
-      ].join('\n'),
-    ),
+  const long = gfaGraph(
+    [
+      'S\tlong\t*\tLN:i:1000\tSN:Z:chr1\tSO:i:0\tSR:i:0',
+      'S\tnext\t*\tLN:i:10\tSN:Z:chr1\tSO:i:1000\tSR:i:0',
+      'S\tlast\t*\tLN:i:10\tSN:Z:chr1\tSO:i:1010\tSR:i:0',
+      'L\tlong\t+\tnext\t+\t0M',
+      'L\tnext\t+\tlast\t+\t0M',
+    ].join('\n'),
   )
   const drawn = {
     'long+': [
@@ -368,7 +363,7 @@ const k12Gene = (name: string, start: number, end: number) => ({
 
 test("a tier's bubble node carries the genes on the reference span it stands for", () => {
   const pins = genePins(
-    convertGFAToGraph(parseGFA(TIER)),
+    gfaGraph(TIER),
     [
       k12Gene('insH21', 1_299_566, 1_300_547),
       k12Gene('oppA', 1_301_181, 1_302_813),

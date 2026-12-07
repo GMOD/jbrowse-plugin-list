@@ -65,7 +65,7 @@ const FIT_WIDTH_PX = 3000
 const GENOME_HOVER = 'genome-hover'
 const LOAD_BRACKETS = 'tview-load'
 
-const ROW_HEIGHT = 12
+const ROW_HEIGHT = 14
 
 const TEXT_FAMILY = 'Helvetica, Arial, sans-serif'
 
@@ -456,7 +456,10 @@ export default function stateModelFactory() {
             self.highlights.filter(h => !rebuilt.has(highlightKey(h))),
           )
         }
-        if (self.relativeTo === undefined) {
+        if (
+          self.relativeTo === undefined ||
+          !(self.relativeTo in result.rowData)
+        ) {
           self.drawRelativeTo(REFERENCE)
         }
         if (self.colWidth === MAX_COL_WIDTH) {

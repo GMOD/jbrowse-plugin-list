@@ -34,9 +34,9 @@ interface Site {
   describe: (state: 0 | 1, members: string[]) => string
 }
 
-export const REFERENCE_ALLELE = 'reference'
+export const REFERENCE_ALLELE = 'Reference'
 const REFERENCE_COLOR = '#9e9e9e'
-const ALLELE_COLORS = ['#8c564b', '#17becf', '#bcbd22', '#e377c2']
+const ALLELE_COLORS = ['#9467bd', '#17becf', '#e377c2', '#bcbd22']
 
 export const insertionEvent = (pos: number) => `insertion:${pos}`
 export const arrayEvent = (array: ArrayBlock) => `array:${array.start}`

@@ -160,8 +160,7 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
       if (typeof cut !== 'string') {
         return rpcResultWithArrayBuffers(cut)
       }
-      const tables = cut ? gfaTables(cut) : undefined
-      return tables ? rpcResultWithArrayBuffers(tables) : cut
+      return cut ? rpcResultWithArrayBuffers(gfaTables(cut)) : cut
     }
     // The pane's cutSubgraph reports an empty result as a track that cannot
     // cut subgraphs

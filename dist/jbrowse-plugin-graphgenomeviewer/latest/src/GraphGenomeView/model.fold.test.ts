@@ -63,7 +63,8 @@ function draw(model: GraphPaneModel) {
 // not-loaded stretch is drawn at the layout's least length whatever its bp,
 // so the fold measures it by its bp at the reference's px a bp, about 0.09
 // at the force layout's fit: 0.2 px for the 2 bp stretch, under the line,
-// and 38 px for the 400 bp one. Each states its length on the drawing.
+// and 38 px for the 400 bp one. The 400 bp one is drawn too short to hold its
+// length, which the key counts; the folded one is not counted.
 const PLACEHOLDERS = [
   'S\tr1\t*\tLN:i:5000',
   'S\tr2\t*\tLN:i:5000',
@@ -101,9 +102,12 @@ test('the labels are laid out without the nodes the drawing on the canvas folds'
   model.setShown(['labels', 'lengths'], true)
   expect([...model.folded]).toEqual(['small+'])
   // the reference's nodes carry no length
-  expect(model.overlayLabels.sizes.map(l => [l.node, l.text])).toEqual([
-    ['large+', '400 bp'],
-  ])
+  expect(model.overlayLabels.sizes).toEqual([])
+  expect(model.overlayLabels.unlabelled).toEqual({
+    count: 1,
+    smallest: 400,
+    largest: 400,
+  })
 })
 
 // a halo along nothing drawn, or along reference the fold draws as one even

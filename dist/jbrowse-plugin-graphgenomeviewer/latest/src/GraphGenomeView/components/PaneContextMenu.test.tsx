@@ -93,26 +93,24 @@ const strip = {
   origin: 0,
 }
 
-test.each([
-  [6, '6 bp not read yet across the region'],
-  [12_400, '12 kb not read yet across the region'],
-])(
-  'a strip row whose walk the cut left hollow offers to load its haplotype in full, with how much of it is not read across the region: %i bp',
-  (bp, text) => {
-    const pane = paneWith([held('HG1#1', bp)])
-    render(
-      <PaneContextMenu
-        model={pane}
-        at={{ clientX: 10, clientY: 10, row: 1, bars: strip }}
-        onClose={() => {}}
-      />,
-    )
-    expect(screen.getByText(text)).toBeTruthy()
-    expect(screen.queryByText(/^Load all/)).toBeNull()
-    fireEvent.click(screen.getByText('Load HG1#1 in full'))
-    expect(pane.loadInFull).toHaveBeenCalledWith('HG1#1')
-  },
-)
+const menuLabels = () =>
+  screen.getAllByRole('menuitem').map(item => item.textContent)
+
+test('a strip row whose walk the cut left hollow offers to load its haplotype in full, with no line under it', () => {
+  const pane = paneWith([held('HG1#1', 12_400)])
+  render(
+    <PaneContextMenu
+      model={pane}
+      at={{ clientX: 10, clientY: 10, row: 1, bars: strip }}
+      onClose={() => {}}
+    />,
+  )
+  expect(menuLabels()).toContain('Load HG1#1 in full')
+  expect(screen.queryByText(/not read/)).toBeNull()
+  expect(screen.queryByText(/^Load all/)).toBeNull()
+  fireEvent.click(screen.getByText('Load HG1#1 in full'))
+  expect(pane.loadInFull).toHaveBeenCalledWith('HG1#1')
+})
 
 const solid: GraphNode = {
   id: 'p+',
@@ -134,9 +132,6 @@ const withNodes = (
     ...more,
   })
 
-const menuLabels = () =>
-  screen.getAllByRole('menuitem').map(item => item.textContent)
-
 test('a hollow node leads its menu with Load for its haplotype, as its strip row does, and with more than one hollow offers them all', () => {
   const pane = withNodes(
     [hollow],
@@ -150,7 +145,7 @@ test('a hollow node leads its menu with Load for its haplotype, as its strip row
     />,
   )
   expect(menuLabels().slice(0, 3)).toEqual([
-    'Load HG1#1 in full12 kb not read yet across the region',
+    'Load HG1#1 in full',
     'Load all 3 in full',
     'Node details',
   ])
@@ -158,7 +153,7 @@ test('a hollow node leads its menu with Load for its haplotype, as its strip row
   expect(pane.loadInFull).toHaveBeenCalledWith('HG1#1')
 })
 
-test('a hollow node of a haplotype left out to make room for the others offers its Load, with that under it, and no Load of every haplotype, which is what left it out', () => {
+test('a hollow node of a haplotype left out to make room for the others offers its Load, and no Load of every haplotype, which is what left it out', () => {
   const pane = withNodes(
     [hollow],
     [held('HG1#1', 12_400, 'crowded'), held('HG3#2', 40, 'tooLarge')],
@@ -171,7 +166,7 @@ test('a hollow node of a haplotype left out to make room for the others offers i
     />,
   )
   expect(menuLabels().slice(0, 2)).toEqual([
-    'Load HG1#1 in full12 kb not read across the region, to make room for the others',
+    'Load HG1#1 in full',
     'Node details',
   ])
   fireEvent.click(screen.getByText('Load HG1#1 in full'))

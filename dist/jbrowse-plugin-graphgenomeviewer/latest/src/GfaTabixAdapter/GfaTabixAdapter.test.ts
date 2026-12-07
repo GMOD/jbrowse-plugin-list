@@ -11,13 +11,13 @@ import {
   parseSegmentLine,
 } from '@gmod/gfa-tabix'
 import { TabixIndexedFile } from '@gmod/tabix'
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 import PluginManager from '@jbrowse/core/PluginManager'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
+import { gfaRecords } from '../gfaRecordsTestSupport.ts'
 import Adapter from './GfaTabixAdapter.ts'
 import configSchema from './configSchema.ts'
 import GfaTabixAdapterF from './index.ts'
@@ -164,7 +164,7 @@ test('reads come from readsLocation over the cut segments, by their rGFA names',
     ),
   })
   const cut = gfaText(await adapter.getSubgraph(k12))
-  const names = convertGFAToGraph(parseGFA(cut)).nodes.map(n => n.name)
+  const names = gfaGraph(cut).nodes.map(n => n.name)
   const { records, total } = await adapter.getReads(names)
   expect(records.map(r => r.name).sort()).toEqual([
     'cft073_s1727_s323',
@@ -184,7 +184,7 @@ test('an indexed GAF over rGFA names is read whole, the same reads as unindexed'
     readsIndex: { location: local(`${gz}.tbi`) },
   })
   const cut = gfaText(await adapter.getSubgraph(k12))
-  const names = convertGFAToGraph(parseGFA(cut)).nodes.map(n => n.name)
+  const names = gfaGraph(cut).nodes.map(n => n.name)
   const { records } = await adapter.getReads(names)
   expect(records.map(r => r.name).sort()).toEqual([
     'cft073_s1727_s323',
@@ -427,7 +427,7 @@ test('SM:Z: on a segs row reaches GraphNode.samples', () => {
     'K12#1#chr\t1004477\t1004500\ts119690\t0\tSM:Z:K12.1,Sakai.1,NCTC86.1',
   )
   const gfa = formatSubgraph(new Map([[segment.id, segment]]), new Map())
-  expect(convertGFAToGraph(parseGFA(gfa)).nodes[0]!.samples).toEqual([
+  expect(gfaGraph(gfa).nodes[0]!.samples).toEqual([
     'K12.1',
     'Sakai.1',
     'NCTC86.1',
@@ -530,9 +530,10 @@ const k12Span = {
 
 test("getSubgraph with tier: 'coarse' cuts the coarse pair", async () => {
   const adapter = makeTieredAdapter()
-  const fine = parseGFA(gfaText(await adapter.getSubgraph(k12Span)))
-  const coarse = parseGFA(
+  const fine = gfaRecords(gfaText(await adapter.getSubgraph(k12Span)), ['ct'])
+  const coarse = gfaRecords(
     gfaText(await adapter.getSubgraph(k12Span, { tier: 'coarse' })),
+    ['ct'],
   )
   const bubbles = coarse.nodes.filter(n => n.tags.ct === 'bubble')
   expect(bubbles).toHaveLength(14)

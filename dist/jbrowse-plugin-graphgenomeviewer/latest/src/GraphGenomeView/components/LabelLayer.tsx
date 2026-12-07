@@ -1,7 +1,6 @@
 import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { bubbleKey, sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import { EXON_COLOR } from '@jbrowse/bandage-core/genes/exonOutline'
-import { sizeLeader } from '@jbrowse/bandage-core/graphLabels'
 import { regionLabel } from '@jbrowse/bandage-core/hoverText'
 import { geneCoverageNote, geneLeader } from '@jbrowse/bandage-core/labelLayout'
 import { labelWidth } from '@jbrowse/bandage-core/overlayLabels'
@@ -49,21 +48,8 @@ const LabelLayer = observer(function LabelLayer({
 }: {
   model: GraphPaneModel
 }) {
-  const { bubbles, genes, ticks, passes, sizes } = model.overlayLabels
-  const leaders = sizes.flatMap(label => {
-    const leader = sizeLeader(label)
-    return leader
-      ? [{ key: label.key, faded: model.nodeFaded(label.node), ...leader }]
-      : []
-  })
-  if (
-    bubbles.length +
-      genes.length +
-      ticks.length +
-      passes.length +
-      leaders.length ===
-    0
-  ) {
+  const { bubbles, genes, ticks, passes } = model.overlayLabels
+  if (bubbles.length + genes.length + ticks.length + passes.length === 0) {
     return null
   }
   const {
@@ -149,20 +135,6 @@ const LabelLayer = observer(function LabelLayer({
           />
         ))}
       </g>
-      {leaders.map(({ key, faded, x1, y1, x2, y2 }) => (
-        <line
-          key={key}
-          data-testid="graph-size-leader"
-          x1={x1}
-          x2={x2}
-          y1={y1}
-          y2={y2}
-          stroke={GENE_INK}
-          strokeWidth={0.8}
-          strokeOpacity={0.6}
-          opacity={faded ? DIMMED_OPACITY : undefined}
-        />
-      ))}
       {genes.map(({ item: { pin, name }, x, y, w, text }) => {
         const { gene } = pin
         const { x1, y1, x2, y2 } = geneLeader(

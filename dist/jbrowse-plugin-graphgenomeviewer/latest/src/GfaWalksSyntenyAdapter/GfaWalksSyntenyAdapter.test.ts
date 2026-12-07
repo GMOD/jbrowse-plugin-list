@@ -124,7 +124,7 @@ test('a lane whose walk the cut left as length only says so in the description o
     ),
   ).toEqual({
     'HG00097#1': undefined,
-    'HG002#1': 'HG002#1: 550 bp not read across the region',
+    'HG002#1': 'HG002#1: 550 bp not read',
     'HG002#2': undefined,
   })
   expect(

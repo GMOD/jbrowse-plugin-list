@@ -11,6 +11,7 @@ import { readConfObject } from '@jbrowse/core/configuration'
 import { types } from '@jbrowse/mobx-state-tree'
 import { autorun, reaction } from 'mobx'
 
+import { legendSections } from './legendSections'
 import { mockRpcCall, mockSession } from './modelTestMocks'
 import { fakeRenderer } from './modelTestSupport'
 import stateModelFactory from './viewModel'
@@ -197,6 +198,24 @@ test("lifting one walk names that walk's own copies, with its haplotype, and no 
       'NBPF26 · HG00128#1',
     ].sort(),
   )
+})
+
+// worm's glc-1 key kept a blank line under "exon" with every gene named, and
+// a key here said to zoom in for a gene the crowd on its point left no spot,
+// which the room test finds no deeper zoom names
+test('the key keeps no line under the gene outline where no deeper zoom names a gene', async () => {
+  const model = await drawn()
+  expect(model.overlayLabels.genesNamed).toEqual({
+    named: 5,
+    of: 6,
+    deeper: 0,
+  })
+  expect(model.genesForDeeperZoom).toBe(0)
+  const exon = legendSections(model)
+    .flatMap(section => section.rows)
+    .find(row => row.key === 'exon')
+  expect(exon).toBeDefined()
+  expect(exon).not.toHaveProperty('under')
 })
 
 // Genes on one point pile under the first ranked, so a gene the reader picks

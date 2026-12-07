@@ -574,17 +574,17 @@ test("the key's length-only entry counts the placeholders the labels left withou
   const drawn = drawnLegendSections(model)
     .flatMap(section => section.rows)
     .find(row => row.key === 'not-shown')
-  expect(unlabelled).toEqual({ count: 84, smallest: 1, largest: 98 })
+  expect(unlabelled).toEqual({ count: 87, smallest: 1, largest: 99 })
   expect(keyed?.under).toBe('')
   expect(drawn?.under).toBeUndefined()
-  expect(drawn?.count).toBe('84 unlabelled')
+  expect(drawn?.count).toBe('87 unlabelled')
   expect(drawn?.sizer).toBe('100 unlabelled')
-  expect(drawn?.title).toBe('84 unlabelled, 98 bp or less each')
+  expect(drawn?.title).toBe('87 unlabelled, 99 bp or less each')
   const filled = exported()
   expect(filled).toMatch(
-    new RegExp(`${abridgedKeyText()}<tspan> · 84 unlabelled</tspan></text>`),
+    new RegExp(`${abridgedKeyText()}<tspan> · 87 unlabelled</tspan></text>`),
   )
-  expect(filled).toContain('<title>84 unlabelled, 98 bp or less each</title>')
+  expect(filled).toContain('<title>87 unlabelled, 99 bp or less each</title>')
   expect(blank).not.toContain('unlabelled')
   expect(keyWidth(filled)).toBeDefined()
   expect(keyWidth(filled)).toBe(keyWidth(blank))
@@ -603,10 +603,10 @@ test('an open bubble fades the lengths on the nodes it greys, on screen and in t
     [
       'H\tVN:Z:1.0',
       'S\t0\t*\tLN:i:1000\tSN:Z:chr\tSO:i:0\tSR:i:0',
-      'S\t1\t*\tLN:i:40\tSN:Z:chr\tSO:i:1000\tSR:i:0',
-      'S\t2\t*\tLN:i:50\tSN:Z:chr\tSO:i:1040\tSR:i:0',
-      'S\t3\t*\tLN:i:60\tSN:Z:alt\tSO:i:0\tSR:i:1',
-      'S\t4\t*\tLN:i:2000\tSN:Z:chr\tSO:i:1090\tSR:i:0',
+      'S\t1\t*\tLN:i:400\tSN:Z:chr\tSO:i:1000\tSR:i:0',
+      'S\t2\t*\tLN:i:500\tSN:Z:chr\tSO:i:1400\tSR:i:0',
+      'S\t3\t*\tLN:i:600\tSN:Z:alt\tSO:i:0\tSR:i:1',
+      'S\t4\t*\tLN:i:2000\tSN:Z:chr\tSO:i:1900\tSR:i:0',
       ...['0 1', '1 2', '2 4', '1 3', '3 2'].map(
         l => `L\t${l.replace(' ', '\t+\t')}\t+\t0M`,
       ),
@@ -641,9 +641,9 @@ test('an open bubble fades the lengths on the nodes it greys, on screen and in t
     )
   const allFull = {
     '1 kb': false,
-    '40 bp': false,
-    '50 bp': false,
-    '60 bp': false,
+    '400 bp': false,
+    '500 bp': false,
+    '600 bp': false,
     '2 kb': false,
   }
   expect(onScreen()).toEqual(allFull)

@@ -1,7 +1,9 @@
 import { sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
-import { nodeLabelBudget } from '@jbrowse/bandage-core/graphLabels'
-import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
+import {
+  genesForDeeperZoom,
+  layoutLabels,
+} from '@jbrowse/bandage-core/labelLayout'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
@@ -292,36 +294,48 @@ export const GraphPane = withLaunchActions
       return this.siteNames.get(id)?.lines ?? []
     },
   }))
-  // The labels, placed once the frame is settled (labelFrameSettled). Under
-  // a key in a band above the drawing they keep out of that band, where
-  // bandage-core would keep them out of a column the key does not take. A
-  // drawing cut at the key's column places them inside the cut, so none is
-  // cut by the rule.
+  // The pane the labels are placed on. Under a key in a band above the
+  // drawing they keep out of that band, where bandage-core would keep them out
+  // of a column the key does not take. A drawing cut at the key's column
+  // places them inside the cut, so none is cut by the rule.
   .views(self => ({
-    get overlayLabels() {
-      const band = self.keyBandTop
-      const cut = self.showsKeyRule
-      return self.labelFrameSettled
-        ? layoutLabels(
-            band === undefined && !cut
-              ? self
-              : new Proxy(self, {
-                  get: (model, key): unknown =>
-                    key === 'legendSize'
-                      ? NO_LEGEND
-                      : key === 'paneWidth' && cut
-                        ? model.drawingWidth
-                        : key === 'referenceStripZonePx' && band !== undefined
-                          ? band - FIT_PADDING
-                          : Reflect.get(model, key),
-                }),
-          )
-        : NO_LABELS
+    // the spec's labels, which say whether lengths and loops' lengths show
+    get labels() {
+      return self.fullSpec.labels
     },
   }))
-  // What "Repeat names" asks for: the sites whose lengths are placed, at most
-  // a pane's ration of node labels, not yet read, of a file that has not
-  // failed, until three files fail in a row
+  .views(self => ({
+    get labelSource() {
+      const band = self.keyBandTop
+      const cut = self.showsKeyRule
+      return band === undefined && !cut
+        ? self
+        : new Proxy(self, {
+            get: (model, key): unknown =>
+              key === 'legendSize'
+                ? NO_LEGEND
+                : key === 'paneWidth' && cut
+                  ? model.drawingWidth
+                  : key === 'referenceStripZonePx' && band !== undefined
+                    ? band - FIT_PADDING
+                    : Reflect.get(model, key),
+          })
+    },
+  }))
+  // The labels, placed once the frame is settled (labelFrameSettled), and the
+  // genes only a deeper zoom names, which the key's line under the gene
+  // outline counts: known before any label is placed, so the key the frame
+  // waits on never waits on the labels
+  .views(self => ({
+    get overlayLabels() {
+      return self.labelFrameSettled ? layoutLabels(self.labelSource) : NO_LABELS
+    },
+    get genesForDeeperZoom() {
+      return self.layoutResult ? genesForDeeperZoom(self.labelSource) : 0
+    },
+  }))
+  // What "Repeat names" asks for: the sites whose lengths are placed, not yet
+  // read, of a file that has not failed, until three files fail in a row
   .views(self => ({
     get repeatNamesWanted() {
       const haplotypes = self.repeatNameHaplotypes
@@ -332,7 +346,6 @@ export const GraphPane = withLaunchActions
             graph,
             self.overlayLabels.sizes.map(label => label.node),
             haplotypes,
-            nodeLabelBudget(self.paneWidth, self.canvasHeight),
           ).filter(
             ({ carrier, named }) =>
               mayAsk(ledger, named.repeats) &&

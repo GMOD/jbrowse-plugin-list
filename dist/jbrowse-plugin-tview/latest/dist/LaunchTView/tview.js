@@ -194,7 +194,7 @@ export function renderRow(read, layout) {
  * `<row>:<index>`, and `chr4:25` would read as a genome coordinate when it is an
  * index into the window.
  */
-export const REFERENCE = 'reference';
+export const REFERENCE = 'Reference';
 /** Widest spread of allele lengths, i.e. the array the reads disagree most about. */
 function alleleSpread(array) {
     const lengths = [...array.lengthByName.values()];

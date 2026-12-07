@@ -38,10 +38,9 @@ describe('a named site', () => {
         { id: 'plain' },
       ],
     }
-    expect(siteNameCarriers(graph, ['n', 'n', 'plain'], NAMED, 8)).toEqual([
+    expect(siteNameCarriers(graph, ['n', 'n', 'plain'], NAMED)).toEqual([
       { node: 'n', carrier: LEAD, named: NAMED['HG00642#2'] },
     ])
-    expect(siteNameCarriers(graph, ['n', 'm'], NAMED, 1)).toHaveLength(1)
   })
 
   test('the lead SVA_F insertion at chr2:25,999,420 reads its chip and hover', () => {

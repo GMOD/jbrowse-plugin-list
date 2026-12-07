@@ -266,7 +266,7 @@ export function renderRow(read: ReadLayout, layout: ColumnLayout) {
  * `<row>:<index>`, and `chr4:25` would read as a genome coordinate when it is an
  * index into the window.
  */
-export const REFERENCE = 'reference'
+export const REFERENCE = 'Reference'
 
 export interface TviewPlan {
   reads: ReadLayout[]

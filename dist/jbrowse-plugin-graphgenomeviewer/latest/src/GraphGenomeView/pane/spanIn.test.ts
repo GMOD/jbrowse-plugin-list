@@ -1,5 +1,4 @@
-import { parseGFA } from '@jbrowse/bandage-core/gfa-core/index'
-import { convertGFAToGraph } from '@jbrowse/bandage-core/gfa/gfaConverter'
+import { gfaGraph } from '@jbrowse/bandage-core/gfa/gfaTables'
 import { buildNeighbors } from '@jbrowse/bandage-core/referenceSpan'
 
 import { spanIn } from './graphViews'
@@ -15,7 +14,7 @@ L\tv1\t+\tbubble\t+\t0M
 L\tbubble\t+\tv2\t+\t0M
 L\tv2\t+\tedge\t+\t0M`
 
-const graph = convertGFAToGraph(parseGFA(GFA))
+const graph = gfaGraph(GFA)
 const nodeById = new Map(graph.nodes.map(node => [node.id, node]))
 const neighbors = buildNeighbors(graph)
 
