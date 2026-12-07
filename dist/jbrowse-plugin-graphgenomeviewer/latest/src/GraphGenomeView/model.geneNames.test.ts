@@ -1,6 +1,10 @@
 import { exonStretches } from '@jbrowse/bandage-core/genes/exonOutline'
-import { genesOverNode } from '@jbrowse/bandage-core/genes/geneNames'
+import {
+  genesOverNode,
+  namedGenePins,
+} from '@jbrowse/bandage-core/genes/geneNames'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
+import { geneCoverageNote } from '@jbrowse/bandage-core/labelLayout'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
 import { readConfObject } from '@jbrowse/core/configuration'
@@ -134,11 +138,12 @@ afterEach(() => {
   mockSession.assemblyNames = []
 })
 
-async function drawn() {
+async function drawn(connectedViewId?: string) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
     spec: { layout: { mode: 'auto' } },
     loadedTrackId: 'graph',
+    connectedViewId,
   })
   model.setWidth(1600)
   await model.cutSubgraph(
@@ -149,8 +154,22 @@ async function drawn() {
   return model
 }
 
-const chips = (model: Awaited<ReturnType<typeof drawn>>) =>
-  model.overlayLabels.genes.map(chip => chip.text).sort()
+// Every name the labels would write, whether or not the crowd leaves it
+// room, as the pane counts them: its five genes pinned on one point name only
+// the first ranked
+const chips = (model: Awaited<ReturnType<typeof drawn>>) => {
+  const names = namedGenePins(model.genePins, model.liftedWalks).map(
+    ({ pin, name }) => {
+      const note = geneCoverageNote(pin)
+      return note ? `${name} · ${note}` : name
+    },
+  )
+  expect(model.overlayLabels.genesNamed?.of).toBe(names.length)
+  for (const chip of model.overlayLabels.genes) {
+    expect(names).toContain(chip.text.replace(/ \+\d+$/, ''))
+  }
+  return names.sort()
+}
 
 test("forty pins of eight haplotypes' copies of five genes give five names, each once, on the reference", async () => {
   const model = await drawn()
@@ -180,14 +199,40 @@ test("lifting one walk names that walk's own copies, with its haplotype, and no 
   )
 })
 
+// Genes on one point pile under the first ranked, so a gene the reader picks
+// in a linear view, selected or under the view's highlights, is named
+// whatever the crowd, and a highlight on another assembly names none
+test('the feature selected in a linear view, and a gene under its highlight, is named on the crowded point', async () => {
+  const model = await drawn('lgv')
+  const named = () => model.overlayLabels.genes.map(chip => chip.text)
+  expect(named().some(text => text.startsWith('CFHR2'))).toBe(false)
+  const fields: Record<string, unknown> = {
+    name: 'CFHR2',
+    refName: 'chr1',
+    start: 1005,
+  }
+  Object.assign(mockSession, { selection: { get: (k: string) => fields[k] } })
+  expect(named().some(text => text.startsWith('CFHR2'))).toBe(true)
+  Object.assign(mockSession, { selection: undefined })
+  expect(named()).not.toContain('CFHR3')
+  const shading = (assemblyName: string) => [
+    { assemblyName, refName: 'chr1', start: 1005, end: 1025 },
+  ]
+  mockSession.views = [{ id: 'lgv', highlights: shading('hg38') }]
+  expect(named()).toEqual(expect.arrayContaining(['CFH', 'CFHR1', 'CFHR3']))
+  mockSession.views = [{ id: 'lgv', highlight: shading('hg38') }]
+  expect(named()).toContain('CFHR3')
+  mockSession.views = [{ id: 'lgv', highlights: shading('HG00097') }]
+  expect(named()).not.toContain('CFHR3')
+  mockSession.views = []
+})
+
 test('a gene only haplotypes carry is named once, on the copy the most walks step, then the first contig by name', async () => {
   const model = await drawn()
-  const named = model.overlayLabels.genes.filter(
-    chip => chip.item.pin.gene.name === 'NBPF26',
+  const named = namedGenePins(model.genePins, model.liftedWalks).filter(
+    ({ pin }) => pin.gene.name === 'NBPF26',
   )
-  expect(named.map(chip => chip.item.pin.gene.refName)).toEqual([
-    'HG00128#1#CM1',
-  ])
+  expect(named.map(({ pin }) => pin.gene.refName)).toEqual(['HG00128#1#CM1'])
 })
 
 test('a gene with no symbol is not named, and keeps its outlines and its hover', async () => {

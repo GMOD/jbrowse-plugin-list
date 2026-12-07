@@ -80,9 +80,9 @@ export const LegendRowView = observer(function LegendRowView({
         <div style={indent} data-testid="graph-walk-at">
           {at}
         </div>
-      ) : row.under ? (
-        <div style={indent}>{row.under}</div>
-      ) : null}
+      ) : row.under === undefined ? null : (
+        <div style={indent}>{row.under || '\u00a0'}</div>
+      )}
     </div>
   ) : row.asked && !bare ? (
     <div style={legendNoteStyle}>

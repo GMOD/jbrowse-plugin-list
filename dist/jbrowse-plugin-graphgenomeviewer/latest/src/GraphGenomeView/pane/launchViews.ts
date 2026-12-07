@@ -2,8 +2,11 @@ import {
   backboneNodes,
   backboneSpan,
 } from '@jbrowse/bandage-core/anchoredNodes'
+import { panSNContig, panSNSample } from '@jbrowse/bandage-core/pansn'
+import { featuresOnBackbone } from '@jbrowse/bandage-core/reference'
 import { getSession } from '@jbrowse/core/util'
 
+import { readSelectedFeature } from '../../hoverSync/lgvHover'
 import {
   contributingAssemblies,
   nodeAssemblySpans,
@@ -43,6 +46,50 @@ export const withLaunchViews = withGraphViews
     // the view a graph of its own is paired with
     get pairedViewId() {
       return self.host?.id ?? self.connectedViewId
+    },
+  }))
+  // the paired view's highlights, on the backbone or the highlight's own
+  // assembly's contigs, and the feature selected
+  .views(self => ({
+    get highlighted() {
+      const id = self.pairedViewId
+      const view = getSession(self).views.find(v => v.id === id)
+      const regions = highlightRegionsOf(view)
+      const { backbone, geneAssembly } = self
+      const spellings = geneAssembly
+        ? [geneAssembly.name, ...(geneAssembly.aliases ?? [])]
+        : []
+      const onBackbone =
+        backbone && self.genesBindBackbone
+          ? featuresOnBackbone(
+              regions.filter(
+                r =>
+                  r.assemblyName === undefined ||
+                  spellings.includes(r.assemblyName),
+              ),
+              backbone,
+            )
+          : []
+      const contigs = new Set(self.genePins.map(pin => pin.gene.refName))
+      const { assemblyManager } = getSession(self)
+      const onContigs = regions.flatMap(({ assemblyName = '', ...region }) => {
+        const names = [
+          assemblyName,
+          ...(assemblyManager.get(assemblyName)?.aliases ?? []),
+        ]
+        return [...contigs]
+          .filter(
+            refName =>
+              names.includes(panSNSample(refName)) &&
+              panSNContig(refName) === region.refName,
+          )
+          .map(refName => ({ ...region, refName }))
+      })
+      const name = readSelectedFeature(getSession(self).selection)?.featureName
+      return {
+        regions: [...onBackbone, ...onContigs],
+        genes: name ? [name] : [],
+      }
     },
   }))
   .views(self => ({
@@ -226,3 +273,35 @@ export const withLaunchViews = withGraphViews
         : []
     },
   }))
+
+interface HighlightRegion {
+  assemblyName?: string
+  refName: string
+  start: number
+  end: number
+}
+
+function isRegion(value: unknown): value is HighlightRegion {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'refName' in value &&
+    typeof value.refName === 'string' &&
+    'start' in value &&
+    typeof value.start === 'number' &&
+    'end' in value &&
+    typeof value.end === 'number'
+  )
+}
+
+function highlightRegionsOf(view: unknown): HighlightRegion[] {
+  const shaded =
+    typeof view !== 'object' || view === null
+      ? undefined
+      : 'highlights' in view
+        ? view.highlights
+        : 'highlight' in view
+          ? view.highlight
+          : undefined
+  return Array.isArray(shaded) ? shaded.filter(isRegion) : []
+}

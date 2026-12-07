@@ -676,6 +676,9 @@ export function createEnvironment({
       get assemblies() {
         return []
       },
+      get highlights() {
+        return []
+      },
       get views() {
         return [self.view, self.other].filter(v => v !== undefined)
       },

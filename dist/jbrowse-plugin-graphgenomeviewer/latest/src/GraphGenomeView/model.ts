@@ -172,6 +172,7 @@ export const GraphPane = withLaunchActions
             genePins: self.genePins,
             halos: self.bubbleHalos,
             unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
+            genesNamed: 'reserved',
             abridged: self.drawnAbridged,
           })
         : []

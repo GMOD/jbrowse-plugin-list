@@ -1,7 +1,11 @@
 import { ALWAYS_IN_FULL_TEXT } from '@jbrowse/bandage-core/abridgedKey'
 import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
-import { unlabelledText, walkKeyEntry } from '@jbrowse/bandage-core/graphKey'
+import {
+  genesNamedText,
+  unlabelledText,
+  walkKeyEntry,
+} from '@jbrowse/bandage-core/graphKey'
 import { formatBp } from '@jbrowse/bandage-core/graphLabels'
 import {
   BAR_PX as WALK_ROW_BAR_PX,
@@ -353,9 +357,15 @@ function keyRowsOf(
     key
       .find(section => section.id === id)
       ?.entries.map(({ reserved, ...entry }) =>
-        reserved
-          ? { ...keyRow(entry), count: '', sizer: widestUnlabelledCount(model) }
-          : keyRow(entry),
+        !reserved
+          ? keyRow(entry)
+          : entry.key === 'exon'
+            ? { ...keyRow(entry), under: '' }
+            : {
+                ...keyRow(entry),
+                count: '',
+                sizer: widestUnlabelledCount(model),
+              },
       ) ?? []
   )
 }
@@ -808,23 +818,27 @@ export function legendSections(
 }
 
 // The key as drawn: the unlabelled count filled in once the labels are
-// placed, and bandage-core's words for them, with their lengths, as its title
+// placed, and bandage-core's words for them, with their lengths, as its title;
+// the line core keeps under the gene outline, how many genes are named
 export function drawnLegendSections(model: GraphPaneModel) {
-  const { unlabelled } = model.overlayLabels
+  const { unlabelled, genesNamed } = model.overlayLabels
   const count = unlabelledCount(unlabelled?.count ?? 0)
   const words = unlabelledText(unlabelled)
+  const named = genesNamedText(genesNamed)
   return legendSections(model).map(section => ({
     ...section,
     rows: section.rows.map(row =>
-      row.count === undefined
-        ? row
-        : {
-            ...row,
-            count,
-            ...(words
-              ? { title: row.title ? `${row.title}\n${words}` : words }
-              : {}),
-          },
+      row.key === 'exon' && row.under !== undefined
+        ? { ...row, under: named }
+        : row.count === undefined
+          ? row
+          : {
+              ...row,
+              count,
+              ...(words
+                ? { title: row.title ? `${row.title}\n${words}` : words }
+                : {}),
+            },
     ),
   }))
 }

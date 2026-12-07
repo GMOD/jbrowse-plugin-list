@@ -155,7 +155,7 @@ function svgRow(
       sw + 5 + (words.length + reserved.length) * LABEL_CHAR_PX,
       indent + (row.under?.length ?? 0) * LABEL_CHAR_PX,
     ),
-    height: row.under ? pitch * 2 : pitch,
+    height: row.under === undefined ? pitch : pitch * 2,
     draw: left => (
       <g key={row.key} {...FONT}>
         {row.count && row.title ? <title>{row.title}</title> : null}
