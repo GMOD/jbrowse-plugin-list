@@ -2,7 +2,11 @@ import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { bubbleKey, sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import { EXON_COLOR } from '@jbrowse/bandage-core/genes/exonOutline'
 import { regionLabel } from '@jbrowse/bandage-core/hoverText'
-import { geneCoverageNote, geneLeader } from '@jbrowse/bandage-core/labelLayout'
+import {
+  exonOutlinePieces,
+  geneCoverageNote,
+  geneLeader,
+} from '@jbrowse/bandage-core/labelLayout'
 import { labelWidth } from '@jbrowse/bandage-core/overlayLabels'
 import { panSNContig } from '@jbrowse/bandage-core/pansn'
 import { passLeader } from '@jbrowse/bandage-core/passLabels'
@@ -52,14 +56,7 @@ const LabelLayer = observer(function LabelLayer({
   if (bubbles.length + genes.length + ticks.length + passes.length === 0) {
     return null
   }
-  const {
-    scaleX,
-    scaleY,
-    translateX,
-    translateY,
-    contigThickness,
-    hoveredBubble,
-  } = model
+  const { contigThickness, hoveredBubble, nodeInk, walkLift, notDrawn } = model
   const hoveredTick = hoveredBubble
     ? ticks.find(t => sameBubble(t.item.bubble, hoveredBubble))
     : undefined
@@ -139,11 +136,15 @@ const LabelLayer = observer(function LabelLayer({
         const { gene } = pin
         const { x1, y1, x2, y2 } = geneLeader(
           { x, y },
-          {
-            x: pin.at.x * scaleX + translateX,
-            y: pin.at.y * scaleY + translateY,
-          },
+          model.toScreen(pin.at),
           contigThickness,
+          exonOutlinePieces(
+            pin,
+            model.toScreen,
+            nodeInk?.halfWidthPx ?? (() => 0),
+            walkLift,
+            notDrawn,
+          ),
         )
         return (
           <g key={`${gene.name}-${gene.refName}-${gene.start}`}>

@@ -75,6 +75,7 @@ const NO_LABELS: LabelLayout = {
   ticks: [],
   genes: [],
   passes: [],
+  names: [],
   sizes: [],
 }
 
