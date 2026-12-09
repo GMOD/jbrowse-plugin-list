@@ -127,7 +127,8 @@
       "umdPath": "dist/jbrowse-plugin-apollo.umd.production.min.js",
       "license": "Apache License 2.0",
       "tags": ["needs-setup", "annotation", "editing"],
-      "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/apollo-screenshot-800x200.png"
+      "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/apollo-screenshot-800x200.png",
+      "jbrowseRange": "<5.0.0"
     },
     {
       "name": "TView",
