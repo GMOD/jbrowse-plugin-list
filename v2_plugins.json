@@ -355,14 +355,14 @@
       ],
       "license": "Apache-2.0",
       "unlisted": true,
-      "url": "https://jbrowse.org/plugins/jbrowse-plugin-blat/1.1.1/dist/jbrowse-plugin-blat.umd.production.min.js",
-      "integrity": "sha384-CDv23Q0H7NFLIp+ZRD1u2M7+03VM65Uv+wDQ7sYOTledC0xS4oDlxVZA1hlDwvo2",
+      "url": "https://jbrowse.org/plugins/jbrowse-plugin-blat/1.1.2/dist/jbrowse-plugin-blat.umd.production.min.js",
+      "integrity": "sha384-XNSJ5aO2HgcaLHyGv8sT4B+eOpzZpnl35OMMb5CgUZBjwnyQftKxY0zJ6Q3gWEsQ",
       "versions": [
         {
-          "pluginVersion": "1.1.1",
+          "pluginVersion": "1.1.2",
           "jbrowseRange": "*",
-          "url": "https://jbrowse.org/plugins/jbrowse-plugin-blat/1.1.1/dist/jbrowse-plugin-blat.umd.production.min.js",
-          "integrity": "sha384-CDv23Q0H7NFLIp+ZRD1u2M7+03VM65Uv+wDQ7sYOTledC0xS4oDlxVZA1hlDwvo2"
+          "url": "https://jbrowse.org/plugins/jbrowse-plugin-blat/1.1.2/dist/jbrowse-plugin-blat.umd.production.min.js",
+          "integrity": "sha384-XNSJ5aO2HgcaLHyGv8sT4B+eOpzZpnl35OMMb5CgUZBjwnyQftKxY0zJ6Q3gWEsQ"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-blat/latest/dist/jbrowse-plugin-blat.umd.production.min.js"
