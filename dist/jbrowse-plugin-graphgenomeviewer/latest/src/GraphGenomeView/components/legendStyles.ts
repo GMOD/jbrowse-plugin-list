@@ -12,10 +12,29 @@ export const legendBoxStyle = {
 
 export const legendRowStyle = { display: 'flex', alignItems: 'center', gap: 5 }
 
-export const NOTE_MAX_WIDTH_PX = 260
+// A row's words wrap at this, so a long row grows the key down, not across,
+// and the key's column is no wider than its layout controls
+export const LABEL_MAX_WIDTH_PX = 160
+export const NOTE_MAX_WIDTH_PX = 190
+export const UNDER_MAX_WIDTH_PX = 180
 
-// A line with no swatch, such as what the drawing folded away, wrapped so a
-// long one does not widen the key
+export const legendLabelStyle: CSSProperties = {
+  maxWidth: LABEL_MAX_WIDTH_PX,
+  whiteSpace: 'normal',
+  textWrap: 'pretty',
+  lineHeight: '13px',
+}
+
+// The line under a row's words, such as a walk's coordinates, wrapped so a
+// long one does not set the key's width
+export const legendUnderStyle: CSSProperties = {
+  maxWidth: UNDER_MAX_WIDTH_PX,
+  whiteSpace: 'normal',
+  overflowWrap: 'break-word',
+  lineHeight: '13px',
+}
+
+// A line with no swatch, such as what the drawing folded away
 export const legendNoteStyle: CSSProperties = {
   color: '#666',
   maxWidth: NOTE_MAX_WIDTH_PX,

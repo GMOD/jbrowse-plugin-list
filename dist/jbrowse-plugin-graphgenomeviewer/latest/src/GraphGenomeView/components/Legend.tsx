@@ -9,8 +9,10 @@ import {
   HEADING_GAP_PX,
   legendBoxStyle,
   legendHeadingStyle,
+  legendLabelStyle,
   legendNoteStyle,
   legendRowStyle,
+  legendUnderStyle,
 } from './legendStyles'
 
 import type { LegendRow, drawnLegendSections } from '../legendSections'
@@ -39,7 +41,10 @@ export const LegendRowView = observer(function LegendRowView({
   bare?: boolean
   onRemoveAsked?: (haplotype?: string) => void
 }) {
-  const indent = column === undefined ? undefined : { paddingLeft: column + 5 }
+  const indent = {
+    ...legendUnderStyle,
+    ...(column === undefined ? {} : { paddingLeft: column + 5 }),
+  }
   return row.swatch ? (
     <div title={[row.title, hint].filter(Boolean).join(' · ') || undefined}>
       <div style={legendRowStyle}>
@@ -53,7 +58,7 @@ export const LegendRowView = observer(function LegendRowView({
         >
           <LegendSwatchView swatch={row.swatch} />
         </span>
-        <span>
+        <span style={legendLabelStyle}>
           {row.strong ? <strong>{row.strong}</strong> : null}
           {row.label}
         </span>
@@ -78,10 +83,10 @@ export const LegendRowView = observer(function LegendRowView({
       </div>
       {at ? (
         <div style={indent} data-testid="graph-walk-at">
-          {at}
+          {breakable(at)}
         </div>
       ) : row.under === undefined ? null : (
-        <div style={indent}>{row.under || '\u00a0'}</div>
+        <div style={indent}>{row.under ? breakable(row.under) : '\u00a0'}</div>
       )}
     </div>
   ) : row.asked && !bare ? (
@@ -217,3 +222,10 @@ export const LegendPanel = observer(function LegendPanel({
     </div>
   )
 })
+
+// A line that may break after a colon or a hyphen, so a walk's
+// `contig:start-end` wraps between its parts and not inside a number
+const breakable = (text: string) =>
+  text
+    .split(/(?<=[:-])/)
+    .flatMap((part, i) => (i > 0 ? [<wbr key={i} />, part] : [part]))

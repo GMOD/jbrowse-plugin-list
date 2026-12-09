@@ -338,9 +338,7 @@ test('a strip of several walks keys its grey in the colour of a row that breaks'
       { colors: ['red', LIFT_BACKDROP_CSS] },
     ],
   })
-  expect(rows?.map(r => r.label)).toEqual([
-    'grey where a walk does not pass through',
-  ])
+  expect(rows?.map(r => r.label)).toEqual(['not on a walk'])
   const swatch = rows?.[0]?.swatch
   expect(
     swatch?.kind === 'bands' ? swatch.bands[0]?.map(s => s.color) : undefined,
@@ -371,9 +369,7 @@ test('a strip of one lifted walk names no haplotype, which a thread of several s
     graph: undefined,
     referenceStripBlocks: [{ colors: ['red', LIFT_BACKDROP_CSS] }],
   })
-  expect(rows?.map(r => r.label)).toEqual([
-    'grey where the walk does not pass through',
-  ])
+  expect(rows?.map(r => r.label)).toEqual(['not on the walk'])
 })
 
 // the strip in the ramp's colours repeated the Color group's "position on"
