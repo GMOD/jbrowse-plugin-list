@@ -779,8 +779,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         depth: number;
     };
     readonly treeHierarchy: import("react-msaview").HierarchyNode<import("react-msaview").NodeWithIds>;
+    readonly tipLabelIndex: import("react-msaview").LabelIndex;
     readonly maxTipLabelWidth: number;
     readonly labelColumnWidth: number;
+    readonly shownTrackNames: string[];
+    readonly trackLabelWidth: number;
     readonly fittedTreeAreaWidth: number;
     readonly effectiveHeight: number;
     readonly effectiveTreeAreaWidth: number;

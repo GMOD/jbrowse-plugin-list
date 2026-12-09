@@ -14,12 +14,12 @@
       ],
       "license": "Apache License 2.0",
       "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/msaview-screenshot-fs8.png",
-      "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-msaview/6.2.0/dist/jbrowse-plugin-msaview.esm.js",
+      "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-msaview/6.2.1/dist/jbrowse-plugin-msaview.esm.js",
       "versions": [
         {
-          "pluginVersion": "6.2.0",
+          "pluginVersion": "6.2.1",
           "jbrowseRange": ">=5.0.0",
-          "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-msaview/6.2.0/dist/jbrowse-plugin-msaview.esm.js"
+          "esmUrl": "https://jbrowse.org/plugins/jbrowse-plugin-msaview/6.2.1/dist/jbrowse-plugin-msaview.esm.js"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-msaview/latest/dist/jbrowse-plugin-msaview.esm.js"
@@ -284,7 +284,7 @@
       "versions": [
         {
           "pluginVersion": "1.3.1",
-          "jbrowseRange": "*",
+          "jbrowseRange": "<5.0.0",
           "url": "https://jbrowse.org/plugins/@apollo-annotation/jbrowse-plugin-apollo/1.3.1/dist/jbrowse-plugin-apollo.umd.production.min.js",
           "integrity": "sha384-Qq7XIG6RQX3zLxl7PCHz28TiRH8dHkgfWQCIqsZNx8MpFeHraAH3o34lGDZcbCsN"
         }
@@ -304,14 +304,14 @@
         "alignment"
       ],
       "license": "MIT",
-      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.7.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-      "integrity": "sha384-aLekMA8PCo/Khvp6qiJMEMVyO88gPOLhCITgRbjJMNJtdjRpL/Ht7PUeVpZuH9Yf",
+      "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.7.1/dist/jbrowse-plugin-tview.umd.production.min.js",
+      "integrity": "sha384-9FV3eDjfc2OVVEBpQ1ttx85XSHiLLZNNg+xO8qXbQUFdsrdEoZfU3odUc9k5kjvu",
       "versions": [
         {
-          "pluginVersion": "3.7.0",
+          "pluginVersion": "3.7.1",
           "jbrowseRange": ">=5.0.0",
-          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.7.0/dist/jbrowse-plugin-tview.umd.production.min.js",
-          "integrity": "sha384-aLekMA8PCo/Khvp6qiJMEMVyO88gPOLhCITgRbjJMNJtdjRpL/Ht7PUeVpZuH9Yf"
+          "url": "https://jbrowse.org/plugins/jbrowse-plugin-tview/3.7.1/dist/jbrowse-plugin-tview.umd.production.min.js",
+          "integrity": "sha384-9FV3eDjfc2OVVEBpQ1ttx85XSHiLLZNNg+xO8qXbQUFdsrdEoZfU3odUc9k5kjvu"
         }
       ],
       "latestUrl": "https://jbrowse.org/plugins/jbrowse-plugin-tview/latest/dist/jbrowse-plugin-tview.umd.production.min.js"
