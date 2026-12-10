@@ -19,7 +19,7 @@ import type { LegendSwatch, Stop } from '../legendSections'
 
 const EDGE_INK = 'rgba(0, 0, 0, 0.28)'
 
-// eslint-disable-next-line no-restricted-syntax -- drawn inside a frozen SVG figure
+// eslint-disable-next-line local/no-restricted-syntax -- drawn inside a frozen SVG figure
 function Gradient({
   id,
   x,

@@ -1,4 +1,5 @@
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/labelLayout'
+import { abgrToCssRgba } from '@jbrowse/bandage-core/renderer/colorBits'
 import { ErrorBanner, LoadingOverlay } from '@jbrowse/core/ui'
 import { isAlive } from '@jbrowse/mobx-state-tree'
 import { useRenderingBackend } from '@jbrowse/render-core/useRenderingBackend'
@@ -267,12 +268,13 @@ export const GraphSizeLabels = observer(function GraphSizeLabels({
 }) {
   return (
     <>
-      {model.overlayLabels.sizes.map(({ key, node, text, x, y }) => (
+      {model.overlayLabels.sizes.map(({ key, node, text, x, y, color }) => (
         <div
           key={key}
           data-testid="graph-size-label"
           style={{
             ...nodeLabelStyle,
+            ...(color === undefined ? {} : { color: abgrToCssRgba(color) }),
             left: x,
             top: y,
             opacity: model.nodeFaded(node) ? DIMMED_OPACITY : undefined,

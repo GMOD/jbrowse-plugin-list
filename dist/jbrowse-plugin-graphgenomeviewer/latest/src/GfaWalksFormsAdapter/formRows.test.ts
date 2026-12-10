@@ -191,10 +191,28 @@ test('one form past maxForms keeps its own row', () => {
   expect(formSources(result, 10).at(-1)?.name).toBe(OTHER_FORMS)
 })
 
-test('warnings name the unplaced haplotypes', () => {
+test('warnings name the haplotypes in no row', () => {
   expect(formWarnings(result, Infinity)).toEqual([
-    '1 haplotype has no walk over the pinned window, so no form: H#1',
+    '1 haplotype is in no row: its walk across the pinned window could not be placed (H#1)',
   ])
+})
+
+test("a variant counts its state's carriers in the other form too", () => {
+  const many = (prefix: string, n: number, changes: Departure[]) =>
+    Array.from({ length: n }, (_, i) => haplotype(`${prefix}${i}#1`, changes))
+  const forms = structuralForms(
+    [
+      ...many('D', 100, [deletion]),
+      ...many('R', 99, []),
+      haplotype('X#1', [deletion, departure(9000, 9000, 4000)]),
+    ],
+    { window },
+  )
+  const other = forms.forms.find(f => f.key === '*')
+  expect(other?.members).toContain('X#1')
+  expect(
+    formVariants(forms).find(v => v.start === deletion.refStart)?.description,
+  ).toBe('101 of 200 haplotypes')
 })
 
 test('a change every form shares is a variant carried by all of them', () => {

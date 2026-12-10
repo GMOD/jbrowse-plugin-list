@@ -408,7 +408,6 @@ export const paneBase = types
     // it. The drawing keeps the innermost in colour and greys the rest.
     openBubbles: [] as MinigraphBubble[],
 
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
     error: undefined as unknown,
     isLoading: false,
     loadCanceled: false,
@@ -470,7 +469,6 @@ export const paneBase = types
     // `isDefaultViewport`, which zoomToFit itself invalidates on its first
     // run — that made the fit fire once against not-yet-measured dimensions
     // and then never re-fit.
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
     viewportOwner: 'fit' as ViewportOwner,
     // Performance instrumentation, surfaced in GraphStats for browser tests
     // to assert against budgets. `fetchMs` is the GetSubgraph RPC round-trip,

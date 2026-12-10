@@ -30,6 +30,7 @@ import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
 // row labels already, and `highlightLabels` the highlights around them.
 
 const GENE_INK = '#1c1c22'
+const LOOP_NAME_INK = '#18181c'
 const TICK_PX = 9
 const TICK_WIDTH = 3
 
@@ -56,7 +57,7 @@ const LabelLayer = observer(function LabelLayer({
   model: GraphPaneModel
 }) {
   const { palette } = useTheme()
-  const { bubbles, genes, ticks, passes } = model.overlayLabels
+  const { bubbles, genes, ticks, passes, loopNames } = model.overlayLabels
   const highlights = model.highlightLabels
   if (
     bubbles.length +
@@ -180,6 +181,30 @@ const LabelLayer = observer(function LabelLayer({
               italic
               testId="graph-gene-pin-label"
             />
+          </g>
+        )
+      })}
+      {loopNames.map(({ item, x, y, w, text, leader }) => {
+        const ink =
+          item.color === undefined ? LOOP_NAME_INK : abgrToCssRgba(item.color)
+        const line = leader?.(x, y)
+        return (
+          <g
+            key={`${item.node}-${text}`}
+            data-testid="graph-loop-name"
+            style={{ pointerEvents: 'none' }}
+          >
+            {line ? (
+              <line
+                x1={line.x1}
+                x2={line.x2}
+                y1={line.y1}
+                y2={line.y2}
+                stroke={ink}
+                strokeWidth={0.8}
+              />
+            ) : null}
+            <LabelChip x={x} y={y} w={w} text={text} color={ink} edge="none" />
           </g>
         )
       })}

@@ -43,6 +43,7 @@ test("a pass's name is drawn in its thread's colour, with a leader to the thread
       genes: [],
       ticks: [],
       sizes: [],
+      loopNames: [],
       passes: [
         {
           item: { walk: 'hap#1#ctg', pass: 0, ink, at: { x: 200, y: 120 } },

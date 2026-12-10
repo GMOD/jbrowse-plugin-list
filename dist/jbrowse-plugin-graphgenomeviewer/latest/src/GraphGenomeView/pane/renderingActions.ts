@@ -394,7 +394,7 @@ export const withRenderingActions = withLoadActions
         // The second argument is a SETUP THUNK, not the callbacks themselves:
         // anything it closes over lives exactly as long as the callbacks that
         // read it, which is what lets a per-backend memo work.
-        // eslint-disable-next-line no-restricted-syntax -- the pane uploads one batch, not keyed cells, which installUpload has no form for
+        // eslint-disable-next-line local/no-restricted-syntax -- the pane uploads one batch, not keyed cells, which installUpload has no form for
         self.attachRenderingBackend<Renderer>(backend, () => {
           // The drawing, kept while the upload waits on the key, so a wait that
           // ends with nothing changed builds nothing again

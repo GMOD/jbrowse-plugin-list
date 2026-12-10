@@ -318,7 +318,8 @@ test("a walk-indexed track's cut and the graph view it opens carry the default s
   await wait(SETTLE_MS)
   const cut = rpcCall.mock.calls.find(([, method]) => method === 'GetSubgraph')
   expect(
-    (cut?.[2] as { opts?: { haplotypes?: string[] } }).opts?.haplotypes,
+    (cut?.[2] as { opts?: { haplotypes?: string[] } } | undefined)?.opts
+      ?.haplotypes,
   ).toEqual(['HG1', 'HG2#1'])
   expect(display.graphViewSpec?.spec.data?.haplotypes).toEqual(['HG1', 'HG2#1'])
 })

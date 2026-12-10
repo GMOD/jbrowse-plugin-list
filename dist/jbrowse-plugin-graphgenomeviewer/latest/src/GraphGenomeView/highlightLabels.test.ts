@@ -61,6 +61,7 @@ const layout = (
   passes: [],
   names: [],
   sizes: [],
+  loopNames: [],
 })
 
 const LABEL = "N2's 19 kb element"

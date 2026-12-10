@@ -1,6 +1,7 @@
 import { sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
 import {
+  colorColumn,
   genesForDeeperZoom,
   layoutLabels,
 } from '@jbrowse/bandage-core/labelLayout'
@@ -78,6 +79,7 @@ const NO_LABELS: LabelLayout = {
   passes: [],
   names: [],
   sizes: [],
+  loopNames: [],
 }
 
 const NO_LEGEND = { width: 0, height: 0 }
@@ -231,6 +233,11 @@ export const GraphPane = withLaunchActions
   // Each lifted walk's passes named on the graph, which the labels place
   // with the rest; a faceted pane names none
   .views(self => ({
+    // the node table column colouring the nodes, so a loop naming its walks
+    // writes in its one colour where each of its nodes has a value there
+    get nodeColorColumn() {
+      return colorColumn(self.resolvedSpec ?? {})
+    },
     get passLabels() {
       return !self.facetPanels &&
         self.walkLift?.walks.some(walk => walk.walkPasses)
@@ -395,7 +402,7 @@ export const GraphPane = withLaunchActions
           getSession(self).rpcManager.call(
             getRpcSessionId(self),
             'GetRepeatNames',
-            // eslint-disable-next-line no-restricted-syntax -- a background read for labels already placed, which has no status line; the pane's belongs to the cut
+            // eslint-disable-next-line local/no-restricted-syntax -- a background read for labels already placed, which has no status line; the pane's belongs to the cut
             { adapterConfig, reads, signal },
           ),
         )
@@ -582,7 +589,7 @@ export const GraphPane = withLaunchActions
         const names = await getSession(self).rpcManager.call(
           getRpcSessionId(self),
           'GetGraphHaplotypes',
-          // eslint-disable-next-line no-restricted-syntax -- a background read for the haplotype picker, which has no status line; the pane's belongs to the cut
+          // eslint-disable-next-line local/no-restricted-syntax -- a background read for the haplotype picker, which has no status line; the pane's belongs to the cut
           { adapterConfig, signal },
         )
         if (isAlive(self) && !signal?.aborted) {

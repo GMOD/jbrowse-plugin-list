@@ -399,7 +399,9 @@ test('a synteny launch carries the graph track into the panels it covers', () =>
     graphTrackId: 'hprc_minigraph_segments',
   })
 
-  expect((added[0]?.[1]?.init as { views: unknown[] }).views).toEqual([
+  expect(
+    (added[0]?.[1]?.init as { views: unknown[] } | undefined)?.views,
+  ).toEqual([
     {
       assembly: 'hg38',
       loc: 'chr:1001-6000',
@@ -438,7 +440,9 @@ test('a synteny launch leaves out panels the graph track does not cover', () => 
     graphTrackId: 'ecoli_minigraph_segments',
   })
 
-  expect((added[0]?.[1]?.init as { views: unknown[] }).views).toEqual([
+  expect(
+    (added[0]?.[1]?.init as { views: unknown[] } | undefined)?.views,
+  ).toEqual([
     {
       assembly: 'K12',
       loc: 'chr:1001-6000',
@@ -461,7 +465,9 @@ test('a synteny launch ignores a graph track the session does not hold', () => {
     graphTrackId: 'gone',
   })
 
-  expect((added[0]?.[1]?.init as { views: unknown[] }).views).toEqual([
+  expect(
+    (added[0]?.[1]?.init as { views: unknown[] } | undefined)?.views,
+  ).toEqual([
     { assembly: 'K12', loc: 'chr:1001-6000' },
     { assembly: 'Sakai', loc: 'chr:90001-95000' },
   ])
