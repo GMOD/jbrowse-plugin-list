@@ -1107,7 +1107,7 @@ describe('keeping the drawing on screen', () => {
     model.zoom(1.2, 400, 100)
     expect(model.viewportOwner).toBe('user')
 
-    await model.switchLayout('auto')
+    await model.switchLayout('anchored')
     expect(model.xIsReferenceBp).toBe(true)
     expect(model.viewportOwner).toBe('fit')
     expect(model.scale).toBeCloseTo(model.fittedTransform!.scale, 10)

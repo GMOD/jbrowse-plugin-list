@@ -9,6 +9,7 @@ import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 vi.mock('@jbrowse/core/util', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getSession: (model: { session: unknown }) => model.session,
+  getEnv: () => ({ pluginManager: { rootModel: undefined } }),
 }))
 
 function renderForm() {

@@ -1,4 +1,5 @@
 import { ErrorBanner, FileSelector } from '@jbrowse/core/ui'
+import { getEnv } from '@jbrowse/core/util'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import {
   Alert,
@@ -136,6 +137,7 @@ const ImportForm = observer(function ImportForm({
         <FileSelector
           location={readsField}
           name="Reads aligned to the graph as GAF (optional; read whole, up to 50 MB)"
+          rootModel={getEnv(model).pluginManager.rootModel}
           setLocation={setReads}
         />
         <div className={classes.rowCenter}>

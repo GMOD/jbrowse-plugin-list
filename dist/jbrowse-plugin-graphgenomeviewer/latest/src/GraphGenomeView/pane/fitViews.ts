@@ -1119,6 +1119,7 @@ export const withFitViews = withHostViews
               growMaxHeight: undefined,
               frame: framed ? 'view' : 'cut',
               walks: self.walkLayers.map(walkSpecOf),
+              rows: { ...self.drawnSpec.rows, show: !!self.walkStripRows },
             },
             view: framed
               ? { ...shown, translateY: shown.translateY - top }

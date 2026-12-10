@@ -609,7 +609,7 @@ describe('genes on a backbone of another assembly', () => {
 
   async function cutFor(
     assemblyName: string,
-    layoutMode: LayoutModeValue = 'auto',
+    layoutMode: LayoutModeValue = 'anchored',
   ) {
     const model = stateModelFactory().create({
       type: 'GraphGenomeView',
@@ -634,7 +634,7 @@ describe('genes on a backbone of another assembly', () => {
   }
 
   test.each([
-    ['auto', pinned],
+    ['anchored', pinned],
     ['tubemapref', tubeMapped],
   ] as const)(
     '%s draws hg38 genes only while x is drawn along the GRCh38 walk',

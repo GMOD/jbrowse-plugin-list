@@ -106,7 +106,7 @@ const NAMED: GraphSpec = { labels: { repeats: { show: true } } }
 function create(spec: GraphSpec = {}) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: ggvSpec({ layout: { mode: 'auto' }, ...spec }),
+    spec: ggvSpec({ layout: { mode: 'anchored' }, ...spec }),
     loadedTrackId: 'walks',
   })
   model.setWidth(1600)

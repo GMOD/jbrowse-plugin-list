@@ -13,7 +13,7 @@ import type {
   ColorChannel,
   FoldStep,
   GraphSpec,
-  NodeNumberField,
+  NodeWidthField,
   NumberChannel,
   SiteSpan,
   TransformStep,
@@ -51,7 +51,7 @@ export const stepsInOrder = (steps: readonly TransformStep[]) =>
   )
 
 // Bandage's thick nodes, every one as wide, and its thin links
-const BANDAGE_NODES: NumberChannel<NodeNumberField> = { value: 12 }
+const BANDAGE_NODES: NumberChannel<NodeWidthField> = { value: 12 }
 const BANDAGE_LINKS = { value: LINK_PX }
 
 // What a GGV track or view draws where it has not been told otherwise, which
@@ -102,26 +102,25 @@ export const statedThickness = (spec: GraphSpec) =>
   nodeThickness(spec.nodes?.encoding?.strokeWidth)
 
 // The spec as GGV draws it on a graph, before core fills its defaults: a
-// tube map's boxes left clear beside reads, the ramp's region, and only the
-// width channel the layout's marks take
+// tube map's boxes left clear beside reads, and the ramp's region
 export function drawnSpec(
   spec: GraphSpec,
   { clearBoxes, region }: { clearBoxes: boolean; region?: string },
 ): GraphSpec {
-  const boxes = isBoxMode(spec.layout?.mode)
-  const encoding = spec.nodes?.encoding
   return {
     ...spec,
     ...(region && !spec.data?.region ? { data: { ...spec.data, region } } : {}),
-    nodes: {
-      ...spec.nodes,
-      encoding: {
-        ...encoding,
-        ...(clearBoxes ? { color: { value: UNIFORM_COLOR } } : {}),
-        strokeWidth: boxes ? undefined : encoding?.strokeWidth,
-        width: boxes ? encoding?.width : undefined,
-      },
-    },
+    ...(clearBoxes
+      ? {
+          nodes: {
+            ...spec.nodes,
+            encoding: {
+              ...spec.nodes?.encoding,
+              color: { value: UNIFORM_COLOR },
+            },
+          },
+        }
+      : {}),
   }
 }
 

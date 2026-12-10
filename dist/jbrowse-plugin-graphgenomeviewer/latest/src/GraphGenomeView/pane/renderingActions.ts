@@ -98,382 +98,386 @@ export const withRenderingActions = withLoadActions
       )
     },
   }))
-  .actions(self => ({
-    startRenderingBackend(backend: Renderer) {
-      if (!self.autorunsInstalled) {
-        // A cut's labels wait for its reads until first placed, and no
-        // longer than READ_WAIT_MS after its layout lands; a read landing
-        // after that lays them out again
-        let readWait: ReturnType<typeof setTimeout> | undefined
-        addDisposer(self, () => {
-          clearTimeout(readWait)
-        })
-        addDisposer(
-          self,
-          reaction(
-            () => (self.labelsAwaitReads ? self.layoutResult : undefined),
-            laid => {
-              clearTimeout(readWait)
-              readWait = laid
-                ? setTimeout(() => {
-                    if (isAlive(self)) {
-                      self.stopAwaitingReads()
-                    }
-                  }, READ_WAIT_MS)
-                : undefined
-            },
-            { fireImmediately: true },
-          ),
-        )
-        addDisposer(
-          self,
-          reaction(
-            () => self.labelFrameSettled,
-            settled => {
-              if (settled) {
-                self.stopAwaitingReads()
-              }
-            },
-            { fireImmediately: true },
-          ),
-        )
-        // Keep the view fitted to the graph until the user moves it.
-        // fittedTransform tracks everything the fit depends on, so
-        // it re-fits as the layout arrives, the canvas is measured and the
-        // genes over a tube map claim their rows. A manual pan/zoom (or a
-        // restored-session transform) makes the viewport the user's, and a
-        // host makes it the linear view's.
-        addDisposer(
-          self,
-          reaction(
-            () => self.fittedTransform,
-            fit => {
-              if (fit && self.viewportOwner === 'fit') {
-                self.zoomToFit()
-              }
-            },
-            { fireImmediately: true, name: 'GraphKeepFitted' },
-          ),
-        )
-
-        // A narrower or shorter pane can leave a placed drawing off screen
-        addDisposer(
-          self,
-          reaction(
-            () => `${self.viewBox.width} ${self.viewBox.height}`,
-            () => {
-              self.keepDrawingInView()
-            },
-          ),
-        )
-        addDisposer(
-          self,
-          // Faceting on or off, its columns, its count of panels and what
-          // they split by each reshape the boxes the drawing is fitted into
-          reaction(
-            () => {
-              const grid = self.facetGrid
-              return grid
-                ? `${self.facetSetting.field} ${self.facetPanels?.length} ${grid.columns}`
-                : ''
-            },
-            () => {
-              self.refitView()
-            },
-          ),
-        )
-        // The walk rows' genes follow the rows: a new cut, a repeat pick or
-        // a sample filter changes which haplotypes and spans they read
-        addDisposer(
-          self,
-          reaction(
-            () => ({
-              graph: self.graph,
-              reads: JSON.stringify(self.walkGeneReads?.reads ?? []),
-            }),
-            () => {
-              void self.loadWalkGenes()
-            },
-            {
-              fireImmediately: true,
-              equals: (a, b) => a.graph === b.graph && a.reads === b.reads,
-            },
-          ),
-        )
-        // and the haplotypes' own genes on their nodes off the reference
-        addDisposer(
-          self,
-          reaction(
-            () => ({
-              graph: self.graph,
-              reads: JSON.stringify(self.ownGeneReads),
-            }),
-            () => {
-              void self.loadOwnGenes()
-            },
-            {
-              fireImmediately: true,
-              equals: (a, b) => a.graph === b.graph && a.reads === b.reads,
-            },
-          ),
-        )
-        // Walk rows and tube map panels read the source track's samples
-        // TSV, to group by its columns, and lifted walks to take its colours,
-        // again for a graph after a dropped one, and each new cut retries a
-        // read that failed
-        addDisposer(
-          self,
-          reaction(
-            () =>
-              self.graph &&
-              (self.chosenLayoutMode === 'walkrows' ||
-                TUBE_MAP_MODES.has(self.chosenLayoutMode) ||
-                self.walkLayers.length > 0)
-                ? [self.graph, JSON.stringify(self.walkRowSamplesTsv ?? null)]
-                : undefined,
-            wanted => {
-              if (wanted) {
-                void self.loadWalkRowSampleTable()
-              }
-            },
-            { fireImmediately: true },
-          ),
-        )
-        // A host fits the rows when it takes the pane over, which is before
-        // the legend measures the room it needs above them and before a split
-        // into panels changes how tall the drawing is
-        addDisposer(
-          self,
-          reaction(
-            () =>
-              `${self.fitPadTop} ${self.layoutBounds?.h} ${self.usableHeight}`,
-            () => {
-              if (self.viewportOwner === 'host') {
-                self.zoomToFit()
-              }
-            },
-          ),
-        )
-
-        // Mirror a connected linear view's hover onto the graph. An
-        // LGV writes `{hoverPosition, hoverFeature}` to session.hovered on
-        // every mousemove; neither field names the source view, so the guard
-        // is that the position lies in the region this graph was cut from.
-        // A pointer over the pane itself is the host's too, at a bp its x
-        // only means on a reference-axis layout, so there the pane's own hit
-        // test is the hover. A row naming a walk always lifts it; the node at
-        // a bp lights only on `hover: 'everything'`, since every track's
-        // pointer passes over some node's bp.
-        //
-        // Only `hovered` and the setting are watched, so a geometry rebuild
-        // can't re-fire this and clobber a hover the canvas itself set.
-        // Assigning an unchanged id doesn't notify, so a hover that travels
-        // within one segment costs nothing downstream.
-        addDisposer(
-          self,
-          reaction(
-            () => ({
-              hover: readLgvHover(getSession(self).hovered),
-              lightsNode: self.hoverLightsEverything,
-            }),
-            ({ hover, lightsNode }) => {
-              const region = self.graphRegion
-              const graph = self.graph
-              const inRegion =
-                hover &&
-                region &&
-                hoverInRegion(hover, region) &&
-                hoverFromPair(
-                  hover,
-                  self.pairedViewId,
-                  liveViewIds([...getSession(self).views]),
-                )
-                  ? hover
+  .actions(self => {
+    let reactionsInstalled = false
+    return {
+      startRenderingBackend(backend: Renderer) {
+        if (!reactionsInstalled) {
+          reactionsInstalled = true
+          // A cut's labels wait for its reads until first placed, and no
+          // longer than READ_WAIT_MS after its layout lands; a read landing
+          // after that lays them out again
+          let readWait: ReturnType<typeof setTimeout> | undefined
+          addDisposer(self, () => {
+            clearTimeout(readWait)
+          })
+          addDisposer(
+            self,
+            reaction(
+              () => (self.labelsAwaitReads ? self.layoutResult : undefined),
+              laid => {
+                clearTimeout(readWait)
+                readWait = laid
+                  ? setTimeout(() => {
+                      if (isAlive(self)) {
+                        self.stopAwaitingReads()
+                      }
+                    }, READ_WAIT_MS)
                   : undefined
-              // a row naming a walk is the hover, not the node at its bp,
-              // whose band would cover the row's own cells; on a graph folded
-              // to threads, a walk of the cut, which lights its threads
-              const rowPaths = self.unfoldedGraph
-                ? self.unfoldedGraph.paths
-                : (self.cutWalks ?? graph?.paths)
-              const rowWalks =
-                inRegion?.featureName && rowPaths
-                  ? walksForRow(inRegion.featureName, rowPaths)
-                  : []
-              // a bubble track's feature, or a graph-derived VCF record,
-              // names a whole bubble, which lights whatever the setting
-              const bubble =
-                inRegion && bubbleForLgvHover(inRegion, () => self.bubbles)
-              if (region && graph && !self.pointerInPane) {
-                self.setHoveredBubble(bubble ?? null)
-                self.setHoveredNode(
-                  inRegion && lightsNode && rowWalks.length === 0 && !bubble
-                    ? nodeForLgvHover({ hover: inRegion, nodes: graph.nodes })
-                    : null,
-                )
-              }
-              self.setHoveredRowWalks(rowWalks)
-            },
-            { fireImmediately: true, name: 'GraphMirrorLgvHover' },
-          ),
-        )
+              },
+              { fireImmediately: true },
+            ),
+          )
+          addDisposer(
+            self,
+            reaction(
+              () => self.labelFrameSettled,
+              settled => {
+                if (settled) {
+                  self.stopAwaitingReads()
+                }
+              },
+              { fireImmediately: true },
+            ),
+          )
+          // Keep the view fitted to the graph until the user moves it.
+          // fittedTransform tracks everything the fit depends on, so
+          // it re-fits as the layout arrives, the canvas is measured and the
+          // genes over a tube map claim their rows. A manual pan/zoom (or a
+          // restored-session transform) makes the viewport the user's, and a
+          // host makes it the linear view's.
+          addDisposer(
+            self,
+            reaction(
+              () => self.fittedTransform,
+              fit => {
+                if (fit && self.viewportOwner === 'fit') {
+                  self.zoomToFit()
+                }
+              },
+              { fireImmediately: true, name: 'GraphKeepFitted' },
+            ),
+          )
 
-        // A click on a bubble feature or graph-derived variant in a linear
-        // view opens its bubble here, as clicking its label would
-        addDisposer(
-          self,
-          reaction(
-            () => readSelectedFeature(getSession(self).selection),
-            selected => {
-              const region = self.graphRegion
-              const bubble =
-                selected &&
-                region &&
-                hoverInRegion(selected, region) &&
-                bubbleForLgvHover(selected, () => self.bubbles)
-              if (
-                bubble &&
-                !self.openBubbles.some(open => sameBubble(open, bubble))
-              ) {
-                self.toggleBubble(bubble)
-              }
-            },
-          ),
-        )
+          // A narrower or shorter pane can leave a placed drawing off screen
+          addDisposer(
+            self,
+            reaction(
+              () => `${self.viewBox.width} ${self.viewBox.height}`,
+              () => {
+                self.keepDrawingInView()
+              },
+            ),
+          )
+          addDisposer(
+            self,
+            // Faceting on or off, its columns, its count of panels and what
+            // they split by each reshape the boxes the drawing is fitted into
+            reaction(
+              () => {
+                const grid = self.facetGrid
+                return grid
+                  ? `${self.facetSetting.field} ${self.facetPanels?.length} ${grid.columns}`
+                  : ''
+              },
+              () => {
+                self.refitView()
+              },
+            ),
+          )
+          // The walk rows' genes follow the rows: a new cut, a repeat pick or
+          // a sample filter changes which haplotypes and spans they read
+          addDisposer(
+            self,
+            reaction(
+              () => ({
+                graph: self.graph,
+                reads: JSON.stringify(self.walkGeneReads?.reads ?? []),
+              }),
+              () => {
+                void self.loadWalkGenes()
+              },
+              {
+                fireImmediately: true,
+                equals: (a, b) => a.graph === b.graph && a.reads === b.reads,
+              },
+            ),
+          )
+          // and the haplotypes' own genes on their nodes off the reference
+          addDisposer(
+            self,
+            reaction(
+              () => ({
+                graph: self.graph,
+                reads: JSON.stringify(self.ownGeneReads),
+              }),
+              () => {
+                void self.loadOwnGenes()
+              },
+              {
+                fireImmediately: true,
+                equals: (a, b) => a.graph === b.graph && a.reads === b.reads,
+              },
+            ),
+          )
+          // Walk rows and tube map panels read the source track's samples
+          // TSV, to group by its columns, and lifted walks to take its colours,
+          // again for a graph after a dropped one, and each new cut retries a
+          // read that failed
+          addDisposer(
+            self,
+            reaction(
+              () =>
+                self.graph &&
+                (self.chosenLayoutMode === 'walkrows' ||
+                  TUBE_MAP_MODES.has(self.chosenLayoutMode) ||
+                  self.walkLayers.length > 0)
+                  ? [self.graph, JSON.stringify(self.walkRowSamplesTsv ?? null)]
+                  : undefined,
+              wanted => {
+                if (wanted) {
+                  void self.loadWalkRowSampleTable()
+                }
+              },
+              { fireImmediately: true },
+            ),
+          )
+          // A host fits the rows when it takes the pane over, which is before
+          // the legend measures the room it needs above them and before a split
+          // into panels changes how tall the drawing is
+          addDisposer(
+            self,
+            reaction(
+              () =>
+                `${self.fitPadTop} ${self.layoutBounds?.h} ${self.usableHeight}`,
+              () => {
+                if (self.viewportOwner === 'host') {
+                  self.zoomToFit()
+                }
+              },
+            ),
+          )
 
-        // Reaction: drop a hover the pointer cannot still be over.
-        //
-        // A hover is set by a mousemove on the canvas, and here the drawing
-        // moves under a STATIONARY cursor on three axes — the wheel zoom, the
-        // toolbar's zoom and fit buttons, and a pan — none of which fire a
-        // pointer event. Left alone the tooltip goes on naming the node that
-        // used to be under the cursor, `hoverHighlight` goes on publishing its
-        // span, and the paired linear view paints a band over the wrong
-        // sequence until the mouse happens to move.
-        //
-        // This is jbrowse-components' `installClearHoverOnViewportChange`
-        // (BaseLinearDisplay), whose three axes are bpPerPx / offsetPx /
-        // scrollTop; a graph view's are its own transform. Its rule is worth
-        // restating rather than just citing: a sticky canvas gets no
-        // mousemove and no mouseleave for any of them. Not imported because
-        // it lives in the LGV plugin and reads a containing LGV, and this
-        // plugin deliberately takes no runtime dependency on that plugin
-        // (see hoverSync/index.tsx).
-        //
-        // A `reaction`, not an autorun, for the reason stated there: the
-        // effect touches hover state, and an autorun would re-enter itself.
-        // Selection is untouched — a click is a choice, and the content
-        // moving does not unmake it.
-        addDisposer(
-          self,
-          reaction(
-            () => `${self.scale}-${self.translateX}-${self.translateY}`,
+          // Mirror a connected linear view's hover onto the graph. An
+          // LGV writes `{hoverPosition, hoverFeature}` to session.hovered on
+          // every mousemove; neither field names the source view, so the guard
+          // is that the position lies in the region this graph was cut from.
+          // A pointer over the pane itself is the host's too, at a bp its x
+          // only means on a reference-axis layout, so there the pane's own hit
+          // test is the hover. A row naming a walk always lifts it; the node at
+          // a bp lights only on `hover: 'everything'`, since every track's
+          // pointer passes over some node's bp.
+          //
+          // Only `hovered` and the setting are watched, so a geometry rebuild
+          // can't re-fire this and clobber a hover the canvas itself set.
+          // Assigning an unchanged id doesn't notify, so a hover that travels
+          // within one segment costs nothing downstream.
+          addDisposer(
+            self,
+            reaction(
+              () => ({
+                hover: readLgvHover(getSession(self).hovered),
+                lightsNode: self.hoverLightsEverything,
+              }),
+              ({ hover, lightsNode }) => {
+                const region = self.graphRegion
+                const graph = self.graph
+                const inRegion =
+                  hover &&
+                  region &&
+                  hoverInRegion(hover, region) &&
+                  hoverFromPair(
+                    hover,
+                    self.pairedViewId,
+                    liveViewIds([...getSession(self).views]),
+                  )
+                    ? hover
+                    : undefined
+                // a row naming a walk is the hover, not the node at its bp,
+                // whose band would cover the row's own cells; on a graph folded
+                // to threads, a walk of the cut, which lights its threads
+                const rowPaths = self.unfoldedGraph
+                  ? self.unfoldedGraph.paths
+                  : (self.cutWalks ?? graph?.paths)
+                const rowWalks =
+                  inRegion?.featureName && rowPaths
+                    ? walksForRow(inRegion.featureName, rowPaths)
+                    : []
+                // a bubble track's feature, or a graph-derived VCF record,
+                // names a whole bubble, which lights whatever the setting
+                const bubble =
+                  inRegion && bubbleForLgvHover(inRegion, () => self.bubbles)
+                if (region && graph && !self.pointerInPane) {
+                  self.setHoveredBubble(bubble ?? null)
+                  self.setHoveredNode(
+                    inRegion && lightsNode && rowWalks.length === 0 && !bubble
+                      ? nodeForLgvHover({ hover: inRegion, nodes: graph.nodes })
+                      : null,
+                  )
+                }
+                self.setHoveredRowWalks(rowWalks)
+              },
+              { fireImmediately: true, name: 'GraphMirrorLgvHover' },
+            ),
+          )
+
+          // A click on a bubble feature or graph-derived variant in a linear
+          // view opens its bubble here, as clicking its label would
+          addDisposer(
+            self,
+            reaction(
+              () => readSelectedFeature(getSession(self).selection),
+              selected => {
+                const region = self.graphRegion
+                const bubble =
+                  selected &&
+                  region &&
+                  hoverInRegion(selected, region) &&
+                  bubbleForLgvHover(selected, () => self.bubbles)
+                if (
+                  bubble &&
+                  !self.openBubbles.some(open => sameBubble(open, bubble))
+                ) {
+                  self.toggleBubble(bubble)
+                }
+              },
+            ),
+          )
+
+          // Reaction: drop a hover the pointer cannot still be over.
+          //
+          // A hover is set by a mousemove on the canvas, and here the drawing
+          // moves under a STATIONARY cursor on three axes — the wheel zoom, the
+          // toolbar's zoom and fit buttons, and a pan — none of which fire a
+          // pointer event. Left alone the tooltip goes on naming the node that
+          // used to be under the cursor, `hoverHighlight` goes on publishing its
+          // span, and the paired linear view paints a band over the wrong
+          // sequence until the mouse happens to move.
+          //
+          // This is jbrowse-components' `installClearHoverOnViewportChange`
+          // (BaseLinearDisplay), whose three axes are bpPerPx / offsetPx /
+          // scrollTop; a graph view's are its own transform. Its rule is worth
+          // restating rather than just citing: a sticky canvas gets no
+          // mousemove and no mouseleave for any of them. Not imported because
+          // it lives in the LGV plugin and reads a containing LGV, and this
+          // plugin deliberately takes no runtime dependency on that plugin
+          // (see hoverSync/index.tsx).
+          //
+          // A `reaction`, not an autorun, for the reason stated there: the
+          // effect touches hover state, and an autorun would re-enter itself.
+          // Selection is untouched — a click is a choice, and the content
+          // moving does not unmake it.
+          addDisposer(
+            self,
+            reaction(
+              () => `${self.scale}-${self.translateX}-${self.translateY}`,
+              () => {
+                self.clearHover()
+              },
+              { name: 'GraphClearHoverOnViewportChange' },
+            ),
+          )
+
+          // Autorun: the selection. The hover paints on a layer of its own.
+          addDisposer(
+            self,
+            autorun(() => {
+              const b = self.currentRenderingBackend as Renderer | undefined
+              if (b) {
+                self.applySelection(b)
+                self.renderNow()
+              }
+            }),
+          )
+        }
+
+        // The second argument is a SETUP THUNK, not the callbacks themselves:
+        // anything it closes over lives exactly as long as the callbacks that
+        // read it, which is what lets a per-backend memo work.
+        // eslint-disable-next-line no-restricted-syntax -- the pane uploads one batch, not keyed cells, which installUpload has no form for
+        self.attachRenderingBackend<Renderer>(backend, () => {
+          // The drawing, kept while the upload waits on the key, so a wait that
+          // ends with nothing changed builds nothing again
+          const drawing = computed(
             () => {
-              self.clearHover()
+              const start = performance.now()
+              const built = self.buildDrawing(
+                self.drawnHighlight,
+                self.effectiveDrawPaths,
+              )
+              return built && { ...built, ms: performance.now() - start }
             },
-            { name: 'GraphClearHoverOnViewportChange' },
-          ),
-        )
-
-        // Autorun: the selection. The hover paints on a layer of its own.
-        addDisposer(
-          self,
-          autorun(() => {
-            const b = self.currentRenderingBackend as Renderer | undefined
-            if (b) {
-              self.applySelection(b)
-              self.renderNow()
-            }
-          }),
-        )
-      }
-
-      // The second argument is a SETUP THUNK, not the callbacks themselves:
-      // anything it closes over lives exactly as long as the callbacks that
-      // read it, which is what lets a per-backend memo work.
-      // eslint-disable-next-line no-restricted-syntax -- the pane uploads one batch, not keyed cells, which installUpload has no form for
-      self.attachRenderingBackend<Renderer>(backend, () => {
-        // The drawing, kept while the upload waits on the key, so a wait that
-        // ends with nothing changed builds nothing again
-        const drawing = computed(
-          () => {
-            const start = performance.now()
-            const built = self.buildDrawing(
-              self.drawnHighlight,
-              self.effectiveDrawPaths,
-            )
-            return built && { ...built, ms: performance.now() - start }
-          },
-          { keepAlive: true },
-        )
-        let sent: { backend: Renderer; batch: RenderBatch } | undefined
-        const send = (b: Renderer, batch: RenderBatch) => {
-          b.uploadGeometry(batch)
-          sent = { backend: b, batch }
-        }
-        return {
-          // Autorun: rebuild geometry when graph data, display options or the
-          // build window change. The transform itself repaints, in `render`.
-          upload: (b: Renderer) => {
-            if (self.layoutResult?.tubeMap) {
-              send(b, EMPTY_BATCH)
-              self.setGeometryMetrics(0, EMPTY_BATCH, self.buildView)
-              return true
-            }
-            // The panels paint the drawings, so the view recorded as built is
-            // theirs
-            const panel = self.facetDrawings?.[0]
-            if (panel) {
-              send(b, EMPTY_BATCH)
-              self.setGeometryMetrics(0, EMPTY_BATCH, panel.view)
-              return true
-            }
-            // A key that changed is measured, the fit beside it made and the
-            // build window settled on it before the drawing is built, as the
-            // key's column moves the fit the build is made at
-            // and a graph that replaced the one laid out keeps the drawing on
-            // screen whole until its own layout lands
-            if (
-              self.keyAwaitsMeasure ||
-              self.fitPending ||
-              self.buildViewPending ||
-              self.awaitsLayout
-            ) {
-              return false
-            }
-            const built = drawing.get()
-            if (built) {
-              if (sent?.backend !== b || sent.batch !== built.batch) {
-                send(b, built.batch)
-                self.setGeometryMetrics(built.ms, built.batch, built.view)
+            { keepAlive: true },
+          )
+          let sent: { backend: Renderer; batch: RenderBatch } | undefined
+          const send = (b: Renderer, batch: RenderBatch) => {
+            b.uploadGeometry(batch)
+            sent = { backend: b, batch }
+          }
+          return {
+            // Autorun: rebuild geometry when graph data, display options or the
+            // build window change. The transform itself repaints, in `render`.
+            upload: (b: Renderer) => {
+              if (self.layoutResult?.tubeMap) {
+                send(b, EMPTY_BATCH)
+                self.setGeometryMetrics(0, EMPTY_BATCH, self.buildView)
+                return true
               }
-              return true
-            }
-            // Nothing reached the backend, so the autorun may skip the redraw
-            // it would otherwise force: with no positions there is nothing to
-            // draw, which is the same case `render` below returns false for.
-            return false
-          },
-          // Autorun: re-render on pan/zoom/theme without rebuilding geometry.
-          // The canvas is sized here, not in `upload`, so a pane that grows
-          // under a key measured after the build repaints without a rebuild.
-          render: (b: Renderer) => {
-            dependOn(trackedDpr())
-            b.resize(self.paneWidth, self.canvasHeight)
-            if (!self.nodePositions) {
+              // The panels paint the drawings, so the view recorded as built is
+              // theirs
+              const panel = self.facetDrawings?.[0]
+              if (panel) {
+                send(b, EMPTY_BATCH)
+                self.setGeometryMetrics(0, EMPTY_BATCH, panel.view)
+                return true
+              }
+              // A key that changed is measured, the fit beside it made and the
+              // build window settled on it before the drawing is built, as the
+              // key's column moves the fit the build is made at
+              // and a graph that replaced the one laid out keeps the drawing on
+              // screen whole until its own layout lands
+              if (
+                self.keyAwaitsMeasure ||
+                self.fitPending ||
+                self.buildViewPending ||
+                self.awaitsLayout
+              ) {
+                return false
+              }
+              const built = drawing.get()
+              if (built) {
+                if (sent?.backend !== b || sent.batch !== built.batch) {
+                  send(b, built.batch)
+                  self.setGeometryMetrics(built.ms, built.batch, built.view)
+                }
+                return true
+              }
+              // Nothing reached the backend, so the autorun may skip the redraw
+              // it would otherwise force: with no positions there is nothing to
+              // draw, which is the same case `render` below returns false for.
               return false
-            }
-            self.paint(b)
-            self.markPainted()
-            return true
-          },
-          releaseTargets: (b: Renderer) => {
-            b.releaseOffscreenTargets()
-          },
-        }
-      })
-    },
-  }))
+            },
+            // Autorun: re-render on pan/zoom/theme without rebuilding geometry.
+            // The canvas is sized here, not in `upload`, so a pane that grows
+            // under a key measured after the build repaints without a rebuild.
+            render: (b: Renderer) => {
+              dependOn(trackedDpr())
+              b.resize(self.paneWidth, self.canvasHeight)
+              if (!self.nodePositions) {
+                return false
+              }
+              self.paint(b)
+              self.markPainted()
+              return true
+            },
+            releaseTargets: (b: Renderer) => {
+              b.releaseOffscreenTargets()
+            },
+          }
+        })
+      },
+    }
+  })
   .actions(self => ({
     // The drawing made again for a layout mode that changed from `from`; a
     // host overrides it with what its source needs, such as a recut

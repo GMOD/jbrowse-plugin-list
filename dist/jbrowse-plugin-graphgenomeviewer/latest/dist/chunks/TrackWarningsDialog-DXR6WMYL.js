@@ -1,0 +1,2 @@
+import{h as o}from"./chunk-ZOUMHPUN.js";import{A as i,c as r,d as e,e as a}from"./chunk-QP4DLGUF.js";var u=e(function({model:n,title:s,children:l,handleClose:m}){return r(o,{open:!0,title:s,onClose:()=>{m()},children:[l,n.trackWarnings.flatMap(({name:f,warnings:g},p)=>g.map((t,c)=>r(a,{severity:"warning",style:{marginBottom:8},children:[r(i,{variant:"subtitle2",children:[f,": ",t.message]}),t.effect]},`${p}_${c}`)))]})}),x=u;export{x as default};
+//# sourceMappingURL=TrackWarningsDialog-DXR6WMYL.js.map

@@ -17,6 +17,7 @@ import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
 import { legendSections } from '../GraphGenomeView/legendSections'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
 import graphGenomeViewModel from '../GraphGenomeView/viewModel'
+import { pushLaunchItem } from '../launchFromGraph/pushLaunchItem'
 import {
   ASM,
   CONTIG,
@@ -107,7 +108,7 @@ test("a button or a row of the track's layout switch runs the action the menu's 
 
   expect(pickInList('Anchored')).toEqual({
     name: 'switchLayout',
-    args: ['auto'],
+    args: ['anchored'],
   })
   expect(menuLayout(pane).label).toBe('Layout: Anchored')
   await waitFor(() => {
@@ -136,11 +137,20 @@ test("the layout switch heads the track's key column, and neither the graph geno
   expect(exported).not.toContain('aria-pressed')
 })
 
-test('the track menu marks its launch submenu with a rocket', async () => {
+test("the track menu's launch submenu carries an icon", async () => {
   const { display } = await shownGraph()
   const launch = display
     .trackMenuItems()
     .find(item => 'label' in item && item.label === LAUNCH_LABEL)
+  expect(launch && 'icon' in launch && launch.icon).toBeTruthy()
+})
+
+test('a launch submenu a host made with no icon takes a rocket', () => {
+  const items: MenuItem[] = [
+    { label: LAUNCH_LABEL, type: 'subMenu', subMenu: [] },
+  ]
+  pushLaunchItem(items, { label: 'Open', onClick: () => {} })
+  const [launch] = items
   expect(launch && 'icon' in launch && launch.icon).toBe(RocketLaunchIcon)
 })
 
@@ -412,7 +422,7 @@ test("a fold to threads keeps the cut's walks in the pickers, and a layout that 
   expect(pane.graph!.paths).toHaveLength(3)
   expect(pane.unfoldedGraph).toBeUndefined()
   pane.liftWalks(['HG2'])
-  await pane.switchLayout('auto')
+  await pane.switchLayout('anchored')
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(3)
   expect(pane.graph!.threadFold).toMatchObject({ haplotypes: 3, walks: 3 })

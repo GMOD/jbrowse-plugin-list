@@ -8,10 +8,11 @@ import {
   HOVERS,
   LAYOUT_TABLES,
   LEGEND_PLACEMENTS,
-  LINK_FIELDS,
+  LINK_COLOR_FIELDS,
   LINK_NUMBER_FIELDS,
-  NODE_FIELDS,
+  NODE_COLOR_FIELDS,
   NODE_NUMBER_FIELDS,
+  NODE_WIDTH_FIELDS,
   ROW_SORTS,
   SITE_LIGHTNESS_FIELDS,
   SITE_WIDTH_FIELDS,
@@ -44,11 +45,6 @@ import {
 import { graphFacetConfigSchema } from './graphFacetConfigSchema'
 
 import type { Unabridged } from '../hollowWalks'
-
-// a channel's fields less `lifted`, which only node opacity draws: under a
-// lift the lifted ink draws as lanes and the rest fades
-const drawnFields = <const F extends string>(fields: readonly F[]) =>
-  fields.filter(field => field !== 'lifted')
 
 const LAYOUT_QUALITY = types.refinement(types.integer, quality =>
   LAYOUT_TABLES.quality.some(q => q === quality),
@@ -87,9 +83,9 @@ export function configSchemaFactory() {
        * #slot
        * where the nodes are placed: `mode` is `force`, which `engine` draws
        * (Bandage's `fmmm`, or `stress`, which holds the reference straight),
-       * or `auto` for the anchored layout, whose x is reference bp
+       * or `anchored`, whose x is reference bp
        * ```js
-       * { layout: { mode: 'auto' } }
+       * { layout: { mode: 'anchored' } }
        * ```
        */
       layout: ConfigurationSchema(
@@ -267,11 +263,11 @@ export function configSchemaFactory() {
       /**
        * #slot
        * the nodes' channels: `color` by a field (`node`, `order`, `depth`,
-       * `length`, `rank`, `position`, `frequency`, `lifted`) through a scale
-       * of core's schemes, or a CSS `value`; unset colours an anchored graph
-       * by position. `strokeWidth` by `depth` (linear counts walks, sqrt
-       * thickens around the mean) or `frequency`, or a px `value`.
-       * `opacity` fades by `lifted`
+       * `haplotypes`, `length`, `rank`, `position`, `frequency`) through a
+       * scale of core's schemes, or a CSS `value`; unset colours an anchored
+       * graph by position. `strokeWidth` by `depth` (linear counts walks,
+       * sqrt thickens around the mean), `haplotypes` or `frequency`, or a px
+       * `value`. `opacity` fades by `lifted`
        * ```js
        * { nodes: { encoding: { color: { field: 'depth' } } } }
        * { nodes: { encoding: { strokeWidth: { field: 'depth', scale: { type: 'sqrt' } } } } }
@@ -286,12 +282,12 @@ export function configSchemaFactory() {
               color: colorChannelSchema(
                 'GraphNodeColor',
                 'nodes.encoding.color',
-                drawnFields(NODE_FIELDS),
+                NODE_COLOR_FIELDS,
                 'the node field the colour maps',
               ),
               strokeWidth: numberChannelSchema(
                 'GraphNodeStrokeWidth',
-                drawnFields(NODE_NUMBER_FIELDS),
+                NODE_WIDTH_FIELDS,
                 'the node field the width maps',
               ),
               opacity: numberChannelSchema(
@@ -326,18 +322,18 @@ export function configSchemaFactory() {
               color: colorChannelSchema(
                 'GraphLinkColor',
                 'links.encoding.color',
-                drawnFields(LINK_FIELDS),
+                LINK_COLOR_FIELDS,
                 'the link field the colour maps',
                 { invalid: false },
               ),
               strokeWidth: numberChannelSchema(
                 'GraphLinkStrokeWidth',
-                drawnFields(LINK_NUMBER_FIELDS),
+                LINK_NUMBER_FIELDS,
                 'the link field the width maps',
               ),
               opacity: numberChannelSchema(
                 'GraphLinkOpacity',
-                drawnFields(LINK_NUMBER_FIELDS),
+                LINK_NUMBER_FIELDS,
                 'the link field the opacity maps',
                 { amount: 'unit' },
               ),

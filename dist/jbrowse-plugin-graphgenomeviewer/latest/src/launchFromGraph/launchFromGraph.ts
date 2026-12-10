@@ -6,15 +6,13 @@ import { linearViewTarget } from './linearViewTarget'
 
 import type { SubgraphRegion } from '../GetSubgraph'
 import type { Contributor, GraphLocation } from './contributors'
-import type {
-  AnyConfigurationModel,
-  AnyTrackConfig,
-} from '@jbrowse/core/configuration'
+import type { BaseAssemblyConfigModel } from '@jbrowse/core/assemblyManager'
+import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 
 export interface TrackScanSession {
   tracks: AnyTrackConfig[]
   // core's getTrackName reads these
-  assemblies: AnyConfigurationModel[]
+  assemblies: BaseAssemblyConfigModel[]
   // optional, as a hand-built session in a test has none
   assemblyManager?: {
     has: (name: string) => boolean

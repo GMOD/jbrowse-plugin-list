@@ -160,7 +160,7 @@ function picture(model: Model, labels: Model['overlayLabels']) {
 async function settledView(spec: GraphSpec = {}) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: ggvSpec({ ...spec, layout: { mode: 'auto' } }),
+    spec: ggvSpec({ ...spec, layout: { mode: 'anchored' } }),
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -264,7 +264,7 @@ test('a read that never lands holds the labels back no longer than READ_WAIT_MS 
   reads.haplotype = () => new Promise<never>(() => {})
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -320,7 +320,7 @@ test('a view closed while a read is on its way is not written to when the read l
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)
@@ -344,7 +344,7 @@ test('a view closed while a read is on its way is not written to when the read l
 function cutView() {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
   })
   model.setWidth(1200)

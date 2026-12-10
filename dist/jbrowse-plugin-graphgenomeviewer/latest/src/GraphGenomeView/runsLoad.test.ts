@@ -80,7 +80,7 @@ const asked = () =>
 function createView() {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: ggvSpec({ layout: { mode: 'auto' } }),
+    spec: ggvSpec({ layout: { mode: 'anchored' } }),
   })
 }
 

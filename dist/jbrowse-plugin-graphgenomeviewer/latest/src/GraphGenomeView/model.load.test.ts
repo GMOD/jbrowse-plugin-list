@@ -1056,7 +1056,7 @@ describe('a walk-file cut', () => {
     )
   })
 
-  test.each(['walkrows', 'auto'])(
+  test.each(['walkrows', 'anchored'])(
     'names its walk on the cut assembly as the reference, under %s',
     async layoutMode => {
       const model = restoredView({ spec: { layout: { mode: layoutMode } } })
@@ -1067,7 +1067,7 @@ describe('a walk-file cut', () => {
   )
 
   test('measures a lifted walk by its own steps alone', async () => {
-    const model = restoredView({ spec: { layout: { mode: 'auto' } } })
+    const model = restoredView({ spec: { layout: { mode: 'anchored' } } })
     await model.load()
     const walk = walkHighlight(model.graph!, 'HG002#1#chr1')
     expect(walk).toMatchObject({ bp: 3400 })
@@ -1144,7 +1144,7 @@ describe('a walk-file cut', () => {
   test('parses its walks whole for a layout that draws nodes', async () => {
     const model = restoredView({ spec: { layout: { mode: 'walkrows' } } })
     await model.load()
-    model.setLayoutMode('auto')
+    model.setLayoutMode('anchored')
     await model.recomputeLayout()
     expect(model.walkCut).toBeUndefined()
     expect(model.graph!.paths).toEqual(loadGraph(WALK_TABLES, 'whole').paths)
@@ -1202,9 +1202,9 @@ describe('a path walk cut parsed whole after walk rows', () => {
   }
 
   test('anchors on the walk the track puts on the assembly, as a cut parsed whole at once does', async () => {
-    const direct = await cutIn('auto')
+    const direct = await cutIn('anchored')
     const model = await cutIn('walkrows')
-    model.setLayoutMode('auto')
+    model.setLayoutMode('anchored')
     await model.recomputeLayout()
     expect(model.walkCut).toBeUndefined()
     expect(direct.graph!.referencePath).toBe('GRCh38#0#chr1')

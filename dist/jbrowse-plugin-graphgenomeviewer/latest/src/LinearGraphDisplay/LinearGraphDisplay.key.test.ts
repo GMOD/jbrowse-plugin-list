@@ -153,7 +153,7 @@ test("a drawing placed by its window is cut at the key's column on its canvas, h
     )
   }
   const { pane } = await forceGraph()
-  await pane.switchLayout('auto')
+  await pane.switchLayout('anchored')
   await wait(SETTLE_MS)
   expect(pane.drawingClip).toBeUndefined()
 })
@@ -392,6 +392,22 @@ test('faceted by walk, with the reference walk coloured by reference position, a
   expect(pane.facetPanels).toHaveLength(2)
   expect(pane.followsWindow).toBe(false)
   expect(pane.viewWindow).toBeUndefined()
+})
+
+test("a track's Figure export of facet panels draws no strip of walk rows, which a track's pane shows none of, though rows.show asks for them", async () => {
+  const { pane } = await forceGraph({
+    paths: true,
+    display: {
+      rows: { show: true },
+      facet: { field: 'walk' },
+      walks: [{ name: REF }, { name: 'HG1' }],
+    },
+  })
+  expect(pane.facetPanels).toHaveLength(2)
+  expect(pane.walkStripRows).toBeUndefined()
+  const svg = pane.figure()
+  expect(svg).toContain('<svg')
+  expect(svg).not.toContain('graph-walk-reference')
 })
 
 test("a track's Figure export is the scene its pane shows: the drawing to the key's column at the track's height, framed as the screen frames it by the view or the whole cut", async () => {

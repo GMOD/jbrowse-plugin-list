@@ -220,7 +220,7 @@ describe('hoverHighlight', () => {
 // The default used to be a colour, so a launched graph opened flat grey and both
 // tutorials spent a step saying "now pick a colour" — one figure drives that
 // click as part of the picture. 'auto' is a value the model resolves, the way
-// layoutModes' 'auto' is.
+// a fold's threshold is.
 describe('the auto color scheme', () => {
   beforeEach(() => {
     mockRpcCall.mockReset()

@@ -132,7 +132,7 @@ test('a layout whose x is not reference bp draws its own viewport of the window 
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(3)
   expect(cuts[2]!.region).toMatchObject({ start: 1_933_312, end: 2_129_920 })
-  await pane.switchLayout('auto')
+  await pane.switchLayout('anchored')
   await wait(SETTLE_MS)
   expect(pane.hostPlacesX).toBe(true)
   expect(graphX(pane, 2_030_000)).toBeCloseTo(lgvX(view, 2_030_000), 6)

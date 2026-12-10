@@ -231,21 +231,24 @@ test('a restored session cuts the region it saved', async () => {
 })
 
 test('a track restored before its view measures its width waits for the width, then cuts', async () => {
-  const { view, session, newView, cuts } = createEnvironment()
+  const { session, newView, cuts } = createEnvironment()
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const restored = session.setOther(newView())
-  restored.setDisplayedRegions(view.displayedRegions)
+  const bpPerPx = 60_000 / WIDTH_PX
+  const restored = session.setOther(
+    newView({ bpPerPx, offsetPx: 1_000_000 / bpPerPx }),
+  )
   restored.showTrack('graph')
   const display = restored.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
   expect(display.paneWidth).toBe(0)
+  expect(cuts).toHaveLength(0)
   restored.setWidth(WIDTH_PX)
-  restored.zoomTo(60_000 / WIDTH_PX)
-  restored.scrollTo(1_000_000 / restored.bpPerPx)
   await wait(SETTLE_MS)
   expect(errors).not.toHaveBeenCalled()
   expect(cuts).toHaveLength(1)
+  expect(cuts[0]!.region.start).toBeLessThan(1_000_000)
+  expect(cuts[0]!.region.end).toBeGreaterThan(1_060_000)
   expect(display.keyView.maxX - display.keyView.minX).toBeGreaterThan(0)
   errors.mockRestore()
 })

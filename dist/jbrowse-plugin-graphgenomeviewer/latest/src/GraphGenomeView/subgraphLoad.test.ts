@@ -109,7 +109,7 @@ const ON_NA20809 = {
 function createView(snapshot: Record<string, unknown> = {}) {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     ...snapshot,
   } as never)
 }
@@ -133,7 +133,7 @@ function attachedView(snapshot: Record<string, unknown> = {}) {
   return types.model({ view: stateModelFactory() }).create({
     view: {
       type: 'GraphGenomeView',
-      spec: { layout: { mode: 'auto' } },
+      spec: { layout: { mode: 'anchored' } },
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
       ...snapshot,
@@ -220,7 +220,7 @@ test('the key counts the haplotypes the cut was asked for that it holds no walk 
     loadedTrackId: TRACK.trackId,
     loadedRegion: ON_HG38,
     spec: {
-      layout: { mode: 'auto' },
+      layout: { mode: 'anchored' },
       data: { haplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'] },
     },
   })
@@ -263,7 +263,7 @@ test.each([
     const model = createView({
       loadedTrackId: TRACK.trackId,
       loadedRegion: ON_HG38,
-      spec: { layout: { mode: 'auto' }, transform: [] },
+      spec: { layout: { mode: 'anchored' }, transform: [] },
     })
     await model.load()
     model.startRenderingBackend(fakeRenderer())
@@ -301,7 +301,7 @@ test('the note on haplotypes with no walk counts the ones the drawing on screen 
     loadedTrackId: TRACK.trackId,
     loadedRegion: ON_HG38,
     spec: {
-      layout: { mode: 'auto' },
+      layout: { mode: 'anchored' },
       data: { haplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'] },
     },
   })

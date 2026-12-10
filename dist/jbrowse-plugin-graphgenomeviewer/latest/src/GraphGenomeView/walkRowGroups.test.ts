@@ -40,7 +40,7 @@ test('a samples TSV keys rows by its first column, the first of a repeat kept', 
     population: 'YRI',
     superpopulation: 'AFR',
   })
-  expect(rows[3]!.superpopulation).toBe('')
+  expect(rows[3]).toEqual({ name: 'C#1', population: 'MXL' })
   expect(metadataColumns(rows)).toEqual(['population', 'superpopulation'])
   expect(metadataColumns(undefined)).toEqual([])
 })

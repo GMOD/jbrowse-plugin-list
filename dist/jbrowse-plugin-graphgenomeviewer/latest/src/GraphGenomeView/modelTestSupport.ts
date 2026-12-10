@@ -68,7 +68,7 @@ export function createModel() {
 export function createAnchoredModel(spec: GraphSpec = {}) {
   return stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { ...spec, layout: { mode: 'auto', ...spec.layout } },
+    spec: { ...spec, layout: { mode: 'anchored', ...spec.layout } },
   })
 }
 
@@ -117,8 +117,8 @@ export function restoredView(snapshot: Record<string, unknown> = {}) {
   } as never)
 }
 
-// rGFA: SN/SO/SR make the graph anchorable, so `auto` lays it out from the file
-// and never reaches the WASM engine.
+// rGFA: SN/SO/SR make the graph anchorable, so `anchored` lays it out from
+// the file and never reaches the WASM engine.
 export const RGFA =
   'H\tVN:Z:1.0\n' +
   'S\t1\tACGT\tSN:Z:chr\tSO:i:0\tSR:i:0\n' +

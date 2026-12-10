@@ -6,6 +6,10 @@ import type { GraphGenomeViewModel } from '../viewModel'
 
 // A canvas needs a rendering backend jsdom has none of
 vi.mock('./GraphCanvas', () => ({ default: () => <div>canvas</div> }))
+vi.mock('@jbrowse/core/util', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getEnv: () => ({ pluginManager: { rootModel: undefined } }),
+}))
 
 function view(state: Partial<GraphGenomeViewModel>) {
   const model = {

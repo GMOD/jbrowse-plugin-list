@@ -30,9 +30,11 @@ import {
 
 import type { LinearGraphDisplayModel } from './model'
 
+const STEPPED_FOLD = { ...STEPPED_SITE, lightness: PLAIN_SITE.lightness }
+
 test.each([
   ['force', false],
-  ['auto', true],
+  ['anchored', true],
 ])(
   'a %s drawing reports whether its x is genomic to the linear view',
   async (layoutMode, genomic) => {
@@ -68,12 +70,13 @@ test('a launch that states one choice takes the rest from the config', async () 
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(1)
   expect(display.chosenNodeColor).toBe('uniform')
-  expect(display.chosenLayoutMode).toBe('auto')
+  expect(display.chosenLayoutMode).toBe('anchored')
   expect(display.hostPlacesX).toBe(true)
 })
 
 test.each([
   [{ layout: { mode: 'sideways' } }, '/layout/mode', 'sideways'],
+  [{ layout: { mode: 'auto' } }, '/layout/mode', 'auto'],
   [{ layout: { engine: 'neato' } }, '/layout/engine', 'neato'],
   [{ hover: 'glow' }, '/hover', 'glow'],
 ])(
@@ -178,7 +181,7 @@ test('a layout written to the config is drawn, and the menu recuts once', async 
   await display.switchLayout('walkrows')
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(before + 1)
-  setConf(display, ['layout', 'mode'], 'auto')
+  setConf(display, ['layout', 'mode'], 'anchored')
   await wait(SETTLE_MS)
   expect(cuts).toHaveLength(before + 2)
   expect(display.hostPlacesX).toBe(true)
@@ -378,7 +381,7 @@ test('walk rows cut with no links setting, and Links drawn is greyed out under t
 test.each([
   ['force', 'between'],
   ['ordered', 'between'],
-  ['auto', 'between'],
+  ['anchored', 'between'],
   ['samplerows', 'between'],
   ['walkrows', undefined],
   ['tubemap', undefined],
@@ -394,7 +397,7 @@ test.each([
   },
 )
 
-test('a track stating no band draws the plain one, first in the menu; it states its band in sites.encoding and carries it in the cut key, so a change of band folds the cut again, and not its length ticks, which fold nothing; the menu names a collapsed site one band', async () => {
+test('a track stating no band draws the plain one, first in the menu; it states its band in sites.encoding and carries it in the cut key, a stepped band with the lightness it states none of, so a change of band folds the cut again, and not its length ticks, which fold nothing; the menu names a collapsed site one band', async () => {
   const { display } = await shownWalks(60_000, undefined, { paths: true })
   display.setNodeWidth('walks')
   expect(display.hostSpec.sites?.encoding).toBeUndefined()
@@ -402,7 +405,7 @@ test('a track stating no band draws the plain one, first in the menu; it states 
   expect(display.chosenSiteWidth).toBe('haplotypes')
   expect(BANDS[0]?.value).toBe('haplotypes')
   display.setSiteWidth('reaching')
-  expect(display.cutOptions.site).toEqual(STEPPED_SITE)
+  expect(display.cutOptions.site).toEqual(STEPPED_FOLD)
   expect(display.chosenSiteWidth).toBe('reaching')
   display.setSiteWidth('haplotypes')
   expect(display.cutOptions.site).toEqual(PLAIN_SITE)
@@ -421,7 +424,7 @@ test('a track stating no band draws the plain one, first in the menu; it states 
   })
   expect(display.cutOptions).toEqual(cut)
   display.setSiteWidth('reaching')
-  expect(display.chosenSite).toEqual(STEPPED_SITE)
+  expect(display.chosenSite).toEqual(STEPPED_FOLD)
   expect(display.siteTicks).toBe(true)
 })
 
@@ -431,7 +434,7 @@ test('the band menu shows the band drawn: plain where node width does not count 
   display.setSiteWidth('reaching')
   expect(display.chosenSiteWidth).toBe('reaching')
   display.setNodeWidth('uniform')
-  expect(display.cutOptions.site).toEqual(STEPPED_SITE)
+  expect(display.cutOptions.site).toEqual(STEPPED_FOLD)
   expect(display.chosenSiteWidth).toBe('haplotypes')
   display.setNodeWidth('walks')
   expect(display.chosenSiteWidth).toBe('reaching')

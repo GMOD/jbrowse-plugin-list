@@ -1162,7 +1162,7 @@ export const withGraphViews = paneBase
       return undefined
     },
     get sourceTrackId() {
-      return self.sourceTrack?.trackId as string | undefined
+      return self.sourceTrack?.trackId
     },
     // The session's tracks, each with the assemblies it covers by canonical
     // name, since a track may name one by an alias

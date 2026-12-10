@@ -152,7 +152,7 @@ test('a snapped cut stops at the ends of the displayed region', () => {
 
 test('only the force layout snaps its cut; the others cut with margins or the window alone', () => {
   expect(cutRuleOf('force')).toBe('snapped')
-  expect(cutRuleOf('auto')).toBe('margins')
+  expect(cutRuleOf('anchored')).toBe('margins')
   expect(cutRuleOf('tubemapref')).toBe('margins')
   expect(cutRuleOf('ordered')).toBe('window')
   expect(cutRuleOf('walkrows')).toBe('window')

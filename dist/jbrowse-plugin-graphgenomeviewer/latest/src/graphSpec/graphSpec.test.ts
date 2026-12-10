@@ -61,6 +61,12 @@ test.each([
   },
 )
 
+test("a graph genome view snapshot stating the anchored layout's old name, auto, is refused and told the name is anchored", () => {
+  expect(() => restoredView({ spec: { layout: { mode: 'auto' } } })).toThrow(
+    'the anchored layout, which "auto" named, is "anchored"',
+  )
+})
+
 test('withSamples adds the sample table beside a facet or tube colour naming a column, and leaves any other spec as it is', () => {
   const table = { url: 'samples.tsv' }
   expect(
@@ -146,7 +152,7 @@ const ONLY_BOUNDARIES = [
   { only: ['a'], also: 1 },
 ]
 const bare = (value: unknown) => value
-const ranged = (value: unknown) => ({ range: [value] })
+const ranged = (value: unknown) => ({ range: [value, value] })
 
 const takes = (write: () => unknown) => {
   try {
@@ -217,6 +223,36 @@ test('a display config writes at data.unabridged the lists read with no others t
   ])
 })
 
+test('a display config takes haplotypes as the field of a node or link colour, width and opacity, and lifted for a node opacity alone', () => {
+  const display = (stated: object) =>
+    configSchemaFactory().create({
+      type: 'LinearGraphDisplay',
+      displayId: 'fields',
+      ...stated,
+    })
+  const byHaplotypes = { field: 'haplotypes' }
+  const stated = {
+    nodes: {
+      encoding: {
+        color: byHaplotypes,
+        strokeWidth: byHaplotypes,
+        opacity: { field: 'lifted' },
+      },
+    },
+    links: {
+      encoding: {
+        color: byHaplotypes,
+        strokeWidth: byHaplotypes,
+        opacity: byHaplotypes,
+      },
+    },
+  }
+  expect(configSpec(display(stated))).toEqual({ spec: stated, problems: [] })
+  expect(() =>
+    display({ nodes: { encoding: { strokeWidth: { field: 'lifted' } } } }),
+  ).toThrow('/nodes/encoding/strokeWidth/field')
+})
+
 test('configSpec leaves out only the key the reader refuses, keeping the rest of its slot, and names it', () => {
   const read = configSpec(
     configSchemaFactory().create({
@@ -262,6 +298,20 @@ test.each([
     expect(read.problems.map(problem => problem.path)).toEqual(paths)
   },
 )
+
+test("a view's spec turns a site's lightness and the nodes' opacity off with null, and the band a cut folds takes no lightness", () => {
+  const view = restoredView({
+    spec: {
+      sites: { encoding: { lightness: null } },
+      nodes: { encoding: { opacity: null } },
+    },
+  })
+  expect(view.spec.nodes?.encoding?.opacity).toBeNull()
+  expect(view.chosenSite).toEqual({
+    strokeWidth: { field: 'haplotypes' },
+    lightness: null,
+  })
+})
 
 test('ggvSpec states GGV defaults where a spec states none: threads folded, Bandage widths under transform [], merge under a tube map, and the view frame', () => {
   const threads = ggvSpec({})

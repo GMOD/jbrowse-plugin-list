@@ -286,7 +286,7 @@ export const GENE_FEATURES = [
 
 // anchored, the layout whose cut margins and genomic x most tests here pin;
 // a track naming no layout opens force-directed
-const ANCHORED: Record<string, unknown> = { layout: { mode: 'auto' } }
+const ANCHORED: Record<string, unknown> = { layout: { mode: 'anchored' } }
 
 export function createEnvironment({
   tiered = true,
@@ -377,7 +377,7 @@ export function createEnvironment({
         {
           type: 'LinearGraphDisplay',
           displayId: 'walks-LinearGraphDisplay',
-          layout: { mode: 'auto' },
+          layout: { mode: 'anchored' },
         },
       ],
     },
@@ -471,6 +471,7 @@ export function createEnvironment({
     name: ASM,
     aliases: ['GRCh38'],
     initialized: true,
+    load: () => Promise.resolve(),
     regions: assemblyRegions,
     getCanonicalRefName: (refName: string) => refName,
     getCanonicalRefName2: (refName: string) => refName,
@@ -662,7 +663,8 @@ export function createEnvironment({
             : undefined,
         has: (name: string) => name === ASM || assembly.aliases.includes(name),
         waitForAssembly: () => Promise.resolve(assembly),
-        isValidRefName: () => true,
+        isValidRefName: (refName: string) =>
+          assemblyRegions.some(r => r.refName === refName),
       },
       hovered: NO_HOVER,
     }))
@@ -717,8 +719,12 @@ export function createEnvironment({
   return {
     session,
     view,
-    newView: () =>
-      LinearGenomeModel.create({ type: 'LinearGenomeView', tracks: [] }),
+    newView: (placed?: { bpPerPx: number; offsetPx: number }) =>
+      LinearGenomeModel.create({
+        type: 'LinearGenomeView',
+        tracks: [],
+        ...(placed && { displayedRegions: assemblyRegions, ...placed }),
+      }),
     cuts,
     errors,
     addedViews,

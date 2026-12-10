@@ -146,7 +146,7 @@ afterEach(() => {
 async function drawn(connectedViewId?: string) {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
     connectedViewId,
   })
@@ -387,7 +387,7 @@ test('a node drawn under the key is keyed', async () => {
 test('an attached pane keys the view it settles on, not each step of a pan', async () => {
   const model = attachedAt({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
   })
   // depth keys the nodes the pane shows; walks key the graph's one scale
@@ -419,7 +419,7 @@ test('an attached pane keys the view it settles on, not each step of a pan', asy
 test("a pan or zoom never moves the pane's height, which follows the key a setting changes", async () => {
   const model = attachedAt({
     type: 'GraphGenomeView',
-    spec: { layout: { mode: 'auto' } },
+    spec: { layout: { mode: 'anchored' } },
     loadedTrackId: 'graph',
   })
   // depth keys the nodes the pane shows; walks key the graph's one scale
