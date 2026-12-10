@@ -339,7 +339,7 @@ const Structure = types
      * #property
      * Drawn in the 3D canvas, as `surface.show` is; `false` leaves it out, and
      * mapping, superposition and the header row carry on, so showing it again
-     * needs no reload. A 2.x `hidden: true` lifts to `show: false`.
+     * needs no reload.
      */
     show: types.optional(types.boolean, true),
     /**
@@ -2466,10 +2466,7 @@ const Structure = types
 // A node's own type is the inner model, so applySnapshot on a structure node
 // or getType(node).create() skips this; apply specs through the view's array.
 const StructureFromSpec = types.snapshotProcessor(Structure, {
-  preProcessor({
-    hidden,
-    ...spec
-  }: ProteinStructureSpec & { hidden?: unknown }) {
+  preProcessor(spec: ProteinStructureSpec) {
     const { pdbId, uniprotId, show, ...rest } = liftChains(spec)
     const url = resolveStructureUrl({ ...rest, uniprotId, pdbId })
     return {
@@ -2479,7 +2476,7 @@ const StructureFromSpec = types.snapshotProcessor(Structure, {
         uniprotId ?? (url ? getUniprotIdFromAlphaFoldTarget(url) : undefined),
       alignmentImported:
         rest.alignmentImported ?? rest.pairwiseAlignment !== undefined,
-      show: show ?? hidden !== true,
+      show: show ?? true,
     }
   },
   postProcessor({ show, ...snapshot }) {

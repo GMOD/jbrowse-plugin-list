@@ -1,9 +1,7 @@
 import { colord } from '@jbrowse/core/util/colord'
 
-import {
-  schemeLapColors,
-  schemePalettes,
-} from '../../vendor/jbrowse-color/categoricalSchemes'
+import { categoricalColorScale } from '../../vendor/jbrowse-color/categoricalScale'
+import { schemePalettes } from '../../vendor/jbrowse-color/categoricalSchemes'
 import {
   SCHEME_STOPS,
   rampDomain,
@@ -14,10 +12,10 @@ import {
   COLOR_SCHEMES,
   DEFAULT_COLOR_SCHEME,
 } from '../../vendor/jbrowse-color/colorSchemes'
+import { groupKeyComparator } from '../../vendor/jbrowse-color/groupKeys'
 import { scaleExtent } from '../../vendor/jbrowse-color/quantileExtent'
 import { RAMP_LUT_ENTRIES } from '../../vendor/jbrowse-color/rampLutEntries'
 import { rampMidT } from '../../vendor/jbrowse-color/rampMidT'
-import { rowPaletteColorAt } from '../../vendor/jbrowse-color/rowPalette'
 import {
   thresholdCuts,
   thresholdIndex,
@@ -258,37 +256,38 @@ export function thresholdPaint({
   }
 }
 
-// as the host's dealRowColors: listed values their range entry, the rest
-// first seen first the spare range and then `deck`, or `unknown`
+/**
+ * Each of `values` its color as the host's color channel deals one
+ * (`categoricalField` and `dealShownKeyColors`): a `domain` value its `range`
+ * entry, continued into the wide palette or a categorical scheme's laps, and
+ * any other value the slot derived from itself, stepping off the colors of the
+ * values dealt with it, so a value paints the color it takes on a genome
+ * track. `unknown` paints every unlisted value instead, `''` leaving it
+ * uncolored.
+ */
 export function dealColors(
-  order: Iterable<string>,
+  values: Iterable<string>,
   {
     domain,
     range,
     unknown,
-  }: { domain: readonly string[]; range: readonly string[]; unknown?: string },
-  deck: (position: number) => string = rowPaletteColorAt,
+    scheme,
+  }: {
+    domain: readonly string[]
+    range: readonly string[]
+    unknown?: string
+    scheme?: CategoricalSchemeName
+  },
 ) {
+  const scale = categoricalColorScale(domain, range, new Map(), scheme)
+  const listed = new Set(domain)
+  const batch = new Set([...domain, ...values])
   const colors = new Map<string, string>()
-  domain.forEach((value, i) => {
-    const color = range[i]
-    if (color !== undefined) {
-      colors.set(value, color)
-    }
-  })
-  const spare = range.slice(domain.length)
-  let next = 0
-  for (const value of order) {
-    if (!colors.has(value)) {
-      if (unknown === undefined) {
-        colors.set(
-          value,
-          next < spare.length ? spare[next]! : deck(next - spare.length),
-        )
-        next++
-      } else if (unknown !== '') {
-        colors.set(value, unknown)
-      }
+  for (const value of [...batch].sort(groupKeyComparator(domain))) {
+    if (listed.has(value) || unknown === undefined) {
+      colors.set(value, scale.among(value, batch))
+    } else if (unknown !== '') {
+      colors.set(value, unknown)
     }
   }
   return colors
@@ -324,19 +323,6 @@ function ordinalRange(
 }
 
 /**
- * What a value past `range` is dealt under a categorical scheme: the scheme's
- * colors `range` does not hold, then their re-lit laps, as the host's
- * `categoricalColorScale` continues past them.
- */
-function schemeDeck(scheme: CategoricalSchemeName, range: readonly string[]) {
-  const held = new Set(range.map(color => color.toLowerCase()))
-  const laps = schemeLapColors(scheme).filter(
-    color => !held.has(color.toLowerCase()),
-  )
-  return (position: number) => laps[position % laps.length]!
-}
-
-/**
  * The key names every value a closed vocabulary lists, else only the values
  * met; a value `unknown` paints joins its one row.
  */
@@ -365,17 +351,13 @@ export function ordinalPaint(
   },
 ): OrdinalPaint {
   const order = [...new Set([...domain, ...observed])]
-  const range = ordinalRange(domain, written, scheme, reverse)
-  const colors = dealColors(
-    order,
-    { domain, range, unknown },
-    isCategoricalScheme(scheme) ? schemeDeck(scheme, range) : undefined,
-  )
-  const own = new Set(
-    unknown === undefined
-      ? colors.keys()
-      : domain.filter((_, i) => range[i] !== undefined),
-  )
+  const colors = dealColors(observed, {
+    domain,
+    range: ordinalRange(domain, written, scheme, reverse),
+    unknown,
+    scheme: isCategoricalScheme(scheme) ? scheme : undefined,
+  })
+  const own = new Set(unknown === undefined ? colors.keys() : domain)
   return {
     type: 'ordinal',
     keyed: order.filter(

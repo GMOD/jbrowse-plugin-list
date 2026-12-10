@@ -1,10 +1,10 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 4398d5990f22527044f4808f1419f1060e08c0fa
+// Copied by scripts/sync-host-color.mjs from jbrowse-components a289dcf60e9b1389da1373a0f22e48ccb8e5a05e
 // packages/core/src/ui/colors.ts (tableau10, NEUTRALS, PALETTE_LAP_TONES, lapColorAt, rowColorHexes, ROW_MAX_LIGHTNESS, rowPaletteColorAt)
-// sha256 76b44b5b82a57443585d0c8e4ac08e23d0faa657b5bb73ae8349593a1b4983b6 of what follows; edit the host and re-sync.
+// sha256 f207cc0e00423470f75a3ea155d354f62879f5d94900e00c328cff0919a29454 of what follows; edit the host and re-sync.
 
 import { relight } from './relight'
 
-const tableau10 = [
+export const tableau10 = [
   '#4e79a7',
   '#f28e2c',
   '#e15759',
@@ -24,7 +24,7 @@ const tableau10 = [
 // is for. `refNameColorHexes` below drops category10's grey for this reason and
 // has since it was written; this is the same rule applied to every scheme at
 // once.
-const NEUTRALS = new Set([
+export const NEUTRALS = new Set([
   '#bab0ab',
   '#999999',
   '#666666',

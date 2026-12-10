@@ -36,52 +36,6 @@ const TAKES = `a predicate takes field and one of ${OPERATORS.join(', ')}`
 
 const MISSING_PASSES: ReadonlySet<string> = new Set(['valid', 'noneOf'])
 
-function rangeEnds(range: unknown) {
-  const [low, high]: unknown[] =
-    Array.isArray(range) && range.length === 2 ? range : []
-  return isNumber(low) && isNumber(high) && low <= high
-    ? { low, high }
-    : undefined
-}
-
-function rangeProblem(where: string, tests: Record<string, unknown>) {
-  return `${where}.range is two numbers [low, high], low first, which reads as gte low and lte high; not ${JSON.stringify(tests.range)}`
-}
-
-// the stricter of a range's end and a bound written beside it, an
-// exclusive one where it is at least as strict
-function stricter(
-  end: number,
-  inclusive: unknown,
-  exclusive: unknown,
-  tighter: (a: number, b: number) => number,
-  key: 'gte' | 'lte',
-) {
-  const bound = isNumber(inclusive) ? tighter(end, inclusive) : end
-  return isNumber(exclusive) && tighter(exclusive, bound) === exclusive
-    ? {}
-    : { [key]: bound }
-}
-
-/**
- * A 3.x predicate's `range: [low, high]` as the host spells it, `gte` low and
- * `lte` high, each the stricter beside a bound written with it, as 3.x
- * tested both. One that is no pair of numbers low first, or beside a bound
- * that is no number, stays for the check to refuse by name.
- */
-export function liftedPredicate(predicate: unknown) {
-  const { range, gte, lte, ...rest } = isRecord(predicate) ? predicate : {}
-  const ends = rangeEnds(range)
-  return ends &&
-    [gte, lte, rest.gt, rest.lt].every(b => b === undefined || isNumber(b))
-    ? {
-        ...rest,
-        ...stricter(ends.low, gte, rest.gt, Math.max, 'gte'),
-        ...stricter(ends.high, lte, rest.lt, Math.min, 'lte'),
-      }
-    : predicate
-}
-
 function isTestValue(value: unknown) {
   return typeof value === 'string' || isNumber(value)
 }
@@ -105,17 +59,6 @@ export function isFieldPredicate(x: unknown): x is FieldPredicate {
       ([key, value]) => key === 'field' || isOperand(key, value),
     )
   )
-}
-
-/** Each predicate of a list lifted (liftedPredicate); anything else as it is. */
-export function liftedPredicates(predicates: unknown) {
-  const lifted = Array.isArray(predicates)
-    ? predicates.map(liftedPredicate)
-    : undefined
-  return Array.isArray(predicates) &&
-    lifted?.some((p, i) => p !== predicates[i])
-    ? lifted
-    : predicates
 }
 
 /**
@@ -227,19 +170,15 @@ function predicateProblems(
     return [`${where} tests nothing: ${TAKES}`]
   }
   const problems = named.flatMap(key =>
-    key === 'range'
-      ? [rangeProblem(where, tests)]
-      : !OPERATORS.some(op => op === key)
-        ? [`${where}.${key} is not an operator: ${TAKES}`]
-        : key === 'valid' && grammar.alwaysValued(String(field)) !== undefined
+    !OPERATORS.some(op => op === key)
+      ? [`${where}.${key} is not an operator: ${TAKES}`]
+      : key === 'valid' && grammar.alwaysValued(String(field)) !== undefined
+        ? [`${where}.valid is refused: ${grammar.alwaysValued(String(field))}`]
+        : kind === 'string' && BOUNDS.some(op => op === key)
           ? [
-              `${where}.valid is refused: ${grammar.alwaysValued(String(field))}`,
+              `${where}.${key} is refused: ${String(field)} is ${KIND_NAMES[kind].one}, so it takes equal, oneOf or noneOf`,
             ]
-          : kind === 'string' && BOUNDS.some(op => op === key)
-            ? [
-                `${where}.${key} is refused: ${String(field)} is ${KIND_NAMES[kind].one}, so it takes equal, oneOf or noneOf`,
-              ]
-            : operatorProblems(where, kind, key, tests[key]),
+          : operatorProblems(where, kind, key, tests[key]),
   )
   if (problems.length > 0) {
     return problems

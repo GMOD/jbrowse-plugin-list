@@ -9,6 +9,7 @@ import { Color } from 'molstar/lib/mol-util/color'
 import { expect, test } from 'vitest'
 
 import { colorSettingOf } from '../test_data/colorSetting'
+import { hostDeal } from '../test_data/hostDeal'
 import { loadCaOnly } from '../test_data/molstarPlugin'
 import { parseStructure } from '../test_data/molstarStructure'
 import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
@@ -151,7 +152,7 @@ test('skips a structure molstar no longer holds', async () => {
   })
 })
 
-test('answers what it painted, the chains dealt over every structure first seen first', async () => {
+test('answers what it painted, the chains dealt over every structure as a host track deals them', async () => {
   await withTemporaryMolstarPlugin(async plugin => {
     registerColorThemes(plugin)
     const a = await loadCaOnly(plugin, [{ ...chain, asym: 'B' }])
@@ -166,7 +167,10 @@ test('answers what it painted, the chains dealt over every structure first seen 
     expect(painted).toMatchObject({
       kind: 'field',
       field: 'chain',
-      paint: { keyed: ['B', 'A'], colors: { B: '#4e79a7', A: '#f28e2c' } },
+      paint: {
+        keyed: ['B', 'A'],
+        colors: Object.fromEntries(hostDeal(['A', 'B'])),
+      },
     })
   })
 })

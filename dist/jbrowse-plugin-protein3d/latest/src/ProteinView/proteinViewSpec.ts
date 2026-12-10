@@ -1,6 +1,6 @@
 import { resolveStructureUrl, structureDisplayLabel } from 'p2s_mapper'
 
-import { checkedFigure, drawsNothing } from './markProblems'
+import { checkedFigure } from './markProblems'
 import {
   filterPairLines,
   liftChains,
@@ -139,23 +139,18 @@ export function defaultDisplayName(structures: ProteinStructureSpec[]) {
  * The single source of truth for turning a ProteinViewSpec into the snapshot
  * handed to `session.addView('ProteinView', ...)`. Every launch path funnels
  * through here so they can't drift into different subsets of the same view.
- * Throws on a mark or distance the spec's own structures cannot carry, which a
- * saved session's snapshot would only drop, and on a predicate's `equal`
- * beside `oneOf`, which a saved session draws with a notice.
+ * Throws on a mark or distance the spec's own structures cannot carry, and on
+ * a predicate's `equal` beside `oneOf`, which a saved session draws with a
+ * notice.
  */
 export function proteinViewSnapshot(spec: ProteinViewSpec) {
   const { structures, ...view } = spec
   return {
     type: 'ProteinView' as const,
-    ...checkedFigure(
-      view,
-      structures.map(liftChains),
-      { drops: drawsNothing },
-      [
-        ...filterPairLines(structures, 'structures'),
-        ...transformPairLines(view.transform),
-      ],
-    ),
+    ...checkedFigure(view, structures.map(liftChains), {}, [
+      ...filterPairLines(structures, 'structures'),
+      ...transformPairLines(view.transform),
+    ]),
     structures: structures.map(structure => ({
       ...structure,
       userProvidedTranscriptSequence:

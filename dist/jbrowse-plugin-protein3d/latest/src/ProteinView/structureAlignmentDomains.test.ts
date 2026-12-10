@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest'
 
 import { colorParentOf } from '../test_data/colorSetting'
 import { parseStructure } from '../test_data/molstarStructure'
-import { ALIGNMENT_SITES_MARK } from './color/liftColor'
+import { ALIGNMENT_SITES_MARK } from './color/expandedColor'
 import { SOURCE_COLORS } from './color/sources'
 import Structure from './structureModel'
 
@@ -47,7 +47,7 @@ const SITES_MARK_ONLY: readonly FilterMark[] = [ALIGNMENT_SITES_MARK]
 const TestParent = types
   .model({ structures: types.array(Structure) })
   .volatile(() => ({
-    ...colorParentOf({ field: 'domain' }),
+    ...colorParentOf({ field: 'alignmentDomain' }),
     marks: SITES_MARK_ONLY,
   }))
   .views(self => ({

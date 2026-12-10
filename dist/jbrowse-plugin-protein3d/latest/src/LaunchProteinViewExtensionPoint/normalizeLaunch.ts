@@ -6,7 +6,6 @@ import {
   liftPart,
   partProblems,
   liftSurface,
-  readableLayers,
   surfaceProblems,
 } from '../ProteinView/markProblems'
 import { VARIANT_SPELLING, parseLaunchVariant } from './launchVariant'
@@ -27,8 +26,7 @@ import type { ResidueRange, ResidueRanges } from 'p2s_mapper'
 
 export type LaunchStructure = ProteinStructureSpec
 
-// `hidden` is the 2.x spelling of `show: false`, which the launch lifts
-type StructureKey = keyof ProteinStructureSpec | 'hidden'
+type StructureKey = keyof ProteinStructureSpec
 
 /**
  * What a structure key means written on the launch itself. A `launchWide` key
@@ -52,7 +50,6 @@ const STRUCTURE_KEY_ROLES = {
   pairwiseAlignment: 'setting',
   alignmentImported: 'setting',
   show: 'setting',
-  hidden: 'setting',
   assembly: 'setting',
   chains: 'setting',
   filter: 'setting',
@@ -192,24 +189,6 @@ function figureLayerReader(
   }
 }
 
-/**
- * A list of marks or distances less the encodings the view does not read,
- * each dropped one named in a warning, as `figureLayerReader` drops a camera.
- */
-function readableList<T extends object>(
-  key: 'marks' | 'distances',
-  list: T[] | undefined,
-  warnings: string[],
-) {
-  const result = list && readableLayers(key, list)
-  if (result && result.dropped.length > 0) {
-    warnings.push(
-      `\`${key}\` dropped what the view does not read: ${result.dropped.join('; ')}`,
-    )
-  }
-  return result && isRecordList<T>(result.readable) ? result.readable : list
-}
-
 /** The view's own settings, untrusted where a url wrote them. */
 export interface LaunchViewSettings extends Omit<
   ProteinViewSpec,
@@ -218,14 +197,12 @@ export interface LaunchViewSettings extends Omit<
   id?: string
   alignmentAlgorithm?: string
   /**
-   * the view's `encoding` (see ProteinViewSpec), checked on launch and lifted
-   * from a 3.0 `alignmentDomain` color
+   * the view's `encoding` (see ProteinViewSpec), checked on launch, an
+   * `alignmentDomain` color adding its sites mark
    */
   encoding?: unknown
   /** the view's `transform` lookup steps (see ProteinViewSpec), checked on launch */
   transform?: unknown
-  color?: unknown
-  colorScheme?: string
 }
 
 /** What links the launch to a transcript and places the views. */
@@ -358,27 +335,17 @@ function readViewSettings(
     alignmentAlgorithm: read('alignmentAlgorithm', isString, 'a string'),
     encoding: fields.get('encoding'),
     transform: fields.get('transform'),
-    color: fields.get('color'),
-    colorScheme: read('colorScheme', isString, 'a string'),
     camera: readLayer('camera', isSavedCamera, cameraProblems),
     surface: readLayer('surface', isSurface, surfaceProblems, liftSurface),
-    distances: readableList(
+    distances: read(
       'distances',
-      read(
-        'distances',
-        isRecordList<DistanceMeasurement>,
-        "a list such as [{ a: 'A:46@NZ', b: 'A:80@NZ' }]",
-      ),
-      warnings,
+      isRecordList<DistanceMeasurement>,
+      "a list such as [{ a: 'A:46@NZ', b: 'A:80@NZ' }]",
     ),
-    marks: readableList(
+    marks: read(
       'marks',
-      read(
-        'marks',
-        isRecordList<ResidueMark>,
-        "a list such as [{ site: 'A:248', mark: 'sphere' }]",
-      ),
-      warnings,
+      isRecordList<ResidueMark>,
+      "a list such as [{ site: 'A:248', mark: 'sphere' }]",
     ),
     silhouettes: readLayer(
       'silhouettes',
@@ -393,10 +360,6 @@ function readViewSettings(
       liftPart,
     ),
   } satisfies Record<keyof LaunchViewSettings, unknown>
-}
-
-function shownFrom(show: boolean | undefined, hidden: boolean | undefined) {
-  return show ?? (hidden === true ? false : undefined)
 }
 
 function readStructure(
@@ -431,10 +394,7 @@ function readStructure(
       '{ consensus, alns: [{ id, seq }, { id, seq }] }',
     ),
     alignmentImported: read('alignmentImported', isBoolean, 'true or false'),
-    show: shownFrom(
-      read('show', isBoolean, 'true or false'),
-      read('hidden', isBoolean, 'true or false'),
-    ),
+    show: read('show', isBoolean, 'true or false'),
     assembly: read('assembly', isString, 'a string'),
     chains: read('chains', isStringArray, 'a list of chain ids'),
     filter: read(

@@ -31,7 +31,7 @@ import type { LookupSource } from './sources'
 // No `sum`, though the host has it: a codon's bases each hold their highest
 // overlapping score, so one feature across a codon would add three times and
 // two variants on one base once (review, 2026-12-01).
-export const LOOKUP_OPS = ['mean', 'max', 'min', 'count', 'distinct'] as const
+const LOOKUP_OPS = ['mean', 'max', 'min', 'count', 'distinct'] as const
 
 export type LookupOp = (typeof LOOKUP_OPS)[number]
 
@@ -120,11 +120,6 @@ export interface ColorChannel {
 export interface ColorSetting {
   encoding: { color?: ColorChannel }
   transform: readonly LookupStep[]
-}
-
-export const DEFAULT_COLOR_SETTING: ColorSetting = {
-  encoding: {},
-  transform: [],
 }
 
 export function isTrackLookup(step: LookupStep): step is TrackLookup {

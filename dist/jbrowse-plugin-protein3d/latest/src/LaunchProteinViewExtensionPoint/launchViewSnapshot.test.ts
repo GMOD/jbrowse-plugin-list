@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { ALIGNMENT_SITES_MARK } from '../ProteinView/color/liftColor'
+import { ALIGNMENT_SITES_MARK } from '../ProteinView/color/expandedColor'
 import { SOURCE_COLORS } from '../ProteinView/color/sources'
 import { launchViewSettings, withGeneModel } from './launchProteinView'
 import { normalizeLaunch } from './normalizeLaunch'
@@ -34,26 +34,12 @@ test('every view setting a launch names reaches the view', () => {
   })
 })
 
-test('an old colorScheme name or flat color lifts to the channel, an unknown name to the default', () => {
-  expect(launchViewSettings({ colorScheme: 'alphamissense' })).toEqual(
-    expect.objectContaining({
-      encoding: { color: { field: 'alphaMissense' } },
-      transform: [SOURCE_COLORS.alphaMissense.step],
-    }),
-  )
+test('a field naming a source adds its lookup, and no color leaves the setting unset', () => {
   expect(
     launchViewSettings({
       encoding: { color: { field: 'clinvarPathogenicCount' } },
     }).transform,
   ).toEqual([SOURCE_COLORS.clinvarPathogenicCount.step])
-  expect(launchViewSettings({ colorScheme: 'no-such-scheme' })).toMatchObject({
-    encoding: {},
-    transform: [],
-  })
-  expect(
-    launchViewSettings({ color: { field: 'domain' }, colorScheme: 'clinvar' })
-      .encoding,
-  ).toEqual({ color: { field: 'alignmentDomain' } })
   const bare = launchViewSettings({})
   expect(bare.encoding).toBeUndefined()
   expect(bare.alignmentAlgorithm).toBeUndefined()
@@ -73,9 +59,6 @@ test("a launch's alignmentDomain color draws the alignment's sites after the mar
     ],
     marks: [written, ALIGNMENT_SITES_MARK],
   })
-  expect(
-    launchViewSettings({ colorScheme: 'alignment-domains' }).marks,
-  ).toEqual([ALIGNMENT_SITES_MARK])
 })
 
 test('a launch writing the sites mark in another key order beside an alignmentDomain color holds it once', () => {

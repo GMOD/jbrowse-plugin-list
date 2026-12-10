@@ -1,6 +1,6 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 4398d5990f22527044f4808f1419f1060e08c0fa
-// packages/core/src/util/color-bits/convert.ts (multiply, TransferFunction, NAMED_TRANSFER_FN, NAMED_GAMUTS, degToRad, radToDeg, applyTransferFns, OKLAB_TO_LMS_MATRIX, LMS_TO_OKLAB_MATRIX, XYZ_TO_LMS_MATRIX, LMS_TO_XYZ_MATRIX, XYZD65_TO_XYZD50_MATRIX, XYZD50_TO_XYZD65_MATRIX, oklabToXyzd65, xyzd65ToOklab, lchToLab, labToLch, xyzd50ToD65, xyzd65ToD50, srgbToXyzd50, xyzd50ToSrgb, oklchToXyzd50, xyzd50ToOklch)
-// sha256 1c30f97500d1bfd916bde8fc2c729335f164493dbea8fcb371b0abe9259f63da of what follows; edit the host and re-sync.
+// Copied by scripts/sync-host-color.mjs from jbrowse-components a289dcf60e9b1389da1373a0f22e48ccb8e5a05e
+// packages/core/src/util/color-bits/convert.ts (multiply, TransferFunction, NAMED_TRANSFER_FN, NAMED_GAMUTS, degToRad, radToDeg, applyTransferFns, OKLAB_TO_LMS_MATRIX, LMS_TO_OKLAB_MATRIX, XYZ_TO_LMS_MATRIX, LMS_TO_XYZ_MATRIX, XYZD65_TO_XYZD50_MATRIX, XYZD50_TO_XYZD65_MATRIX, oklabToXyzd65, xyzd65ToOklab, lchToLab, labToLch, xyzd50ToD65, xyzd65ToD50, srgbToXyzd50, xyzd50ToSrgb, oklchToXyzd50, xyzd50ToOklch, D50_X, D50_Y, D50_Z, xyzd50ToLab)
+// sha256 d77c4496f9144245d97fd60708109146cbb5fd448b4f7cf97c754ef0a3b25530 of what follows; edit the host and re-sync.
 
 // Copyright 2022 The Chromium Authors. All rights reserved.
 // Use of this source code is governed by a BSD-style license that can be
@@ -319,4 +319,31 @@ export function xyzd50ToOklch(
   const [x65, y65, z65] = xyzd50ToD65(x, y, z)
   const [l, a, b] = xyzd65ToOklab(x65, y65, z65)
   return labToLch(l, a, b)
+}
+
+const D50_X = 0.9642
+
+const D50_Y = 1
+
+const D50_Z = 0.8251
+
+export function xyzd50ToLab(
+  x: number,
+  y: number,
+  z: number,
+): [number, number, number] {
+  function labTransferFunction(t: number) {
+    const deltaLimit = (24 / 116) * (24 / 116) * (24 / 116)
+    if (t <= deltaLimit) {
+      return (841 / 108) * t + 16 / 116
+    }
+    return Math.pow(t, 1 / 3)
+  }
+  x = labTransferFunction(x / D50_X)
+  y = labTransferFunction(y / D50_Y)
+  z = labTransferFunction(z / D50_Z)
+  const l = 116 * y - 16
+  const a = 500 * (x - y)
+  const bOut = 200 * (y - z)
+  return [l, a, bOut]
 }

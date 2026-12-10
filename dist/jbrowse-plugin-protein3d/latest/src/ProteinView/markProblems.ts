@@ -1,7 +1,6 @@
-import { liftedLegend } from './color/liftColor'
 import { isProteinField } from './color/presets'
 import { settingRefusals } from './color/setting'
-import { equalAndOneOfLines, liftedPredicates } from './fieldPredicates'
+import { equalAndOneOfLines } from './fieldPredicates'
 import {
   MAX_THICKNESS,
   encodedColor,
@@ -24,11 +23,9 @@ const MARK_TYPES = ['sphere', 'stick', 'cartoon', 'text']
 
 const ATOM_MARK_TYPES = ['sphere', 'stick']
 
-// the plural names 2.x wrote, which every input lifts
-const SINGULAR_MARKS: Readonly<Record<string, string>> = {
-  spheres: 'sphere',
-  sticks: 'stick',
-}
+const MARK_MEMBERS = ['site', 'filter', 'structure', 'mark', 'encoding']
+
+const DISTANCE_MEMBERS = ['a', 'b', 'structure', 'encoding']
 
 const TEXT_EXAMPLE =
   "{ site: 'A:*', mark: 'text', encoding: { text: { value: 'VHL' } } }"
@@ -94,17 +91,11 @@ function markTypeProblems(where: string, mark: Record<string, unknown>) {
               `${where}.mark.type is one of ${MARK_TYPES.join(', ')}, not ${shown(type.type)}`,
             ]),
       ]
-    : type === 'none'
-      ? liftedLabel(mark)
-        ? []
-        : [
-            `${where}.mark is one of ${MARK_TYPES.join(', ')}, not "none": a mark that writes text alone is ${TEXT_EXAMPLE}, and a none mark with no label drew nothing`,
-          ]
-      : type !== undefined && !MARK_TYPES.some(t => t === type)
-        ? [
-            `${where}.mark is one of ${MARK_TYPES.join(', ')}, not ${JSON.stringify(type)}`,
-          ]
-        : []
+    : type !== undefined && !MARK_TYPES.some(t => t === type)
+      ? [
+          `${where}.mark is one of ${MARK_TYPES.join(', ')}, not ${JSON.stringify(type)}`,
+        ]
+      : []
 }
 
 function thicknessProblems(
@@ -236,9 +227,6 @@ function encodingProblems(
   const { text, ...channels } = isRecord(entry.encoding) ? entry.encoding : {}
   const writes = markTypeName(entry.mark) === 'text'
   return [
-    ...('color' in entry
-      ? [`${where}.color is now encoding: { color: { value: '#2e9e6b' } }`]
-      : []),
     ...(entry.encoding === undefined || isRecord(entry.encoding)
       ? []
       : [
@@ -327,15 +315,11 @@ function drawsWhole(structure: DrawnBy | undefined, chain: string) {
  * `valued` are the view's lookup columns a mark's filter reads, unknown before
  * the view lifts its color, when a name that is no field of the view reads as
  * a column.
- * `drops`
- * names the entries a saved session or a launch leaves out, which are checked
- * for nothing, so every problem names a mark by the index it was written at.
  */
 export interface MarkReading {
   freshlyWritten?: boolean
   columns?: readonly string[]
   valued?: Readonly<Record<string, string>>
-  drops?: (entry: unknown) => boolean
 }
 
 const CARTOON_OFF_CHAIN =
@@ -423,32 +407,16 @@ export function markProblems(
       typeof mark.site === 'string' ? parseSite(mark.site) : undefined
     const structure =
       structures[typeof mark.structure === 'number' ? mark.structure : 0]
-    const fieldColored =
-      isRecord(mark.encoding) &&
-      isRecord(mark.encoding.color) &&
-      mark.encoding.color.field !== undefined
     return [
       ...placementProblems(where, mark, reading),
       ...structureProblems(where, mark.structure, structures.length),
       ...markTypeProblems(where, mark),
-      ...(mark.label === undefined || liftedLabel(mark)
-        ? []
-        : mark.filter !== undefined
-          ? [
-              `${where}.label is refused on a mark with a filter: text on each residue a filter passes needs encoding.text.field, which the view does not read yet`,
-            ]
-          : [
-              `${where}.label is now a text mark at the same site, such as ${TEXT_EXAMPLE}, not ${JSON.stringify(mark.label)}`,
-            ]),
-      ...(mark.legend === undefined
-        ? []
-        : fieldColored
-          ? [
-              `${where}.legend is refused beside a color field, whose key encoding.color.legend titles`,
-            ]
-          : [
-              `${where}.legend is now encoding.color.name, the text for the key, such as { value: '#d62728', name: 'active site' }, not ${JSON.stringify(mark.legend)}`,
-            ]),
+      ...unreadMembers(
+        mark,
+        MARK_MEMBERS,
+        where,
+        `a member of a mark, which takes ${MARK_MEMBERS.join(', ')}`,
+      ),
       ...encodingProblems(where, mark, 'size', reading.columns),
       ...(cartoonOffChain(mark)
         ? [`${where} is refused: ${CARTOON_OFF_CHAIN}`]
@@ -464,9 +432,7 @@ export function markProblems(
         : []),
     ]
   }
-  return marks.flatMap((mark, i) =>
-    reading.drops?.(mark) ? [] : entryProblems(mark, i),
-  )
+  return marks.flatMap(entryProblems)
 }
 
 /**
@@ -476,7 +442,6 @@ export function markProblems(
 export function distanceProblems(
   distances: unknown,
   structures: readonly DrawnBy[],
-  drops?: (entry: unknown) => boolean,
 ): string[] {
   if (distances === undefined) {
     return []
@@ -486,24 +451,21 @@ export function distanceProblems(
   }
   return distances.flatMap((d, i) => {
     const where = `distances[${i}]`
-    return drops?.(d)
-      ? []
-      : isRecord(d)
-        ? [
-            ...siteProblems(where, 'a', d.a),
-            ...siteProblems(where, 'b', d.b),
-            ...structureProblems(where, d.structure, structures.length),
-            ...encodingProblems(where, d, 'strokeWidth'),
-          ]
-        : [`${where} is an object such as { a: 'A:46@NZ', b: 'A:80@NZ' }`]
+    return isRecord(d)
+      ? [
+          ...unreadMembers(
+            d,
+            DISTANCE_MEMBERS,
+            where,
+            `a member of a distance, which takes ${DISTANCE_MEMBERS.join(', ')}`,
+          ),
+          ...siteProblems(where, 'a', d.a),
+          ...siteProblems(where, 'b', d.b),
+          ...structureProblems(where, d.structure, structures.length),
+          ...encodingProblems(where, d, 'strokeWidth'),
+        ]
+      : [`${where} is an object such as { a: 'A:46@NZ', b: 'A:80@NZ' }`]
   })
-}
-
-function joinsEncoding(encoding: unknown) {
-  return (
-    encoding === undefined ||
-    (isRecord(encoding) && encoding.color === undefined)
-  )
 }
 
 /**
@@ -528,197 +490,24 @@ function withValueChannels(encoding: unknown, channels: readonly string[]) {
 }
 
 /**
- * A mark or distance written the way 1.23 and 1.24 read it, `style` and a
- * string `color`, in the encoding spelling, the string joining an `encoding`
- * that has no color of its own; any other entry as it is, so a `color` beside
- * an encoding color is refused.
+ * A mark or distance in the host's shorthands, a bare-number channel and a
+ * mark definition saying no more than its type, as the view stores it.
  */
-function migratedLayer(entry: unknown) {
+function expandedLayer(entry: unknown) {
   if (!isRecord(entry)) {
     return entry
   }
-  const { style, color, ...given } = withMarkType(entry)
-  const rest =
-    given.encoding === undefined
-      ? given
-      : {
-          ...given,
-          encoding: withValueChannels(given.encoding, ['size', 'strokeWidth']),
-        }
-  return {
-    ...rest,
-    ...(rest.mark === undefined && style !== undefined ? { mark: style } : {}),
-    ...(typeof color === 'string' && joinsEncoding(rest.encoding)
-      ? {
-          encoding: {
-            ...(isRecord(rest.encoding) ? rest.encoding : {}),
-            color: { value: color },
-          },
-        }
-      : color === undefined
-        ? {}
-        : { color }),
-  }
-}
-
-function migratedList(list: unknown) {
-  return Array.isArray(list) ? list.map(migratedLayer) : list
-}
-
-// only a mark at a site: a text mark is written at one
-function liftedLabel(mark: unknown) {
-  return isRecord(mark) &&
-    mark.mark !== 'text' &&
-    typeof mark.site === 'string' &&
-    mark.filter === undefined &&
-    typeof mark.label === 'string' &&
-    mark.label.trim() !== ''
-    ? { mark, label: mark.label }
-    : undefined
-}
-
-function isNoneMark(mark: Record<string, unknown>) {
-  return (mark.mark ?? mark.style) === 'none'
-}
-
-function colorOf({ encoding, color }: Record<string, unknown>) {
-  return isRecord(encoding) && encoding.color !== undefined
-    ? encoding.color
-    : typeof color === 'string'
-      ? { value: color }
-      : undefined
-}
-
-// in the geometry mark's color, whose key entry the geometry mark keeps
-function textMark(mark: Record<string, unknown>, label: string) {
-  const color = colorOf(mark)
-  const value = isRecord(color) ? color.value : undefined
-  return {
-    site: mark.site,
-    ...(mark.structure === undefined ? {} : { structure: mark.structure }),
-    mark: 'text',
-    encoding: {
-      text: { value: label },
-      ...(value === undefined ? {} : { color: { value } }),
-    },
-  }
-}
-
-function withoutLabel({ label: _label, ...rest }: Record<string, unknown>) {
-  return rest
-}
-
-// a none mark drew no geometry, so 2.x read no size on it
-function noneAsText(
-  {
-    style: _style,
-    color: _color,
-    encoding: _encoding,
-    ...rest
-  }: Record<string, unknown>,
-  label: string,
-  color: unknown,
-) {
-  return {
-    ...withoutLabel(rest),
-    mark: 'text',
-    encoding: {
-      text: { value: label },
-      ...(color === undefined ? {} : { color }),
-    },
-  }
-}
-
-/**
- * 2.x marks' `label` as the text marks they are. A `none` mark with a label
- * is the text mark, in its place, color and legend kept. A geometry mark with
- * a label keeps its place without it, and a text mark at its site and
- * structure, in its color, joins the end of the list, so every mark keeps the
- * index it was written at and a problem names the mark as written. A label
- * that is not text, or beside a text mark, stays for the check to refuse.
- */
-function liftedLabels(list: unknown) {
-  return Array.isArray(list)
-    ? [
-        ...list.map(mark => {
-          const lifted = liftedLabel(mark)
-          return !lifted
-            ? mark
-            : isNoneMark(lifted.mark)
-              ? noneAsText(lifted.mark, lifted.label, colorOf(lifted.mark))
-              : withoutLabel(lifted.mark)
-        }),
-        ...list.flatMap(mark => {
-          const lifted = liftedLabel(mark)
-          return lifted && !isNoneMark(lifted.mark)
-            ? [textMark(lifted.mark, lifted.label)]
-            : []
-        }),
-      ]
-    : list
-}
-
-function singularMark(mark: unknown) {
-  return isRecord(mark) &&
-    typeof mark.mark === 'string' &&
-    Object.hasOwn(SINGULAR_MARKS, mark.mark)
-    ? { ...mark, mark: SINGULAR_MARKS[mark.mark] }
-    : mark
-}
-
-/**
- * A 2.x mark's string `legend` as the name of its constant color's key entry,
- * in the default color where the mark named none. One beside a field color, a
- * color that names its entry already, or one that is not text, stays for the
- * check to refuse.
- */
-function namedLegend(mark: unknown) {
-  const { legend, encoding, ...rest } = isRecord(mark) ? mark : {}
-  const color = isRecord(encoding) ? encoding.color : undefined
-  return typeof legend !== 'string' ||
-    legend.trim() === '' ||
-    (color !== undefined && !isRecord(color)) ||
-    (isRecord(color) && (color.field !== undefined || color.name !== undefined))
-    ? mark
+  const given = withMarkType(entry)
+  return given.encoding === undefined
+    ? given
     : {
-        ...rest,
-        encoding: {
-          ...(isRecord(encoding) ? encoding : {}),
-          color: {
-            ...(isRecord(color) ? color : { value: DEFAULT_MARK_COLOR }),
-            name: legend,
-          },
-        },
+        ...given,
+        encoding: withValueChannels(given.encoding, ['size', 'strokeWidth']),
       }
 }
 
-function withLiftedLegend(mark: unknown) {
-  return isRecord(mark) &&
-    isRecord(mark.encoding) &&
-    mark.encoding.color !== undefined
-    ? {
-        ...mark,
-        encoding: {
-          ...mark.encoding,
-          color: liftedLegend(mark.encoding.color),
-        },
-      }
-    : mark
-}
-
-function withLiftedFilter(mark: unknown) {
-  return isRecord(mark) && mark.filter !== undefined
-    ? { ...mark, filter: liftedPredicates(mark.filter) }
-    : mark
-}
-
-function migratedMarks(list: unknown) {
-  const migrated = migratedList(list)
-  return Array.isArray(migrated)
-    ? migrated.map(mark =>
-        withLiftedFilter(withLiftedLegend(namedLegend(singularMark(mark)))),
-      )
-    : migrated
+function expandedList(list: unknown) {
+  return Array.isArray(list) ? list.map(expandedLayer) : list
 }
 
 function isFiniteNumber(x: unknown): x is number {
@@ -777,33 +566,15 @@ export function cameraProblems(camera: unknown): string[] {
       : ['camera is an object such as { position, target, up }']
 }
 
-function splitOpacity({ opacity, ...others }: Record<string, unknown>) {
-  return { opacity, others }
-}
-
-function legacyOpacity(surface: unknown) {
-  return isRecord(surface) &&
-    Object.hasOwn(surface, 'opacity') &&
-    !Object.hasOwn(surface, 'encoding')
-    ? splitOpacity(surface)
-    : undefined
-}
-
-/**
- * The 1.x spelling of a surface's opacity, `surface: { opacity }`, as the
- * channel it is written as now. A surface that also writes an `encoding`
- * is not lifted, so the check refuses `opacity` beside it.
- */
+/** A surface whose opacity is the host's bare-number shorthand, as the
+ * `{ value }` it stands for. */
 export function liftSurface(surface: unknown) {
-  const legacy = legacyOpacity(surface)
   const encoding = isRecord(surface)
     ? withValueChannels(surface.encoding, ['opacity'])
     : undefined
-  return legacy
-    ? { ...legacy.others, encoding: { opacity: { value: legacy.opacity } } }
-    : isRecord(surface) && encoding !== surface.encoding
-      ? { ...surface, encoding }
-      : surface
+  return isRecord(surface) && encoding !== surface.encoding
+    ? { ...surface, encoding }
+    : surface
 }
 
 function unreadMembers(
@@ -856,7 +627,7 @@ function surfaceEncodingProblems(encoding: unknown) {
       ]
 }
 
-function liftedSurfaceProblems(surface: Record<string, unknown>) {
+function writtenSurfaceProblems(surface: Record<string, unknown>) {
   return [
     ...unreadMembers(
       surface,
@@ -873,28 +644,18 @@ function liftedSurfaceProblems(surface: Record<string, unknown>) {
   ]
 }
 
-/**
- * `surface`: an object whose `encoding.opacity.value`, if given, is 0 to 1,
- * as the view stores it or in the 1.x spelling `liftSurface` reads, where
- * `opacity` is the path a problem names.
- */
+/** `surface`: an object whose `encoding.opacity.value`, if given, is 0 to 1. */
 export function surfaceProblems(surface: unknown): string[] {
-  const legacy = legacyOpacity(surface)
   return surface === undefined
     ? []
     : !isRecord(surface)
       ? [
           'surface is an object such as { encoding: { opacity: { value: 0.5 } } }',
         ]
-      : legacy
-        ? [
-            ...opacityValueProblems(legacy.opacity, 'surface.opacity'),
-            ...liftedSurfaceProblems(legacy.others),
-          ]
-        : liftedSurfaceProblems({
-            ...surface,
-            encoding: withValueChannels(surface.encoding, ['opacity']),
-          })
+      : writtenSurfaceProblems({
+          ...surface,
+          encoding: withValueChannels(surface.encoding, ['opacity']),
+        })
 }
 
 /** A part of the figure the view draws or not, spelled as a host display's
@@ -997,9 +758,9 @@ function nameClashProblems(marks: unknown) {
 }
 
 /**
- * The figure properties migrated from every older spelling of `marks` and
- * `distances`, then refused with every problem found in any of them, after
- * the caller's own `refused`, and returned as the view stores them.
+ * The figure properties in the host's shorthands expanded, refused with every
+ * problem found in any of them, after the caller's own `refused`, and
+ * returned as the view stores them.
  */
 export function checkedFigure<T extends Record<string, unknown>>(
   snapshot: T,
@@ -1016,15 +777,15 @@ export function checkedFigure<T extends Record<string, unknown>>(
     occlusion,
     ...rest
   } = snapshot
-  const marks = migratedMarks(writtenMarks)
-  const distances = migratedList(writtenDistances)
+  const marks = expandedList(writtenMarks)
+  const distances = expandedList(writtenDistances)
   const problems = [
     ...refused,
     ...markProblems(marks, structures, reading),
     ...(reading.freshlyWritten === false
       ? []
       : nameClashProblems(writtenMarks)),
-    ...distanceProblems(distances, structures, reading.drops),
+    ...distanceProblems(distances, structures),
     ...cameraProblems(camera),
     ...surfaceProblems(surface),
     ...FIGURE_PARTS.flatMap(key => partProblems(key, snapshot[key])),
@@ -1032,197 +793,31 @@ export function checkedFigure<T extends Record<string, unknown>>(
   if (problems.length > 0) {
     throw new Error(problems.join('; '))
   }
-  const kept = (list: unknown) =>
-    Array.isArray(list) && reading.drops
-      ? list.filter(entry => !reading.drops?.(entry))
-      : list
   const has = (key: string) => Object.hasOwn(snapshot, key)
   return {
     ...rest,
     ...storedFigureOf({
       ...(has('camera') ? { camera } : {}),
       ...(has('surface') ? { surface: liftSurface(surface) } : {}),
-      ...(has('marks') ? { marks: liftedLabels(kept(marks)) } : {}),
-      ...(has('distances') ? { distances: kept(distances) } : {}),
+      ...(has('marks') ? { marks } : {}),
+      ...(has('distances') ? { distances } : {}),
       ...(has('silhouettes') ? { silhouettes } : {}),
       ...(has('occlusion') ? { occlusion } : {}),
     }),
   }
 }
 
-function pastStructures(entry: unknown, count: number) {
-  return (
-    isRecord(entry) &&
-    typeof entry.structure === 'number' &&
-    Number.isInteger(entry.structure) &&
-    (entry.structure < 0 || entry.structure >= count)
-  )
-}
-
-function storedColor(color: unknown) {
-  return isRecord(color) && color.value !== undefined
-    ? {
-        color: {
-          value: color.value,
-          ...(typeof color.name === 'string' ? { name: color.name } : {}),
-        },
-      }
-    : {}
-}
-
-function storedThickness(
-  encoding: Record<string, unknown>,
-  thickness: 'size' | 'strokeWidth',
-) {
-  const channel = valueChannel(encoding[thickness])
-  return isRecord(channel) && isThickness(channel.value)
-    ? { [thickness]: { value: channel.value } }
-    : {}
-}
-
-/**
- * A stored mark or distance with only the encoding the view reads: 2.1 and
- * earlier ignored any other channel or member, an out-of-range or misplaced
- * size, and a 1.24 `color` beside an encoding color, so a session saved then
- * opens as it drew.
- */
-function storedRecord(
-  entry: Record<string, unknown>,
-  thickness: 'size' | 'strokeWidth',
-) {
-  const { encoding, color, ...rest } = withMarkType(entry)
-  const read = isRecord(encoding)
-    ? {
-        ...(rest.filter !== undefined &&
-        isRecord(encoding.color) &&
-        encoding.color.field !== undefined
-          ? { color: encoding.color }
-          : storedColor(encoding.color)),
-        ...((rest.mark ?? rest.style) === 'none'
-          ? {}
-          : storedThickness(encoding, thickness)),
-        ...(rest.mark === 'text' ? { text: encoding.text } : {}),
-      }
-    : undefined
-  return {
-    ...rest,
-    ...(color === undefined ||
-    read?.color !== undefined ||
-    (read !== undefined && typeof color === 'string' && !isMarkColor(color))
-      ? {}
-      : { color }),
-    ...(read && Object.keys(read).length > 0 ? { encoding: read } : {}),
-  }
-}
-
-function storedLayer(entry: unknown, thickness: 'size' | 'strokeWidth') {
-  return isRecord(entry) ? storedRecord(entry, thickness) : entry
-}
-
-/**
- * A launched list of marks or distances less what the view does not read in
- * their encodings, as a saved session reads it, with the refusals that
- * leaves out: a launch link written for 2.1 opens and says what was dropped.
- */
-export function readableLayers(key: 'marks' | 'distances', list: unknown[]) {
-  const thickness = key === 'marks' ? 'size' : 'strokeWidth'
-  const problemsOf = (entry: unknown, i: number) =>
-    (key === 'marks' ? markProblems : distanceProblems)([entry], []).map(
-      problem => problem.replace(`${key}[0]`, `${key}[${i}]`),
-    )
-  return {
-    readable: list.map(entry => storedLayer(entry, thickness)),
-    dropped: list.flatMap((entry, i) => {
-      const left = new Set(problemsOf(storedLayer(entry, thickness), i))
-      return drawsNothing(entry)
-        ? [`${key}[${i}] is a none mark with no label, which draws nothing`]
-        : problemsOf(entry, i).filter(problem => !left.has(problem))
-    }),
-  }
-}
-
-/** A 2.x `none` mark with no label, which drew nothing, and which a saved
- * session and a launch drop. */
-export function drawsNothing(entry: unknown) {
-  return (
-    isRecord(entry) &&
-    (entry.mark ?? entry.style) === 'none' &&
-    !liftedLabel(entry)
-  )
-}
-
-function dropReason(entry: unknown, count: number) {
-  return drawsNothing(entry)
-    ? 'a none mark with no label, which draws nothing'
-    : isRecord(entry) && pastStructures(entry, count)
-      ? `its structure ${String(entry.structure)} is past the view's ${count}`
-      : cartoonOffChain(entry)
-        ? CARTOON_OFF_CHAIN
-        : undefined
-}
-
-/**
- * A line for each mark and distance a saved session drops (see
- * checkedStoredFigure), so the notices that name the rest by the index the
- * view stores them at read against the list as it was written.
- */
-export function droppedOnLoad(
-  snapshot: { marks?: unknown; distances?: unknown },
-  count: number,
-) {
-  return (['marks', 'distances'] as const).flatMap(key => {
-    const list = snapshot[key]
-    return Array.isArray(list)
-      ? list.flatMap((entry, i) => {
-          const reason = dropReason(entry, count)
-          return reason === undefined
-            ? []
-            : [
-                `${key}[${i}] was dropped on load, ${reason}; the ${key} after it are numbered one place lower`,
-              ]
-        })
-      : []
-  })
-}
-
-function storedList(list: unknown, thickness: 'size' | 'strokeWidth') {
-  return Array.isArray(list)
-    ? list.map(entry => storedLayer(entry, thickness))
-    : list
-}
-
-/**
- * checkedFigure for a saved session, less each mark or distance whose
- * structure index is past the view's structures, and less what an earlier
- * release ignored in their encodings (`storedLayer`): before 1.26.1 removing
- * a structure left the later ones' indices as they were, so a session saved
- * then may carry one, and a view that refused it would not open at all. Nor
- * is a cartoon over a chain the structure draws whole refused: 2.x refused
- * it only beside `chains`, and a `chain` predicate of a 2.x filter, which
- * reads the same now, let it draw.
- */
+/** checkedFigure for a saved session, which draws what fresh input refuses
+ * only where `freshlyWritten` says so. */
 export function checkedStoredFigure<T extends Record<string, unknown>>(
   snapshot: T,
   structures: readonly DrawnBy[],
   reading: MarkReading = {},
 ) {
-  return checkedFigure(
-    {
-      ...snapshot,
-      ...(snapshot.marks === undefined
-        ? {}
-        : { marks: storedList(snapshot.marks, 'size') }),
-      ...(snapshot.distances === undefined
-        ? {}
-        : { distances: storedList(snapshot.distances, 'strokeWidth') }),
-    },
-    structures,
-    {
-      ...reading,
-      freshlyWritten: false,
-      drops: entry => dropReason(entry, structures.length) !== undefined,
-    },
-  )
+  return checkedFigure(snapshot, structures, {
+    ...reading,
+    freshlyWritten: false,
+  })
 }
 
 /**

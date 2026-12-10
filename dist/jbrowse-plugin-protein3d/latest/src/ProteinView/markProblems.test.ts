@@ -7,10 +7,32 @@ import {
   distanceProblems,
   liftSurface,
   markProblems,
-  readableLayers,
   surfaceProblems,
 } from './markProblems'
 import { drawnSurface } from './surface'
+
+const TEXT_EXAMPLE =
+  "{ site: 'A:*', mark: 'text', encoding: { text: { value: 'VHL' } } }"
+
+const MARK_DEFS = [
+  { site: 'A:1', mark: { type: 'sphere' } },
+  {
+    site: 'A:2',
+    mark: { type: 'text' },
+    encoding: { text: { value: 'x' } },
+  },
+  { filter: [{ field: 'plddt', lt: 50 }], mark: { type: 'stick' } },
+]
+
+const MARK_TYPE_STRINGS = [
+  { site: 'A:1', mark: 'sphere' },
+  { site: 'A:2', mark: 'text', encoding: { text: { value: 'x' } } },
+  { filter: [{ field: 'plddt', lt: 50 }], mark: 'stick' },
+]
+
+const FILTER_EXAMPLE = "{ mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] }"
+
+const pathogenic = [{ field: 'clinvarPathogenicCount', gte: 1 }]
 
 test('a partner chain drawn as its own cartoon passes', () => {
   expect(
@@ -28,97 +50,22 @@ test('a partner chain drawn as its own cartoon passes', () => {
   ).toEqual([])
 })
 
-test('the spelling 1.24 read is migrated to the encoding spelling', () => {
+test('a mark or distance member it does not read is refused by name', () => {
   expect(
-    checkedFigure(
-      {
-        marks: [{ site: 'A:220', style: 'stick', color: '#d1007a' }],
-        distances: [{ a: 'A:46', b: 'A:80', color: '#111111' }],
-      },
+    markProblems(
+      [{ site: 'A:1', color: '#d1007a', label: 'R1', legend: 'hot' }],
       [{}],
     ),
-  ).toEqual({
-    marks: [
-      {
-        site: 'A:220',
-        mark: 'stick',
-        encoding: { color: { value: '#d1007a' } },
-      },
-    ],
-    distances: [
-      { a: 'A:46', b: 'A:80', encoding: { color: { value: '#111111' } } },
-    ],
-  })
-})
-
-test("a mark's 1.24 string color joins an encoding that has no color, and is refused beside one that does", () => {
+  ).toEqual([
+    'marks[0].color is not a member of a mark, which takes site, filter, structure, mark, encoding',
+    'marks[0].label is not a member of a mark, which takes site, filter, structure, mark, encoding',
+    'marks[0].legend is not a member of a mark, which takes site, filter, structure, mark, encoding',
+  ])
   expect(
-    checkedFigure(
-      {
-        marks: [
-          {
-            site: 'A:78',
-            color: '#d62728',
-            encoding: { size: { value: 0.5 } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toEqual({
-    marks: [
-      {
-        site: 'A:78',
-        encoding: { size: { value: 0.5 }, color: { value: '#d62728' } },
-      },
-    ],
-  })
-  expect(() =>
-    checkedFigure(
-      {
-        marks: [
-          {
-            site: 'A:79',
-            color: '#d62728',
-            encoding: { color: { value: '#1f77b4' } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toThrow("marks[0].color is now encoding: { color: { value: '#2e9e6b' } }")
-})
-
-test("a distance's 1.24 string color joins an encoding that has no color", () => {
-  expect(
-    checkedFigure(
-      {
-        distances: [
-          {
-            a: 'A:46',
-            b: 'A:80',
-            color: '#111111',
-            encoding: { strokeWidth: { value: 2 } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toEqual({
-    distances: [
-      {
-        a: 'A:46',
-        b: 'A:80',
-        encoding: { strokeWidth: { value: 2 }, color: { value: '#111111' } },
-      },
-    ],
-  })
-})
-
-test('a color that is not a string is left for the check to name', () => {
-  expect(
-    markProblems([{ site: 'A:1', color: { value: '#d1007a' } }], [{}]),
-  ).toEqual(["marks[0].color is now encoding: { color: { value: '#2e9e6b' } }"])
+    distanceProblems([{ a: 'A:1', b: 'A:2', color: '#d1007a' }], [{}]),
+  ).toEqual([
+    'distances[0].color is not a member of a distance, which takes a, b, structure, encoding',
+  ])
 })
 
 test('a site, mark or color that does not parse is named', () => {
@@ -183,20 +130,11 @@ test('a cartoon over a chain the structure already draws is refused', () => {
   ).toEqual([])
 })
 
-test('a saved session draws a cartoon over a chain its chain predicate draws whole, as 2.x did', () => {
-  const marks = [{ site: 'G:*', mark: 'cartoon' }]
-  const structures = [{ filter: [{ field: 'chain', equal: 'G' }] }]
-  expect(checkedStoredFigure({ marks }, structures)).toEqual({ marks })
-  expect(() => checkedFigure({ marks }, structures)).toThrow(
-    'marks[0] draws chain G as a cartoon over the one the structure draws',
-  )
-})
-
 test('checkedFigure throws every problem at once', () => {
   expect(() =>
     checkedFigure(
       {
-        marks: [{ site: 'A:1', style: 'balls' }],
+        marks: [{ site: 'A:1', mark: 'balls' }],
         distances: [{ a: 'A:1', b: '??' }],
       },
       [{}],
@@ -239,33 +177,6 @@ test('a mark or distance on a structure the view does not have is refused', () =
     `distances[1].structure is the index of one of the view's 2 structures, not "1"`,
   ])
 })
-
-test('a saved session drops a mark or distance past its structures, and refuses one that is no index', () => {
-  const structures = [{}, {}]
-  expect(
-    checkedStoredFigure(
-      {
-        marks: [
-          { site: 'A:1', structure: 0 },
-          { site: 'A:2', structure: 2 },
-        ],
-        distances: [{ a: 'A:1', b: 'A:2', structure: 3 }],
-      },
-      structures,
-    ),
-  ).toEqual({ marks: [{ site: 'A:1', structure: 0 }], distances: [] })
-  expect(() =>
-    checkedStoredFigure(
-      { marks: [{ site: 'A:1', structure: '0' }] },
-      structures,
-    ),
-  ).toThrow(
-    `marks[0].structure is the index of one of the view's 2 structures, not "0"`,
-  )
-})
-
-const TEXT_EXAMPLE =
-  "{ site: 'A:*', mark: 'text', encoding: { text: { value: 'VHL' } } }"
 
 test('a text mark writes its encoding.text, in its color and size', () => {
   expect(
@@ -313,119 +224,6 @@ test('a text mark needs its text, and a geometry mark writes none', () => {
   ])
 })
 
-test('a 2.x label and legend lift to the text mark and the color name they are, and a round trip is stable', () => {
-  const lifted = checkedFigure(
-    {
-      marks: [
-        {
-          site: 'A:*',
-          mark: 'none',
-          label: 'VHL',
-          legend: 'VHL',
-          encoding: { color: { value: '#1f77b4' } },
-        },
-        {
-          site: 'B:12',
-          structure: 1,
-          mark: 'sphere',
-          label: 'G12',
-          legend: 'hotspot',
-          encoding: { color: { value: '#d62728' }, size: { value: 0.5 } },
-        },
-        { site: 'B:61', mark: 'stick' },
-      ],
-    },
-    [{}, {}],
-  )
-  expect(lifted).toEqual({
-    marks: [
-      {
-        site: 'A:*',
-        mark: 'text',
-        encoding: {
-          text: { value: 'VHL' },
-          color: { value: '#1f77b4', name: 'VHL' },
-        },
-      },
-      {
-        site: 'B:12',
-        structure: 1,
-        mark: 'sphere',
-        encoding: {
-          color: { value: '#d62728', name: 'hotspot' },
-          size: { value: 0.5 },
-        },
-      },
-      { site: 'B:61', mark: 'stick' },
-      {
-        site: 'B:12',
-        structure: 1,
-        mark: 'text',
-        encoding: { text: { value: 'G12' }, color: { value: '#d62728' } },
-      },
-    ],
-  })
-  expect(checkedFigure(lifted, [{}, {}])).toEqual(lifted)
-  expect(checkedStoredFigure(lifted, [{}, {}])).toEqual(lifted)
-})
-
-test('applyFigure refuses a none mark with no label, and a label beside a text mark, by name', () => {
-  expect(() =>
-    checkedFigure({ marks: [{ site: 'A:1', mark: 'none' }] }, [{}]),
-  ).toThrow(
-    `marks[0].mark is one of sphere, stick, cartoon, text, not "none": a mark that writes text alone is ${TEXT_EXAMPLE}, and a none mark with no label drew nothing`,
-  )
-  expect(() =>
-    checkedFigure(
-      {
-        marks: [
-          {
-            site: 'A:1',
-            mark: 'text',
-            label: 'x',
-            encoding: { text: { value: 'x' } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toThrow(
-    `marks[0].label is now a text mark at the same site, such as ${TEXT_EXAMPLE}, not "x"`,
-  )
-})
-
-test('a saved session’s plural mark types, 2.x and 1.24, lift to the singular, and a round trip is stable', () => {
-  const lifted = checkedStoredFigure(
-    {
-      marks: [
-        { site: 'A:1', mark: 'spheres' },
-        { site: 'A:2', style: 'sticks', label: 'x' },
-        { site: 'A:3', mark: 'cartoon' },
-      ],
-    },
-    [{}],
-  )
-  // a cartoon at a residue is dropped, drawing over the structure's own
-  expect(lifted).toEqual({
-    marks: [
-      { site: 'A:1', mark: 'sphere' },
-      { site: 'A:2', mark: 'stick' },
-      { site: 'A:2', mark: 'text', encoding: { text: { value: 'x' } } },
-    ],
-  })
-  expect(checkedFigure(lifted, [{}])).toEqual(lifted)
-})
-
-test('a filter mark’s 2.x legend.missingLabel lifts to legend.invalid', () => {
-  const mark = (legend: object) => ({
-    filter: [{ field: 'plddt', lt: 50 }],
-    encoding: { color: { field: 'plddt', legend } },
-  })
-  expect(
-    checkedStoredFigure({ marks: [mark({ missingLabel: 'none' })] }, [{}]),
-  ).toEqual({ marks: [mark({ invalid: 'none' })] })
-})
-
 test('a name keying two colors is refused where it is written, and a saved session draws it in the first’s color', () => {
   const named = (site: string, value: string) => ({
     site,
@@ -440,30 +238,6 @@ test('a name keying two colors is refused where it is written, and a saved sessi
   expect(checkedFigure({ marks: alike }, [{}])).toEqual({ marks: alike })
 })
 
-test('2.x marks sharing a legend in two colors draw as 2.x drew them, on every input', () => {
-  const marks = [
-    { site: 'A:1', legend: 'site', encoding: { color: { value: '#d62728' } } },
-    { site: 'A:2', legend: 'site', encoding: { color: { value: '#2e9e6b' } } },
-  ]
-  expect(checkedFigure({ marks }, [{}]).marks).toHaveLength(2)
-})
-
-const MARK_DEFS = [
-  { site: 'A:1', mark: { type: 'sphere' } },
-  {
-    site: 'A:2',
-    mark: { type: 'text' },
-    encoding: { text: { value: 'x' } },
-  },
-  { filter: [{ field: 'plddt', lt: 50 }], mark: { type: 'stick' } },
-]
-
-const MARK_TYPE_STRINGS = [
-  { site: 'A:1', mark: 'sphere' },
-  { site: 'A:2', mark: 'text', encoding: { text: { value: 'x' } } },
-  { filter: [{ field: 'plddt', lt: 50 }], mark: 'stick' },
-]
-
 test('a mark written as the host’s { type } is stored as its type, on every input', () => {
   expect(checkedFigure({ marks: MARK_DEFS }, [{}])).toEqual({
     marks: MARK_TYPE_STRINGS,
@@ -471,16 +245,6 @@ test('a mark written as the host’s { type } is stored as its type, on every in
   expect(checkedStoredFigure({ marks: MARK_DEFS }, [{}])).toEqual({
     marks: MARK_TYPE_STRINGS,
   })
-  expect(readableLayers('marks', MARK_DEFS)).toEqual({
-    readable: MARK_TYPE_STRINGS,
-    dropped: [],
-  })
-  expect(
-    checkedStoredFigure(
-      { marks: [{ site: 'A:1', mark: { type: 'spheres' } }] },
-      [{}],
-    ),
-  ).toEqual({ marks: [{ site: 'A:1', mark: 'sphere' }] })
 })
 
 test('a mark definition with a member other than type, or no type, is refused by name', () => {
@@ -559,52 +323,17 @@ test('a cartoon or text mark refuses atoms whatever its value, all included', ()
   ])
 })
 
-test('a saved session drops a none mark with no label, which drew nothing', () => {
-  expect(
-    checkedStoredFigure(
-      {
-        marks: [
-          { site: 'A:1', mark: 'none' },
-          { site: 'A:2', style: 'none', label: '' },
-          { site: 'A:3', mark: 'stick' },
-        ],
-      },
-      [{}],
-    ),
-  ).toEqual({ marks: [{ site: 'A:3', mark: 'stick' }] })
-})
-
-test('a constant color names its key entry with name, and a 2.x legend lifts to it on every input', () => {
-  expect(
-    checkedFigure(
-      {
-        marks: [
-          { site: 'A:57', legend: 'active site' },
-          {
-            site: 'A:58',
-            legend: 'active site',
-            encoding: { color: { value: '#1f77b4' } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toEqual({
-    marks: [
-      {
-        site: 'A:57',
-        encoding: { color: { value: '#f28e2b', name: 'active site' } },
-      },
-      {
-        site: 'A:58',
-        encoding: { color: { value: '#1f77b4', name: 'active site' } },
-      },
-    ],
-  })
+test('a constant color names its key entry with name', () => {
+  const marks = [
+    {
+      site: 'A:57',
+      encoding: { color: { value: '#1f77b4', name: 'active site' } },
+    },
+  ]
+  expect(checkedFigure({ marks }, [{}])).toEqual({ marks })
   expect(
     markProblems(
       [
-        { site: 'A:1', legend: '' },
         {
           site: 'A:2',
           encoding: { color: { value: '#d62728', legend: { title: 'x' } } },
@@ -614,9 +343,8 @@ test('a constant color names its key entry with name, and a 2.x legend lifts to 
       [{}],
     ),
   ).toEqual([
-    `marks[0].legend is now encoding.color.name, the text for the key, such as { value: '#d62728', name: 'active site' }, not ""`,
-    "marks[1].encoding.color.legend is refused beside a value: a constant color's key entry is its name, such as { value: '#d62728', name: 'active site' }",
-    'marks[2].encoding.color.name is the text for the key, not " "',
+    "marks[0].encoding.color.legend is refused beside a value: a constant color's key entry is its name, such as { value: '#d62728', name: 'active site' }",
+    'marks[1].encoding.color.name is the text for the key, not " "',
   ])
   expect(
     distanceProblems(
@@ -701,18 +429,6 @@ test('checkedFigure refuses a mark size that is not above 0', () => {
   ).toThrow('marks[0].encoding.size.value is a number above 0')
 })
 
-test('a 1.x surface opacity lifts, keeping the members beside it for the check to refuse', () => {
-  expect(liftSurface({ opacity: 0.5 })).toEqual({
-    encoding: { opacity: { value: 0.5 } },
-  })
-  expect(checkedFigure({ surface: { opacity: 0.5 } }, [])).toEqual({
-    surface: { encoding: { opacity: { value: 0.5 } } },
-  })
-  expect(() =>
-    checkedFigure({ surface: { opacity: 0.5, bogus: 1 } }, []),
-  ).toThrow('surface.bogus is not a member of a surface')
-})
-
 test('a surface turned off with show keeps its settings, and show is a boolean', () => {
   const surface = { show: false, encoding: { opacity: { value: 0.2 } } }
   expect(surfaceProblems(surface)).toEqual([])
@@ -721,7 +437,7 @@ test('a surface turned off with show keeps its settings, and show is a boolean',
     ...surface,
     show: true,
   })
-  expect(liftSurface({ show: false, opacity: 0.5 })).toEqual({
+  expect(liftSurface({ show: false, encoding: { opacity: 0.5 } })).toEqual({
     show: false,
     encoding: { opacity: { value: 0.5 } },
   })
@@ -736,15 +452,6 @@ test('a surface that writes an encoding is not lifted, and its opacity is refuse
   expect(surfaceProblems(surface)).toEqual([
     'surface.opacity is not a member of a surface, which takes show and an encoding',
   ])
-})
-
-test('a 1.x opacity out of range is reported under the path the user wrote', () => {
-  expect(surfaceProblems({ opacity: 2 })).toEqual([
-    'surface.opacity is a number from 0 to 1, not 2',
-  ])
-  expect(() => checkedFigure({ surface: { opacity: '0.5' } }, [])).toThrow(
-    'surface.opacity is a number from 0 to 1, not "0.5"',
-  )
 })
 
 test('a bare number is the host’s shorthand for a value, stored as the object it stands for', () => {
@@ -764,12 +471,6 @@ test('a bare number is the host’s shorthand for a value, stored as the object 
     ],
   })
   expect(checkedFigure(figure, [{}])).toEqual(figure)
-  expect(
-    readableLayers('marks', [{ site: 'A:1', encoding: { size: 2 } }]),
-  ).toEqual({
-    readable: [{ site: 'A:1', encoding: { size: { value: 2 } } }],
-    dropped: [],
-  })
   expect(() =>
     checkedFigure({ surface: { encoding: { opacity: 2 } } }, []),
   ).toThrow('surface.encoding.opacity.value is a number from 0 to 1, not 2')
@@ -833,65 +534,7 @@ test('a mark takes any CSS color, as the view color does', () => {
   ).toEqual([])
 })
 
-test('a saved session opens as 2.1 drew it, less what the view does not read', () => {
-  expect(
-    checkedStoredFigure(
-      {
-        marks: [
-          {
-            site: 'A:1',
-            encoding: {
-              color: { value: '#d62728', legend: { title: 'x' } },
-              opacity: { value: 0.5 },
-              size: { value: 12 },
-            },
-          },
-          {
-            site: 'A:2',
-            mark: 'none',
-            label: 'x',
-            encoding: { size: { value: 2 } },
-          },
-          {
-            site: 'A:3',
-            color: '#111111',
-            encoding: { color: { value: '#222222' } },
-          },
-          { site: 'A:4', encoding: null },
-          { site: 'A:5', encoding: { color: {} } },
-          {
-            site: 'A:6',
-            style: 'none',
-            label: 'y',
-            encoding: { size: { value: 2 } },
-          },
-        ],
-        distances: [
-          {
-            a: 'A:1',
-            b: 'A:2',
-            encoding: { size: { value: 3 }, strokeWidth: { value: 2 } },
-          },
-        ],
-      },
-      [{}],
-    ),
-  ).toEqual({
-    marks: [
-      { site: 'A:1', encoding: { color: { value: '#d62728' } } },
-      { site: 'A:2', mark: 'text', encoding: { text: { value: 'x' } } },
-      { site: 'A:3', encoding: { color: { value: '#222222' } } },
-      { site: 'A:4' },
-      { site: 'A:5' },
-      { site: 'A:6', mark: 'text', encoding: { text: { value: 'y' } } },
-    ],
-    distances: [
-      { a: 'A:1', b: 'A:2', encoding: { strokeWidth: { value: 2 } } },
-    ],
-  })
-})
-
-test('applyFigure refuses what a saved session drops', () => {
+test('a mark refuses a channel it does not read', () => {
   expect(() =>
     checkedFigure(
       { marks: [{ site: 'A:1', encoding: { opacity: { value: 0.5 } } }] },
@@ -899,95 +542,6 @@ test('applyFigure refuses what a saved session drops', () => {
     ),
   ).toThrow('marks[0].encoding.opacity is not a channel of a mark')
 })
-
-const LAUNCHED_MARKS = [
-  {
-    site: 'A:1',
-    style: 'none',
-    label: 'x',
-    encoding: { size: { value: 2 } },
-  },
-  { site: 'A:2', color: 'zzz', encoding: { opacity: { value: 0.5 } } },
-  { site: 'A:3', mark: 'none' },
-  { site: 'A:4', mark: 'stick', label: 'y', color: '#123456' },
-]
-
-test('a launch keeps every mark at the index it was written at, dropping only what the view does not read, and names each', () => {
-  const { readable, dropped } = readableLayers('marks', LAUNCHED_MARKS)
-  expect(readable).toEqual([
-    { site: 'A:1', style: 'none', label: 'x' },
-    { site: 'A:2' },
-    { site: 'A:3', mark: 'none' },
-    { site: 'A:4', mark: 'stick', label: 'y', color: '#123456' },
-  ])
-  expect(dropped).toEqual([
-    "marks[1].color is now encoding: { color: { value: '#2e9e6b' } }",
-    'marks[1].encoding.opacity is not a channel of a mark, which reads color and size',
-    'marks[2] is a none mark with no label, which draws nothing',
-  ])
-  // the view writes the none mark as its text, drops the one with no label,
-  // and lifts the label to a text mark, after the check
-  expect(checkedStoredFigure({ marks: readable }, [{}])).toEqual({
-    marks: [
-      { site: 'A:1', mark: 'text', encoding: { text: { value: 'x' } } },
-      { site: 'A:2' },
-      {
-        site: 'A:4',
-        mark: 'stick',
-        encoding: { color: { value: '#123456' } },
-      },
-      {
-        site: 'A:4',
-        mark: 'text',
-        encoding: { text: { value: 'y' }, color: { value: '#123456' } },
-      },
-    ],
-  })
-})
-
-test('a problem names a mark by the index it was written at, past a dropped none mark and a lifted label', () => {
-  expect(() =>
-    checkedStoredFigure(
-      {
-        marks: [
-          { site: 'A:1', mark: 'none' },
-          { site: 'A:2', mark: 'stick', label: 'x' },
-          { site: 'not a site!!', mark: 'sphere' },
-        ],
-      },
-      [{}],
-    ),
-  ).toThrow(
-    'marks[2].site is a site such as A:248, A:248@NH2, MOV or G:*, not not a site!!',
-  )
-  expect(() =>
-    checkedFigure(
-      { marks: [{ site: 'A:1', structure: 3, mark: 'stick', label: 'x' }] },
-      [{}],
-    ),
-  ).toThrow(
-    /^marks\[0\]\.structure is the index of one of the view's 1 structures, not 3$/,
-  )
-})
-
-test('a label on a mark with a filter is refused by name, not lifted to a text mark with no site', () => {
-  expect(() =>
-    checkedFigure(
-      {
-        marks: [
-          { mark: 'stick', filter: [{ field: 'plddt', lt: 50 }], label: 'x' },
-        ],
-      },
-      [{}],
-    ),
-  ).toThrow(
-    /^marks\[0\]\.label is refused on a mark with a filter: text on each residue a filter passes needs encoding\.text\.field, which the view does not read yet$/,
-  )
-})
-
-const FILTER_EXAMPLE = "{ mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] }"
-
-const pathogenic = [{ field: 'clinvarPathogenicCount', gte: 1 }]
 
 test('a mark draws at a site or on the residues a filter passes, never both and never neither', () => {
   expect(
@@ -1079,7 +633,7 @@ test('a filter mark colors by a field through the view color’s channel, and a 
     'marks[2].encoding.color.scale.type is one of ordinal, linear, log, symlog, threshold',
     'marks[2].encoding.color.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not "gnomad"',
     'marks[3].encoding.color.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not "alignmentDomain"',
-    'marks[4].legend is refused beside a color field, whose key encoding.color.legend titles',
+    'marks[4].legend is not a member of a mark, which takes site, filter, structure, mark, encoding',
     "marks[6].encoding.color.name is refused beside a field: a field color's key is its legend, such as { field, legend: { title } }",
   ])
 })

@@ -37,7 +37,7 @@ type MenuField = ProteinField | SourceColorField
 
 // a session's own values have no menu entry, since only a session can give
 // them; a source's color is written by its field's name, which lifts to its
-// lookup (liftColor)
+// lookup (expandedColor)
 const PROTEIN_CHOICES: MenuField[] = MENU_FIELDS
 
 const FIELD_CHOICES = PROTEIN_CHOICES.toSpliced(

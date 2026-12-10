@@ -32,7 +32,7 @@ test('a structure keeps every field it carries, with its url resolved', () => {
       { pdbId: '1TUP' },
       {
         pdbId: '1YCR',
-        hidden: true,
+        show: false,
         mappedEntityId: '2',
         pairwiseAlignment: alignment,
         alignmentImported: false,
@@ -88,7 +88,6 @@ test('a value the structure model would throw on is dropped by name', () => {
       {
         pdbId: '1YCR',
         show: 'no',
-        hidden: 'yes',
         mappedEntityId: 2,
         pairwiseAlignment: { alns: [{ id: 'transcript', seq: 'MEE' }] },
       },
@@ -104,7 +103,6 @@ test('a value the structure model would throw on is dropped by name', () => {
     '`structures[1].mappedEntityId` is not a string and was ignored',
     '`structures[1].pairwiseAlignment` is not { consensus, alns: [{ id, seq }, { id, seq }] } and was ignored',
     '`structures[1].show` is not true or false and was ignored',
-    '`structures[1].hidden` is not true or false and was ignored',
   ])
 })
 
@@ -165,7 +163,7 @@ test('a structure key beside structures is reported, a shared default is not', (
   const { requested, warnings } = accepted({
     structures: [{ uniprotId: 'P04637' }],
     pdbId: '1TUP',
-    hidden: true,
+    show: false,
     initialResidues: { start: 248, end: 248 },
     feature: { uniqueId: 't1' },
     userProvidedTranscriptSequence: 'MEE',
@@ -177,7 +175,7 @@ test('a structure key beside structures is reported, a shared default is not', (
   expect(warnings).toEqual([
     '`pdbId` beside `structures` names no structure; add it as an entry of `structures`',
     '`initialResidues` beside `structures` applies to no structure; put it on the one it selects in',
-    '`hidden` beside `structures` applies to no structure; put it on the one it describes',
+    '`show` beside `structures` applies to no structure; put it on the one it describes',
   ])
 })
 
@@ -210,7 +208,7 @@ test('an unknown key of a structure is reported and dropped', () => {
     'structures[1] ignored unknown key(s): hiden, colour',
   ])
   expect(Object.keys(requested[1] ?? {}).sort()).toEqual(
-    STRUCTURE_KEYS.filter(key => key !== 'hidden').sort(),
+    [...STRUCTURE_KEYS].sort(),
   )
 })
 
@@ -309,8 +307,6 @@ test('the view settings a launch names reach it typed', () => {
     height: 400,
     showControls: true,
     trackHeight: 12,
-    color: { field: 'plddt' },
-    colorScheme: 'chain-id',
     alignmentAlgorithm: 'needleman_wunsch',
   })
   expect(warnings).toEqual([])
@@ -319,8 +315,6 @@ test('the view settings a launch names reach it typed', () => {
     height: 400,
     showControls: true,
     trackHeight: 12,
-    color: { field: 'plddt' },
-    colorScheme: 'chain-id',
     alignmentAlgorithm: 'needleman_wunsch',
   })
 })
@@ -364,50 +358,6 @@ test('a boolean silhouettes or occlusion lifts to the part it stands for', () =>
   expect(warnings).toEqual([])
   expect(settings.silhouettes).toEqual({ show: true })
   expect(settings.occlusion).toEqual({ show: false })
-})
-
-test('a 1.x surface opacity lifts to the channel', () => {
-  const { settings, warnings } = accepted({
-    gene: 'TP53',
-    surface: { opacity: 0.3 },
-  })
-  expect(warnings).toEqual([])
-  expect(settings.surface).toEqual({ encoding: { opacity: { value: 0.3 } } })
-})
-
-test('a 1.x surface opacity out of range is dropped under the path the launch wrote', () => {
-  const { settings, warnings } = accepted({
-    gene: 'TP53',
-    surface: { opacity: 2 },
-  })
-  expect(settings.surface).toBeUndefined()
-  expect(warnings).toEqual([
-    '`surface` was ignored: surface.opacity is a number from 0 to 1, not 2',
-  ])
-})
-
-test('a mark or distance encoding the view does not read is dropped with the reason, and the rest kept', () => {
-  const { settings, warnings } = accepted({
-    gene: 'TP53',
-    marks: [
-      {
-        site: 'A:248',
-        encoding: {
-          color: { value: '#d62728', legend: 'x' },
-          opacity: { value: 0.5 },
-        },
-      },
-    ],
-    distances: [{ a: 'A:46', b: 'A:80', encoding: { size: { value: 3 } } }],
-  })
-  expect(settings.marks).toEqual([
-    { site: 'A:248', encoding: { color: { value: '#d62728' } } },
-  ])
-  expect(settings.distances).toEqual([{ a: 'A:46', b: 'A:80' }])
-  expect(warnings).toEqual([
-    '`distances` dropped what the view does not read: distances[0].encoding.size is not a channel of a distance, which reads color and strokeWidth',
-    "`marks` dropped what the view does not read: marks[0].encoding.opacity is not a channel of a mark, which reads color and size; marks[0].encoding.color.legend is refused beside a value: a constant color's key entry is its name, such as { value: '#d62728', name: 'active site' }",
-  ])
 })
 
 test('a figure layer of the wrong shape is dropped by name', () => {

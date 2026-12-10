@@ -1,5 +1,5 @@
 {
-  "version": "4.1.0",
+  "version": "5.0.0",
   "name": "jbrowse-plugin-protein3d",
   "repository": {
     "type": "git",
@@ -27,8 +27,8 @@
   "devDependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@jbrowse/autogen": "^1.2.1",
-    "@jbrowse/capture": "5.0.0-beta.24",
+    "@jbrowse/autogen": "^2.0.1",
+    "@jbrowse/capture": "5.0.0-beta.25",
     "@jbrowse/core": "5.0.0-beta.19",
     "@jbrowse/display-kit": "5.0.0-beta.19",
     "@jbrowse/mobx-state-tree": "^6.10.1",
@@ -49,7 +49,7 @@
     "pixelmatch": "^8.0.0",
     "pngjs": "^7.0.0",
     "pretty-bytes": "^7.2.0",
-    "puppeteer": "^25.19.0",
+    "puppeteer": "^26.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.4",

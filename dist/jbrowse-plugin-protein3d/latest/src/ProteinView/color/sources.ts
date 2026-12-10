@@ -224,7 +224,7 @@ function alignmentLayer(kind: 'domain' | 'site', as: string): MsaLookup {
 /**
  * The colors read by name, each a lookup of a source and the scale and title
  * the field had before it was one: a bare `{ field }` naming one lifts to its
- * step (`liftColor`). The alignment's two layers read its features by
+ * step (`expandedColor`). The alignment's two layers read its features by
  * `kind`, each residue taking the accession of the smallest one over it; the
  * alignment's own colors for them come with the connected view
  * (`msaPreset`).

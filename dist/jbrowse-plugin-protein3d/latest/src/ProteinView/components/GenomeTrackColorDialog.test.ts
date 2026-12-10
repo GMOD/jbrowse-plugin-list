@@ -39,6 +39,22 @@ afterEach(() => {
   cleanup()
 })
 
+// a color from a track's features under each codon, as the dialog writes one
+function trackColor(trackId: string, op: string, field = 'score') {
+  return {
+    encoding: { color: { field: 'value' } },
+    transform: [
+      {
+        type: 'lookup',
+        from: { trackId },
+        ops: [
+          op === 'count' ? { op, as: 'value' } : { op, field, as: 'value' },
+        ],
+      },
+    ],
+  }
+}
+
 function renderDialog(color: object) {
   const view = ProteinView.create({
     type: 'ProteinView',
@@ -59,7 +75,7 @@ function colorButton() {
 }
 
 test('a variant track asks for the field its score is read from', () => {
-  const view = renderDialog({ field: 'track', trackId: 'vcf', stat: 'max' })
+  const view = renderDialog(trackColor('vcf', 'max'))
   const input = screen.getByLabelText('Score field')
   expect(colorButton()).toHaveProperty('disabled', true)
 
@@ -81,7 +97,7 @@ test('a variant track asks for the field its score is read from', () => {
 })
 
 test('a blank field says what it needs once it has been typed in', () => {
-  renderDialog({ field: 'track', trackId: 'vcf', stat: 'max' })
+  renderDialog(trackColor('vcf', 'max'))
   const input = screen.getByLabelText('Score field')
   expect(screen.queryByText(/^Name the field/)).toBeNull()
   fireEvent.change(input, { target: { value: '  ' } })
@@ -94,12 +110,7 @@ test('a blank field says what it needs once it has been typed in', () => {
 
 // a field one VCF's INFO carries need not exist in another's
 test('a stored score field stays with its track', () => {
-  renderDialog({
-    field: 'track',
-    trackId: 'vcf',
-    stat: 'max',
-    scoreField: 'INFO.AF',
-  })
+  renderDialog(trackColor('vcf', 'max', 'INFO.AF'))
   expect(screen.getByLabelText('Score field')).toHaveProperty(
     'value',
     'INFO.AF',
@@ -110,9 +121,9 @@ test('a stored score field stays with its track', () => {
 })
 
 test('a count, or a track scored by its own number, asks for no field', () => {
-  renderDialog({ field: 'track', trackId: 'vcf', stat: 'count' })
+  renderDialog(trackColor('vcf', 'count'))
   expect(screen.queryByLabelText('Score field')).toBeNull()
   cleanup()
-  renderDialog({ field: 'track', trackId: 'bw', stat: 'mean' })
+  renderDialog(trackColor('bw', 'mean'))
   expect(screen.queryByLabelText('Score field')).toBeNull()
 })

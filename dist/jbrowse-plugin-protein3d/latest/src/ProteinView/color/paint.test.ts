@@ -1,4 +1,8 @@
 import {
+  categoricalField,
+  dealShownKeyColors,
+} from '@jbrowse/core/util/categoricalField'
+import {
   rampDomain,
   rampLutOf,
   stopsFromRampLut,
@@ -9,7 +13,6 @@ import { thresholdPalette } from '@jbrowse/core/util/thresholdScale'
 import {
   colorEncodingOf,
   colorFieldOf,
-  dealRowColors,
   ordinalRange,
 } from '@jbrowse/display-kit/colorConfigSchema'
 
@@ -33,9 +36,11 @@ import type { ColorScaleSetting } from '@jbrowse/display-kit/colorConfigSchema'
 // The host devDependency is the release the plugin builds against, so these
 // cases hold to what it paints. The categorical schemes, a range shorter than
 // its domain filled from the scheme, ramp `names` and `invalid` off ordinal,
-// and the row palette's pale lap stopping short of white land in a later host
-// release: the categorical cases hold to the vendored host code and the short
-// range to the devDependency's ramp samples until the devDependency bump.
+// the row palette's pale lap stopping short of white and the wide palette
+// without its greys and near-whites land in a later host release: the
+// categorical cases hold to the vendored host code, the ordinal deal to the
+// devDependency where the written range or `unknown` colors every value, and the short range to the
+// devDependency's ramp samples until the devDependency bump.
 
 function hexOfAbgr(abgr: number) {
   return `#${[abgr & 0xff, (abgr >>> 8) & 0xff, (abgr >>> 16) & 0xff]
@@ -171,21 +176,29 @@ describe('the painter matches the host', () => {
     )
   })
 
-  it('- the ordinal deal through the row palette and its deep lap', () => {
-    const order = [
-      'b',
-      'x',
-      'a',
-      ...Array.from({ length: 15 }, (_, i) => `v${i}`),
-    ]
+  it('- the ordinal deal as the color channel deals a genome track', () => {
+    const range = schemePalettes.tableau10
+    const values = ['b', 'x', 'a', 'chr2', '3', 'v1', 'v10', 'v2']
     for (const entries of [
-      { domain: [], range: [] },
-      { domain: ['a', 'b'], range: ['#111111', '#222222', '#333333'] },
-      { domain: ['a'], range: ['#111111'], unknown: '#999999' },
-      { domain: ['a'], range: ['#111111'], unknown: '' },
+      { domain: [], range },
+      { domain: ['a', 'b'], range, unknown: '#999999' },
     ]) {
-      expect(dealColors(order, entries)).toEqual(dealRowColors(order, entries))
+      const field = categoricalField('value', { ...entries, held: new Map() })
+      dealShownKeyColors(field, [...entries.domain, ...values])
+      const dealt = dealColors(values, entries)
+      for (const value of [...entries.domain, ...values]) {
+        expect(dealt.get(value)).toBe(field.color(value))
+      }
     }
+  })
+
+  it('- an unlisted value takes the color derived from itself', () => {
+    const alone = dealColors(['chr2'], { domain: [], range: [] })
+    const among = dealColors(['chr2', 'chr7', 'chrX'], {
+      domain: [],
+      range: [],
+    })
+    expect(among.get('chr2')).toBe(alone.get('chr2'))
   })
 })
 
@@ -381,47 +394,36 @@ describe('an ordinal or threshold scheme paints as the host paints it', () => {
   })
 
   it.each(['tableau10', 'set1', 'okabeito', 'tolbright', 'dark2'] as const)(
-    '- the categorical %s: the domain takes its colors in order, the rest the colors left and then their re-lit laps',
+    '- the categorical %s: the domain takes its colors in order, and every value shown with it another of the scheme or its re-lit laps',
     scheme => {
       const own = schemePalettes[scheme]
-      const laps = schemeLapColors(scheme)
-      expect(laps.slice(0, own.length)).toEqual(own)
+      const laps = schemeLapColors(scheme).map(hexOf)
       const domain = ['x', 'y']
       const met = Array.from({ length: own.length * 2 }, (_, i) => `v${i}`)
       const colors = ordinalColors({ domain, scheme }, [...domain, ...met])
-      expect(colors).toEqual(laps.slice(0, colors.length).map(hexOf))
-      expect(new Set(colors.slice(0, own.length)).size).toBe(own.length)
-      expect(ordinalColors({ scheme }, met)).toEqual(
-        colors.slice(0, met.length),
-      )
+      expect(colors.slice(0, 2)).toEqual(own.slice(0, 2).map(hexOf))
+      expect(colors.every(color => laps.includes(color!))).toBe(true)
+      expect(new Set(colors).size).toBe(colors.length)
     },
   )
 
   it('- a categorical scheme turned round, and under a range that displaces some of its colors', () => {
     const own = schemePalettes.set2
+    const laps = schemeLapColors('set2').map(hexOf)
     const values = Array.from({ length: own.length + 2 }, (_, i) => `v${i}`)
-    expect(
-      ordinalColors(
-        { domain: ['v0', 'v1'], scheme: 'set2', reverse: true },
-        values,
-      ),
-    ).toEqual(
-      [...own.toReversed(), ...schemeLapColors('set2').slice(own.length)]
-        .slice(0, values.length)
-        .map(hexOf),
+    const reversed = ordinalColors(
+      { domain: ['v0', 'v1'], scheme: 'set2', reverse: true },
+      values,
     )
-    expect(
-      ordinalColors(
-        { domain: ['v0'], range: ['#000000', own[0]], scheme: 'set2' },
-        values,
-      ),
-    ).toEqual([
-      '#000000',
-      own[0],
-      ...own.slice(2),
-      own[1],
-      hexOf(schemeLapColors('set2')[own.length]!),
-    ])
+    expect(reversed.slice(0, 2)).toEqual(own.toReversed().slice(0, 2))
+    expect(reversed.every(color => laps.includes(color!))).toBe(true)
+    expect(new Set(reversed).size).toBe(values.length)
+    const displaced = ordinalColors(
+      { domain: ['v0'], range: ['#000000', own[0]], scheme: 'set2' },
+      values,
+    )
+    expect(displaced[0]).toBe('#000000')
+    expect(new Set(displaced).size).toBe(values.length)
   })
 
   it('- a categorical scheme under unknown paints the domain alone in its colors', () => {

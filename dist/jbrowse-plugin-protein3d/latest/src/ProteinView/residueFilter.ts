@@ -8,7 +8,6 @@ import { passesPredicate } from './featureFields'
 import {
   equalAndOneOfLines,
   isFieldPredicate,
-  liftedPredicates,
   predicateListProblems,
 } from './fieldPredicates'
 
@@ -292,27 +291,17 @@ function chainsProblems(chains: unknown, where: string) {
       ]
 }
 
-/** A filter with each 3.x `range` lifted (liftedPredicate); one that is no
- * list of predicates as it is, for the check to refuse. */
-function liftedFilter(filter: StructureFilter | undefined) {
-  const lifted = liftedPredicates(filter)
-  return Array.isArray(lifted) && lifted.every(isFieldPredicate)
-    ? lifted
-    : filter
-}
-
 /**
  * A structure written with `chains`, the launch shorthand for a predicate on
  * `chain`, as the view stores it: `chains: ['A']` is exactly
  * `{ field: 'chain', oneOf: ['A'] }`, in front of the rest of `filter`. An
- * empty list draws every chain, as it always did, and lifts to nothing. A
- * 3.x `range` in its filter lifts to `gte` and `lte`.
+ * empty list draws every chain, as it always did, and lifts to nothing.
  */
 export function liftChains({
   chains,
   ...rest
 }: ProteinStructureSpec): ProteinStructureSpec {
-  const filter = liftedFilter(rest.filter)
+  const { filter } = rest
   return Array.isArray(chains) && chains.length > 0
     ? {
         ...rest,
@@ -336,11 +325,7 @@ export function checkedStructureFilters(
   first = 0,
   refused: readonly string[] = [],
 ) {
-  const given = (structures ?? []).map(structure =>
-    structure.filter === undefined
-      ? structure
-      : { ...structure, filter: liftedFilter(structure.filter) },
-  )
+  const given = structures ?? []
   const problems = [
     ...refused,
     ...given.flatMap((structure, i) => {

@@ -4,6 +4,7 @@ import { ResidueNameColors } from 'molstar/lib/mol-theme/color/residue-name'
 import { SecondaryStructureColors } from 'molstar/lib/mol-theme/color/secondary-structure'
 import { Color } from 'molstar/lib/mol-util/color'
 
+import { hostDeal } from '../../test_data/hostDeal'
 import { cssPainterOf, sampledRamp } from './paint'
 import {
   MOLSTAR_MOLECULE_TYPE_COLORS,
@@ -117,14 +118,15 @@ describe('resolvedColor', () => {
     expect(resolved(s, { numbers: [1, 2] })?.paint.type).toBe('ramp')
   })
 
-  it('- deals chains first seen first, and keys one row per color', () => {
+  it('- deals chains as a host track deals them, and keys one row per color', () => {
     const r = resolved(setting({ field: 'chain' }), { observed: ['B', 'A'] })!
+    const host = hostDeal(['A', 'B'])
     expect(colorKeyOf(r)).toEqual({
       kind: 'table',
       title: 'Chain',
       entries: [
-        { label: 'B', color: '#4e79a7' },
-        { label: 'A', color: '#f28e2c' },
+        { label: 'B', color: host.get('B') },
+        { label: 'A', color: host.get('A') },
       ],
     })
   })
@@ -174,10 +176,11 @@ describe('review fixes', () => {
       },
     ])
     const r = resolved(s, { observed: ['core', 'surface'] })!
+    const host = hostDeal(['core', 'surface'])
     expect(r.paint.type).toBe('ordinal')
     expect(['core', 'surface'].map(cssPainterOf(r.paint))).toEqual([
-      '#4e79a7',
-      '#f28e2c',
+      host.get('core'),
+      host.get('surface'),
     ])
   })
 

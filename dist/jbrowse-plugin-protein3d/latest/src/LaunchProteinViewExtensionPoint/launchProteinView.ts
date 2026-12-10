@@ -3,7 +3,10 @@ import { coerceAlignmentAlgorithm } from 'p2s_mapper'
 import { describeMissingStructure } from '../LaunchProteinView/resolveGeneLaunch'
 import { maybeLaunchSideBySide } from '../LaunchProteinView/utils/sideBySide'
 import { addProteinView } from '../ProteinView/addProteinView'
-import { liftColor, withLiftedMarks } from '../ProteinView/color/liftColor'
+import {
+  expandedColor,
+  withColorMarks,
+} from '../ProteinView/color/expandedColor'
 import { checkedColorSetting } from '../ProteinView/color/setting'
 import { proteinViewSnapshot } from '../ProteinView/proteinViewSpec'
 import { resolveDatasetStructures } from './datasetLaunch'
@@ -25,21 +28,19 @@ import type { AbstractSessionModel } from '@jbrowse/core/util'
 
 /**
  * The settings as the view takes them: the algorithm coerced to the model's
- * enumeration, and the color checked, lifted where an older spec writes a
- * flat `color` or a `colorScheme` name, with the mark a 3.0 `alignmentDomain`
- * color drew its sites by. Throws on a color it refuses.
+ * enumeration, and the color checked, its shorthands written out, with the
+ * mark an `alignmentDomain` color draws its sites by. Throws on a color it
+ * refuses.
  */
 export function launchViewSettings({
   alignmentAlgorithm,
-  color,
-  colorScheme,
   encoding,
   transform,
   ...settings
 }: LaunchViewSettings) {
-  const lifted = liftColor({ color, colorScheme, encoding, transform })
+  const lifted = expandedColor({ encoding, transform })
   const marks = Array.isArray(settings.marks)
-    ? withLiftedMarks(settings.marks, lifted.marks)
+    ? withColorMarks(settings.marks, lifted.marks)
     : (lifted.marks ?? settings.marks)
   return {
     ...settings,

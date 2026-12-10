@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest'
 
 import { columnNamesOf, valuedColumnsOf } from './color/setting'
-import { liftedPredicates } from './fieldPredicates'
 import {
   checkedStructureFilters,
   drawsChain,
@@ -75,12 +74,8 @@ test.each([
   ['filter[0].equal is a number, not "B"', [{ field: 'residue', equal: 'B' }]],
   ['filter[0].equal is a string, not 2', [{ field: 'chain', equal: 2 }]],
   [
-    'filter[0].range is two numbers [low, high], low first, which reads as gte low and lte high; not [4]',
-    [{ field: 'residue', range: [4] }],
-  ],
-  [
-    'filter[0].range is two numbers [low, high], low first, which reads as gte low and lte high; not [9,4]',
-    [{ field: 'residue', range: [9, 4] }],
+    'filter[0].range is not an operator: a predicate takes field and one of equal, lt, lte, gt, gte, oneOf, noneOf, valid',
+    [{ field: 'residue', range: [10, 20] }],
   ],
   [
     'filter[0].noneOf is a list of strings, not []',
@@ -213,21 +208,6 @@ test("a structure's chains against its own filter is a pair line, which a launch
       ],
     },
   ])
-})
-
-test('a 3.x range lifts to gte and lte, the stricter of each beside a bound written with it', () => {
-  expect(liftedPredicates([{ field: 'residue', range: [10, 20] }])).toEqual([
-    { field: 'residue', gte: 10, lte: 20 },
-  ])
-  expect(
-    liftedPredicates([{ field: 'plddt', range: [0, 100], gte: 70 }]),
-  ).toEqual([{ field: 'plddt', gte: 70, lte: 100 }])
-  expect(
-    liftedPredicates([{ field: 'plddt', range: [0, 100], gt: 70, lte: 90 }]),
-  ).toEqual([{ field: 'plddt', gt: 70, lte: 90 }])
-  expect(
-    liftedPredicates([{ field: 'plddt', range: [50, 100], gt: 10 }]),
-  ).toEqual([{ field: 'plddt', gt: 10, gte: 50, lte: 100 }])
 })
 
 test('structures with no filter pass through', () => {

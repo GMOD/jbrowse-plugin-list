@@ -1,12 +1,12 @@
-// Copied by scripts/sync-host-color.mjs from jbrowse-components 4398d5990f22527044f4808f1419f1060e08c0fa
+// Copied by scripts/sync-host-color.mjs from jbrowse-components a289dcf60e9b1389da1373a0f22e48ccb8e5a05e
 // packages/core/src/ui/colors.ts (category10, dark2, set2, okabeIto, tolBright, tolMuted, set1Published, hexList, vegaTableau10, vegaTableau20, schemePalettes, schemeLaps, schemeLapColors)
-// sha256 dbdf67a984e2a64433fc9e76cb59342fad8da2694995b31020b05371b93f67fb of what follows; edit the host and re-sync.
+// sha256 db90e4525bed32a73ceb5f7c447869887482c8d8430b325003d19badd0ff0f50 of what follows; edit the host and re-sync.
 
 import { PALETTE_LAP_TONES, ROW_MAX_LIGHTNESS, lapColorAt } from './rowPalette'
 
 import type { CategoricalSchemeName } from './colorScale'
 
-const category10 = [
+export const category10 = [
   '#1f77b4',
   '#ff7f0e',
   '#2ca02c',
@@ -19,7 +19,7 @@ const category10 = [
   '#17becf',
 ]
 
-const dark2 = [
+export const dark2 = [
   '#1b9e77',
   '#d95f02',
   '#7570b3',
@@ -30,7 +30,7 @@ const dark2 = [
   '#666666',
 ]
 
-const set2 = [
+export const set2 = [
   '#66c2a5',
   '#fc8d62',
   '#8da0cb',
