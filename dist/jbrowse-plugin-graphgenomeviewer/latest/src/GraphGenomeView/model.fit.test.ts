@@ -957,7 +957,7 @@ describe('what the row axis draws, in pixels', () => {
     })
     expect(deletionRows(shown)).toMatchObject([
       {
-        label: expect.stringMatching(/^deletion from /),
+        label: expect.stringMatching(/^skips part of /),
         swatch: {
           kind: 'motif',
           motif: expect.objectContaining({
@@ -967,7 +967,6 @@ describe('what the row axis draws, in pixels', () => {
                   kind: 'skip',
                   ink: 0,
                   dashed: true,
-                  nodes: [0, 0, 0],
                 }).strokes[0]!.points,
               }),
             ],

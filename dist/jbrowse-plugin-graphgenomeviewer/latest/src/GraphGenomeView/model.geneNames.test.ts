@@ -4,7 +4,7 @@ import {
   namedGenePins,
 } from '@jbrowse/bandage-core/genes/geneNames'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
-import { geneCoverageNote } from '@jbrowse/bandage-core/labelLayout'
+import { GENE_WHOLE } from '@jbrowse/bandage-core/labelLayout'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
 import { boxAt, overlaps } from '@jbrowse/bandage-core/overlayLabels'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
@@ -165,8 +165,9 @@ async function drawn(connectedViewId?: string) {
 const chips = (model: Awaited<ReturnType<typeof drawn>>) => {
   const names = namedGenePins(model.genePins, model.liftedWalks).map(
     ({ pin, name }) => {
-      const note = geneCoverageNote(pin)
-      return note ? `${name} · ${note}` : name
+      return pin.covered > 0 && pin.covered < GENE_WHOLE
+        ? `${name} (partly in view)`
+        : name
     },
   )
   expect(model.overlayLabels.genesNamed?.of).toBe(names.length)
@@ -184,7 +185,14 @@ test("forty pins of eight haplotypes' copies of five genes give five names, each
   )
   expect(copies).toHaveLength(40)
   expect(chips(model)).toEqual(
-    ['CFH', 'CFHR1', 'CFHR2', 'CFHR3', 'CFHR4 · 15 of 30 bp', 'NBPF26'].sort(),
+    [
+      'CFH',
+      'CFHR1',
+      'CFHR2',
+      'CFHR3',
+      'CFHR4 (partly in view)',
+      'NBPF26',
+    ].sort(),
   )
 })
 
@@ -197,7 +205,7 @@ test("lifting one walk names that walk's own copies, with its haplotype, and no 
       'CFHR1',
       'CFHR2',
       'CFHR3',
-      'CFHR4 · 15 of 30 bp',
+      'CFHR4 (partly in view)',
       ...SYMBOLS.map(name => `${name} · HG00133#1`),
       'NBPF26 · HG00128#1',
     ].sort(),

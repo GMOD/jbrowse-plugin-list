@@ -2,6 +2,7 @@ import { liftedRowInks } from '@jbrowse/bandage-core/layout/rowInks'
 import { walkRows } from '@jbrowse/bandage-core/layout/walkRows'
 import { walkStripFrame } from '@jbrowse/bandage-core/layout/walkStrip'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
+import { keyReferenceName } from '@jbrowse/bandage-core/reference'
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
 import { act, render, screen } from '@testing-library/react'
 import { observable, runInAction } from 'mobx'
@@ -35,6 +36,7 @@ test("the strip tip reads the hovered row from the model's strip hover", () => {
       translateY: 5,
     },
     stripHover: null as { row: string; offset: number } | null,
+    keyReference: 'GRCh38',
   })
   render(<StripTip model={model as unknown as GraphPaneModel} />)
   expect(screen.queryByTestId('graph-walk-strip-tip')).toBeNull()
@@ -85,6 +87,7 @@ function liftedStrip(pitch?: { rowPx: number; barPx: number }) {
     walkStripMarks: [],
     walkLayers: lift.walks.map(w => ({ walk: w.name, color: {} })),
     referenceRampDomain: { start: 0, end: 8 },
+    keyReference: keyReferenceName(graph),
   }
   const { container } = render(
     <WalkStrip model={model as unknown as GraphPaneModel} />,
@@ -103,7 +106,7 @@ test("the strip paints a lifted walk's row in its colours and keys the grey stri
     container.querySelectorAll('[data-testid="graph-walk-on-path"]').length,
   ).toBeGreaterThan(0)
   expect(screen.getByTestId('graph-walk-strip-key').textContent).toContain(
-    "grey above: on GRCh38#0's path",
+    "grey above: on GRCh38 chr1's path",
   )
 })
 

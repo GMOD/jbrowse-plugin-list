@@ -701,6 +701,7 @@ function walkRowsRows(model: GraphPaneModel): LegendRow[] {
   })
   return [
     ...walkRowsKey(bars, {
+      referenceName: model.keyReference,
       ramp: model.referenceRampDomain,
       genes: model.walkRowGeneKey,
       annotation: model.walkRowAnnotation,

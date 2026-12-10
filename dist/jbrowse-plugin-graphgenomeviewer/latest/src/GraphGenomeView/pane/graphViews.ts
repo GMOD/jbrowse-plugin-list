@@ -60,6 +60,7 @@ import {
   backboneAssembly,
   featuresOnBackbone,
   graphBackbone,
+  keyReferenceName,
   referenceLabel,
 } from '@jbrowse/bandage-core/reference'
 import {
@@ -931,6 +932,11 @@ export const withGraphViews = paneBase
     // A tube map draws every walk as a tube of its own
     get liftsWalks() {
       return !TUBE_MAP_MODES.has(self.chosenLayoutMode)
+    },
+    // What the keys call the reference, the graph's key and the walk rows' alike
+    get keyReference() {
+      const graph = self.drawnGraph
+      return graph ? keyReferenceName(graph, self.graphRegion) : 'the reference'
     },
     // The window a lane coloured by reference position spans, by name
     get walkReference() {

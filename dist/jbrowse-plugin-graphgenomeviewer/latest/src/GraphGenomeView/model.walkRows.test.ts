@@ -198,10 +198,11 @@ describe('walk rows', () => {
     expect(rowSvg('A#2')).not.toContain('-ink')
     expect(rowSvg('A#2')).not.toContain('graph-walk-on-path')
     const key = walkRowsKey(bars, {
+      referenceName: model.keyReference,
       ramp: model.referenceRampDomain,
       inks: model.walkStripInks,
     }).map(entry => entry.label)
-    expect(key).toContain(`grey above: on ${bars.reference.label}'s path`)
+    expect(key).toContain(`grey above: on ${model.keyReference}'s path`)
   })
 
   test("the strip's rows follow the lifted walks' haplotypes, from a Samples menu the strip offers", async () => {

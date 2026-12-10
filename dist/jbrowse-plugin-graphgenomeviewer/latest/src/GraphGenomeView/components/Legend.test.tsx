@@ -21,10 +21,11 @@ test('a long note wraps at its width, so the key is no wider than that', () => {
   expect(note.style.whiteSpace).toBe('normal')
 })
 
-// HLA-DRB5's deletion row ran 'deletion from GRCh38 chr6, solid where too
-// short to dash' on one line and took a third of the track for the key
+// HLA-DRB5's deletion row once ran on one line and took a third of the track
+// for the key
 test("a swatch row's words wrap at their width, so a long one grows the key down", () => {
-  const label = 'deletion from GRCh38 chr6, solid if short'
+  const label =
+    'of 9 haplotypes, 2 have no step on GRCh38 chr6 here and 3 have no walk here'
   render(
     <LegendRowView
       row={{

@@ -206,7 +206,7 @@ const SKIP_GFA = [
   'W\tHG002\t1\tchr1\t0\t200\t>1>3',
 ].join('\n')
 
-test("a link skipping reference sequence is a deletion of its bp from the named reference, in the key's words", () => {
+test("a link skipping reference sequence says how many bp of the named reference it skips, in the key's words", () => {
   const graph = loadGraph(SKIP_GFA, 'skip', { referencePath: 'GRCh38#0#chr1' })
   const deletions = deletionEdges(graph)
   const hoveredEdge = deletions[0]!.edgeIndex
@@ -226,8 +226,8 @@ test("a link skipping reference sequence is a deletion of its bp from the named 
       chip={undefined}
     />,
   )
-  expect(screen.getByText(/^deletion of/).textContent).toBe(
-    'deletion of 50 bp from GRCh38 chr1GRCh38#0#chr1:101-150',
+  expect(screen.getByText(/^skips /).textContent).toBe(
+    'skips 50 bp of GRCh38 chr1GRCh38#0#chr1:101-150',
   )
 })
 
@@ -271,13 +271,13 @@ test("a padded foot a force layout routed says what its walk's run skips", () =>
       chip={undefined}
     />,
   )
-  expect(screen.queryByText(/^deletion/)?.textContent).toBe(
-    'deletion of 1,839 bp from GRCh38 chr5GRCh38#0#chr5:2,001-3,839',
+  expect(screen.queryByText(/^skips/)?.textContent).toBe(
+    'skips 1,839 bp of GRCh38 chr5GRCh38#0#chr5:2,001-3,839',
   )
 })
 
 // walks >r1>x>r3 and >r1>x>y>r4 share r1→x but skip different stretches
-test('a padded foot whose walks skip different stretches says only that it is a deletion from the reference', () => {
+test('a padded foot whose walks skip different stretches says only that it skips part of the reference', () => {
   const graph = loadGraph(
     [
       `S\tr1\t${'A'.repeat(2000)}`,
@@ -321,8 +321,8 @@ test('a padded foot whose walks skip different stretches says only that it is a 
       chip={undefined}
     />,
   )
-  expect(screen.queryByText(/^deletion/)?.textContent).toBe(
-    'deletion from GRCh38 chr5',
+  expect(screen.queryByText(/^skips/)?.textContent).toBe(
+    'skips part of GRCh38 chr5',
   )
 })
 

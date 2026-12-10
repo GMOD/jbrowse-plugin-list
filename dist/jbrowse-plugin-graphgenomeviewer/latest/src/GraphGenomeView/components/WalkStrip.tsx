@@ -163,6 +163,7 @@ const WalkStrip = observer(function WalkStrip({
     return stripRowAt(bars, frame, e.clientX - box.left, e.clientY - box.top)
   }
   const key = walkRowsKey(bars, {
+    referenceName: model.keyReference,
     ramp: model.referenceRampDomain,
     rampCss: RAMP_GRADIENT_CSS,
     genes: stripGeneGaps(frame, model.walkRowGenes, model.walkRowGeneGaps),

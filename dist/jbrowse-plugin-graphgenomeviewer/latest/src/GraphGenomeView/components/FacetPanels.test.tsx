@@ -42,8 +42,8 @@ vi.stubGlobal(
 // figure's width
 const KIV2_FACET_KEY = [
   ['lift-faded', 'other haplotypes'],
-  ['lift-off', 'not on GRCh38 chr6'],
-  ['deletion', 'deletion from GRCh38 chr6'],
+  ['lift-off', "off GRCh38 chr6's path"],
+  ['deletion', 'skips part of GRCh38 chr6'],
   ['site-pale', 'not every haplotype this long'],
   ['site-tick', 'tick: a length, within 334 bp'],
   ['exon', 'exon, from NCBI RefSeq genes (hg38)'],

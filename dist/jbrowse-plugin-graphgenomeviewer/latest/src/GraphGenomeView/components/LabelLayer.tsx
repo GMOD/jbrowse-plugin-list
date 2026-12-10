@@ -1,6 +1,5 @@
 import { BUBBLE_HALO_COLOR } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { bubbleKey, sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
-import { EXON_COLOR } from '@jbrowse/bandage-core/genes/exonOutline'
 import { regionLabel } from '@jbrowse/bandage-core/hoverText'
 import {
   exonOutlinePieces,
@@ -177,7 +176,7 @@ const LabelLayer = observer(function LabelLayer({
               text={name}
               note={text.slice(name.length) || undefined}
               color={GENE_INK}
-              edge={EXON_COLOR}
+              edge="none"
               italic
               testId="graph-gene-pin-label"
             />
