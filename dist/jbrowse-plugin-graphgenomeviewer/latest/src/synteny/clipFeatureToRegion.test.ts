@@ -389,3 +389,23 @@ test('a recordId the source already carries stays', () => {
   })
   expect(piece!.get('recordId')).toBe(919)
 })
+
+// HG02055#1 at chr7:24,261,061, where 13,267 bp of GRCh38 is replaced by 13 bp
+// of its own: the insertion beside the cut is the gap's, not the left run's,
+// so the runs leave the 13 bp between them
+test('splitAtGapBp: an indel beside a cut belongs to the gap, so the gap holds both its sides', () => {
+  const runs = clipFeatureToRegion(
+    record({
+      start: 1000,
+      end: 1000 + 100 + 13_267 + 100,
+      CIGAR: '100=13I13267D100=',
+      mate: { refName: 'mchr1', assemblyName: 'mate', start: 5000, end: 5213 },
+    }),
+    { start: 0, end: 1_000_000 },
+    10_000,
+  )
+  expect(runs.map(extents)).toEqual([
+    [1000, 1100, 5000, 5100],
+    [14_367, 14_467, 5113, 5213],
+  ])
+})

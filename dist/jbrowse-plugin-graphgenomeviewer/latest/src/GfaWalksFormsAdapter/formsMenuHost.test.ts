@@ -45,6 +45,7 @@ test("the host's multi-sample variant display carries the forms menu", async () 
       'formsMenuItems',
       'setFormsPinned',
       'setSources',
+      'setShowReference',
       'trackMenuItems',
     ]) {
       expect(member in display).toBe(true)

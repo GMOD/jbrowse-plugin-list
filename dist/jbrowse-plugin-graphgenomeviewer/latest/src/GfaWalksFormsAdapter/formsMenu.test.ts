@@ -1,4 +1,4 @@
-import { types } from '@jbrowse/mobx-state-tree'
+import { applySnapshot, getSnapshot, types } from '@jbrowse/mobx-state-tree'
 
 import { FLOORS, pinnedLabel, withFormsMenu } from './formsMenu.ts'
 
@@ -10,6 +10,7 @@ const FakeDisplay = types
   .model('FakeDisplay', { adapter: types.frozen<Record<string, unknown>>() })
   .volatile(() => ({
     sourcesBase: undefined as Record<string, unknown>[] | undefined,
+    showReference: false,
   }))
   .views(self => ({
     get parentTrack() {
@@ -32,6 +33,9 @@ const FakeDisplay = types
     },
     setSources(rows: Record<string, unknown>[]) {
       self.sourcesBase = rows
+    },
+    setShowReference(show: boolean) {
+      self.showReference = show
     },
   }))
 
@@ -147,6 +151,30 @@ test('another adapter gets no forms items, and its config unchanged', () => {
   const { display } = makeView({ type: 'VcfTabixAdapter' })
   expect(labels(display.trackMenuItems())).toEqual(['Core item'])
   expect(display.adapterConfig).toEqual({ type: 'VcfTabixAdapter' })
+})
+
+test('a forms track draws reference calls once its rows load, and a user can turn them off', () => {
+  const { display } = makeView(formsAdapter)
+  display.setSources([])
+  expect(display.showReference).toBe(true)
+  display.setShowReference(false)
+  display.setSources([])
+  expect(display.showReference).toBe(false)
+})
+
+test('a restored session draws reference calls again, whatever the config says', () => {
+  const { display } = makeView(formsAdapter)
+  display.setSources([])
+  const restored = makeView(formsAdapter).display
+  applySnapshot(restored, getSnapshot(display))
+  restored.setSources([])
+  expect(restored.showReference).toBe(true)
+})
+
+test("another adapter's track keeps its reference setting", () => {
+  const { display } = makeView({ type: 'VcfTabixAdapter' })
+  display.setSources([])
+  expect(display.showReference).toBe(false)
 })
 
 test('a GfaWalksFormsAdapter track gets the pin, re-pin and floor items', () => {

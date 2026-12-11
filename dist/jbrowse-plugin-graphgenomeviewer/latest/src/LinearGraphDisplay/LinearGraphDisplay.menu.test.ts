@@ -40,19 +40,26 @@ import {
 import type { SubgraphRegion } from '../GetSubgraph'
 import type { MenuItem } from '@jbrowse/core/ui'
 
-test("the track's layout switch names its two buttons as the menu names the force engines, the one drawn pressed, and lists the menu's Layout list, the layouts the graph cannot draw disabled with the same words", async () => {
+test("the track's layout switch names its buttons as the menu names the force engines and the tube map, the one drawn pressed, a button the graph cannot draw disabled with the menu's words, and lists the menu's Layout list", async () => {
   const { pane } = await forceGraph()
   const menu = menuLayout(pane)
   render(createElement(LayoutSwitch, { model: pane }))
   expect(menu.label).toBe('Layout: Force-directed (FMMM)')
   expect(
-    switchEngines().map(engine => `Force-directed (${engine.name})`),
-  ).toEqual(
-    menu.rows
+    switchEngines().map(({ name }) =>
+      name === 'Tube map' ? name : `Force-directed (${name})`,
+    ),
+  ).toEqual([
+    ...menu.rows
       .map(row => row.label)
       .filter(label => label.startsWith('Force-directed')),
-  )
+    'Tube map',
+  ])
+  expect(menu.rows.map(row => row.label)).toContain('Tube map')
   expect(drawnEngines()).toEqual(['FMMM'])
+  const tubeMapButton = screen.getByRole('button', { name: 'Tube map' })
+  expect(tubeMapButton).toHaveProperty('disabled', true)
+  expect(tubeMapButton.title).toContain('Needs P or W lines')
   expect(screen.getByTitle('Every layout').textContent).toBe('more▾')
   const listed = switchLayout().map(told)
   expect(listed).toEqual(menu.rows.map(told))
@@ -115,6 +122,27 @@ test("a button or a row of the track's layout switch runs the action the menu's 
     expect(drawnEngines()).toEqual([])
   })
   expect(screen.getByTitle('Every layout').textContent).toBe('Anchored▾')
+})
+
+test("the layout switch's Tube map button, on a graph with walks, runs the menu's Tube map row and shows pressed once drawn", async () => {
+  const { pane } = await forceGraph({ paths: true })
+  const ran: { name: string; args?: unknown[] }[] = []
+  onAction(pane, ({ name, args }) => {
+    ran.push({ name, args })
+  })
+  render(createElement(LayoutSwitch, { model: pane }))
+  const tubeMap = switchEngines().find(button => button.name === 'Tube map')!
+  expect(screen.getByRole('button', { name: 'Tube map' })).toHaveProperty(
+    'disabled',
+    false,
+  )
+  tubeMap.pick()
+  expect(ran.splice(0)[0]).toEqual({ name: 'switchLayout', args: ['tubemap'] })
+  expect(menuLayout(pane).label).toBe('Layout: Tube map')
+  await waitFor(() => {
+    expect(drawnEngines()).toEqual(['Tube map'])
+  })
+  expect(screen.getByTitle('Every layout').textContent).toBe('more▾')
 })
 
 test("the layout switch heads the track's key column, and neither the graph genome view's pane nor the track's SVG export draws it", async () => {

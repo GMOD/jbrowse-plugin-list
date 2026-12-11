@@ -45,6 +45,7 @@ interface FormsHost {
   sourcesBase?: Record<string, unknown>[]
   trackMenuItems: () => MenuItem[]
   setSources?(sources: unknown, adapterConfig?: unknown): void
+  setShowReference?(show: boolean): void
 }
 
 interface Snackbar {
@@ -150,9 +151,10 @@ export function withFormsMenu<
     }))
     .volatile(() => ({
       warnedWindow: undefined as Pinned | undefined,
+      formsReferenceShown: false,
     }))
     .actions(self => {
-      const { setSources: superSetSources } = self
+      const { setSources: superSetSources, setShowReference } = self
       const clearFormsWarnings = () => {
         clearWarnings(self, [self.warnedWindow, self.formsWindow])
       }
@@ -171,6 +173,14 @@ export function withFormsMenu<
           if (self.walkForms) {
             clearFormsWarnings()
             self.warnedWindow = self.formsWindow
+            // A row with no genotype says nothing, but core fills it with the
+            // reference grey unless reference calls draw as cells. Once per
+            // page load, so a user who turns them off keeps them off until
+            // then; not saved, since a shared session may not carry the setting
+            if (!self.formsReferenceShown) {
+              self.formsReferenceShown = true
+              setShowReference?.(true)
+            }
           }
           superSetSources?.(sources, adapterConfig)
         },

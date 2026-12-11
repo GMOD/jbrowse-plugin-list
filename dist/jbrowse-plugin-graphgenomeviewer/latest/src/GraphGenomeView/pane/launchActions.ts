@@ -590,6 +590,24 @@ export const withLaunchActions = withRenderingActions
         },
       }))
     },
+    layoutSwitchRows() {
+      const tubeMap = layoutModeByValue('tubemap')
+      return [
+        ...this.forceEngineRows(),
+        {
+          name: tubeMap.label,
+          about: tubeMap.description,
+          row: {
+            ...layoutRow(tubeMap, self.graph),
+            label: layoutMenuLabel(tubeMap),
+            checked: self.chosenLayoutMode === tubeMap.value,
+            onClick: () => {
+              void self.switchLayout(tubeMap.value)
+            },
+          },
+        },
+      ]
+    },
     layoutMenuItems(): MenuItem[] {
       const options = this.layoutOptionMenuItems()
       return [

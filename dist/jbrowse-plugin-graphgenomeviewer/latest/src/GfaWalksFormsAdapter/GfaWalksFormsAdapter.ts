@@ -224,7 +224,7 @@ export default class GfaWalksFormsAdapter extends BaseFeatureDataAdapter<GfaWalk
                 type: v.type,
                 svType: v.svType,
                 consequence: v.consequence,
-                REF: 'N',
+                REF: '',
                 ALT: [v.alt],
                 INFO: { SVTYPE: [v.svType], SVLEN: [v.mark.delta] },
                 mark: v.mark,

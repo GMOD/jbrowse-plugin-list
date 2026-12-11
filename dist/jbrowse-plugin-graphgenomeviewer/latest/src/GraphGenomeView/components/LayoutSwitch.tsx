@@ -5,9 +5,9 @@ import { MenuButton, useKeyControlStyles } from './keyControls'
 
 import type { MenuItem } from '@jbrowse/core/ui'
 
-// The two force engines as a switch, each named as the track menu's Layout
-// rows name it and running its row, then that menu's whole list, whose button
-// names the layout drawn when it is neither engine's
+// The two force engines and the tube map as a switch, each named as the track
+// menu's Layout rows name it and running its row, then that menu's whole list,
+// whose button names the layout drawn when it is none of the switch's
 const LayoutSwitch = observer(function LayoutSwitch({
   model,
   inline = false,
@@ -16,7 +16,7 @@ const LayoutSwitch = observer(function LayoutSwitch({
   model: {
     layoutLabel: () => string
     layoutMenuItems: () => MenuItem[]
-    forceEngineRows: () => {
+    layoutSwitchRows: () => {
       name: string
       about: string
       row: {
@@ -30,8 +30,8 @@ const LayoutSwitch = observer(function LayoutSwitch({
   }
 }) {
   const { classes, cx } = useKeyControlStyles()
-  const engines = model.forceEngineRows()
-  const other = !engines.some(engine => engine.row.checked)
+  const layouts = model.layoutSwitchRows()
+  const other = !layouts.some(layout => layout.row.checked)
   return (
     <div
       className={cx(classes.row, inline && classes.inline)}
@@ -41,7 +41,7 @@ const LayoutSwitch = observer(function LayoutSwitch({
     >
       <span className={classes.heading}>Layout</span>
       <span className={classes.joined}>
-        {engines.map(({ name, about, row }) => (
+        {layouts.map(({ name, about, row }) => (
           <button
             key={name}
             type="button"

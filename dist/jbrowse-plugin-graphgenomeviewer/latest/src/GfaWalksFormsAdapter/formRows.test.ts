@@ -1,4 +1,4 @@
-import { structuralForms } from '@gmod/gfa-tabix'
+import { OTHER_STATE, RARER_STATE, structuralForms } from '@gmod/gfa-tabix'
 
 import {
   OTHER_FORMS,
@@ -8,7 +8,11 @@ import {
   formWarnings,
 } from './formRows.ts'
 
-import type { Departure, HaplotypeDepartures } from '@gmod/gfa-tabix'
+import type {
+  Departure,
+  HaplotypeDepartures,
+  StructuralForms,
+} from '@gmod/gfa-tabix'
 
 const window = { start: 0, end: 24_000 }
 
@@ -131,6 +135,9 @@ test('a replacement is one at any ratio of its sides, and colours by its net cha
   ])
 })
 
+const named = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, i) => `${prefix}${i}#1`)
+
 test('genotypes are 1 in the forms carrying a state, 0 in the rest', () => {
   const { genotypes, description } = variantAt(1000)
   const carriers = ['A#1', 'A#2', 'B#1', 'B#2'].map(formOf)
@@ -140,13 +147,185 @@ test('genotypes are 1 in the forms carrying a state, 0 in the rest', () => {
       carriers.includes(form) ? '1' : '0',
     ])
   }
-  expect(description).toBe('4 of 14 haplotypes')
+  expect(description).toBe('4 of 14 haplotypes with data')
 })
 
 test('a form whose walks do not span a site has no call there', () => {
   expect(variantAt(1000).genotypes[formOf('G#2')]).toBe('0')
   expect(variantAt(13_000).genotypes[formOf('G#2')]).toBe('.')
   expect(variantAt(13_000).genotypes[formOf('E#1')]).toBe('1')
+})
+
+test('a row with no call at a site draws it there, though no row of its own carries the change', () => {
+  const hidden = structuralForms(
+    [
+      ...named('R', 5).map(name => haplotype(name, [])),
+      ...named('N', 4).map(name => haplotype(name, [], [[0, 10_000]])),
+      ...named('A', 3).map(name => haplotype(name, [departure(1000, 2000, 0)])),
+      ...named('D', 2).map(name =>
+        haplotype(name, [departure(15_000, 19_000, 0)]),
+      ),
+    ],
+    { window, floorBp: 50, minCarriers: 2 },
+  )
+  const sources = formSources(hidden, 2)
+  const variants = formVariants(hidden, 2)
+  expect(variants.map(v => [v.start, v.end])).toEqual([[15_000, 19_000]])
+  expect(variants[0]!.description).toBe('2 of 10 haplotypes with data')
+  expect(
+    sources.map(({ name, label }) => [label, variants[0]!.genotypes[name]]),
+  ).toEqual([
+    ['36% · ref', '0'],
+    ['29% · no call', '.'],
+    ['other forms · 36%', undefined],
+  ])
+})
+
+test('a site where the shown rows carry one state and a hidden form another gives one variant', () => {
+  const split = structuralForms(
+    [
+      ...named('R', 4).map(name => haplotype(name, [])),
+      ...named('A', 3).map(name => haplotype(name, [departure(1000, 3000, 0)])),
+      ...named('B', 2).map(name =>
+        haplotype(name, [departure(1000, 3000, 900)]),
+      ),
+      ...named('C', 2).map(name => haplotype(name, [departure(9000, 9500, 0)])),
+    ],
+    { window, floorBp: 50, minCarriers: 2 },
+  )
+  expect(split.sites[0]!.states.map(s => s.key)).toHaveLength(3)
+  const variants = formVariants(split, 2)
+  expect(variants.map(v => [v.name, v.description, v.genotypes])).toEqual([
+    ['del 2kb', '3 of 11 haplotypes with data', { F1: '0', F2: '1' }],
+  ])
+})
+
+test('a row with a different change at a site draws nothing there, not reference', () => {
+  const split = structuralForms(
+    [
+      ...named('R', 4).map(name => haplotype(name, [])),
+      ...named('A', 3).map(name => haplotype(name, [departure(1000, 3000, 0)])),
+      ...named('B', 2).map(name =>
+        haplotype(name, [departure(1000, 3000, 900)]),
+      ),
+    ],
+    { window, floorBp: 50, minCarriers: 2 },
+  )
+  expect(formVariants(split).map(v => [v.name, v.genotypes])).toEqual([
+    ['del 2kb', { F1: '0', F2: '1' }],
+    ['repl 2kb->900bp', { F1: '0', F3: '1' }],
+  ])
+})
+
+test('a variant counts the rare changes grouped with it, as its rows do', () => {
+  const replaced = (prefix: string, n: number, altLength: number) =>
+    named(prefix, n).map(name =>
+      haplotype(name, [departure(10_000, 10_100, altLength)]),
+    )
+  const folded = structuralForms(
+    [
+      ...named('R', 10).map(name => haplotype(name, [])),
+      ...replaced('C', 6, 7900),
+      ...replaced('A', 3, 9500),
+      ...replaced('B', 3, 9600),
+    ],
+    { window, floorBp: 50, minCarriers: 5 },
+  )
+  expect(formSources(folded).map(s => s.haplotypes)).toEqual([10, 6, 6])
+  expect(formVariants(folded).map(v => v.description)).toEqual([
+    '6 of 22 haplotypes with data',
+    '6 of 22 haplotypes with data',
+  ])
+})
+
+test('a rarer row and the other form get no genotype, so neither reads as reference', () => {
+  const mark = {
+    kind: 'deletion' as const,
+    refStart: 1000,
+    refEnd: 3000,
+    refLength: 2000,
+    altLength: 0,
+    delta: -2000,
+  }
+  const key = '-2000@1000'
+  const siteMark = { ...mark, site: 0, state: key }
+  const result: StructuralForms = {
+    sites: [
+      {
+        refStart: 1000,
+        refEnd: 3000,
+        edge: false,
+        shared: false,
+        covered: 6,
+        states: [
+          {
+            key,
+            delta: -2000,
+            marks: [siteMark],
+            carriers: ['A', 'B'],
+            members: ['A', 'B'],
+          },
+        ],
+      },
+    ],
+    informative: [0],
+    forms: [
+      {
+        members: ['A', 'B'],
+        key,
+        states: [key],
+        marks: [siteMark],
+        net: -2000,
+      },
+      {
+        members: ['C', 'D'],
+        key: RARER_STATE,
+        states: [RARER_STATE],
+        marks: [],
+        net: 0,
+      },
+      {
+        members: ['E', 'F'],
+        key: OTHER_STATE,
+        states: [OTHER_STATE],
+        marks: [],
+        net: 0,
+      },
+    ],
+    placed: 6,
+    unplaced: [],
+    pastEdge: [],
+    rareCarriers: [],
+    floorBp: 50,
+    minCarriers: 2,
+  }
+  expect(formVariants(result).map(v => v.genotypes)).toEqual([{ F1: '1' }])
+})
+
+test('an edge site draws, its carriers 1 and the forms with no call there .', () => {
+  const edged = structuralForms(
+    [
+      ...['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map(name =>
+        haplotype(`${name}#1`, [], [[0, 10_000]]),
+      ),
+      ...['E1', 'E2', 'E3'].map(name =>
+        haplotype(`${name}#1`, [departure(15_000, 19_000, 0)]),
+      ),
+      ...['F1', 'F2'].map(name => haplotype(`${name}#1`, [])),
+    ],
+    { window, floorBp: 50, minCarriers: 2 },
+  )
+  expect(edged.sites.map(s => s.edge)).toEqual([true])
+  const sources = formSources(edged)
+  const variants = formVariants(edged)
+  expect(variants).toHaveLength(1)
+  expect(
+    sources.map(({ name, label }) => [label, variants[0]!.genotypes[name]]),
+  ).toEqual([
+    ['55% · no call', '.'],
+    ['27% · del 4kb', '1'],
+    ['18% · ref', '0'],
+  ])
 })
 
 test('sources are the forms, labelled by share and largest change, and by what tells apart two that would read alike', () => {
@@ -156,7 +335,6 @@ test('sources are the forms, labelled by share and largest change, and by what t
     name: 'F1',
     label: '14% · del 2kb, ins 800bp',
     haplotypes: 2,
-    forms: 1,
   })
   expect(sources.find(s => s.name === formOf('G#1'))?.label).toBe('7% · ref')
   expect(sources.find(s => s.name === formOf('B#1'))?.label).toBe(
@@ -179,7 +357,11 @@ test('past maxForms the smaller forms share one empty row', () => {
   )
   const capped = formVariants(result, 4)
   expect(capped.every(v => Object.keys(v.genotypes).length === 4)).toBe(true)
-  expect(capped.every(v => Object.values(v.genotypes).includes('1'))).toBe(true)
+  expect(
+    capped.every(v =>
+      Object.values(v.genotypes).some(g => g === '1' || g === '.'),
+    ),
+  ).toBe(true)
   expect(capped.length).toBeLessThan(variants.length)
   expect(variantAt(1000).description).toBe(
     capped.find(v => v.start === 1000)?.description,
@@ -212,7 +394,7 @@ test("a variant counts its state's carriers in the other form too", () => {
   expect(other?.members).toContain('X#1')
   expect(
     formVariants(forms).find(v => v.start === deletion.refStart)?.description,
-  ).toBe('101 of 200 haplotypes')
+  ).toBe('101 of 200 haplotypes with data')
 })
 
 test('a change every form shares is a variant carried by all of them', () => {
@@ -250,10 +432,13 @@ test('a state of several marks is a variant per mark, carried alike', () => {
   )
   const carriedBy = (name: string) =>
     Object.fromEntries(
-      forms.forms.map((f, i) => [
-        formName(i),
-        f.members.includes(name) ? '1' : '0',
-      ]),
+      forms.forms.flatMap((f, i) =>
+        f.members.includes(name)
+          ? [[formName(i), '1']]
+          : f.members.includes('C#1')
+            ? [[formName(i), '0']]
+            : [],
+      ),
     )
   expect(
     formVariants(forms)
