@@ -53,7 +53,8 @@ export interface AssemblySpan {
 }
 
 // Where a node's sequence sits on each loaded assembly: its own rGFA
-// location, and where every walk through it passes it on that walk's contig,
+// location (a walk-read node's is one walk picked by name, so it is skipped),
+// and where every walk through it passes it on that walk's contig,
 // which a folded graph does not state, as its node lengths are not the walks'
 // own, nor a walk whose record states no start. `except` is the assembly the
 // reference band is already drawn on.
@@ -76,7 +77,7 @@ export function nodeAssemblySpans(
       })
     }
   }
-  const own = nodeOwnLocation(node)
+  const own = graph.anchoredBy === 'paths' ? undefined : nodeOwnLocation(node)
   if (own) {
     add(own)
   }

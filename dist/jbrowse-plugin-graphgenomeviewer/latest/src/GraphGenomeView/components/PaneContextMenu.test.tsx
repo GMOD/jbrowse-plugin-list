@@ -7,7 +7,7 @@ import type { GraphPaneModel } from '../model'
 import type { GraphNode } from '@jbrowse/bandage-core/types'
 
 const model = {
-  nodeLaunchTargets: () => ({}),
+  nodeLaunchTargets: () => ({ own: [] }),
   canHighlightInLinearView: false,
   showNodeDetails: vi.fn(),
   walkRowBars: { reference: { name: 'ref' }, rows: [] },

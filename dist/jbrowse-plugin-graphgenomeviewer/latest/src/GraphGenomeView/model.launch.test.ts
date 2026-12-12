@@ -145,7 +145,7 @@ describe('launching out of the graph', () => {
     const model = await loadedGraph(HPRC_RGFA)
     const { own, reference } = model.nodeLaunchTargets('3+')
 
-    expect(own).toBeUndefined()
+    expect(own).toEqual([])
     expect(reference).toEqual({
       assembly: 'hg38',
       location: expect.objectContaining({ refName: 'chr6' }),
@@ -169,10 +169,12 @@ describe('launching out of the graph', () => {
       'hg38',
       'hs1',
     ])
-    expect(model.nodeLaunchTargets('3+').own).toEqual({
-      assembly: 'hs1',
-      location: expect.objectContaining({ refName: 'chr17' }),
-    })
+    expect(model.nodeLaunchTargets('3+').own).toEqual([
+      {
+        assembly: 'hs1',
+        location: expect.objectContaining({ refName: 'chr17' }),
+      },
+    ])
   })
 
   // The track's assemblyNameToPanSN already says which assembly a PanSN prefix
@@ -195,10 +197,12 @@ describe('launching out of the graph', () => {
       'hg38',
       'HG02717.1',
     ])
-    expect(model.nodeLaunchTargets('3+').own).toEqual({
-      assembly: 'HG02717.1',
-      location: expect.objectContaining({ refName: 'chr6' }),
-    })
+    expect(model.nodeLaunchTargets('3+').own).toEqual([
+      {
+        assembly: 'HG02717.1',
+        location: expect.objectContaining({ refName: 'chr6' }),
+      },
+    ])
   })
 
   // The same graph with no CHM13 assembly loaded: the donor node falls back to
@@ -213,7 +217,7 @@ describe('launching out of the graph', () => {
     })
 
     expect(model.launchableAssemblies.map(c => c.sample)).toEqual(['hg38'])
-    expect(model.nodeLaunchTargets('3+').own).toBeUndefined()
+    expect(model.nodeLaunchTargets('3+').own).toEqual([])
   })
 
   // Where every contributor is a loaded assembly the graph offers one panel per
@@ -436,7 +440,7 @@ describe('launching out of the graph', () => {
       start: 1000,
       end: 1020,
     })
-    model.showInLinearView(model.nodeLaunchTargets('3+').own!)
+    model.showInLinearView(model.nodeLaunchTargets('3+').own[0]!)
     expect(mockSession.addedViews).toEqual([
       [
         'LinearGenomeView',

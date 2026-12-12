@@ -130,12 +130,15 @@ export function graphLaunchMenuItems({
   ]
 }
 
+const ownLabel = (target: LinearTarget) =>
+  `${target.assembly} — ${regionLabel(target.location)}`
+
 // A single node's way out, for the node context menu. Two different questions,
 // both worth offering:
 //
-//   - the node's own coordinates, on the assembly that contributed it. Exact,
-//     from the node's SN/SO, and available at every rank — but only openable
-//     when that assembly is loaded, which for an HPRC haplotype it is not.
+//   - the node's own coordinates, on each loaded assembly the file places it
+//     on: the contributing one, from the node's SN/SO, and every haplotype
+//     whose walk passes it. One is an item, several a submenu, none picked.
 //   - where the node sits on the reference the graph was cut against. Always
 //     openable, and off the backbone it is the flanking projection rather than
 //     an exact span (see nodeReferenceSpan), so it is labelled as the region
@@ -161,7 +164,7 @@ export function nodeLaunchMenuItems({
   onShowLinear,
   onHighlight,
 }: {
-  own: LinearTarget | undefined
+  own: LinearTarget[]
   reference: LinearTarget | undefined
   // the node's exact reference span, where `reference` is padded to open on
   highlight: LinearTarget | undefined
@@ -169,24 +172,23 @@ export function nodeLaunchMenuItems({
   // absent when no linear view in the session is this graph's to mark
   onHighlight?: (target: LinearTarget) => void
 }): MenuItem[] {
-  const entries = [
-    own
-      ? {
-          label: `Open in ${own.assembly} — ${regionLabel(own.location)}`,
-          target: own,
-        }
-      : undefined,
-    // Only when it says something the item above doesn't. A backbone segment on
-    // a loaded reference answers both questions with the same assembly and
-    // nearly the same span, and offering that twice reads as two different
-    // places to go.
-    reference && reference.assembly !== own?.assembly
-      ? {
-          label: `Open in ${reference.assembly} — around this node`,
-          target: reference,
-        }
-      : undefined,
-  ].filter(entry => entry !== undefined)
+  // Only when it says something the items above don't. A backbone segment on
+  // a loaded reference answers both questions with the same assembly and
+  // nearly the same span, and offering that twice reads as two different
+  // places to go.
+  const [only] = own
+  const onReference =
+    reference && !own.some(target => target.assembly === reference.assembly)
+      ? [
+          {
+            label: `Open in ${reference.assembly} — around this node`,
+            icon: LineStyleIcon,
+            onClick: () => {
+              onShowLinear(reference)
+            },
+          },
+        ]
+      : []
 
   // The reference projection, not the node's own coordinates: a highlight is
   // drawn in the linear view already on screen, and that view is on the
@@ -203,12 +205,25 @@ export function nodeLaunchMenuItems({
           },
         ]
       : []),
-    ...entries.map(({ label, target }) => ({
-      label,
-      icon: LineStyleIcon,
-      onClick: () => {
-        onShowLinear(target)
-      },
-    })),
+    ...(only && own.length === 1
+      ? [
+          {
+            label: `Open in ${ownLabel(only)}`,
+            icon: LineStyleIcon,
+            onClick: () => {
+              onShowLinear(only)
+            },
+          },
+        ]
+      : oneOrMany({
+          label: 'Open in',
+          icon: LineStyleIcon,
+          entries: own,
+          entryLabel: ownLabel,
+          onSelect: target => () => {
+            onShowLinear(target)
+          },
+        })),
+    ...onReference,
   ]
 }

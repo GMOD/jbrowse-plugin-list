@@ -11,10 +11,8 @@ import { readSelectedFeature } from '../../hoverSync/lgvHover'
 import {
   contributingAssemblies,
   nodeAssemblySpans,
-  nodeOwnLocation,
   offReferenceContigs,
   resolveContributors,
-  resolveLocationAssembly,
 } from '../../launchFromGraph/contributors'
 import {
   paddedLocation,
@@ -206,12 +204,11 @@ export const withLaunchViews = withGraphViews
     // the graph was cut against. Both are padded to a readable window — a
     // base-level allele is a few bp, and a linear view framed on exactly that
     // shows no context at all.
+    // `own` is every loaded assembly the file places the node on: its rGFA
+    // location, and each walk through it, with no one picked among them.
     nodeLaunchTargets(nodeId: string) {
       const node = self.nodeById?.get(nodeId)
-      const own = node ? nodeOwnLocation(node) : undefined
-      const ownAssembly = own
-        ? resolveLocationAssembly(self.assemblyResolver, own)
-        : undefined
+      const { graph } = self
       const region = self.graphRegion
       const span = region ? self.nodeSpan(nodeId) : undefined
       const onReference =
@@ -225,9 +222,22 @@ export const withLaunchViews = withGraphViews
           : undefined
       return {
         own:
-          own && ownAssembly
-            ? { location: paddedLocation(own), assembly: ownAssembly }
-            : undefined,
+          node && graph
+            ? nodeAssemblySpans(graph, node, self.assemblyResolver)
+                .map(({ assemblyName, refName, start, end }) => ({
+                  location: paddedLocation({
+                    sample: assemblyName,
+                    haplotype: undefined,
+                    refName,
+                    start,
+                    end,
+                  }),
+                  assembly: assemblyName,
+                }))
+                .sort((a, b) =>
+                  a.assembly.localeCompare(b.assembly, 'en', { numeric: true }),
+                )
+            : [],
         reference:
           region && onReference
             ? {

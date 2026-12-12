@@ -283,6 +283,33 @@ test('on a graph folded to threads, a node is placed only by its own location, s
   ])
 })
 
+test('a folded walk-read graph places a node on no haplotype, since its own location is one walk picked by name', () => {
+  const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
+  const g = {
+    ...graph([allele]),
+    anchoredBy: 'paths' as const,
+    threadFold: {
+      belowBp: 1000,
+      haplotypes: 2,
+      walks: 2,
+      stepless: 0,
+      departing: [],
+    },
+    pathVisits: PathVisits.from([
+      [
+        's7',
+        [
+          { path: 'HG002#1#CM1', sample: 'HG002', start: 500, strand: '+' },
+          { path: 'HG002#2#CM2', sample: 'HG002', start: 9100, strand: '-' },
+        ],
+      ],
+    ]),
+  }
+  const resolve = (sample: string) =>
+    ({ 'HG002#1': 'HG002.1', 'HG002#2': 'HG002.2' })[sample]
+  expect(nodeAssemblySpans(g, allele, resolve, 'hg38')).toEqual([])
+})
+
 test('a walk whose record states no start places no node on its assembly, as its visits count from a 0 it does not state', () => {
   const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
   const g = {
