@@ -59,25 +59,22 @@ function draw(model: GraphPaneModel) {
 }
 
 // A reference of two 5 kb nodes, and between them two stretches the cut did
-// not load, each walked by a haplotype: one of 2 bp and one of 400 bp. A
-// not-loaded stretch is drawn at the layout's least length whatever its bp,
-// so the fold measures it by its bp at the reference's px a bp, about 0.09
-// at the force layout's fit: 0.2 px for the 2 bp stretch, under the line,
-// and 38 px for the 400 bp one. The 400 bp one is drawn too short to hold its
-// length, which the key counts; the folded one is not counted.
+// not load, each walked by a haplotype: 200 bp and 2 kb. At the force
+// layout's fit of about 0.09 px a bp they draw 18 px and 180 px, so the 200 bp
+// one folds under 2π node thicknesses and the 2 kb one is drawn with its length
 const PLACEHOLDERS = [
   'S\tr1\t*\tLN:i:5000',
   'S\tr2\t*\tLN:i:5000',
-  'S\tsmall\t*\tLN:i:2\tnl:i:1',
-  'S\tlarge\t*\tLN:i:400\tnl:i:1',
+  'S\tsmall\t*\tLN:i:200\tnl:i:1',
+  'S\tlarge\t*\tLN:i:2000\tnl:i:1',
   'L\tr1\t+\tr2\t+\t0M',
   'L\tr1\t+\tsmall\t+\t0M',
   'L\tsmall\t+\tr2\t+\t0M',
   'L\tr1\t+\tlarge\t+\t0M',
   'L\tlarge\t+\tr2\t+\t0M',
   'W\tGRCh38\t0\tchr1\t0\t10000\t>r1>r2',
-  'W\tA\t1\tctg\t0\t5002\t>r1>small>r2',
-  'W\tB\t1\tctg\t0\t5400\t>r1>large>r2',
+  'W\tA\t1\tctg\t0\t5200\t>r1>small>r2',
+  'W\tB\t1\tctg\t0\t7000\t>r1>large>r2',
   '',
 ].join('\n')
 
@@ -102,12 +99,10 @@ test('the labels are laid out without the nodes the drawing on the canvas folds'
   model.setShown(['labels', 'lengths'], true)
   expect([...model.folded]).toEqual(['small+'])
   // the reference's nodes carry no length
-  expect(model.overlayLabels.sizes).toEqual([])
-  expect(model.overlayLabels.unlabelled).toEqual({
-    count: 1,
-    smallest: 400,
-    largest: 400,
-  })
+  expect(model.overlayLabels.sizes.map(size => size.key)).toEqual([
+    'node:large+',
+  ])
+  expect(model.overlayLabels.unlabelled).toBeUndefined()
 })
 
 // a halo along nothing drawn, or along reference the fold draws as one even

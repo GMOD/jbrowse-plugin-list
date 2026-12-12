@@ -4,7 +4,7 @@ import {
   namedGenePins,
 } from '@jbrowse/bandage-core/genes/geneNames'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
-import { GENE_WHOLE } from '@jbrowse/bandage-core/labelLayout'
+import { geneLabelText } from '@jbrowse/bandage-core/labelLayout'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
 import { boxAt, overlaps } from '@jbrowse/bandage-core/overlayLabels'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
@@ -164,11 +164,7 @@ async function drawn(connectedViewId?: string) {
 // the first ranked
 const chips = (model: Awaited<ReturnType<typeof drawn>>) => {
   const names = namedGenePins(model.genePins, model.liftedWalks).map(
-    ({ pin, name }) => {
-      return pin.covered > 0 && pin.covered < GENE_WHOLE
-        ? `${name} (partly in view)`
-        : name
-    },
+    geneLabelText,
   )
   expect(model.overlayLabels.genesNamed?.of).toBe(names.length)
   for (const chip of model.overlayLabels.genes) {
@@ -212,22 +208,26 @@ test("lifting one walk names that walk's own copies, with its haplotype, and no 
   )
 })
 
-// worm's glc-1 key kept a blank line under "exon" with every gene named, and
-// a key here said to zoom in for a gene the crowd on its point left no spot,
-// which the room test finds no deeper zoom names
-test('the key keeps no line under the gene outline where no deeper zoom names a gene', async () => {
+// worm's glc-1 key kept a blank line under "exon" with every gene named
+test('the key counts a gene a deeper zoom names, and keeps no line under the gene outline once none is left', async () => {
   const model = await drawn()
+  const exonRow = () =>
+    legendSections(model)
+      .flatMap(section => section.rows)
+      .find(row => row.key === 'exon')
   expect(model.overlayLabels.genesNamed).toEqual({
     named: 5,
     of: 6,
-    deeper: 0,
+    deeper: 1,
   })
+  expect(model.genesForDeeperZoom).toBe(1)
+  expect(exonRow()).toHaveProperty('under')
+  model.zoom(2, 800, 300)
+  expect(model.overlayLabels.genes.map(chip => chip.text)).toContain('NBPF26')
+  expect(model.overlayLabels.genesNamed?.deeper).toBe(0)
   expect(model.genesForDeeperZoom).toBe(0)
-  const exon = legendSections(model)
-    .flatMap(section => section.rows)
-    .find(row => row.key === 'exon')
-  expect(exon).toBeDefined()
-  expect(exon).not.toHaveProperty('under')
+  expect(exonRow()).toBeDefined()
+  expect(exonRow()).not.toHaveProperty('under')
 })
 
 // Genes on one point pile under the first ranked, so a gene the reader picks

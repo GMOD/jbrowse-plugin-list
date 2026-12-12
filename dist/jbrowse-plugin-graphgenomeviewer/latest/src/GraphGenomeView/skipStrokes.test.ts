@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { SMALL_SITE_PX } from '@jbrowse/bandage-core/levelOfDetail'
 import { EDGE_DEFAULT_COLOR } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
 
 import { mockRpcCall } from './modelTestMocks'
 import { createAnchoredModel, createModel } from './modelTestSupport'
@@ -36,18 +37,22 @@ const layouts = [
       model.setLayoutEngine('stress')
       return model
     },
+    arch: ['50 bp at 6', '571 bp at 0.5'],
+    fold: ['50 bp at 3', '571 bp at 0.25', '1 bp at 0.1'],
   },
   {
     layout: 'the reference-anchored layout',
     create: createAnchoredModel,
+    arch: ['50 bp at 3', '571 bp at 0.25'],
+    fold: ['1 bp at 0.1'],
   },
 ]
 
 // At chr1:27,853,000-27,855,000 HG02055's 50 bp skip and the 1 and 2 bp
 // skips drew as solid black darts on the backbone, and a skip too short to
-// dash was one plain stroke keyed apart. A skip whose bp come to under
-// SMALL_SITE_PX at the reference's px a bp is not drawn, and the fold says
-// so, unless small sites are shown; one whose span on screen holds no arch
+// dash was one plain stroke keyed apart. A skip whose bp come to under the
+// fold's smallPx at the reference's px a bp, and over it at the deepest zoom,
+// or under SMALL_SITE_PX where no zoom lifts it to smallPx, is not drawn, and the fold says so, unless small sites are shown; one whose span on screen holds no arch
 // its stroke can shape is the plain link it is, headless; any other is one
 // solid arch in link ink, headless where its span holds fewer than three
 // dashes. The owner found dashes over a short span ugly.
@@ -86,7 +91,11 @@ async function skipStrokes(
       const heads = batch.arrowRuns.get(edgeIndex)?.count ?? 0
       const span = strokes[0]?.span ?? 0
       const fold = batch.collapsed
-      const small = !smallSites && bp * (fold?.pxPerBp ?? 0) < SMALL_SITE_PX
+      const px = bp * (fold?.pxPerBp ?? 0)
+      const deepest = (px * MAX_ZOOM) / scale
+      const smallPx = fold?.smallPx ?? SMALL_SITE_PX
+      const line = deepest >= smallPx ? smallPx : SMALL_SITE_PX
+      const small = !smallSites && px < line && deepest >= line
       const seen = `${bp} bp at ${scale}`
       const drawn = `${seen}: ${strokes.length} strokes, ${heads} heads, ${span.toFixed(1)} px across, ${fold?.edges.has(edgeIndex) ? '' : 'not '}folded`
       if (small !== !!fold?.edges.has(edgeIndex) || small !== !strokes.length) {
@@ -117,13 +126,11 @@ async function skipStrokes(
 
 test.each(layouts)(
   'at the 571 bp gap under $layout, a skip is one solid arch in link ink wherever its span holds an arch, headless under three dashes long, a plain link where it holds none, and folded while its bp come under the small-site line',
-  async ({ create }) => {
+  async ({ create, arch, fold }) => {
     const { wrong, arched, folded } = await skipStrokes(create, false)
     expect(wrong).toEqual([])
-    expect(arched).toEqual(
-      expect.arrayContaining(['50 bp at 3', '571 bp at 0.25']),
-    )
-    expect(folded).toEqual(expect.arrayContaining(['1 bp at 0.1']))
+    expect(arched).toEqual(expect.arrayContaining(arch))
+    expect(folded).toEqual(expect.arrayContaining(fold))
   },
 )
 
