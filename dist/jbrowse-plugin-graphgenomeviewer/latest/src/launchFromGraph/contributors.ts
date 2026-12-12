@@ -54,10 +54,11 @@ export interface AssemblySpan {
 
 // Where a node's sequence sits on each loaded assembly: its own rGFA
 // location (a walk-read node's is one walk picked by name, so it is skipped),
-// and where every walk through it passes it on that walk's contig,
-// which a folded graph does not state, as its node lengths are not the walks'
-// own, nor a walk whose record states no start. `except` is the assembly the
-// reference band is already drawn on.
+// and where every walk through it passes it on that walk's contig, except a
+// walk whose record states no start. A folded node's lengths are not the
+// walks' own, so there each carrier the walk file states for its site gives
+// its own start and length. `except` is the assembly the reference band is
+// already drawn on.
 export function nodeAssemblySpans(
   graph: Graph,
   node: GraphNode,
@@ -93,17 +94,17 @@ export function nodeAssemblySpans(
     ),
   )
   const visits = graph.threadFold
-    ? []
-    : (graph.pathVisits?.get(node.name) ?? []).filter(
-        visit => !unstated.has(pathOrigin(visit.path).name),
-      )
+    ? (node.carriers ?? [])
+    : (graph.pathVisits?.get(node.name) ?? [])
+        .filter(visit => !unstated.has(pathOrigin(visit.path).name))
+        .map(visit => ({ ...visit, bp: node.length }))
   for (const visit of visits) {
     add({
       sample: panSNSample(visit.path),
       haplotype: panSNHaplotype(visit.path),
       refName: panSNContig(visit.path),
       start: visit.start,
-      end: visit.start + node.length,
+      end: visit.start + visit.bp,
     })
   }
   return [...spans.values()]

@@ -310,6 +310,38 @@ test('a folded walk-read graph places a node on no haplotype, since its own loca
   expect(nodeAssemblySpans(g, allele, resolve, 'hg38')).toEqual([])
 })
 
+test("a folded site's node is placed by each carrier the walk file states, at that carrier's own start and length", () => {
+  const allele = {
+    ...node('ins:163319511:1769:163324573', 'GRCh38#0#chr6', 0, 1769, 1),
+    carriers: [
+      { path: 'NA20809#2#CM094351.1', start: 32_495_297, bp: 1780 },
+      { path: 'HG00097#1#CM1', start: 900, bp: 1769 },
+    ],
+  }
+  const g = {
+    ...graph([allele]),
+    anchoredBy: 'paths' as const,
+    threadFold: {
+      belowBp: 1000,
+      haplotypes: 2,
+      walks: 2,
+      stepless: 0,
+      departing: [],
+    },
+  }
+  const resolve = (sample: string) =>
+    ({ 'NA20809#2': 'NA20809.2', 'HG00097#1': 'HG00097.1' })[sample]
+  expect(nodeAssemblySpans(g, allele, resolve, 'hg38')).toEqual([
+    {
+      assemblyName: 'NA20809.2',
+      refName: 'CM094351.1',
+      start: 32_495_297,
+      end: 32_497_077,
+    },
+    { assemblyName: 'HG00097.1', refName: 'CM1', start: 900, end: 2669 },
+  ])
+})
+
 test('a walk whose record states no start places no node on its assembly, as its visits count from a 0 it does not state', () => {
   const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
   const g = {
