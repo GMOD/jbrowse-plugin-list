@@ -74,6 +74,20 @@ test('other files and other adapter hints defer', () => {
   })
 })
 
+// older JBrowse add-track forms pass '' while no adapter is picked
+test('an empty adapter hint claims no indexed file but a bubbles one', () => {
+  const { adapter } = guessers()
+  expect(adapter(uri('calls.vcf.gz'), undefined, '')).toEqual({
+    type: 'Fallback',
+  })
+  expect(adapter(uri('gwas.txt.gz'), uri('gwas.txt.gz.tbi'), '')).toEqual({
+    type: 'Fallback',
+  })
+  expect(adapter(uri('hprc.bubbles.bed.gz'), undefined, '')).toMatchObject({
+    type: 'MinigraphBubbleAdapter',
+  })
+})
+
 // its links BED is out of the browser's reach, so it opens as whatever else
 // guesses it rather than failing the guess
 test('a segments BED picked in the browser defers', () => {

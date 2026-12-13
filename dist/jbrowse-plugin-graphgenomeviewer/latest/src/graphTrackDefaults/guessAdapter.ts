@@ -40,8 +40,9 @@ function guessChoice(
             : allows('GfaWalksSyntenyAdapter')
               ? 'GfaWalksSyntenyAdapter'
               : undefined
-          : allows('MinigraphBubbleAdapter') &&
-              (name.endsWith(BUBBLES_SUFFIX) || adapterHint !== undefined)
+          : (name.endsWith(BUBBLES_SUFFIX) &&
+                allows('MinigraphBubbleAdapter')) ||
+              adapterHint === 'MinigraphBubbleAdapter'
             ? 'MinigraphBubbleAdapter'
             : undefined
 }

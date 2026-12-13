@@ -1370,6 +1370,9 @@ export const withGraphViews = paneBase
       get foldedWithin() {
         return fold.get().within
       },
+      get skipAlleles() {
+        return self.drawnBatch.collapsed?.skipAlleles
+      },
     }
   })
   .views(self => ({
