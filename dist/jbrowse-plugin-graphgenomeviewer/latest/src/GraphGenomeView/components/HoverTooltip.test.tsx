@@ -1,6 +1,6 @@
 import { deletionEdges } from '@jbrowse/bandage-core/deletionEdges'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 
 import HoverTooltip from './HoverTooltip'
 
@@ -39,7 +39,7 @@ test('a node outranks the walk row under it', () => {
       hoverNodeById: new Map([['7', node]]),
       hoveredWalkRowText: { label: 'HG002#2', readout: '3 copies' },
     }),
-  ).toEqual(['s7 — 1,200 bp, depth 2.0'])
+  ).toEqual(['s7 — 1,200 bp'])
 })
 
 const region = {
@@ -65,7 +65,7 @@ test('a node off the reference also says where it sits on the reference', () => 
       hoveredSpan: { start: 1000, end: 2000 },
     }),
   ).toEqual([
-    's7 — 1,200 bp, depth 1.0HG002 h1tg01:501-1,700 (rank 1)in place of GRCh38 chr6:1,001-2,000',
+    's7 — 1,200 bpHG002 h1tg01:501-1,700in place of GRCh38 chr6:1,001-2,000',
   ])
 })
 
@@ -84,7 +84,20 @@ test('a backbone node reads its own location only', () => {
       graphRegion: region,
       hoveredSpan: { start: 1000, end: 2000 },
     }),
-  ).toEqual(['s7 — 1,000 bp, depth 1.0GRCh38 chr6:1,001-2,000 (rank 0)'])
+  ).toEqual(['s7 — 1,000 bpGRCh38 chr6:1,001-2,000'])
+})
+
+test("a node's hover states its depth only where the file stated depths", () => {
+  const node = { id: '7', name: 's7', length: 1200, depth: 2.5 }
+  const hover = (depthStated: boolean) =>
+    shown({
+      graph: { name: 'g', nodes: [node], edges: [], depthStated },
+      hoveredNode: '7',
+      hoverNodeById: new Map([['7', node]]),
+    })
+  expect(hover(true)).toEqual(['s7 — 1,200 bp, depth 2.5'])
+  cleanup()
+  expect(hover(false)).toEqual(['s7 — 1,200 bp'])
 })
 
 const pinOver = (
@@ -497,6 +510,7 @@ test("a Bandage graph's node hovers as a folded node does: its length, and the h
         edges: [],
         paths,
         referencePath: 'GRCh38#0#chr1',
+        depthStated: true,
       },
     })
   const { container } = render(
@@ -509,7 +523,7 @@ test("a Bandage graph's node hovers as a folded node does: its length, and the h
   ])
   expect(container.textContent).not.toMatch(/163281828|rank|depth/)
   const rows = render(<HoverTooltip model={modelIn(false)} chip={undefined} />)
-  expect(rows.container.textContent).toMatch(/depth 3\.0/)
+  expect(rows.container.textContent).toMatch(/depth 3/)
 })
 
 test("a named site's hover ends with its name's lines, after what the fold says of it", () => {

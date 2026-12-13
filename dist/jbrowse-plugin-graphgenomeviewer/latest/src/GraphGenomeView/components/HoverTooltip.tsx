@@ -8,6 +8,7 @@ import {
 import { genesOverNode } from '@jbrowse/bandage-core/genes/geneNames'
 import {
   edgeHoverText,
+  nodeDepthText,
   nodeEndLabel,
   nodeHoverName,
   regionLabel,
@@ -98,6 +99,7 @@ function hoverTip(
     const placeholder = hollowHover(node, model.abridged)
     const hollowAction = hollowHoverAction(node, model.abridged)
     const name = nodeHoverName(model.graph, node)
+    const depthText = nodeDepthText(model.graph, node)
     const merged = model.hoverDrawing?.members.get(node.id)
     const own = nodeOwnLocation(node)
     const region = model.graphRegion
@@ -158,12 +160,12 @@ function hoverTip(
                     {node.length.toLocaleString()} bp
                   </>
                 )}
-                , depth {node.depth.toFixed(1)}
+                {depthText ? `, ${depthText}` : null}
                 {/* the assembly that contributed the segment, and where on it */}
                 {own ? (
                   <>
                     <br />
-                    {own.sample} {regionLabel(own)} (rank {node.stable?.rank})
+                    {own.sample} {regionLabel(own)}
                   </>
                 ) : null}
                 {onReference ? (

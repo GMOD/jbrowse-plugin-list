@@ -8,5 +8,3 @@ export const GBZ_CUT_DEFAULTS = {
   snarls: 'contained' as const,
   limit: 100_000,
 }
-
-export const DEFAULT_MAX_FORMS = 8

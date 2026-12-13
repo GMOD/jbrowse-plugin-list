@@ -8,10 +8,6 @@ import GetGraphReads from './GetGraphReads'
 import GetRepeatNames from './GetRepeatNames'
 import GetSubgraph from './GetSubgraph'
 import GfaTabixAdapterF from './GfaTabixAdapter/index'
-import GfaWalksFormsMenuF, {
-  warnIfNoFormsDisplay,
-} from './GfaWalksFormsAdapter/formsMenu'
-import GfaWalksFormsAdapterF from './GfaWalksFormsAdapter/index'
 import GfaWalksSyntenyAdapterF from './GfaWalksSyntenyAdapter/index'
 import GraphAddTrackWorkflowF from './GraphAddTrackWorkflow/index'
 import GraphComputeLayout from './GraphComputeLayout'
@@ -25,6 +21,7 @@ import GraphTrackDefaultsF from './graphTrackDefaults/index'
 import contributeGraphHoverSync from './hoverSync/index'
 import PanSNAliasesF from './panSNAliases/index'
 import { PLUGIN_NAME } from './pluginName'
+import RemovedAdaptersF from './removedAdapters'
 import { version } from './version'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
@@ -45,8 +42,7 @@ export default class GraphGenomeViewPlugin extends Plugin {
     MinigraphBubbleAdapterF(pluginManager)
     GbzBaseSyntenyAdapterF(pluginManager)
     GfaWalksSyntenyAdapterF(pluginManager)
-    GfaWalksFormsAdapterF(pluginManager)
-    GfaWalksFormsMenuF(pluginManager)
+    RemovedAdaptersF(pluginManager)
     GraphAddTrackWorkflowF(pluginManager)
     GraphTrackDefaultsF(pluginManager)
     PanSNAliasesF(pluginManager)
@@ -62,7 +58,6 @@ export default class GraphGenomeViewPlugin extends Plugin {
   // jbrowse.org/ucsc launch by appending to a menu a released host defines as
   // a function. The view is still reachable without the entry.
   configure(pluginManager: PluginManager) {
-    warnIfNoFormsDisplay(pluginManager)
     try {
       if (isAbstractMenuManager(pluginManager.rootModel)) {
         pluginManager.rootModel.appendToSubMenu(['Add'], {

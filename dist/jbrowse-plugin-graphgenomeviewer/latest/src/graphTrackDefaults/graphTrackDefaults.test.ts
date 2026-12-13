@@ -1,7 +1,6 @@
 import PluginManager from '@jbrowse/core/PluginManager'
 
 import GfaTabixAdapterF from '../GfaTabixAdapter/index'
-import GfaWalksFormsAdapterF from '../GfaWalksFormsAdapter/index'
 import GfaWalksSyntenyAdapterF from '../GfaWalksSyntenyAdapter/index'
 import GraphTrackDefaultsF, { withLaneAnchor, withWalkReference } from './index'
 
@@ -180,13 +179,8 @@ test("the walk adapters declare the walk directory's `.idx` as an index suffix, 
   const pm = new PluginManager()
   GfaTabixAdapterF(pm)
   GfaWalksSyntenyAdapterF(pm)
-  GfaWalksFormsAdapterF(pm)
   pm.createPluggableElements()
-  for (const name of [
-    'GfaTabixAdapter',
-    'GfaWalksSyntenyAdapter',
-    'GfaWalksFormsAdapter',
-  ]) {
+  for (const name of ['GfaTabixAdapter', 'GfaWalksSyntenyAdapter']) {
     expect(pm.getAdapterType(name).adapterMetadata).toMatchObject({
       indexSuffixes: ['.idx'],
     })

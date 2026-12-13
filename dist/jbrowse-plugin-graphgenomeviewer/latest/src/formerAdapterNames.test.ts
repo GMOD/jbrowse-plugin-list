@@ -5,7 +5,6 @@ import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
 import GfaTabixAdapterF from './GfaTabixAdapter/index.ts'
-import GfaWalksFormsAdapterF from './GfaWalksFormsAdapter/index.ts'
 import GfaWalksSyntenyAdapterF from './GfaWalksSyntenyAdapter/index.ts'
 import { adapterTypeName } from './adapterNames.ts'
 import { walkIndexed } from './graphTrackConfig.ts'
@@ -44,19 +43,12 @@ const formerConfigs = [
     assemblyNameToPanSN: { hg38: 'GRCh38' },
     region: { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 3600 },
   },
-  {
-    type: 'WalkFormsAdapter',
-    ...walkSlots,
-    pinned: { refName: 'chr1', start: 0, end: 3600 },
-    region: { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 3600 },
-  },
 ]
 
 function pluginManager() {
   const pm = new PluginManager()
   GfaTabixAdapterF(pm)
   GfaWalksSyntenyAdapterF(pm)
-  GfaWalksFormsAdapterF(pm)
   pm.createPluggableElements()
   return pm
 }

@@ -3,7 +3,6 @@
 const CURRENT_NAMES = new Map([
   ['RgfaTabixAdapter', 'GfaTabixAdapter'],
   ['WalkTabixSyntenyAdapter', 'GfaWalksSyntenyAdapter'],
-  ['WalkFormsAdapter', 'GfaWalksFormsAdapter'],
 ])
 
 export function adapterTypeName<T>(type: T) {
