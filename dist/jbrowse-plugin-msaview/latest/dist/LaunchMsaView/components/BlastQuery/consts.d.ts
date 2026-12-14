@@ -6,7 +6,7 @@
  */
 export declare const BASE_BLAST_URL = "https://blast.ncbi.nlm.nih.gov/Blast.cgi";
 /** The aligners EBI's Job Dispatcher runs, each a tool name at their REST api. */
-export declare const ebiMsaAlgorithms: readonly ["clustalo", "muscle", "kalign", "mafft"];
+export declare const ebiMsaAlgorithms: readonly ['clustalo', 'muscle', 'kalign', 'mafft'];
 export type EbiMsaAlgorithm = (typeof ebiMsaAlgorithms)[number];
 /**
  * `browser` is no job at all: each sequence is aligned to the query in the
@@ -28,9 +28,9 @@ export declare const msaAlgorithmLabels: Record<MsaAlgorithm, string>;
  * -- `uniprotkb_reference_proteomes` did not, and 3.0.0 shipped it as a dead
  * menu entry.
  */
-export declare const blastDatabaseOptions: readonly ["uniprotkb_swissprot", "uniprotkb", "pan_proteomes", "uniprotkb_trembl"];
+export declare const blastDatabaseOptions: readonly ['uniprotkb_swissprot', 'uniprotkb', 'pan_proteomes', 'uniprotkb_trembl'];
 export type BlastDatabase = (typeof blastDatabaseOptions)[number];
-export declare const searchPrograms: readonly ["blastp", "phmmer"];
+export declare const searchPrograms: readonly ['blastp', 'phmmer'];
 export type SearchProgram = (typeof searchPrograms)[number];
 export declare const searchProgramLabels: Record<SearchProgram, string>;
 /**
@@ -45,7 +45,7 @@ export declare const searchProgramLabels: Record<SearchProgram, string>;
  * is the one to reach for when the question is "what is this like across all
  * of life"; swissprot when it is "what is this like in the curated set".
  */
-export declare const phmmerDatabaseOptions: readonly ["swissprot", "uniprotkb", "uniprotrefprot", "rp75", "rp55", "rp35", "rp15"];
+export declare const phmmerDatabaseOptions: readonly ['swissprot', 'uniprotkb', 'uniprotrefprot', 'rp75', 'rp55', 'rp35', 'rp15'];
 export type PhmmerDatabase = (typeof phmmerDatabaseOptions)[number];
 export declare const defaultMaxHits = 100;
 export declare function snapBlastHitCount(maxHits: number): number;

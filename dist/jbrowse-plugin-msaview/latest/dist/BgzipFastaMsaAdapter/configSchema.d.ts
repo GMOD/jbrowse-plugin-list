@@ -1,14 +1,14 @@
 import type PluginManager from '@jbrowse/core/PluginManager';
 export default function configSchemaF(pluginManager: PluginManager): import("@jbrowse/core/configuration/configurationSchema").ConfigurationSchemaType<{
-    msaRegex: {
-        type: "string";
-    } & {
-        defaultValue: string;
-    };
     msaIndexLocation: {
         type: "fileLocation";
     } & {
         defaultValue: unknown;
+    };
+    msaRegex: {
+        type: "string";
+    } & {
+        defaultValue: string;
     };
 } | {
     readonly msaRegex: {

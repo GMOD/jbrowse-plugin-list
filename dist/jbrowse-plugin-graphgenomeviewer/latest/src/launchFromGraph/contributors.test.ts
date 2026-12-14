@@ -6,6 +6,7 @@ import {
   locString,
   nodeAssemblySpans,
   nodeOwnLocation,
+  nodeVisitFields,
   offReferenceContigs,
   resolveContributors,
   resolveLocationAssembly,
@@ -50,6 +51,13 @@ test('an unanchored node has no location', () => {
   expect(
     nodeOwnLocation({ id: 's1', name: 's1', length: 10, depth: 1 }),
   ).toBeUndefined()
+})
+
+test('a node placed by a walk that states no start has no location, nor its assembly a span', () => {
+  const unstated = node('s1', 'CFT073#1#chr', 1044024, 226, 2)
+  unstated.stable = { ...unstated.stable!, startUnstated: true }
+  expect(nodeOwnLocation(unstated)).toBeUndefined()
+  expect(contributingAssemblies(graph([unstated]))).toEqual([])
 })
 
 test('contributors are the assemblies named on the segments, reference first', () => {
@@ -390,6 +398,73 @@ test('a walk whose record states a span its own steps do not fill places no node
   expect(nodeAssemblySpans(g, allele, resolve, 'hg38')).toEqual([
     { assemblyName: 'HG002.1', refName: 'CM1', start: 500, end: 800 },
   ])
+})
+
+test("a node's details list every walk's pass through it, loaded assembly or not, with its strand and each revisit", () => {
+  const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
+  const g = {
+    ...graph([allele]),
+    pathVisits: PathVisits.from([
+      [
+        's7',
+        [
+          { path: 'HG002#2#CM2', sample: 'HG002', start: 9100, strand: '-' },
+          { path: 'NA1#1#chr6', sample: 'NA1', start: 40, strand: '+' },
+          { path: 'NA1#1#chr6', sample: 'NA1', start: 2040, strand: '+' },
+        ],
+      ],
+    ]),
+  }
+  expect(nodeVisitFields(g, allele)).toEqual({
+    visitCount: 3,
+    visits: [
+      'HG002#2 CM2:9,101-9,400 (-)',
+      'NA1#1 chr6:41-340 (+)',
+      'NA1#1 chr6:2,041-2,340 (+)',
+    ],
+  })
+})
+
+test("a folded site's details list each carrier at its own length, with no strand", () => {
+  const allele = {
+    ...node('ins:1', 'GRCh38#0#chr6', 0, 1769, 1),
+    carriers: [{ path: 'NA20809#2#CM094351.1', start: 100, bp: 1780 }],
+  }
+  const g = {
+    ...graph([allele]),
+    threadFold: {
+      belowBp: 1000,
+      haplotypes: 1,
+      walks: 1,
+      stepless: 0,
+      departing: [],
+    },
+  }
+  expect(nodeVisitFields(g, allele)).toEqual({
+    visitCount: 1,
+    visits: ['NA20809#2 CM094351.1:101-1,880'],
+  })
+})
+
+test("a node's details list 500 passes of a node visited more often, and count them all", () => {
+  const allele = node('s7', 'HG002#1#CM1', 500, 10, 1)
+  const passes = Array.from({ length: 501 }, (_, i) => ({
+    path: 'HG002#1#CM1',
+    sample: 'HG002',
+    start: i * 10,
+    strand: '+' as const,
+  }))
+  const fields = nodeVisitFields(
+    { ...graph([allele]), pathVisits: PathVisits.from([['s7', passes]]) },
+    allele,
+  )
+  expect(fields.visitCount).toBe(501)
+  expect(fields.visits).toHaveLength(500)
+})
+
+test('a node no walk visits adds no visit fields to its details', () => {
+  const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
+  expect(nodeVisitFields(graph([allele]), allele)).toEqual({})
 })
 
 test("a cut with walks reads genes only off its shown haplotypes' sequence", () => {

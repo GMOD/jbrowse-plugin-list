@@ -79,7 +79,8 @@ export async function resolveUniProtEntry(candidates, taxId, signal) {
                 }
             }
             catch (e) {
-                if (!(e instanceof HttpError && (e.status === 400 || e.status === 404))) {
+                if (!(e instanceof HttpError &&
+                    (e.status === 400 || e.status === 404))) {
                     throw e;
                 }
             }

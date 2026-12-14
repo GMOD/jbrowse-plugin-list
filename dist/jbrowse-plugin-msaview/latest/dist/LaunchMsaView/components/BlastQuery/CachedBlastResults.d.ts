@@ -16,7 +16,7 @@ import type { AbstractTrackModel, Feature } from '@jbrowse/core/util';
 export declare function describeSearch(result: CachedBlastResult): string;
 declare const CachedBlastResults: ({ model, submit, feature, cached: { results, handleDelete, handleClearAll }, }: {
     model: AbstractTrackModel;
-    submit: ReturnType<typeof useLaunchSubmit>["submit"];
+    submit: ReturnType<typeof useLaunchSubmit>['submit'];
     feature: Feature;
     /** the panel's own listing, so clearing it here empties it there too */
     cached: ReturnType<typeof useCachedBlastResults>;

@@ -9,7 +9,7 @@ export default class OrthoFinderMsaAdapter extends BaseAdapter {
     resolvedTreesP: Promise<Map<string, string> | 'per-orthogroup'> | undefined;
     readResultsFile(path: string): Promise<string>;
     getOrthogroups(): Promise<Map<string, Map<string, ProteinEntry>>>;
-    getResolvedTrees(): Promise<Map<string, string> | "per-orthogroup">;
+    getResolvedTrees(): Promise<"per-orthogroup" | Map<string, string>>;
     readAlignment(orthogroup: string): Promise<string>;
     readTree(orthogroup: string): Promise<string | undefined>;
     speciesFor(assemblyName?: string): Promise<string[]>;

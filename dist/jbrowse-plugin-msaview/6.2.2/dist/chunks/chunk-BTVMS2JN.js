@@ -1,0 +1,2 @@
+var e=JBrowseExports["@jbrowse/core/configuration"],t=o=>e!=null&&o in Object(e)?e[o]:Object.assign(function(){throw new Error("This JBrowse does not provide '"+o+"' from '@jbrowse/core/configuration' to plugins: MsaView was built for a different JBrowse version, so update the plugin or JBrowse")},{jbrowseHostMissing:o});var n=t("ConfigurationSchema");var r=t("getConf");var s=t("readConfObject");var a=e&&e.__esModule?e.default:e;export{n as a,r as b,s as c};
+//# sourceMappingURL=chunk-BTVMS2JN.js.map

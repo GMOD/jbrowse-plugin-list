@@ -98,6 +98,8 @@ export type LegendSwatch =
   // a skip over grey reference nodes, or a line end leaving one, as core's
   // keyMotif draws it
   | { kind: 'motif'; motif: KeyMotif }
+  // a scale of thicknesses, tapering from `fromPx` across to `toPx`
+  | { kind: 'wedge'; color: string; fromPx: number; toPx: number }
   | { kind: 'halo'; color: string }
   | {
       kind: 'outline'
@@ -157,9 +159,11 @@ interface LegendSection {
 export function swatchWidth(swatch: LegendSwatch) {
   return swatch.kind === 'fill'
     ? (swatch.width ?? SWATCH_PX)
-    : swatch.kind === 'motif'
-      ? Math.max(SWATCH_PX, swatch.motif.width)
-      : SWATCH_PX
+    : swatch.kind === 'wedge'
+      ? BAR_PX
+      : swatch.kind === 'motif'
+        ? Math.max(SWATCH_PX, swatch.motif.width)
+        : SWATCH_PX
 }
 
 export const bandPx = (bands: readonly unknown[]) => (bands.length > 1 ? 3 : 4)
@@ -176,6 +180,8 @@ export function swatchHeight(swatch: LegendSwatch) {
       return 10
     case 'motif':
       return MOTIF_HEIGHT_PX
+    case 'wedge':
+      return Math.max(swatch.fromPx, swatch.toPx)
     case 'outline':
     case 'tick':
       return swatch.height
@@ -289,6 +295,13 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
         stops: flat(css(swatch.ink)),
         width: BAR_PX,
         height: swatch.px,
+      }
+    case 'wedge':
+      return {
+        kind: 'wedge',
+        color: css(swatch.ink),
+        fromPx: swatch.fromPx,
+        toPx: swatch.toPx,
       }
     case 'hollow':
       return {

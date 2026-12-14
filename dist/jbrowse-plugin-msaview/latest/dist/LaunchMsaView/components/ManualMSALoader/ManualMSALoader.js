@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { FileSelector } from '@jbrowse/core/ui';
+import { getEnv } from '@jbrowse/core/util';
 import { openLocation } from '@jbrowse/core/util/io';
 import { FormControl, FormControlLabel, Radio, RadioGroup } from '@mui/material';
 import { observer } from 'mobx-react';
@@ -39,6 +40,7 @@ const useStyles = makeStyles()({
 });
 const ManualMSALoader = observer(function ManualMSALoader({ model, feature, handleClose, preferredTranscriptId, }) {
     const view = getLinearGenomeView(model);
+    const { rootModel } = getEnv(model).pluginManager;
     const { classes } = useStyles();
     const { launchError, submit } = useLaunchSubmit(handleClose);
     const [inputMethod, setInputMethod] = useState('file');
@@ -64,8 +66,8 @@ const ManualMSALoader = observer(function ManualMSALoader({ model, feature, hand
                     React.createElement(FormControlLabel, { value: "file", control: React.createElement(Radio, null), label: "Open files" }),
                     React.createElement(FormControlLabel, { value: "text", control: React.createElement(Radio, null), label: "Paste text" }))),
             React.createElement("div", { className: classes.inputContainer }, inputMethod === 'file' ? (React.createElement("div", { className: classes.fileContainer },
-                React.createElement(FileSelector, { name: "MSA File .aln (Clustal), .fa/.mfa (aligned FASTA), .stock (Stockholm), etc)", inline: true, location: msaFileLocation, setLocation: setMsaFileLocation }),
-                React.createElement(FileSelector, { name: "Tree file .nh (Newick) or .asn (NCBI COBALT ASN.1)", inline: true, location: treeFileLocation, setLocation: setTreeFileLocation }))) : (React.createElement(PastedAlignmentFields, { msaText: msaText, setMsaText: setMsaText, treeText: treeText, setTreeText: setTreeText }))),
+                React.createElement(FileSelector, { name: "MSA File .aln (Clustal), .fa/.mfa (aligned FASTA), .stock (Stockholm), etc)", inline: true, location: msaFileLocation, setLocation: setMsaFileLocation, rootModel: rootModel }),
+                React.createElement(FileSelector, { name: "Tree file .nh (Newick) or .asn (NCBI COBALT ASN.1)", inline: true, location: treeFileLocation, setLocation: setTreeFileLocation, rootModel: rootModel }))) : (React.createElement(PastedAlignmentFields, { msaText: msaText, setMsaText: setMsaText, treeText: treeText, setTreeText: setTreeText }))),
             React.createElement(TranscriptSelector, { feature: feature, ...transcriptSelection }),
             React.createElement(QueryRowSelector, { ...queryRow, sequenceStatus: sequenceStatus })),
         React.createElement(SubmitCancelActions, { model: model, hint: React.createElement(SequenceStatusMessage, { status: sequenceStatus }), submitDisabled: !selectedTranscript ||

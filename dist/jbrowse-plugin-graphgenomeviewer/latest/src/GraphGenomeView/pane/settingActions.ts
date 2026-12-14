@@ -14,6 +14,7 @@ import {
 } from '@jbrowse/bandage-core/hoverText'
 import { segmentAt } from '@jbrowse/bandage-core/layout/walkStrip'
 import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
+import { panSNHaplotype, panSNSample } from '@jbrowse/bandage-core/pansn'
 import { anchorFromPaths } from '@jbrowse/bandage-core/pathAnchoring'
 import { clampZoom, fittedTranslateY } from '@jbrowse/bandage-core/pipeline'
 import { zoomAbout } from '@jbrowse/bandage-core/viewport'
@@ -32,7 +33,10 @@ import {
   transformWith,
 } from '../../graphSpec/hostSpec'
 import { specAt } from '../../graphSpec/specPath'
-import { nodeOwnLocation } from '../../launchFromGraph/contributors'
+import {
+  nodeOwnLocation,
+  nodeVisitFields,
+} from '../../launchFromGraph/contributors'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
 import { BANDS } from '../../sitesDrawn'
 import { LIFTED } from './graphViews'
@@ -696,16 +700,19 @@ export const withSettingActions = withTubeMapViews
                 // The assembly that contributed this segment, split off the
                 // stable name. On an HPRC graph this is the only thing that
                 // says which of 400-odd haplotypes an allele came from.
-                contributingAssembly: nodeOwnLocation(node)?.sample,
+                contributingAssembly:
+                  node.stable && panSNSample(node.stable.refName),
                 // and the haplotype, where the graph's names state one:
                 // the assembly to load to open this node on its own
                 // coordinates
-                contributingHaplotype: nodeOwnLocation(node)?.haplotype,
+                contributingHaplotype:
+                  node.stable && panSNHaplotype(node.stable.refName),
                 // Every haplotype whose path visits it, which only a path
                 // GFA records. Absent on an rGFA, where
                 // `contributingAssembly` is the first-seen assembly alone.
                 sampleCount: node.samples?.length,
                 samples: node.samples,
+                ...(self.graph ? nodeVisitFields(self.graph, node) : {}),
                 ...(region && span
                   ? {
                       refName: region.refName,

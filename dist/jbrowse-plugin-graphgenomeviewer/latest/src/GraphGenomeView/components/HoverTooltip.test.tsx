@@ -240,7 +240,7 @@ test("a link skipping reference sequence says how many bp of the named reference
     />,
   )
   expect(screen.getByText(/^skips /).textContent).toBe(
-    'skips 50 bp of GRCh38 chr1GRCh38#0#chr1:101-150',
+    'skips 50 bp of GRCh38 chr1GRCh38#0#chr1:101-15050% of the 2 haplotypes drawn',
   )
 })
 
@@ -285,7 +285,7 @@ test("a padded foot a force layout routed says what its walk's run skips", () =>
     />,
   )
   expect(screen.queryByText(/^skips/)?.textContent).toBe(
-    'skips 1,839 bp of GRCh38 chr5GRCh38#0#chr5:2,001-3,839',
+    'skips 1,839 bp of GRCh38 chr5GRCh38#0#chr5:2,001-3,83950% of the 2 haplotypes drawn',
   )
 })
 
@@ -335,7 +335,7 @@ test('a padded foot whose walks skip different stretches says only that it skips
     />,
   )
   expect(screen.queryByText(/^skips/)?.textContent).toBe(
-    'skips part of GRCh38 chr5',
+    'skips part of GRCh38 chr567% of the 3 haplotypes drawn',
   )
 })
 
@@ -478,6 +478,7 @@ test("a folded node's hover states its length and span, how many haplotypes walk
   expect(tipLines(container)).toEqual([
     '2,000 bp, GRCh38 chr1:101-2,100',
     '6 haplotypes',
+    'all of the haplotypes drawn',
     'GRCh38, HG00097#1, HG002#1, HG002#2, HG005#1, HG005#2',
   ])
   expect(container.textContent).not.toMatch(/a~c|rank|folded into it|depth/)
@@ -519,6 +520,7 @@ test("a Bandage graph's node hovers as a folded node does: its length, and the h
   expect(tipLines(container)).toEqual([
     '1,024 bp',
     '2 haplotypes',
+    '67% of the 3 haplotypes drawn',
     'HG00099#1, HG01109#1',
   ])
   expect(container.textContent).not.toMatch(/163281828|rank|depth/)
@@ -594,6 +596,7 @@ test('a folded node at the edge of the read states only its other end', () => {
   expect(tipLines(container)).toEqual([
     'GRCh38 chr1, up to 2,000; starts left of the view',
     '1 haplotype',
+    '17% of the 6 haplotypes drawn',
     'GRCh38',
   ])
 })
@@ -622,6 +625,7 @@ test('a hover lists at most eight names and counts the rest as haplotypes', () =
   )
   expect(tipLines(container).slice(1)).toEqual([
     '10 haplotypes',
+    'all of the haplotypes drawn',
     names.slice(0, 8).join(', '),
     'and 2 more haplotypes',
   ])

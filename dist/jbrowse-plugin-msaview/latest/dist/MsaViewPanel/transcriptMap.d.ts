@@ -12,12 +12,12 @@ export declare function transcriptMapping(feature: unknown): {
     reason: string;
 } | {
     map: {
-        codingPositions: number[];
         g2p: Record<number, number>;
         p2g: Record<number, number>;
         p2gCodon: Record<number, number[]>;
         refName: string;
         strand: number;
+        codingPositions: number[];
     };
 };
 export declare function proteinPositionsInRange(map: Pick<TranscriptMap, 'g2p' | 'codingPositions'>, start: number, end: number): Set<number>;

@@ -48,8 +48,8 @@ export declare function viewReport(view: ReportedView): {
     notices: string[];
     source: {
         kind: string;
-        database: "uniprotkb_swissprot" | "uniprotkb" | "pan_proteomes" | "uniprotkb_trembl" | "swissprot" | "uniprotrefprot" | "rp75" | "rp55" | "rp35" | "rp15";
-        msaAlgorithm: "clustalo" | "muscle" | "kalign" | "mafft" | "browser" | undefined;
+        database: "pan_proteomes" | "rp15" | "rp35" | "rp55" | "rp75" | "swissprot" | "uniprotkb" | "uniprotkb_swissprot" | "uniprotkb_trembl" | "uniprotrefprot";
+        msaAlgorithm: "browser" | "clustalo" | "kalign" | "mafft" | "muscle" | undefined;
         maxHits: number | undefined;
         accession: string | undefined;
         queryLength: number | undefined;
@@ -63,7 +63,7 @@ export declare function viewReport(view: ReportedView): {
         maxSpecies: number | undefined;
         taxa: number[] | undefined;
         geneCandidates: string[];
-        msaAlgorithm: "clustalo" | "muscle" | "kalign" | "mafft" | "browser";
+        msaAlgorithm: "browser" | "clustalo" | "kalign" | "mafft" | "muscle";
         queryLength: number | undefined;
         jobId: string | undefined;
         completed: boolean;
@@ -74,23 +74,23 @@ export declare function viewReport(view: ReportedView): {
         name?: undefined;
         location?: undefined;
     } | {
+        url?: undefined;
         kind: string;
         uri: string;
         name: string | undefined;
-        url?: undefined;
         location?: undefined;
     } | {
+        url?: undefined;
+        uri?: undefined;
+        name?: undefined;
         kind: string;
         location: string | undefined;
-        url?: undefined;
-        uri?: undefined;
-        name?: undefined;
     } | {
-        kind: string;
         url?: undefined;
         uri?: undefined;
         name?: undefined;
         location?: undefined;
+        kind: string;
     };
     rows: number;
     columns: number;

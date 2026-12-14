@@ -1,0 +1,2 @@
+var o=JBrowseExports["@jbrowse/core/util/io"],t=e=>o!=null&&e in Object(o)?o[e]:Object.assign(function(){throw new Error("This JBrowse does not provide '"+e+"' from '@jbrowse/core/util/io' to plugins: MsaView was built for a different JBrowse version, so update the plugin or JBrowse")},{jbrowseHostMissing:e});var i=t("openLocation");var n=o&&o.__esModule?o.default:o;export{i as a};
+//# sourceMappingURL=chunk-NB4BL4B5.js.map

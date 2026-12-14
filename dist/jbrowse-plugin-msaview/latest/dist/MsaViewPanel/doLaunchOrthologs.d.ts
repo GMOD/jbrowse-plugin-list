@@ -21,8 +21,8 @@ export declare function doLaunchOrthologs({ self, scope, }: {
     self: JBrowsePluginMsaViewModel;
     scope: LaunchScope;
 }): Promise<{
-    treeMetadata: string;
-    warnings: string[];
     msa: string;
     tree: string;
+    treeMetadata: string;
+    warnings: string[];
 }>;

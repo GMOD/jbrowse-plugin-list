@@ -21,53 +21,53 @@ export declare function domainTrackConf({ viewId, assemblyName, name, strand, do
     adapter: {
         type: string;
         features: ({
-            type: string;
-            name: string;
-            accession: string;
-            subfeatures: ({
-                type: string;
-                strand?: undefined;
-                uniqueId: string;
-                refName: string;
-                start: number;
-                end: number;
-            } | {
-                type: string;
-                strand: number;
-                uniqueId: string;
-                refName: string;
-                start: number;
-                end: number;
-            })[];
             strand?: undefined;
             uniqueId: string;
             refName: string;
             start: number;
             end: number;
-        } | {
             type: string;
             name: string;
             accession: string;
             subfeatures: ({
-                type: string;
                 strand?: undefined;
                 uniqueId: string;
                 refName: string;
                 start: number;
                 end: number;
-            } | {
                 type: string;
+            } | {
                 strand: number;
                 uniqueId: string;
                 refName: string;
                 start: number;
                 end: number;
+                type: string;
             })[];
+        } | {
             strand: number;
             uniqueId: string;
             refName: string;
             start: number;
             end: number;
+            type: string;
+            name: string;
+            accession: string;
+            subfeatures: ({
+                strand?: undefined;
+                uniqueId: string;
+                refName: string;
+                start: number;
+                end: number;
+                type: string;
+            } | {
+                strand: number;
+                uniqueId: string;
+                refName: string;
+                start: number;
+                end: number;
+                type: string;
+            })[];
         })[];
     };
     displays: {

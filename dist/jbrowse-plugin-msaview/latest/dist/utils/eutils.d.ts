@@ -7,7 +7,7 @@ export declare function efetchUrl(params: Record<string, string>): string;
  * as the route above about 200 ids. eutils sends `ACAO: *` on both verbs.
  */
 export declare function efetchPost(params: Record<string, string>): readonly ["https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi", {
-    readonly method: "POST";
+    readonly method: 'POST';
     readonly body: URLSearchParams;
 }];
 /**
