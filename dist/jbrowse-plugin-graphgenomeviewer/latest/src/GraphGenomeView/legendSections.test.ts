@@ -59,13 +59,14 @@ test('a tube map keys its backwards heads only while a walk runs a node backward
   )
 })
 
-// a drawing of nodes of more than one thickness, and plain links, and no
-// other mark
+// a drawing of nodes and plain links, each of more than one thickness, and
+// no other mark
 const MARKS = {
   ...drawnMarks([]),
   plainNode: true,
   plainLink: true,
   widthsVary: true,
+  linkWidthsVary: true,
 }
 
 // A pane model holding bandage-core's key for `graph`, as model.graphKey
@@ -157,20 +158,18 @@ test("the legend draws bandage-core's key, each section under the plugin's testi
     { compressed: true },
   )
   expect(rowsOf(model, 'graph-width-legend')!.map(r => r.label)).toEqual([
-    'depth 26',
-    'depth 1',
+    'depth 1 to 26',
   ])
   expect(
     rowsOf(model, 'graph-width-legend')!.map(r => swatchHeight(r.swatch!)),
   ).toEqual(
     model.graphKey[0]!.entries.map(e =>
-      e.swatch?.kind === 'width' ? e.swatch.px : 0,
+      e.swatch?.kind === 'wedge' ? e.swatch.toPx : 0,
     ),
   )
   // the link key reads the links' passes, not the nodes' depths
   expect(rowsOf(model, 'graph-link-width-legend')!.map(r => r.label)).toEqual([
-    '2 walks',
-    '1 walk',
+    '1 to 2 walks',
   ])
   expect(rowsOf(model, 'graph-compressed-legend')!.map(r => r.label)).toEqual([
     COMPRESSED_KEY,

@@ -1,4 +1,5 @@
 import { isAnchored } from '@jbrowse/bandage-core/anchoredNodes'
+import { statedLocus } from '@jbrowse/bandage-core/hoverText'
 import {
   panSNContig,
   panSNHaplotype,
@@ -6,7 +7,6 @@ import {
 } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin, spanStated } from '@jbrowse/bandage-core/pathAnchoring'
 
-import type { AnchoredNode } from '@jbrowse/bandage-core/anchoredNodes'
 import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
 
 export interface GraphLocation {
@@ -32,17 +32,16 @@ export interface GraphLocation {
 // rank>0 node has an exact coordinate of its own; what it has no coordinate for
 // is the reference.
 export function nodeOwnLocation(node: GraphNode): GraphLocation | undefined {
-  return isAnchored(node) ? anchoredNodeLocation(node) : undefined
-}
-
-function anchoredNodeLocation(node: AnchoredNode): GraphLocation {
-  return {
-    sample: panSNSample(node.stable.refName),
-    haplotype: panSNHaplotype(node.stable.refName),
-    refName: panSNContig(node.stable.refName),
-    start: node.stable.start,
-    end: node.stable.start + node.length,
-  }
+  const locus = statedLocus(node)
+  return (
+    locus && {
+      sample: panSNSample(locus.refName),
+      haplotype: panSNHaplotype(locus.refName),
+      refName: panSNContig(locus.refName),
+      start: locus.start,
+      end: locus.end,
+    }
+  )
 }
 
 export interface AssemblySpan {
@@ -127,7 +126,8 @@ export function offReferenceContigs(
   // an HPRC cut names hundreds of haplotypes no session loads
   const unloaded = new Set<string>()
   for (const node of graph.nodes) {
-    if (!isAnchored(node) || node.stable.rank === 0) {
+    const loc = nodeOwnLocation(node)
+    if (!isAnchored(node) || node.stable.rank === 0 || !loc) {
       continue
     }
     const stableRefName = node.stable.refName
@@ -138,7 +138,6 @@ export function offReferenceContigs(
       unloaded.add(stableRefName)
       continue
     }
-    const loc = anchoredNodeLocation(node)
     const seen = contigs.get(stableRefName)
     if (seen) {
       seen.start = Math.min(seen.start, loc.start)
@@ -221,8 +220,8 @@ export function contributingAssemblies(
 ): Contributor[] {
   const groups = new Map<string, Group>()
   for (const node of graph.nodes) {
-    if (isAnchored(node)) {
-      const loc = anchoredNodeLocation(node)
+    const loc = nodeOwnLocation(node)
+    if (isAnchored(node) && loc) {
       const key = groupKey(loc)
       const group = groups.get(key)
       if (group) {

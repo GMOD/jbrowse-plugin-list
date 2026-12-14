@@ -4,6 +4,7 @@ import { deletionHoverText } from '@jbrowse/bandage-core/deletionEdges'
 import {
   foldedNodeLines,
   foldedNodeTitle,
+  linkShareText,
 } from '@jbrowse/bandage-core/foldedHover'
 import { genesOverNode } from '@jbrowse/bandage-core/genes/geneNames'
 import {
@@ -208,19 +209,30 @@ function hoverTip(
     )
     // a link that skips reference sequence says how much in the key's words
     const reference = referenceLabel(graph)
+    const share = linkShareText(graph, edge)
     return {
-      body: text.deletion ? (
+      body: (
         <>
-          {deletionHoverText(text.deletion.bp, reference)}
-          {text.deletion.where ? (
+          {text.deletion ? (
+            <>
+              {deletionHoverText(text.deletion.bp, reference)}
+              {text.deletion.where ? (
+                <>
+                  <br />
+                  {text.deletion.where}
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>Edge: {text.ends}</>
+          )}
+          {share ? (
             <>
               <br />
-              {text.deletion.where}
+              {share}
             </>
           ) : null}
         </>
-      ) : (
-        <>Edge: {text.ends}</>
       ),
     }
   }

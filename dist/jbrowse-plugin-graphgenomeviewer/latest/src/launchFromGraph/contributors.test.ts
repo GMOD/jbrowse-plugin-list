@@ -52,6 +52,13 @@ test('an unanchored node has no location', () => {
   ).toBeUndefined()
 })
 
+test('a node placed by a walk that states no start has no location, nor its assembly a span', () => {
+  const unstated = node('s1', 'CFT073#1#chr', 1044024, 226, 2)
+  unstated.stable = { ...unstated.stable!, startUnstated: true }
+  expect(nodeOwnLocation(unstated)).toBeUndefined()
+  expect(contributingAssemblies(graph([unstated]))).toEqual([])
+})
+
 test('contributors are the assemblies named on the segments, reference first', () => {
   const contributors = contributingAssemblies(
     graph([
