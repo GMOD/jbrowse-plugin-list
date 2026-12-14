@@ -162,6 +162,16 @@ export function SvgSwatch({
           fill={swatch.color}
         />
       )
+    case 'wedge': {
+      const base = mid + swatchHeight(swatch) / 2
+      const right = x + swatchWidth(swatch)
+      return (
+        <path
+          d={`M${x},${base}H${right}V${base - swatch.toPx}L${x},${base - swatch.fromPx}Z`}
+          fill={swatch.color}
+        />
+      )
+    }
     case 'halo':
       return (
         <line

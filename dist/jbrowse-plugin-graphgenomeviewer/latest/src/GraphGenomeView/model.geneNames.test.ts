@@ -355,7 +355,7 @@ test("the key's node thicknesses are those of the nodes the pane shows", async (
     model.graphKey
       .find(section => section.id === 'node-width')
       ?.entries.map(entry => entry.text)
-  expect(thicknesses()).toEqual(['depth 9', 'depth 1'])
+  expect(thicknesses()).toEqual(['depth 1 to 9'])
   let changes = 0
   const stop = reaction(
     () => model.graphKey,
@@ -387,7 +387,7 @@ test('a node drawn under the key is keyed', async () => {
     model.graphKey
       .find(section => section.id === 'node-width')
       ?.entries.map(entry => entry.text),
-  ).toEqual(['depth 9', 'depth 1'])
+  ).toEqual(['depth 1 to 9'])
 })
 
 // An attached pane keys the view a pan or zoom settles on, so the key, and
@@ -413,10 +413,10 @@ test('an attached pane keys the view it settles on, not each step of a pan', asy
   await vi.waitFor(() => {
     expect(model.settledKeyView?.layout).toBe(model.layoutResult)
   })
-  expect(thicknesses()).toEqual(['depth 9', 'depth 1'])
+  expect(thicknesses()).toEqual(['depth 1 to 9'])
   const { scale, translateX } = alongR2(model)
   model.setTransform(scale, translateX, model.translateY)
-  expect(thicknesses()).toEqual(['depth 9', 'depth 1'])
+  expect(thicknesses()).toEqual(['depth 1 to 9'])
   await vi.waitFor(() => {
     expect(thicknesses()).toEqual(['depth 1'])
   })

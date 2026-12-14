@@ -697,7 +697,7 @@ test("a lifted walk's drawing labels no node length, so its key keeps no room fo
 })
 
 // mean depth 2.2, which a middle bar keyed as "2 walks" though no node has it
-test('the node thickness key draws its two bars as wide as the thickest and thinnest nodes draw', async () => {
+test('the node thickness key draws its wedge from as wide as the thinnest node draws to as wide as the thickest', async () => {
   mockRpcCall.mockImplementation(
     (_session: unknown, method: string, request: EngineRequest) =>
       method === 'GraphComputeLayout'
@@ -732,11 +732,11 @@ test('the node thickness key draws its two bars as wide as the thickest and thin
     s => s.testid === 'graph-width-legend',
   )?.rows
   expect(
-    rows?.map(r => [r.label, r.swatch?.kind === 'fill' && r.swatch.height]),
-  ).toEqual([
-    ['depth 4', drawnPx('1+')],
-    ['depth 1', drawnPx('2+')],
-  ])
+    rows?.map(r => [
+      r.label,
+      r.swatch?.kind === 'wedge' && [r.swatch.fromPx, r.swatch.toPx],
+    ]),
+  ).toEqual([['depth 1 to 4', [drawnPx('2+'), drawnPx('1+')]]])
 })
 
 test('nodes coloured by depth key a bar of their colours under Color, named by the field and its range', async () => {
