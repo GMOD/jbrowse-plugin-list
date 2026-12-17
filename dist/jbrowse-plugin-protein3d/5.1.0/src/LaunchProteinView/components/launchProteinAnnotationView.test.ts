@@ -33,9 +33,7 @@ interface StubView {
   events: string[]
   launchTrack: (
     trackId: string,
-    initialSnapshot: object,
-    displayInitialSnapshot: object,
-    inlineConf: Record<string, unknown>,
+    options: { inlineConf: Record<string, unknown> },
   ) => Promise<unknown>
   navToLocString: (loc: string, assemblyName: string) => Promise<void>
 }
@@ -58,7 +56,19 @@ function stubSession(
       const view: StubView = {
         id,
         events,
-        launchTrack: async (trackId, _track, _display, conf) => {
+        // the host throws on any other form: the positional
+        // (trackId, snapshot, settings, inlineConf) of the 5.0.0 betas included
+        launchTrack: async (trackId, ...rest: unknown[]) => {
+          const [options] = rest
+          if (
+            rest.length !== 1 ||
+            typeof options !== 'object' ||
+            options === null ||
+            Object.keys(options).join() !== 'inlineConf'
+          ) {
+            throw new Error('launchTrack takes (trackId, { inlineConf })')
+          }
+          const conf = (options as { inlineConf: unknown }).inlineConf
           events.push(trackId)
           launched.push({ viewId: id, trackId, conf })
           return launchTrack(trackId)

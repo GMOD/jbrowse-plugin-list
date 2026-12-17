@@ -14,9 +14,7 @@ interface TrackLaunchingView {
   id: string
   launchTrack: (
     trackId: string,
-    initialSnapshot: object,
-    displayInitialSnapshot: object,
-    inlineConf: Record<string, unknown>,
+    options: { inlineConf: Record<string, unknown> },
   ) => Promise<unknown>
   navToLocString: (loc: string, assemblyName: string) => Promise<unknown>
 }
@@ -125,7 +123,7 @@ export async function openProteinAnnotationView({
   const open = async (conf: ProteinTrackConf) => {
     try {
       // the host reports a config it rejects itself and resolves undefined
-      await view.launchTrack(conf.trackId, {}, {}, conf)
+      await view.launchTrack(conf.trackId, { inlineConf: conf })
     } catch (e) {
       session.notifyError(`Could not open the ${conf.name} track: ${e}`, e)
     }
