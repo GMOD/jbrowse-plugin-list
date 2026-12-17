@@ -275,6 +275,9 @@ test('a link drawn as a band of lifted lanes is whole in the pads by half the ba
   }
   expect(insidePads(framed(band), reach(framed(band)))).toBe(true)
   expect(insidePads(framed(0), reach(framed(0)))).toBe(false)
+  // lanes wider than the pane leave the drawing half of it
+  expect(framed(ROOM.y * 2)).toEqual(framed(ROOM.y / 2))
+  expect(framed(ROOM.y * 2).scale).toBeGreaterThan(framed(0).scale / 3)
 })
 
 test("an allele deeper than the flank search takes its neighbour's stretch, as the counted nodes do, so it and every link along the chain is held", () => {

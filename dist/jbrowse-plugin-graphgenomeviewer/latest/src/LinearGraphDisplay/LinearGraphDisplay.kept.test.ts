@@ -332,6 +332,18 @@ test("a fitted track framed by the view draws it larger than one framed by the c
   expect(layouts()).toBe(1)
 }, 30_000)
 
+test('with walks highlighted, the frame curves the links clear of the same lanes the drawing does', async () => {
+  const { pane } = await forceGraph({
+    paths: true,
+    display: { walks: [{ name: REF }, { name: 'HG1' }] },
+  })
+  expect(pane.framesView).toBe(true)
+  expect(pane.walkLift?.walks).toHaveLength(2)
+  expect(pane.frameInputs?.lanes?.px).toBeGreaterThan(0)
+  const drawing = pane.buildDrawing(pane.walkLift, false)
+  expect(drawing?.batch.collapsed?.lanes).toEqual(pane.frameInputs?.lanes)
+}, 30_000)
+
 test('framed by the view, a track sized grow or fixed draws as one framed by the whole cut', async () => {
   for (const heightMode of ['grow', 'fixed']) {
     const { pane } = await forceGraph({

@@ -21,7 +21,6 @@ import {
   walkRowsExtent,
 } from '@jbrowse/bandage-core/layout/walkRowLayout'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
-import { MIN_WALK_LANE_PX, countLanes } from '@jbrowse/bandage-core/nodeWidths'
 import {
   countedNodes,
   drawingBounds,
@@ -38,6 +37,7 @@ import {
 } from '@jbrowse/bandage-core/referenceStrip'
 import { buildGeometry } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { layoutGeometryInputs } from '@jbrowse/bandage-core/renderer/geometryInputs'
+import { laneBandOf } from '@jbrowse/bandage-core/renderer/laneBand'
 import {
   clipsToReference,
   drawnSegments,
@@ -87,6 +87,7 @@ import type {
 import type { Renderer } from '@jbrowse/bandage-core/renderer/types'
 import type { TrackFit } from '@jbrowse/bandage-core/trackFit'
 import type { Graph, LayoutResult } from '@jbrowse/bandage-core/types'
+import type { LaneBand } from '@jbrowse/bandage-core/util/edgeCurves'
 import type { LiftedWalk, WalkLift } from '@jbrowse/bandage-core/walkHighlight'
 
 function heldLayoutOf(
@@ -126,6 +127,7 @@ interface FrameInputs {
   }
   deletions: Map<number, string[]> | undefined
   stranded: boolean | undefined
+  lanes: LaneBand | undefined
 }
 
 // A held layout's frame parts with its links curved at one scale, for each
@@ -150,6 +152,8 @@ const curve = (inputs: FrameInputs, scale: number) =>
       0,
       inputs.landed.routes,
       inputs.stranded,
+      undefined,
+      inputs.lanes,
     ),
   )
 
@@ -683,7 +687,7 @@ export const withFitViews = withHostViews
               seen,
               { width: this.drawingWidth, height: this.canvasHeight },
               this.followPads,
-              this.liftBandPx,
+              this.liftedLanes?.px,
             )
           : undefined
       const rough =
@@ -697,14 +701,10 @@ export const withFitViews = withHostViews
           : undefined
       return rough ? frameAt(rough.scale, false) : undefined
     },
-    // How wide the lanes of the lifted walks lie side by side, in px, which a
-    // link's drawing spreads across its centre line
-    get liftBandPx() {
-      const walks = self.walkLift?.walks ?? []
-      return walks.length === 0
-        ? 0
-        : (countLanes(walks)?.band ??
-            Math.max(self.contigThickness, walks.length * MIN_WALK_LANE_PX))
+    // The lanes of the lifted walks side by side, which a link's drawing
+    // spreads across its centre line and a skip they take arches clear of
+    get liftedLanes() {
+      return laneBandOf(self.walkLift, self.contigThickness)
     },
     // What the links are curved from: the held layout as it landed, since a
     // morph then moves the positions in place
@@ -719,6 +719,7 @@ export const withFitViews = withHostViews
             landed,
             deletions: self.deletionEdgeIndexes,
             stranded: layoutResult.stranded,
+            lanes: this.liftedLanes,
           }
         : undefined
     },

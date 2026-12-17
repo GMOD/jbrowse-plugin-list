@@ -313,6 +313,9 @@ function framedWindow(cut: Span, window: HostWindow) {
 // the reference meets it, whole inside the pads. The rest counts too, drawn
 // back by FRAME_EASE of how far outside the window it reaches, so the frame
 // follows a pan at a bounded speed and never jumps as a site comes in.
+// `lanesPx`, how wide the lifted walks' lanes lie over a link, takes at
+// most half the room: many lanes are wider than a short pane, and would leave
+// the drawing none.
 export function viewFrame(
   parts: FrameParts,
   cut: Span,
@@ -324,10 +327,11 @@ export function viewFrame(
     padRight: number
     padBottom: number
   },
-  linkBandPx = 0,
+  lanesPx = 0,
 ) {
   const roomX = box.width - pads.padLeft - pads.padRight
   const roomY = box.height - pads.padTop - pads.padBottom
+  const linkBandPx = Math.min(lanesPx, roomX / 2, roomY / 2)
   const framed = framedWindow(cut, window)
   const pxPerBp = roomX / window.span
   const marks = [parts.boxes, windowEnds(parts, framed)]
