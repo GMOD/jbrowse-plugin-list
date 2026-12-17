@@ -283,9 +283,11 @@ function easeInOut(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
 }
 
-// A layout change slides only between two free-placed drawings: a reference
-// axis, walk rows, a tube map or a facet grid places nodes by rule, and past
-// MORPH_MAX_NODES a frame's geometry rebuild no longer fits in a frame
+// A layout change slides only between two free-placed drawings that share a
+// node: a reference axis, walk rows, a tube map or a facet grid places nodes
+// by rule, past MORPH_MAX_NODES a frame's geometry rebuild no longer fits in
+// a frame, and with no node in common, as across a cut's fine and coarse
+// tiers, every node would fade in from nothing over a blank track
 export function canMorph(
   previous: LayoutResult,
   next: LayoutResult,
@@ -299,7 +301,8 @@ export function canMorph(
     next.pixelRows ||
     next.tubeMap ||
     faceted ||
-    nodeCount > MORPH_MAX_NODES
+    nodeCount > MORPH_MAX_NODES ||
+    !Object.keys(next.nodePositions).some(id => id in previous.nodePositions)
   )
 }
 

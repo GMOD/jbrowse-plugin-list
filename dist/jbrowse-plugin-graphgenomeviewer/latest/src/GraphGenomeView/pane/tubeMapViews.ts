@@ -414,8 +414,11 @@ export const withTubeMapViews = withFitViews
           roles: kind === 'role' || kind === 'tinted',
           haplotypeTube: kind === 'tinted' ? TINTED_TUBES[0]! : PANEL_TUBE,
           logWidths: layout?.tubeMap !== undefined && !layout.referenceAxis,
+          // the bp the fold took, which `auto` chose by the width
           foldBp:
-            self.tubeMapDeviations.length > 0 ? self.tubeMapFold : undefined,
+            self.tubeMapDeviations.length > 0
+              ? layout?.tubeMap?.fold?.threshold
+              : undefined,
           forwardReads: reads.some(r => !r.is_reverse),
           reverseReads: reads.some(r => r.is_reverse),
         }

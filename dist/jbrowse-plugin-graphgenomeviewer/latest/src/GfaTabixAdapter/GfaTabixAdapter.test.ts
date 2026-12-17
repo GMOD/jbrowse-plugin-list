@@ -551,16 +551,16 @@ test("the adapter type expands the uri shorthand with the schema's preprocessor"
   pluginManager.createPluggableElements()
   const { normalizeSnapshot } = pluginManager.getAdapterType('GfaTabixAdapter')
   expect(normalizeSnapshot?.({ uri: 'hprc', walksUri: 'w' })).toMatchObject({
-    segmentsLocation: { uri: 'hprc.segs.bed.gz' },
+    graphLocation: { uri: 'hprc.graph.bed.gz' },
     walksLocation: { uri: 'w.walks.gz' },
   })
 })
 
-test('the coarse uri shorthand resolves a pair against the adapter baseUri', () => {
+test('the coarse uri shorthand with format: 1 resolves a pair against the adapter baseUri', () => {
   const config = configSchema.create({
     uri: 'hprc',
     baseUri: 'https://example.com/',
-    coarse: { uri: 'hprc.tier10000', aboveBpPerPx: 1000 },
+    coarse: { uri: 'hprc.tier10000', format: 1, aboveBpPerPx: 1000 },
   })
   expect(readConfObject(config, ['coarse', 'aboveBpPerPx'])).toBe(1000)
   expect(readConfObject(config, ['coarse', 'segmentsLocation'])).toMatchObject({
@@ -572,29 +572,29 @@ test('the coarse uri shorthand resolves a pair against the adapter baseUri', () 
   ).toMatchObject({ uri: 'hprc.tier10000.links.bed.gz.tbi' })
 })
 
-test('the coarse pair takes the csi indexes its adapter states', () => {
+test('the coarse tier takes the csi indexes its adapter states', () => {
   const config = configSchema.create({
     uri: 'hprc',
     csi: true,
     coarse: { uri: 'hprc.tier10000', aboveBpPerPx: 1000 },
   })
   expect(
-    readConfObject(config, ['coarse', 'linksIndex', 'location']),
-  ).toMatchObject({ uri: 'hprc.tier10000.links.bed.gz.csi' })
-  expect(readConfObject(config, ['coarse', 'linksIndex', 'indexType'])).toBe(
+    readConfObject(config, ['coarse', 'graphIndex', 'location']),
+  ).toMatchObject({ uri: 'hprc.tier10000.graph.bed.gz.csi' })
+  expect(readConfObject(config, ['coarse', 'graphIndex', 'indexType'])).toBe(
     'CSI',
   )
 })
 
-test('the coarse pair takes foldBelowBp in place of aboveBpPerPx', () => {
+test('the coarse tier takes foldBelowBp in place of aboveBpPerPx', () => {
   const config = configSchema.create({
     uri: 'hprc',
     coarse: { uri: 'hprc.fold10000', foldBelowBp: 10000 },
   })
   expect(readConfObject(config, ['coarse', 'foldBelowBp'])).toBe(10000)
   expect(readConfObject(config, ['coarse', 'aboveBpPerPx'])).toBeUndefined()
-  expect(readConfObject(config, ['coarse', 'segmentsLocation'])).toMatchObject({
-    uri: 'hprc.fold10000.segs.bed.gz',
+  expect(readConfObject(config, ['coarse', 'graphLocation'])).toMatchObject({
+    uri: 'hprc.fold10000.graph.bed.gz',
   })
 })
 

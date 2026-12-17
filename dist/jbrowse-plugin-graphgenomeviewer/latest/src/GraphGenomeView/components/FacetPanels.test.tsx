@@ -8,6 +8,12 @@ import type { GraphPaneModel } from '../model'
 
 const renderers = vi.hoisted(() => [] as { resize: ReturnType<typeof vi.fn> }[])
 const uploads = vi.hoisted(() => ({ count: 0 }))
+const walkRow = vi.hoisted(() => ({
+  key: 'walk',
+  label: 'HG01960#1',
+  swatch: { kind: 'line', color: '#000' },
+  under: 'JBHIHM010000036.1:101,012,517-101,203,930 (191 kb)',
+}))
 const keyLine = vi.hoisted(() => ({
   rows: [] as { key: string; label: string }[],
 }))
@@ -26,7 +32,7 @@ vi.mock('@jbrowse/bandage-core/renderer/Canvas2DRenderer', () => ({
 }))
 vi.mock('../legendSections', async importOriginal => ({
   ...(await importOriginal()),
-  walkKeyRow: () => ({ key: 'walk', label: 'HG002#1' }),
+  walkKeyRow: () => walkRow,
   facetKeyRows: () => keyLine.rows,
 }))
 
@@ -138,6 +144,35 @@ test("the key line wraps at the pane's width rather than squeezing an entry, and
   }
   expect(measured).toHaveLength(1)
   keyLine.rows = []
+})
+
+test("a panel's title keeps its walk's range on one line, as its box holds two lines and the length ends the second", () => {
+  const model = observable({
+    facetPanels: [{ walks: [{ name: 'HG01960#1' }] }],
+    facetGrid: { columns: 1, width: 690, height: 200, total: 220 },
+    facetPlacement: { cells: [0] },
+    paneWidth: KIV2_FACET_WIDTH,
+    canvasHeight: 400,
+    facetDrawings: [{ batch: {} }],
+    applySelection: () => {},
+    paint: () => {},
+    paintHover: () => {},
+    walkLabel: (name: string) => name,
+    hoveredOn: () => undefined,
+    setFacetKeyHeight: () => {},
+  })
+  const { getByText } = render(
+    <FacetPanels
+      model={model as unknown as GraphPaneModel}
+      handlers={{} as never}
+      canvasStyle={{}}
+    />,
+  )
+  const range = getByText(/191 kb/)
+  expect(range.textContent).toBe(walkRow.under)
+  expect(range.querySelector('wbr')).toBeNull()
+  expect(range.style.whiteSpace).toBe('nowrap')
+  expect(range.style.maxWidth).toBe('')
 })
 
 test("the exported key line places every entry whole inside the pane's width, wrapping to a new line", () => {

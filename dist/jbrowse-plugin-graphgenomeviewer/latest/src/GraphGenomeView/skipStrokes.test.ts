@@ -25,9 +25,8 @@ const GAP571 = readFileSync(
   'utf8',
 )
 
-// a skip takes its head where its span on screen would hold three 11 px
-// dashes
-const THREE_DASHES_PX = 33
+// a skip takes its head where its span on screen is a long one's
+const LONG_SKIP_PX = 33
 
 const layouts = [
   {
@@ -49,13 +48,12 @@ const layouts = [
 ]
 
 // At chr1:27,853,000-27,855,000 HG02055's 50 bp skip and the 1 and 2 bp
-// skips drew as solid black darts on the backbone, and a skip too short to
-// dash was one plain stroke keyed apart. A skip whose bp come to under the
+// skips drew as solid black darts on the backbone, and a short skip was one
+// plain stroke keyed apart. A skip whose bp come to under the
 // fold's smallPx at the reference's px a bp, and over it at the deepest zoom,
 // or under SMALL_SITE_PX where no zoom lifts it to smallPx, is not drawn, and the fold says so, unless small sites are shown; one whose span on screen holds no arch
 // its stroke can shape is the plain link it is, headless; any other is one
-// solid arch in link ink, headless where its span holds fewer than three
-// dashes. The owner found dashes over a short span ugly.
+// solid arch in link ink, headless where its span is short.
 async function skipStrokes(
   create: () => ReturnType<typeof createModel>,
   smallSites: boolean,
@@ -112,9 +110,8 @@ async function skipStrokes(
         if (
           strokes.length !== 1 ||
           !strokes[0]!.arch ||
-          strokes[0]!.dashed ||
           strokes[0]!.color !== EDGE_DEFAULT_COLOR ||
-          (heads > 0 && span < THREE_DASHES_PX - 1)
+          (heads > 0 && span < LONG_SKIP_PX - 1)
         ) {
           wrong.push(drawn)
         }
@@ -125,7 +122,7 @@ async function skipStrokes(
 }
 
 test.each(layouts)(
-  'at the 571 bp gap under $layout, a skip is one solid arch in link ink wherever its span holds an arch, headless under three dashes long, a plain link where it holds none, and folded while its bp come under the small-site line',
+  'at the 571 bp gap under $layout, a skip is one solid arch in link ink wherever its span holds an arch, headless while short on screen, a plain link where it holds none, and folded while its bp come under the small-site line',
   async ({ create, arch, fold }) => {
     const { wrong, arched, folded } = await skipStrokes(create, false)
     expect(wrong).toEqual([])

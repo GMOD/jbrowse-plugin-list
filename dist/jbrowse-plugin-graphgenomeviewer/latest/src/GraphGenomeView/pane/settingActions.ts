@@ -197,9 +197,9 @@ export const withSettingActions = withTubeMapViews
     setLinearLayout(linear: boolean) {
       self.writeSpec(['layout', 'linear'], linear || undefined)
     },
-    // A tube map takes no fold to `auto` and merges its chains; a layout
-    // drawing nodes folds to threads unless the spec folds otherwise, and
-    // merges none
+    // A tube map keeps the fold, `auto` folding as its width needs, and
+    // merges its chains; a layout drawing nodes folds to threads unless the
+    // spec folds otherwise, and merges none
     setLayoutMode(mode: LayoutModeValue) {
       const stated = self.statedSpec
       const fold = foldOf(stated)
@@ -209,10 +209,7 @@ export const withSettingActions = withTubeMapViews
         self.nodeLayoutTransform = stated.transform
         this.writeTransform(
           stepsInOrder([
-            ...transformWith(
-              stated.transform,
-              fold?.threshold === 'auto' ? undefined : fold,
-            ).filter(step => step.type !== 'merge'),
+            ...(stated.transform ?? []).filter(step => step.type !== 'merge'),
             MERGE,
           ]),
         )
@@ -281,11 +278,11 @@ export const withSettingActions = withTubeMapViews
         }
       }
     },
-    // the bp a tube map folds variants under, the fold step's threshold;
-    // None drops the step
-    setTubeMapFold(bp: number) {
+    // the bp a tube map folds variants under, or `auto`, the fold step's
+    // threshold; None drops the step
+    setTubeMapFold(bp: number | 'auto') {
       this.writeFold(
-        bp > 0
+        bp === 'auto' || bp > 0
           ? { ...THREADS, ...foldOf(self.statedSpec), threshold: bp }
           : undefined,
       )

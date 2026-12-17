@@ -104,7 +104,7 @@ export function tabixRefNames(file: TabixIndexedFile): RefNameSource {
   }
 }
 
-export function unmappedRegionMessage(region: Region) {
+function unmappedRegionMessage(region: Region) {
   return `${region.assemblyName} ${region.refName} is not in this graph's index; a graph with PanSN names (GRCh38#0#chr1) needs ${region.assemblyName} mapped to its prefix in assemblyNameToPanSN`
 }
 

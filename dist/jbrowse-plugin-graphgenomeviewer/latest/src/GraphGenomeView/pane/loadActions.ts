@@ -14,7 +14,7 @@ import {
 } from '@jbrowse/bandage-core/pathAnchoring'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
 import { assemblyWalk } from '@jbrowse/bandage-core/reference'
-import { foldTubeMap } from '@jbrowse/bandage-core/tubeMap/fold'
+import { specTubeMapFold } from '@jbrowse/bandage-core/tubeMap/fold'
 import {
   getEnv,
   getRpcSessionId,
@@ -210,11 +210,22 @@ export const withLoadActions = withEngineSettings.actions(self => {
     // a tube map draws the window; the cut's context is for walk rows
     const region = self.graphRegion
     const drawn = tubeMap && region ? trimToWindow(graph, region) : graph
-    // reads are placed by the cut's segment names, which a fold renames
-    const fold =
-      tubeMap && self.tubeMapFold > 0 && !drawn.reads
-        ? foldTubeMap(drawn, self.tubeMapFold)
-        : undefined
+    // the spec's fold, `auto` by the px the drawing has: on the reference
+    // axis under a linear view the region at its bp scale, wider than the
+    // pane by the cut's context, else the pane. None beside reads, which are
+    // placed by the cut's segment names that a fold renames.
+    const { host } = self
+    const width =
+      self.chosenLayoutMode === 'tubemapref' && host && region
+        ? (region.end - region.start) / host.bpPerPx
+        : self.paneWidth
+    const fold = tubeMap
+      ? specTubeMapFold(drawn, {
+          transform: self.statedSpec.transform,
+          layout: { mode: self.chosenLayoutMode },
+          ...(width > 0 ? { width } : {}),
+        })
+      : undefined
     const laid = fold?.graph ?? drawn
     // the spec resolved on the graph a tube map lays out, whose tubes it
     // routes, colours and widens, beside the sample table a column names

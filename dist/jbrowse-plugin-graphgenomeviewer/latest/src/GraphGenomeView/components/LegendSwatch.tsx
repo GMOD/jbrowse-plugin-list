@@ -220,7 +220,6 @@ export function SvgSwatch({
               fill="none"
               stroke={abgrToCssRgba(s.ink)}
               strokeWidth={s.width}
-              strokeDasharray={s.dash?.join(' ')}
               strokeLinecap={s.round ? 'round' : undefined}
               strokeLinejoin={s.round ? 'round' : undefined}
             />

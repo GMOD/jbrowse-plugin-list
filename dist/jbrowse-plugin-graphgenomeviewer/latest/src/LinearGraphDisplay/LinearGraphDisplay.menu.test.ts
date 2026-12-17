@@ -44,7 +44,7 @@ test("the track's layout switch names its buttons as the menu names the force en
   const { pane } = await forceGraph()
   const menu = menuLayout(pane)
   render(createElement(LayoutSwitch, { model: pane }))
-  expect(menu.label).toBe('Layout: Force-directed (FMMM)')
+  expect(menu.label).toBe('Layout: Force-directed (stress)')
   expect(
     switchEngines().map(({ name }) =>
       name === 'Tube map' ? name : `Force-directed (${name})`,
@@ -56,7 +56,7 @@ test("the track's layout switch names its buttons as the menu names the force en
     'Tube map',
   ])
   expect(menu.rows.map(row => row.label)).toContain('Tube map')
-  expect(drawnEngines()).toEqual(['FMMM'])
+  expect(drawnEngines()).toEqual(['stress'])
   const tubeMapButton = screen.getByRole('button', { name: 'Tube map' })
   expect(tubeMapButton).toHaveProperty('disabled', true)
   expect(tubeMapButton.title).toContain('Needs P or W lines')
@@ -64,7 +64,7 @@ test("the track's layout switch names its buttons as the menu names the force en
   const listed = switchLayout().map(told)
   expect(listed).toEqual(menu.rows.map(told))
   expect(listed.filter(row => row.checked).map(row => row.label)).toEqual([
-    'Force-directed (FMMM)',
+    'Force-directed (stress)',
   ])
   expect(listed.find(row => row.label === 'Tube map')).toMatchObject({
     disabled: true,

@@ -942,9 +942,10 @@ describe('what the row axis draws, in pixels', () => {
     expect(hidden.hiddenEdgeIndexes!.size).toBe(0)
   })
 
-  // this graph has no walks, so its skips keep their dashes; with walks
-  // each is one solid arch (skipStrokes.test.ts)
-  test('the legend keys the dashed links of a graph without walks only where the drawing holds them', async () => {
+  // this graph has no walks, so its long skips are solid strokes in the
+  // deletion ink, never dashed; with walks each is one solid arch
+  // (skipStrokes.test.ts)
+  test('the legend keys the solid skips of a graph without walks only where the drawing holds them', async () => {
     const deletionRows = (model: Awaited<ReturnType<typeof fitted>>) =>
       legendSections(model)
         .filter(s => s.testid === 'graph-deletion-legend')
@@ -953,8 +954,15 @@ describe('what the row axis draws, in pixels', () => {
     shown.startRenderingBackend(fakeRenderer())
     expect(drawnMarks([shown.drawnBatch])).toMatchObject({
       archSkip: false,
-      dashedSkip: true,
+      longSkip: true,
     })
+    // one solid stroke a skip, where a dashed skip was one stroke a dash
+    const { edgeCurves, edgeCurveRuns } = shown.drawnBatch
+    const skipRuns = [...edgeCurveRuns.values()].filter(
+      run => edgeCurves[run.start]?.skip,
+    )
+    expect(skipRuns.length).toBeGreaterThan(0)
+    expect(skipRuns.map(run => run.count)).toEqual(skipRuns.map(() => 1))
     expect(deletionRows(shown)).toMatchObject([
       {
         label: expect.stringMatching(/^skips part of /),
@@ -963,11 +971,7 @@ describe('what the row axis draws, in pixels', () => {
           motif: expect.objectContaining({
             strokes: [
               expect.objectContaining({
-                points: keyMotif({
-                  kind: 'skip',
-                  ink: 0,
-                  dashed: true,
-                }).strokes[0]!.points,
+                points: keyMotif({ kind: 'skip', ink: 0 }).strokes[0]!.points,
               }),
             ],
           }),

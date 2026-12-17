@@ -644,6 +644,12 @@ export const withFitViews = withHostViews
     // never has, read without the grid so a track grown to the drawing does
     // not read its own height. Without a key column the window spans the
     // pane edge to edge, as the ruler does.
+    // Beside a column the window is narrowed to the room left. Drawing it at the
+    // ruler's scale with the column over its right end was tried and declined
+    // (2026-12-17, stress, 1900 px): the reference's median miss fell from 202 to
+    // 61 px at a plain mouse locus but not at GSTM1, C4, LPA or CFHR, where the
+    // layout's x is what strays from bp, and 10-20% of the window went under the
+    // key, GSTM5 with it.
     get followPads() {
       const ruled = !self.legendShown || self.legendPlacement !== 'column'
       return {

@@ -11,6 +11,7 @@ import {
   legendHeadingStyle,
   legendLabelStyle,
   legendNoteStyle,
+  legendOneLineStyle,
   legendRowStyle,
   legendUnderStyle,
 } from './legendStyles'
@@ -22,14 +23,16 @@ import type { ReactNode } from 'react'
 // One row: its swatch then its words, or a note with neither.
 // `at`, where the hovered node sits on a walk, stands in for the line under
 // it. A `column` centres the swatch in a slot that wide and indents the line
-// under to the words. A `bare` row only takes room, naming nothing a test
-// or a reader picks out.
+// under to the words. A `oneLine` row, a panel's title, runs as wide as its
+// box instead of wrapping to the key column's width. A `bare` row only takes
+// room, naming nothing a test or a reader picks out.
 export const LegendRowView = observer(function LegendRowView({
   row,
   at,
   hint,
   after,
   column,
+  oneLine = false,
   bare = false,
   onRemoveAsked,
 }: {
@@ -38,15 +41,24 @@ export const LegendRowView = observer(function LegendRowView({
   hint?: string
   after?: ReactNode
   column?: number
+  oneLine?: boolean
   bare?: boolean
   onRemoveAsked?: (haplotype?: string) => void
 }) {
+  // a <wbr> breaks even where `nowrap` holds
+  const words = oneLine ? (text: string) => text : breakable
   const indent = {
-    ...legendUnderStyle,
+    ...(oneLine ? legendOneLineStyle : legendUnderStyle),
     ...(column === undefined ? {} : { paddingLeft: column + 5 }),
   }
   return row.swatch ? (
-    <div title={[row.title, hint].filter(Boolean).join(' · ') || undefined}>
+    <div
+      title={
+        [row.title, oneLine ? row.under : undefined, hint]
+          .filter(Boolean)
+          .join(' · ') || undefined
+      }
+    >
       <div style={legendRowStyle}>
         <span
           style={{
@@ -58,7 +70,7 @@ export const LegendRowView = observer(function LegendRowView({
         >
           <LegendSwatchView swatch={row.swatch} />
         </span>
-        <span style={legendLabelStyle}>
+        <span style={oneLine ? legendOneLineStyle : legendLabelStyle}>
           {row.strong ? <strong>{row.strong}</strong> : null}
           {row.label}
         </span>
@@ -83,10 +95,10 @@ export const LegendRowView = observer(function LegendRowView({
       </div>
       {at ? (
         <div style={indent} data-testid="graph-walk-at">
-          {breakable(at)}
+          {words(at)}
         </div>
       ) : row.under === undefined ? null : (
-        <div style={indent}>{row.under ? breakable(row.under) : '\u00a0'}</div>
+        <div style={indent}>{row.under ? words(row.under) : '\u00a0'}</div>
       )}
     </div>
   ) : row.asked && !bare ? (

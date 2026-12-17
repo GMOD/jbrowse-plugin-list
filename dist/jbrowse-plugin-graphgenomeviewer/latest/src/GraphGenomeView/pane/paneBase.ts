@@ -73,8 +73,10 @@ export const WALK_MENU_ITEMS = 12
 
 // The sizes a tube map folds variants under. MICB's 22 kb cut draws 475
 // columns whole, 34 under 3 bp and one under 50, where only its structural
-// variants would stand: human windows are mostly SNPs.
-export const TUBE_MAP_FOLDS = [
+// variants would stand: human windows are mostly SNPs. Auto folds the fewest
+// that leave each column room in the pane (core's autoTubeMapFold).
+export const TUBE_MAP_FOLDS: { bp: number | 'auto'; label: string }[] = [
+  { bp: 'auto', label: 'Auto' },
   { bp: 0, label: 'None' },
   { bp: 3, label: 'Under 3 bp' },
   { bp: 10, label: 'Under 10 bp' },

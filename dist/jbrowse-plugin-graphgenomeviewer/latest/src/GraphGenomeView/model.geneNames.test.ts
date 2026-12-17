@@ -372,7 +372,7 @@ test("the key's node thicknesses are those of the nodes the pane shows", async (
   stop()
 })
 
-// L6-amy's pane, panned, drew a skip's dashes and a thick reference node in
+// L6-amy's pane, panned, drew a skip and a thick reference node in
 // the strip under the key, and the key listed neither; here r3, which every
 // walk steps, lies under a key as wide as the pane less 88 px
 test('a node drawn under the key is keyed', async () => {

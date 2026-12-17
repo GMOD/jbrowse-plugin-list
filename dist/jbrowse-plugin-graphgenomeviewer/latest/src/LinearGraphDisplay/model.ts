@@ -38,6 +38,7 @@ import { GraphPane, formatSpanBp } from '../GraphGenomeView/model'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
 import { configSpec } from '../graphSpec/configSpec'
 import { ggvSpec } from '../graphSpec/hostSpec'
+import { specWith } from '../graphSpec/specPath'
 import { viewSpecOf } from '../graphSpec/viewSpec'
 import {
   configHaplotypes,
@@ -51,6 +52,8 @@ import {
   isNodeLimitError,
   isUnzoomableNodeLimitError,
 } from '../nodeLimitError'
+import { laneZoomFold } from '../synteny/laneZoomNotice'
+import { TRACK_ENGINE } from './configSchema'
 import { denseCovers } from './denseWindow'
 import { foldServes, unknownWant } from './foldHold'
 import { haplotypeColorsOf } from './haplotypeColors'
@@ -163,9 +166,17 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         return configSpec(self.configuration, self.samplesUrl)
       },
       // the config's spec, whole: what it states over GGV's defaults, so it
-      // draws the same in any host it is shared to
+      // draws the same in any host it is shared to. Where it states no
+      // engine, force draws with stress, which holds the reference level and
+      // keeps alleles on their side of it across a re-cut (ADR-048): the
+      // slot's default is left out of its snapshot, and core's is FMMM
       get hostSpec() {
-        return ggvSpec(this.configSpecRead.spec)
+        const { spec } = this.configSpecRead
+        return ggvSpec(
+          spec.layout?.engine === undefined
+            ? specWith(spec, ['layout', 'engine'], TRACK_ENGINE)
+            : spec,
+        )
       },
       get specProblems() {
         return this.configSpecRead.problems
@@ -283,6 +294,23 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         return self.coarseCut && self.coarseAboveBpPerPx !== undefined
           ? 'coarse'
           : 'fine'
+      },
+      // The coarse tier carries no walks, so a track cut by haplotype says
+      // how far in its walks come back, by the settled zoom, which holds
+      // still through a gesture
+      get tierNote() {
+        const above = self.coarseAboveBpPerPx
+        const seen = self.settledWindow
+        const adapter = self.sourceAdapter
+        return this.cutTier === 'coarse' &&
+          above !== undefined &&
+          seen &&
+          adapter &&
+          cutsByHaplotype(adapter) &&
+          self.graph &&
+          !self.graph.paths?.length
+          ? `Zoom in about ${laneZoomFold(seen.bpPerPx, above)}× for haplotypes`
+          : undefined
       },
       // A snapped cut folds by the view's snap level, the same fold for
       // every zoom inside one level; the window folds by the zoom itself
@@ -486,7 +514,6 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         setSitesOpen,
         setDrawing,
         setSiteWidth,
-        setLengthTicks,
       } = self
       return {
         // a refused cut may fit under other options
@@ -509,9 +536,6 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         setSiteWidth(field: SiteWidthField) {
           setSiteWidth(field)
           self.dense = undefined
-        },
-        setLengthTicks(on: boolean) {
-          setLengthTicks(on)
         },
         setSubgraphHaplotypes(haplotypes: string[] | undefined) {
           setSubgraphHaplotypes(haplotypes)

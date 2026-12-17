@@ -4,8 +4,6 @@ import type { TrackFit } from '@jbrowse/bandage-core/trackFit'
 
 export type Frame = 'cut' | 'view'
 
-export const FRAME_VALUES: Frame[] = ['view', 'cut']
-
 export const DEFAULT_FRAME: Frame = 'view'
 
 export interface TrackSizing {

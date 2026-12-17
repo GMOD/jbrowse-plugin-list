@@ -76,6 +76,8 @@ test("a folded tube map draws the cut's reference as merged nodes, and the rest 
   await pane.switchLayout('tubemap')
   await wait(SETTLE_MS)
   expect(labels()).toContain('Fold variants')
+  // auto, with a column for every node in the pane's width, folds none
+  expect(pane.tubeMapFold).toBe('auto')
   expect(pane.layoutResult?.tubeMap?.fold).toBeUndefined()
   expect(pane.drawnGraph).toBe(pane.layoutResult?.tubeMap?.graph)
   expect(pane.tubeMapKeys.foldBp).toBeUndefined()
@@ -100,6 +102,21 @@ test("a folded tube map draws the cut's reference as merged nodes, and the rest 
   expect(nodes.filter(n => n.stable?.rank === 1)).toHaveLength(3)
   expect(pane.tubeMapDeviations).toEqual([])
   expect(pane.tubeMapKeys.foldBp).toBeUndefined()
+})
+
+test("a tube map's auto fold folds what its pane is too narrow for, and its key names the bp it took", async () => {
+  const { view, pane } = await shownGraph({ paths: true })
+  await pane.switchLayout('tubemap')
+  await wait(SETTLE_MS)
+  expect(pane.drawnGraph!.nodes).toHaveLength(7)
+  // too narrow for seven columns, and the 100 bp insertions fold only under
+  // 1 kb
+  view.setWidth(100)
+  await pane.recomputeLayout()
+  expect(pane.layoutResult?.tubeMap?.fold?.threshold).toBe(1000)
+  expect(pane.drawnGraph!.nodes).toHaveLength(1)
+  expect(pane.tubeMapKeys.foldBp).toBe(1000)
+  expect(pane.tubeMapFold).toBe('auto')
 })
 
 test("a pan that changes nothing the tube map's legend says leaves it alone", async () => {

@@ -36,7 +36,7 @@ export function nodesOutsideWindow(graph: Graph, window: ViewWindow) {
 
 // A reference segment past the view's edge was clipped to the cut, not the
 // view, so its length counts sequence the view does not show
-export function wholeInWindow(
+function wholeInWindow(
   node: Graph['nodes'][number],
   outside: ReadonlySet<string>,
   window: ViewWindow,

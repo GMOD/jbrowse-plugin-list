@@ -238,10 +238,23 @@ test('a node a morph brings in fades with every link touching it', () => {
   expect(alphas(batch.arrows)).toEqual([128])
 })
 
-const free: LayoutResult = { nodePositions: {} }
+const free: LayoutResult = { nodePositions: { a: [{ x: 0, y: 0 }] } }
 
 test('a change between two free-placed layouts morphs', () => {
   expect(canMorph(free, free, 100, false)).toBe(true)
+})
+
+test('a layout sharing no node with the last snaps rather than fading in from blank', () => {
+  const other: LayoutResult = { nodePositions: { b: [{ x: 0, y: 0 }] } }
+  expect(canMorph(free, other, 100, false)).toBe(false)
+  expect(
+    canMorph(
+      free,
+      { nodePositions: { ...free.nodePositions, ...other.nodePositions } },
+      100,
+      false,
+    ),
+  ).toBe(true)
 })
 
 test('a layout placed by rule on either side snaps', () => {

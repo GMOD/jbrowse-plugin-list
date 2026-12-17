@@ -92,8 +92,8 @@ test("a cut kept from the track's other adapter is fetched again, not shown from
     type: 'GfaTabixAdapter',
     uri: 'other',
   })
-  expect(pane.sourceAdapter?.segmentsLocation).toMatchObject({
-    uri: 'other.segs.bed.gz',
+  expect(pane.sourceAdapter?.graphLocation).toMatchObject({
+    uri: 'other.graph.bed.gz',
   })
   await panTo(1_000_000)
   expect(cuts.filter(c => c.region.start === 950_272)).toHaveLength(2)

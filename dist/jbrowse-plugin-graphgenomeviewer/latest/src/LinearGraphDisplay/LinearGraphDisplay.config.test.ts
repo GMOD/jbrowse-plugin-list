@@ -209,7 +209,7 @@ test('closing a drawn track reads nothing of the dead display', async () => {
   )
 })
 
-test('a track whose config names no layout opens force-directed, drawn by FMMM', async () => {
+test('a track whose config names no layout opens force-directed, drawn by stress', async () => {
   const { view } = createEnvironment()
   view.zoomTo(60_000 / WIDTH_PX)
   view.scrollTo(1_000_000 / view.bpPerPx)
@@ -218,24 +218,24 @@ test('a track whose config names no layout opens force-directed, drawn by FMMM',
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
   expect(display.chosenLayoutMode).toBe('force')
-  expect(display.chosenLayoutEngine).toBe('fmmm')
+  expect(display.chosenLayoutEngine).toBe('stress')
   expect(display.usesLayoutEngine).toBe(true)
 })
 
-test('a config that picks stress opens with it, and the graph view it launches keeps it', async () => {
+test('a config that picks FMMM opens with it, and the graph view it launches keeps it', async () => {
   const { view } = createEnvironment()
   view.zoomTo(60_000 / WIDTH_PX)
   view.scrollTo(1_000_000 / view.bpPerPx)
   view.showTrack(
     'graph-bare',
     {},
-    { type: 'LinearGraphDisplay', layout: { engine: 'stress' } },
+    { type: 'LinearGraphDisplay', layout: { engine: 'fmmm' } },
   )
   const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
-  expect(display.chosenLayoutEngine).toBe('stress')
-  expect(display.graphViewSpec?.spec.layout?.engine).toBe('stress')
+  expect(display.chosenLayoutEngine).toBe('fmmm')
+  expect(display.graphViewSpec?.spec.layout?.engine).toBe('fmmm')
 })
 
 test("a track naming its reference by an alias of the view's assembly cuts the window", async () => {

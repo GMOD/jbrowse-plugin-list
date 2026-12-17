@@ -163,7 +163,7 @@ export function placementRecords(nodes: Map<number, WalkNode>) {
  * more than once, so the walk file's placement rule, not the walk, chose the
  * pass: the reference from the lower of the two steps' places to the higher
  */
-export function pickBreaks(nodes: Map<number, WalkNode>) {
+function pickBreaks(nodes: Map<number, WalkNode>) {
   const manyPasses = (id: number) => (nodes.get(id)?.passes ?? 0) > 1
   return (fragment: WalkFragment) => {
     const { ids } = fragment

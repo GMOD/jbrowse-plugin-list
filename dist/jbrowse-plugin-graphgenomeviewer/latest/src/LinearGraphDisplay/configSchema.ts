@@ -46,6 +46,9 @@ import { graphFacetConfigSchema } from './graphFacetConfigSchema'
 
 import type { Unabridged } from '../hollowWalks'
 
+// The engine a track draws force with where its config names none (ADR-048)
+export const TRACK_ENGINE = 'stress'
+
 const LAYOUT_QUALITY = types.refinement(types.integer, quality =>
   LAYOUT_TABLES.quality.some(q => q === quality),
 )
@@ -82,7 +85,7 @@ export function configSchemaFactory() {
       /**
        * #slot
        * where the nodes are placed: `mode` is `force`, which `engine` draws
-       * (Bandage's `fmmm`, or `stress`, which holds the reference straight),
+       * (`stress`, which holds the reference straight, or Bandage's `fmmm`),
        * or `anchored`, whose x is reference bp
        * ```js
        * { layout: { mode: 'anchored' } }
@@ -105,8 +108,9 @@ export function configSchemaFactory() {
             model: types.enumeration('GraphLayoutEngine', [
               ...LAYOUT_ENGINE_VALUES,
             ]),
-            defaultValue: 'fmmm',
-            description: 'the engine that draws force: fmmm or stress',
+            defaultValue: TRACK_ENGINE,
+            description:
+              'the engine that draws force: stress, which holds the reference level and keeps alleles on their side of it across a zoom, or fmmm, which opens out tangled repeats',
             plot: true,
           },
           quality: {
@@ -140,7 +144,8 @@ export function configSchemaFactory() {
        * `{ type: 'fold', threshold: 'auto' }`, folds the differences too
        * small for the zoom into the reference and draws one line per route
        * the haplotypes take; with no fold the variation graph is drawn as
-       * Bandage draws it. A tube map folds variants under a threshold in bp.
+       * Bandage draws it. A tube map folds variants under a threshold in bp,
+       * or under `auto` the fewest that leave each column room in its width.
        * `sites: 'open'`, or a list of `{ leaves, rejoins }`, opens collapsed
        * sites
        * ```js

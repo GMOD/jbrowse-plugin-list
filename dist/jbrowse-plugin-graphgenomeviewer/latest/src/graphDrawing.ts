@@ -23,7 +23,5 @@ export const GRAPH_DRAWINGS: {
   },
 ]
 
-export const GRAPH_DRAWING_VALUES = GRAPH_DRAWINGS.map(option => option.value)
-
 export const graphDrawingName = (drawing: GraphDrawing) =>
   GRAPH_DRAWINGS.find(option => option.value === drawing)?.name ?? drawing

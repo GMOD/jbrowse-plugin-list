@@ -299,7 +299,7 @@ function scaleInto(
 
 // The view as the frame takes it: the window, slid back inside the cut where
 // it runs past an end
-export function framedWindow(cut: Span, window: HostWindow) {
+function framedWindow(cut: Span, window: HostWindow) {
   const shown = window.end - window.start
   const start = Math.max(
     cut.start,

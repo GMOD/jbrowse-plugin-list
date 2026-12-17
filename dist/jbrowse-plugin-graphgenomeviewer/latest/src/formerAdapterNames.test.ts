@@ -104,8 +104,8 @@ test('a former name expands its uri shorthand as the current one does', () => {
   const config = pm
     .pluggableConfigSchemaType('adapter')
     .create({ type: 'RgfaTabixAdapter', uri: 'https://example.com/hprc' })
-  expect(readConfObject(config, 'segmentsLocation')).toMatchObject({
-    uri: 'https://example.com/hprc.segs.bed.gz',
+  expect(readConfObject(config, 'graphLocation')).toMatchObject({
+    uri: 'https://example.com/hprc.graph.bed.gz',
   })
 })
 

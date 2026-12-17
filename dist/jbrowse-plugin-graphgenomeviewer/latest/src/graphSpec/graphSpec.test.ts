@@ -323,6 +323,7 @@ test('ggvSpec states GGV defaults where a spec states none: threads folded, Band
   expect(bandage.nodes?.encoding?.strokeWidth).toEqual({ value: 12 })
   expect(bandage.links?.encoding?.strokeWidth).toEqual({ value: 2 })
   expect(ggvSpec({ layout: { mode: 'tubemap' } }).transform).toEqual([
+    THREADS,
     { type: 'merge' },
   ])
   expect(ggvSpec({ layout: { mode: 'tubemapref' } }).frame).toBe('view')
@@ -428,12 +429,13 @@ test('a display config refuses a bare string facet', () => {
   ).toThrow()
 })
 
-test('switching a view to a tube map drops an auto fold and states merge, and back states the threads fold again', async () => {
+test('switching a view to a tube map keeps an auto fold and states merge, and back states the threads fold alone', async () => {
   const { pane } = await forceGraph()
   expect(pane.statedSpec.transform).toEqual([THREADS])
   pane.setLayoutMode('tubemap')
-  expect(pane.statedSpec.transform).toEqual([{ type: 'merge' }])
-  expect(pane.hostSpec.transform).toEqual([{ type: 'merge' }])
+  expect(pane.statedSpec.transform).toEqual([THREADS, { type: 'merge' }])
+  expect(pane.hostSpec.transform).toEqual([THREADS, { type: 'merge' }])
+  expect(pane.tubeMapFold).toBe('auto')
   pane.setLayoutMode('force')
   expect(pane.statedSpec.transform).toEqual([THREADS])
   expect(pane.hostSpec.transform).toEqual([THREADS])

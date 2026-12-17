@@ -32,6 +32,7 @@ const gridStyle = {
 
 const titleStyle = {
   height: FACET_TITLE_PX,
+  maxWidth: '100%',
   padding: '2px 6px',
   boxSizing: 'border-box' as const,
   fontFamily: 'inherit',
@@ -49,7 +50,7 @@ const panelStyle = { position: 'relative' as const }
 // The key line wraps to as many rows as its entries need and is measured for
 // the pane's height, so no entry is ever squeezed or cut: each keeps its own
 // width, up to the line's
-export const facetKeyStyle = {
+const facetKeyStyle = {
   gridColumn: '1 / -1',
   minHeight: FACET_KEY_ROW_PX,
   padding: '2px 6px',
@@ -65,7 +66,7 @@ export const facetKeyStyle = {
   lineHeight: '15px',
 }
 
-export const facetKeyEntryStyle = {
+const facetKeyEntryStyle = {
   flexGrow: 0,
   flexShrink: 0,
   maxWidth: '100%',
@@ -157,6 +158,7 @@ const FacetPanel = observer(function FacetPanel({
           row={walkKeyRow(model, walk)}
           hint={`click to lift ${label} alone`}
           at={model.hoveredOn(walk)}
+          oneLine
         />
       </button>
       <div style={panelStyle}>

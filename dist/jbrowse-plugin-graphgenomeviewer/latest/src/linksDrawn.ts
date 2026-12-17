@@ -11,5 +11,3 @@ export const LINKS_DRAWN: { value: LinksDrawn; label: string }[] = [
     label: 'taken by any haplotype between the nodes shown',
   },
 ]
-
-export const LINKS_DRAWN_VALUES = LINKS_DRAWN.map(option => option.value)

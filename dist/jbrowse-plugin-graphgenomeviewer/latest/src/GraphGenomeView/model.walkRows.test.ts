@@ -6,6 +6,11 @@ import {
   walkRowsTree,
 } from '@jbrowse/bandage-core/layout/walkRowDraw'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import { abgrHex } from '@jbrowse/bandage-core/renderer/colorBits'
+import {
+  encodingStops,
+  resolveEncoding,
+} from '@jbrowse/bandage-core/walkEncoding'
 import { readConfObject } from '@jbrowse/core/configuration'
 import { resolveSubMenu } from '@jbrowse/core/ui'
 import { getSnapshot, types } from '@jbrowse/mobx-state-tree'
@@ -524,6 +529,33 @@ describe('walk rows', () => {
     ])
   })
 
+  test("a pick takes its place's colour though an earlier one is not in the cut, and names that colour's palette", async () => {
+    rpcRespond()
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'anchored' } },
+    })
+    await model.loadGFA(WALKS_GFA, 'walks')
+    model.setWalkLayers([
+      { walk: 'elsewhere#1' },
+      { walk: 'A#1#ctg' },
+      { walk: 'B#1#ctg' },
+    ])
+    const flatAt = (at: number) => {
+      const encoding = resolveEncoding({ walk: 'w' }, false, at, false)
+      return {
+        field: 'walk',
+        scheme: encoding.scheme,
+        value: abgrHex(encodingStops(encoding)[0]!.abgr),
+      }
+    }
+    // core counts A first and B second; their places are second and third
+    expect(model.walkLift!.walks.map(w => [w.name, w.encoding])).toEqual([
+      ['A#1#ctg', flatAt(1)],
+      ['B#1#ctg', flatAt(2)],
+    ])
+  })
+
   test('walks lift together, each keeping the colour it was given', async () => {
     rpcRespond()
     const model = stateModelFactory().create({
@@ -538,7 +570,12 @@ describe('walk rows', () => {
     expect(model.walkLift!.walks.map(w => [w.name, w.encoding])).toEqual([
       ['GRCh38#0#chr1', { field: 'walk', scheme: 'grey' }],
       ['B#1#ctg', { field: 'walk', scheme: 'green' }],
-      ['A#1#ctg', { field: 'walk', scheme: 'red' }],
+      // its place among the picks' colour, stated so a cut that lifts
+      // more or fewer walks before it leaves it this one (pickColors)
+      [
+        'A#1#ctg',
+        { field: 'walk', scheme: 'red', value: expect.stringMatching(/^#/) },
+      ],
     ])
     // lifted together, each walk is one flat colour
     const ref = model.walkLift!.walks[0]!

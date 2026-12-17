@@ -19,10 +19,10 @@ export interface PairChain {
 }
 
 /** The fewest shared bases a record holds */
-export const MIN_SHARED_BP = 100
+const MIN_SHARED_BP = 100
 
 /** The gap, on either walk, that ends a run of a chain */
-export const RUN_GAP_BP = 10_000
+const RUN_GAP_BP = 10_000
 
 export function appendEdit(edits: PairEdit[], op: PairOp, len: number) {
   const last = edits.at(-1)

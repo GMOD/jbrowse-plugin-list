@@ -25,7 +25,7 @@ const drawLimit = (nodeLimit: number | undefined) =>
   nodeLimit === undefined ? {} : { unabridgedNodeLimit: nodeLimit }
 
 // The zoom-in notices name the config slots that set the budgets
-export const BUDGET_SLOTS = {
+const BUDGET_SLOTS = {
   steps: 'walkStepBudget',
   bytes: 'walkByteBudget',
 }

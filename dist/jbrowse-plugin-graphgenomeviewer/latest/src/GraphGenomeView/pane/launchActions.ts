@@ -292,7 +292,7 @@ export const withLaunchActions = withRenderingActions
                   TUBE_MAP_FOLDS.map(({ bp, label }) => ({
                     value: bp,
                     label,
-                    disabled: bp > 0 && self.graph?.reads !== undefined,
+                    disabled: bp !== 0 && self.graph?.reads !== undefined,
                   })),
                   self.graph?.reads ? 0 : self.tubeMapFold,
                   self.setTubeMapFold,

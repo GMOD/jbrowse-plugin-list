@@ -40,7 +40,7 @@ export interface HighlightLabelSource extends KeyFrame {
 }
 
 // Its labels but those a gene's own chip already writes
-export function highlightLabelText(
+function highlightLabelText(
   span: HighlightSpan,
   geneNames: ReadonlySet<string>,
 ) {

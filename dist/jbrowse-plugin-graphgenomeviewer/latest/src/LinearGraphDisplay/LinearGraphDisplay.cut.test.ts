@@ -1,5 +1,7 @@
 import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
+import { setConf } from '@jbrowse/core/configuration'
 
+import { legendSections } from '../GraphGenomeView/legendSections'
 import {
   ASM,
   REF,
@@ -79,6 +81,28 @@ test('zooming out past the handover cuts the coarse tier, and back in the fine o
   await wait(SETTLE_MS)
   expect(cuts.at(-1)!.tier).toBe('fine')
   expect(pane.cutTier).toBe('fine')
+})
+
+test('the coarse tier of a track cut by haplotype says how far in its walks come back, and the fine tier says nothing', async () => {
+  const { view, pane } = await shownGraph()
+  const track = view.tracks[0]!.configuration
+  view.zoomTo(3_000_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(pane.cutTier).toBe('coarse')
+  // a track with no walk file has no haplotypes to come back
+  expect(pane.tierNote).toBeUndefined()
+  setConf(track, ['adapter', 'walksLocation'], {
+    uri: 'chr22.walks.gz',
+    locationType: 'UriLocation',
+  })
+  expect(pane.tierNote).toMatch(/^Zoom in about [\d.]+× for haplotypes$/)
+  expect(legendSections(pane).some(s => s.testid === 'graph-tier-legend')).toBe(
+    true,
+  )
+  view.zoomTo(60_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(pane.cutTier).toBe('fine')
+  expect(pane.tierNote).toBeUndefined()
 })
 
 test('a tier stating only foldBelowBp hands over at foldBelowBp / FOLD_PX', async () => {

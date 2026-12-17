@@ -40,7 +40,7 @@ test('a 20-step pan at GSTM1 and at the amylase locus lays the graph out at most
 
 // Reset track settings, undo and the config editor write the deletions
 // layer to the config, as setConf does here
-test('a force track lays out with the FMMM engine by default, and an engine setting from anywhere lays it out again', async () => {
+test('a force track lays out with the stress engine by default, and an engine setting from anywhere lays it out again', async () => {
   const { view, rpcCall } = createEnvironment()
   view.zoomTo(60_000 / WIDTH_PX)
   view.scrollTo(1_000_000 / view.bpPerPx)
@@ -59,16 +59,16 @@ test('a force track lays out with the FMMM engine by default, and an engine sett
     rpcCall.mock.calls
       .filter(c => c[1] === 'GraphComputeLayout')
       .map(c => c[2].options?.engine)
-  expect(engines()).toEqual(['fmmm'])
+  expect(engines()).toEqual(['stress'])
 
-  display.setLayoutEngine('stress')
+  display.setLayoutEngine('fmmm')
   await vi.waitFor(() => {
-    expect(engines()).toEqual(['fmmm', 'stress'])
+    expect(engines()).toEqual(['stress', 'fmmm'])
   })
 
   setConf(display, ['deletions', 'show'], false)
   await vi.waitFor(() => {
-    expect(engines()).toEqual(['fmmm', 'stress', 'stress'])
+    expect(engines()).toEqual(['stress', 'fmmm', 'fmmm'])
   })
 })
 
@@ -99,7 +99,7 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
 
   display.setLegendSize({ width: 200, height: 100 })
   display.resizeHeight(100)
-  display.setLayoutEngine('stress')
+  display.setLayoutEngine('fmmm')
   await vi.waitFor(() => {
     expect(fits()).toHaveLength(2)
   })
@@ -128,7 +128,7 @@ test('under grow a force layout is sized for growMaxHeight, never for the height
   display.startRenderingBackend(fakeRenderer())
   await wait(SETTLE_MS)
   expect(display.height).toBeLessThan(display.growMaxHeight)
-  display.setLayoutEngine('stress')
+  display.setLayoutEngine('fmmm')
   await vi.waitFor(() => {
     expect(sized.mock.calls.length).toBeGreaterThan(1)
   })

@@ -319,7 +319,7 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
         kind: 'outline',
         color: css(swatch.ink),
         stroke: 2,
-        radius: 5,
+        radius: 0,
         height: 8,
       }
     case 'halo':
@@ -331,7 +331,7 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
   }
 }
 
-export function keyRow(entry: GraphKeyEntry): LegendRow {
+function keyRow(entry: GraphKeyEntry): LegendRow {
   return {
     key: entry.key,
     label: entry.text,
@@ -351,7 +351,7 @@ const unlabelledCount = (count: number) =>
   count > 0 ? `${count.toLocaleString('en-US')} unlabelled` : ''
 
 // The count with every placeholder the drawing holds unlabelled
-export function widestUnlabelledCount(model: GraphPaneModel) {
+function widestUnlabelledCount(model: GraphPaneModel) {
   return unlabelledCount(
     (model.drawnGraph?.nodes ?? []).filter(node => node.placeholder).length,
   )
@@ -504,6 +504,11 @@ function missedRows(model: GraphPaneModel): LegendRow[] {
 function foldRows(model: GraphPaneModel): LegendRow[] {
   const note = model.foldNote
   return note ? [{ key: 'fold', label: note }] : []
+}
+
+function tierRows(model: GraphPaneModel): LegendRow[] {
+  const note = model.tierNote
+  return note ? [{ key: 'tier', label: note }] : []
 }
 
 function pathRows(model: GraphPaneModel): LegendRow[] {
@@ -814,6 +819,7 @@ export function legendSections(
     },
     core('graph-compressed-legend', 'compressed'),
     { testid: 'graph-fold-legend', rows: foldRows(model) },
+    { testid: 'graph-tier-legend', rows: tierRows(model) },
     { testid: 'graph-asked-legend', rows: askedRows(model) },
     { testid: 'graph-missed-legend', rows: missedRows(model) },
   ].filter(section => section.rows.length > 0)

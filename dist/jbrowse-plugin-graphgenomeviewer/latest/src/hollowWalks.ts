@@ -194,14 +194,14 @@ export const cannotLoad = (
 export const statedUnabridged = unabridgedOf
 
 export const READ_EVERY: Unabridged = 'all'
-export const READ_NONE: Unabridged = 'none'
+const READ_NONE: Unabridged = 'none'
 
 const onlyOf = (unabridged: Unabridged | undefined) =>
   typeof unabridged === 'object' && 'only' in unabridged
     ? unabridged.only
     : undefined
 
-export const readsEvery = (unabridged: Unabridged | undefined) =>
+const readsEvery = (unabridged: Unabridged | undefined) =>
   unabridged === READ_EVERY
 
 // the haplotypes a spec asks for by name, in the order asked

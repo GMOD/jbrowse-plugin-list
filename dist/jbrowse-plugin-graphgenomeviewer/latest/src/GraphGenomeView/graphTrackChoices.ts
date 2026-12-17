@@ -19,7 +19,7 @@ export interface GraphTrackChoice {
 
 // under the node cap on a walk graph dense enough to put ~40,000 nodes in
 // 100 kb
-export const FIRST_LOOK_BP = 20_000
+const FIRST_LOOK_BP = 20_000
 
 function choiceOf(track: AnyTrackConfig): GraphTrackChoice[] {
   const entry: unknown = toTrackConfigEntry(track)

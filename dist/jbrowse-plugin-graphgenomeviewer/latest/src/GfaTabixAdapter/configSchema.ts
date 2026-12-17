@@ -16,18 +16,18 @@ import type { Instance } from '@jbrowse/mobx-state-tree'
  * #config GfaTabixAdapter
  * #trackType GraphTrack
  * #fileFormat graph | Indexed GFA | Built by `gfa-to-tabix`; serves segments as features and extracts local subgraphs
- * two tabix-indexed BED files, one of a graph's segments and one of its links,
+ * a tabix-indexed BED of a graph's segments and links, `<prefix>.graph.bed.gz`,
  * written by [gfa-to-tabix](https://github.com/GMOD/gfa-to-tabix) from an rGFA
- * or from a plain GFA with paths. Both of its layouts are read: `anchored`,
+ * or from a plain GFA with paths, or the older pair of a segments and a links
+ * file that gfa-to-tabix 5 and earlier could write. Both of its layouts are read: `anchored`,
  * where one query per file returns the graph under a region, and `contig`,
  * where the adapter follows links onto other contigs.
  *
- * The `uri` shorthand takes the prefix the build script was given and resolves
- * `<uri>.segs.bed.gz`, `<uri>.links.bed.gz` and their `.tbi` indexes. With
- * `format: 2` it resolves gfa-to-tabix's format 2 instead, `<uri>.graph.bed.gz`
- * and its index: nodes and links in one file, a plain GFA's carriers as bits,
- * from `gfa-to-tabix --format 2`. `coarse`
- * takes the same shorthand for a second pair at one node per bubble, built by
+ * The `uri` shorthand takes the prefix gfa-to-tabix was given and resolves
+ * `<uri>.graph.bed.gz` and its `.tbi` index. With `format: 1` it resolves the
+ * older pair instead, `<uri>.segs.bed.gz`, `<uri>.links.bed.gz` and their
+ * indexes. `coarse`
+ * takes the same shorthand and `format` for a second index at one node per bubble, built by
  * `gfa-to-tabix fold`, plus either the zoom past which a graph view following
  * a linear view cuts it (`aboveBpPerPx`) or the size it was folded at
  * (`foldBelowBp`), from which the plugin derives that zoom.
@@ -66,28 +66,31 @@ function prefixLocations(snap: Record<string, unknown>) {
   if (typeof uri !== 'string') {
     return snap
   }
-  return format === 2
+  return format === 1
     ? {
-        ...snap,
-        graphLocation: { uri: `${uri}${GRAPH_SUFFIX}`, baseUri },
-        graphIndex: tbiBeside(`${uri}${GRAPH_SUFFIX}`, baseUri, csi),
-      }
-    : {
         ...snap,
         segmentsLocation: { uri: `${uri}.segs.bed.gz`, baseUri },
         segmentsIndex: tbiBeside(`${uri}.segs.bed.gz`, baseUri, csi),
         linksLocation: { uri: `${uri}.links.bed.gz`, baseUri },
         linksIndex: tbiBeside(`${uri}.links.bed.gz`, baseUri, csi),
       }
+    : {
+        ...snap,
+        graphLocation: { uri: `${uri}${GRAPH_SUFFIX}`, baseUri },
+        graphIndex: tbiBeside(`${uri}${GRAPH_SUFFIX}`, baseUri, csi),
+      }
 }
 
 function normalizeSnapshot(snap: Record<string, unknown>) {
-  const { coarse, baseUri, csi } = snap
+  const { coarse, baseUri, csi, format } = snap
   return readsLocations(
     walksLocations(
       prefixLocations(
         typeof coarse === 'object' && coarse !== null
-          ? { ...snap, coarse: prefixLocations({ baseUri, csi, ...coarse }) }
+          ? {
+              ...snap,
+              coarse: prefixLocations({ baseUri, csi, format, ...coarse }),
+            }
           : snap,
       ),
     ),
@@ -103,7 +106,8 @@ const GfaTabixCoarseTier = ConfigurationSchema('GfaTabixCoarseTier', {
   uri: { type: 'maybeString' },
   /**
    * #slot
-   * The adapter's `format` for this pair: `2` resolves format 2's one
+   * The adapter's `format` for this tier: `1` resolves the older
+   * `<uri>.segs.bed.gz` and `<uri>.links.bed.gz` pair in place of
    * `<uri>.graph.bed.gz`.
    */
   format: { type: 'maybeNumber' },

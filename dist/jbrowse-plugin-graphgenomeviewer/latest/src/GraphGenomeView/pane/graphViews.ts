@@ -50,7 +50,10 @@ import {
 } from '@jbrowse/bandage-core/layoutModes'
 import { NO_FOLD, nodesNotDrawn } from '@jbrowse/bandage-core/levelOfDetail'
 import { assemblyByPanSNPrefix } from '@jbrowse/bandage-core/pansn'
-import { pathOrigin } from '@jbrowse/bandage-core/pathAnchoring'
+import {
+  isReferenceWalk,
+  pathOrigin,
+} from '@jbrowse/bandage-core/pathAnchoring'
 import {
   pathColorsLegible,
   pathLegend,
@@ -112,6 +115,7 @@ import {
   pickGeneTrack,
 } from '../genes/geneFeatures'
 import { isLinearHost } from '../host'
+import { pickColors } from '../pickColors'
 import {
   REPEAT_ADAPTER_TYPES,
   pickRepeatTrack,
@@ -143,6 +147,7 @@ import {
   TUBE_MAP_MODES,
   dependOn,
   paneBase,
+  sameAxis,
 } from './paneBase'
 
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
@@ -431,9 +436,10 @@ export const withGraphViews = paneBase
       get statedFoldBp() {
         return foldBpOf(this.statedSpec)
       },
-      // the bp a tube map folds variants under; 0 draws every one
-      get tubeMapFold() {
-        return this.statedFoldBp ?? 0
+      // the bp a tube map folds variants under, or `auto` as its width
+      // needs; 0 draws every one
+      get tubeMapFold(): number | 'auto' {
+        return foldOf(this.statedSpec)?.threshold ?? 0
       },
       get tubes() {
         return this.statedSpec.tubes
@@ -763,8 +769,19 @@ export const withGraphViews = paneBase
         : undefined
     },
     // The lifted walks, each whose layer states no colour taking its sheet
-    // colour
+    // colour, else the one its place among the picks gives (pickColors), so
+    // a haplotype keeps its colour across cuts. A colour scale shared by
+    // every walk takes no per-walk colour.
     get coloredWalkLayers(): WalkLayer[] {
+      const sheeted = this.sheetedWalkLayers
+      const { graph } = self
+      return graph && this.baseSpec.resolve?.scale?.color !== 'shared'
+        ? pickColors(sheeted, walk => isReferenceWalk(graph, walk))
+        : sheeted
+    },
+    // The lifted walks, each whose layer states no colour taking its sheet
+    // colour. A facet panel lifts each alone, so takes no pick's colour
+    get sheetedWalkLayers(): WalkLayer[] {
       const colorOf = this.sheetColorOf
       return this.liftedWalkLayers.map(layer => {
         const { field, scheme, value } = layer.color ?? {}
@@ -867,9 +884,29 @@ export const withGraphViews = paneBase
       const resolved = ramp
         ? this.resolvedOf(this.drawnSpec, threaded, this.rampDomain)
         : this.resolvedOf(this.baseSpec, threaded)
-      return graph && resolved
-        ? walkLift(graph, resolved, threadPicks(threaded))
-        : undefined
+      const lift =
+        graph && resolved
+          ? walkLift(graph, resolved, threadPicks(threaded))
+          : undefined
+      // A stated value is drawn and keyed, and core names it no palette, so
+      // a layer stating the family it came from (pickColors) says so for
+      // the highlight colour dialog
+      const families = new Map(
+        threaded.flatMap(({ walk, color }) =>
+          color?.value && color.scheme ? [[walk, color.scheme]] : [],
+        ),
+      )
+      return lift && families.size > 0
+        ? {
+            ...lift,
+            walks: lift.walks.map(walk => {
+              const scheme = families.get(walk.name)
+              return scheme && walk.encoding.value
+                ? { ...walk, encoding: { ...walk.encoding, scheme } }
+                : walk
+            }),
+          }
+        : lift
     },
     // The lifted walks the graph on screen carries, or undefined when none
     // is named or it carries none of those that were
@@ -906,13 +943,13 @@ export const withGraphViews = paneBase
       })
       return graph && lift
         ? graph.threadFold
-          ? this.coloredWalkLayers.flatMap(layer => {
+          ? this.sheetedWalkLayers.flatMap(layer => {
               const own = this.liftOf([layer], true)
               return own
                 ? facetLifts(graph, own, stated(threadLayers(graph, [layer])))
                 : []
             })
-          : facetLifts(graph, lift, stated(this.coloredWalkLayers))
+          : facetLifts(graph, lift, stated(this.sheetedWalkLayers))
         : undefined
     },
     // The lifted walks as drawn, each panel's own while faceted
@@ -1151,6 +1188,11 @@ export const withGraphViews = paneBase
       return stepless > 0
         ? `${stepless.toLocaleString()} ${stepless === 1 ? 'walk' : 'walks'} with no steps here not drawn`
         : undefined
+    },
+    // what the legend says a zoom would add, where a host draws a coarser
+    // graph than it holds: a track's coarse tier, which carries no walks
+    get tierNote(): string | undefined {
+      return undefined
     },
     // the stretches the cut a fold was made of did not load, by node name,
     // which a folded node's count of the nodes it holds leaves out
@@ -1712,30 +1754,40 @@ export const withGraphViews = paneBase
       },
     }
   })
-  .views(self => ({
-    // Each exon's stretch of drawn node, in layout units, so neither a pan
-    // nor a zoom inside one fold rebuilds them; an open bubble rings only its
-    // own exons
-    get exonOutlines() {
-      const { genePins, walkLift, nodeInk } = self
-      const focus = walkLift ? undefined : self.openBubbleFocus
-      const pins = focus
-        ? genePins.map(pin => ({
-            ...pin,
-            exonsByNode: pin.exonsByNode.filter(e =>
-              focus.nodeIds.has(e.nodeId),
-            ),
-          }))
-        : genePins
-      return exonStretches(
-        pins,
-        nodeInk?.halfWidthPx ?? (() => 0),
-        walkLift,
-        undefined,
-        self.notDrawn,
-      )
-    },
-  }))
+  .views(self => {
+    // the settled zoom, by value: a settled pan keeps it, so the outlines
+    // below are not rebuilt for one
+    const settledAxis = computed(() => self.settledBuildView?.view.axis, {
+      equals: (a, b) => a === b || (!!a && !!b && sameAxis(a, b)),
+    })
+    return {
+      // Each exon's stretch of drawn node, in layout units, so a pan does not
+      // rebuild them; at the settled zoom, exons closer than their outline is
+      // wide are outlined as one and one shorter is lengthened to that width,
+      // a capsule, as its round caps would draw a ring. An open bubble rings
+      // only its own exons
+      get exonOutlines() {
+        const { genePins, walkLift, nodeInk } = self
+        const focus = walkLift ? undefined : self.openBubbleFocus
+        const pins = focus
+          ? genePins.map(pin => ({
+              ...pin,
+              exonsByNode: pin.exonsByNode.filter(e =>
+                focus.nodeIds.has(e.nodeId),
+              ),
+            }))
+          : genePins
+        return exonStretches(
+          pins,
+          nodeInk?.halfWidthPx ?? (() => 0),
+          walkLift,
+          undefined,
+          self.notDrawn,
+          settledAxis.get(),
+        )
+      },
+    }
+  })
   .views(self => ({
     // layout units to pane px
     get screenTransform(): ScreenTransform {

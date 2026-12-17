@@ -9,7 +9,7 @@ import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
 
 // The display's slots that are the graph spec's keys, which nest as it does
-export const SPEC_SLOTS = [
+const SPEC_SLOTS = [
   'layout',
   'transform',
   'data',
