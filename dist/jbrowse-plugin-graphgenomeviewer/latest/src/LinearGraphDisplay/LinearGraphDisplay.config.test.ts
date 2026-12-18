@@ -222,6 +222,19 @@ test('a track whose config names no layout opens force-directed, drawn by stress
   expect(display.usesLayoutEngine).toBe(true)
 })
 
+test('the graph view a track whose config names no engine launches keeps FMMM, where the track draws stress (ADR-048)', async () => {
+  const { view } = createEnvironment()
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack('graph-bare', {}, { type: 'LinearGraphDisplay' })
+  const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  display.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  expect(display.chosenLayoutEngine).toBe('stress')
+  expect(display.graphViewSpec?.spec.layout?.mode).toBe('force')
+  expect(display.graphViewSpec?.spec.layout?.engine).toBeUndefined()
+})
+
 test('a config that picks FMMM opens with it, and the graph view it launches keeps it', async () => {
   const { view } = createEnvironment()
   view.zoomTo(60_000 / WIDTH_PX)

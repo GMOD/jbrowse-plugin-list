@@ -165,6 +165,14 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       get configSpecRead() {
         return configSpec(self.configuration, self.samplesUrl)
       },
+      // the config's spec as it states it over GGV's defaults, with no
+      // engine where it names none: what a graph genome view launched from
+      // the track opens on, which keeps FMMM there (ADR-048). A config that
+      // states stress, the slot's default, is one that states none, since a
+      // snapshot leaves out a slot at its default
+      get launchSpec() {
+        return ggvSpec(this.configSpecRead.spec)
+      },
       // the config's spec, whole: what it states over GGV's defaults, so it
       // draws the same in any host it is shared to. Where it states no
       // engine, force draws with stress, which holds the reference level and
@@ -172,11 +180,9 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       // slot's default is left out of its snapshot, and core's is FMMM
       get hostSpec() {
         const { spec } = this.configSpecRead
-        return ggvSpec(
-          spec.layout?.engine === undefined
-            ? specWith(spec, ['layout', 'engine'], TRACK_ENGINE)
-            : spec,
-        )
+        return spec.layout?.engine === undefined
+          ? ggvSpec(specWith(spec, ['layout', 'engine'], TRACK_ENGINE))
+          : this.launchSpec
       },
       get specProblems() {
         return this.configSpecRead.problems
@@ -981,7 +987,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             start,
             end,
           },
-          spec: viewSpecOf(self.hostSpec, {
+          spec: viewSpecOf(self.launchSpec, {
             haplotypes: self.cutHaplotypes,
             bp: Math.max(self.maxRegionBp, end - start),
             mode: self.chosenLayoutMode,

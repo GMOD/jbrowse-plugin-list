@@ -47,3 +47,12 @@ test.each(specs)(
     expect(() => graphSpecOf(spec)).not.toThrow()
   },
 )
+
+// gfa-to-tabix 6.0.0 removed the `alleles` subcommand and `build` no longer
+// writes `.alleles.bed.gz`, so a page telling a user to run or expect either
+// sends them to an unknown subcommand and a file that never appears
+test.each(PAGES)('%s names no gfa-to-tabix alleles step', page => {
+  expect(readFileSync(page, 'utf8')).not.toMatch(
+    /gfa-to-tabix alleles|\.alleles\.bed\.gz/,
+  )
+})

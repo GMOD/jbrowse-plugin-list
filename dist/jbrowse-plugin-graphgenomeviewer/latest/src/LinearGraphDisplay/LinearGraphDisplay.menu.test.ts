@@ -199,10 +199,10 @@ test("the track's launches leave out a linear view of the view it sits in", asyn
   )
 })
 
-test('the track menu opens the window on screen in a graph genome view, drawn as the track draws it', async () => {
+test('the track menu opens the window on screen in a graph genome view that keeps the track settings, its pick of FMMM among them', async () => {
   const { view, display, addedViews } = await shownGraph()
   display.setLayoutMode('tubemapref')
-  display.setLayoutEngine('stress')
+  display.setLayoutEngine('fmmm')
   display.setSubgraphHops(2)
   display.setLayoutQuality(3)
   display.setBubbleSpread('compress')
@@ -221,7 +221,7 @@ test('the track menu opens the window on screen in a graph genome view, drawn as
     spec: {
       layout: {
         mode: 'tubemapref',
-        engine: 'stress',
+        engine: 'fmmm',
         quality: 3,
         spread: 'compress',
         linear: true,
