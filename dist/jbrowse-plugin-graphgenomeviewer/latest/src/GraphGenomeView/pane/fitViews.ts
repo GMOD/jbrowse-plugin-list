@@ -35,7 +35,10 @@ import {
   REFERENCE_STRIP_PX,
   REFERENCE_STRIP_ZONE_PX,
 } from '@jbrowse/bandage-core/referenceStrip'
-import { buildGeometry } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
+import {
+  buildGeometry,
+  straightLayout,
+} from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { layoutGeometryInputs } from '@jbrowse/bandage-core/renderer/geometryInputs'
 import { laneBandOf } from '@jbrowse/bandage-core/renderer/laneBand'
 import {
@@ -128,6 +131,7 @@ interface FrameInputs {
   deletions: Map<number, string[]> | undefined
   stranded: boolean | undefined
   lanes: LaneBand | undefined
+  straight: boolean
 }
 
 // A held layout's frame parts with its links curved at one scale, for each
@@ -154,6 +158,7 @@ const curve = (inputs: FrameInputs, scale: number) =>
       inputs.stranded,
       undefined,
       inputs.lanes,
+      inputs.straight,
     ),
   )
 
@@ -706,6 +711,14 @@ export const withFitViews = withHostViews
     get liftedLanes() {
       return laneBandOf(self.walkLift, self.contigThickness)
     },
+    // Whether the layout holds the reference straight (stress, the anchored
+    // and ordered modes), which lifts a link that turns strand into a loop;
+    // the drawing, the hit test and the fit are all told it
+    get straightLayout() {
+      const { graph } = self
+      const spec = self.resolvedSpec
+      return !!graph && !!spec && straightLayout(spec, graph)
+    },
     // What the links are curved from: the held layout as it landed, since a
     // morph then moves the positions in place
     get frameInputs() {
@@ -720,6 +733,7 @@ export const withFitViews = withHostViews
             deletions: self.deletionEdgeIndexes,
             stranded: layoutResult.stranded,
             lanes: this.liftedLanes,
+            straight: this.straightLayout,
           }
         : undefined
     },

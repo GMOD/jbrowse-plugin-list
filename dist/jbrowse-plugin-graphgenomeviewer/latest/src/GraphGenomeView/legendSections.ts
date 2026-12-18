@@ -312,6 +312,7 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
     case 'line':
       return { kind: 'line', color: css(swatch.ink), short: true }
     case 'skip':
+    case 'turn':
     case 'lineEnd':
       return { kind: 'motif', motif: keyMotif(swatch) }
     case 'outline':

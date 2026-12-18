@@ -239,6 +239,7 @@ test('a link is hovered where the drawing draws it, joining the ends its strands
       undefined,
       stranded,
       undefined,
+      false,
     )
   // clear of both nodes, so the pointer is on the link alone
   const points = Array.from({ length: 31 * 5 }, (_, i) => ({

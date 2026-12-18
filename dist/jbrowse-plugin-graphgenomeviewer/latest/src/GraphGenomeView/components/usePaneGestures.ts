@@ -257,6 +257,7 @@ export function usePaneGestures(model: GraphPaneModel) {
       model.deletionRoutes,
       model.layoutResult?.stranded,
       model.drawnFold,
+      model.straightLayout,
     )
   }
 
