@@ -1,10 +1,11 @@
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import {
   hostPluginManager,
   loadStructureMapping,
   readStructureDatasets,
   structuresFor,
 } from '../LaunchProteinView/utils/structureDatasets'
-import { isRecord, isString } from './normalizeLaunch'
+import { isString } from './normalizeLaunch'
 
 function namesDataset(entry: unknown) {
   return isRecord(entry) && entry.datasetId !== undefined

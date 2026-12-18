@@ -2,6 +2,7 @@ import { isRecord } from '../../LaunchProteinView/utils/isRecord'
 import { CLINVAR_CATEGORIES } from '../clinVar'
 import { featureFilterLabel, isFeatureFieldName } from '../featureFields'
 import { predicateListProblems } from '../fieldPredicates'
+import { UNIPROT_FEATURE_TYPES } from '../uniprotFeatureTypes'
 
 import type { FieldPreset } from '../../vendor/jbrowse-color/colorScale'
 import type { FeatureFilter } from '../featureFields'
@@ -13,7 +14,11 @@ import type {
   SourceLookup,
 } from './setting'
 
-export const LOOKUP_SOURCE_NAMES = ['clinvar', 'alphaMissense'] as const
+export const LOOKUP_SOURCE_NAMES = [
+  'clinvar',
+  'alphaMissense',
+  'uniprot',
+] as const
 
 export const MSA_SOURCE = 'msa'
 
@@ -40,7 +45,8 @@ interface SourceSpec {
 /**
  * The record fields each named source yields: ClinVar one record per missense
  * substitution placed on the transcript, AlphaMissense one per substitution
- * of the UniProt entry.
+ * of the UniProt entry, UniProt one per residue each of the entry's features
+ * covers.
  */
 const LOOKUP_SOURCES: Record<LookupSource, SourceSpec> = {
   clinvar: {
@@ -59,6 +65,14 @@ const LOOKUP_SOURCES: Record<LookupSource, SourceSpec> = {
       substitution: { kind: 'string' },
     },
     example: "{ field: 'am_class', equal: 'LPath' }",
+  },
+  uniprot: {
+    name: 'UniProt',
+    fields: {
+      type: { kind: 'string', values: UNIPROT_FEATURE_TYPES },
+      description: { kind: 'string' },
+    },
+    example: "{ field: 'type', equal: 'Active site' }",
   },
 }
 
@@ -264,6 +278,26 @@ export const SOURCE_COLORS = {
         names: ['0', '1', '2', '3', '4 or more'],
       },
       legend: { title: 'ClinVar pathogenic variants' },
+    },
+  },
+  uniprotVariantCount: {
+    label: 'UniProt natural variants',
+    step: {
+      type: 'lookup',
+      from: {
+        source: 'uniprot',
+        filter: [{ field: 'type', equal: 'Natural variant' }],
+      },
+      ops: [{ op: 'count', as: 'uniprotVariantCount' }],
+    },
+    preset: {
+      scale: {
+        type: 'threshold',
+        domain: ['1', '2', '5', '10'],
+        range: ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f'],
+        names: ['0', '1', '2 to 4', '5 to 9', '10 or more'],
+      },
+      legend: { title: 'UniProt natural variants' },
     },
   },
   alignmentDomain: {

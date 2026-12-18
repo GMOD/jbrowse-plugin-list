@@ -127,7 +127,8 @@ const RangeBar = observer(function RangeBar({
           position: 'absolute',
           left: alignmentStart * columnWidth,
           top,
-          width: (alignmentEnd - alignmentStart + 1) * columnWidth,
+          // at least a pixel, so a one-residue site shows in a fitted panel
+          width: Math.max(1, (alignmentEnd - alignmentStart + 1) * columnWidth),
           height,
           backgroundColor: color,
           opacity: lit || selected ? 0.9 : 0.6,

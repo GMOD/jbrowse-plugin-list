@@ -10,6 +10,7 @@ import { AssetManager } from 'molstar/lib/mol-util/assets'
 
 import { OFF_FIELD, colorReader, fieldReader } from './color/proteinColorTheme'
 import { passesPredicate } from './featureFields'
+import { valueText } from './markEncoding'
 import { isPlacedField } from './residueFilter'
 
 import type { ReaderContext } from './color/proteinColorTheme'
@@ -168,4 +169,28 @@ export async function residuesPassing(
     })
   }
   return passing
+}
+
+/**
+ * The text `field` writes on each residue `keys` names, as Mol*'s residue
+ * index and the text, its value read as a filter reads it and written by
+ * valueText. A residue the field gives no value writes nothing.
+ */
+export async function residueTexts(
+  structure: Structure,
+  keys: ReadonlySet<number>,
+  field: string,
+  table: ResidueTable,
+) {
+  await attachReadFields(structure, [field])
+  const read = fieldReader(field, structure, tableContext(table, field))
+  const texts = new Map<number, string>()
+  forEachResidue(structure, (l, residue) => {
+    const value = keys.has(residue) ? read(l) : OFF_FIELD
+    const text = value === OFF_FIELD ? undefined : valueText(value)
+    if (text !== undefined && !texts.has(residue)) {
+      texts.set(residue, text)
+    }
+  })
+  return [...texts]
 }

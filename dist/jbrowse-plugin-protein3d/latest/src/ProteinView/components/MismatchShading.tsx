@@ -22,7 +22,7 @@ const MismatchShading = observer(function MismatchShading({
             top: 0,
             bottom: 0,
             left: run.start * columnWidth,
-            width: (run.end - run.start) * columnWidth,
+            width: Math.max(1, (run.end - run.start) * columnWidth),
             background:
               run.kind === 'similar'
                 ? SIMILAR_RESIDUE_COLOR

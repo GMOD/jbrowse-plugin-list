@@ -221,7 +221,7 @@ describe('colorNotices', () => {
   it('- names a field that is no protein field or lookup column', () => {
     const s = setting({ field: 'mean_score' })
     expect(colorNotices(s, viewPresets(s))[0]).toMatch(
-      /"mean_score" is none of the view's fields \(plddt, .*, exon, residue, position, alphaMissense, clinvarPathogenicCount, alignmentDomain, alignmentSite\)/,
+      /"mean_score" is none of the view's fields \(plddt, .*, exon, residue, residueCitation, position, alphaMissense, clinvarPathogenicCount, uniprotVariantCount, alignmentDomain, alignmentSite\)/,
     )
   })
 
@@ -512,7 +512,7 @@ describe('a lookup of a named source', () => {
       ]),
     ).toEqual([])
     expect(refusals({ source: 'gnomad' }, [{ op: 'count', as: 'n' }])).toEqual([
-      'transform[0].from.source is one of clinvar, alphaMissense, msa, not "gnomad"',
+      'transform[0].from.source is one of clinvar, alphaMissense, uniprot, msa, not "gnomad"',
     ])
     expect(
       refusals({ source: 'clinvar', viewId: 'msa' }, [
@@ -605,6 +605,45 @@ describe('a lookup of a named source', () => {
       ),
     ).toEqual([
       'transform[0].from.filter[0] tests category for "Pathogenic", which ClinVar never writes; it takes pathogenic, likely pathogenic, conflicting, uncertain, likely benign, benign, other',
+    ])
+  })
+
+  it("- reads UniProt's features by type and description, and refuses a type UniProt never writes or a number it has none of", () => {
+    expect(
+      refusals(
+        {
+          source: 'uniprot',
+          filter: [{ field: 'type', oneOf: ['Active site', 'Binding site'] }],
+        },
+        [{ op: 'distinct', field: 'type', as: 'site' }],
+      ),
+    ).toEqual([])
+    // a type UniProt writes but the strip leaves uncolored, as SELENOP's
+    // selenocysteines are
+    expect(
+      refusals(
+        {
+          source: 'uniprot',
+          filter: [{ field: 'type', equal: 'Non-standard residue' }],
+        },
+        [{ op: 'count', as: 'n' }],
+      ),
+    ).toEqual([])
+    const [typo] = refusals(
+      { source: 'uniprot', filter: [{ field: 'type', equal: 'Active Site' }] },
+      [{ op: 'count', as: 'n' }],
+    )
+    expect(typo).toMatch(
+      /^transform\[0\]\.from\.filter\[0\] tests type for "Active Site", which UniProt never writes; it takes Domain, .*Active site, Binding site/,
+    )
+    expect(
+      refusals(
+        { source: 'uniprot', filter: [{ field: 'ligand', equal: 'heme' }] },
+        [{ op: 'max', field: 'description', as: 'd' }],
+      ),
+    ).toEqual([
+      'transform[0].from.filter[0].field is a field of UniProt\'s records (type, description), not "ligand"',
+      'transform[0].ops[0].op max reads a number, and description is a name; count its values with distinct',
     ])
   })
 

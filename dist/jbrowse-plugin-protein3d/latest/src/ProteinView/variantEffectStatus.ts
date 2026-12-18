@@ -50,6 +50,8 @@ export type StatusSeverity = 'error' | 'info'
  * take every value a residue off and nothing else would say so, so it stays
  * grey with a message. A PDB entry goes through SIFTS, which maps the
  * construct to the current entry, and an alignment needs no such check.
+ * UniProt's GFF states no sequence, so its features land as the alignment
+ * strip draws them, unchecked.
  */
 export function variantEffectStatus({
   ask,
@@ -93,6 +95,7 @@ export function variantEffectStatus({
   }
   if (
     values.numbering === 'uniprot' &&
+    values.sequence !== undefined &&
     !pdbId &&
     entity &&
     values.sequence !== entity.seq

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
 import { type Instance, getParent, types } from '@jbrowse/mobx-state-tree'
 import { beforeEach, expect, test, vi } from 'vitest'
 
@@ -6,6 +9,7 @@ import { parseStructure } from '../test_data/molstarStructure'
 import { tablePredicates } from './residueFilter'
 import { residuesPassing } from './residueSelection'
 import Structure from './structureModel'
+import { loadUniProtFeatures } from './uniprotFeatures'
 
 import type { StructureFilter } from './residueFilter'
 import type { FilterMark } from './residueMarks'
@@ -93,7 +97,14 @@ vi.mock('./trackScoresSource', () => ({
   }),
 }))
 
+const LYSOZYME_GFF = 'https://rest.uniprot.org/uniprotkb/P61626.gff'
+
 const responses: Record<string, string> = {
+  // human lysozyme's entry as rest.uniprot.org served it, 2026-12
+  [LYSOZYME_GFF]: readFileSync(
+    path.join(import.meta.dirname, '../test_data/P61626.gff'),
+    'utf8',
+  ),
   'https://alphafold.ebi.ac.uk/files/AF-P0AF01-F1-aa-substitutions.csv': [
     'protein_variant,am_pathogenicity,am_class',
     'M1A,0.2,LBen',
@@ -325,6 +336,49 @@ test('a structure with no UniProt entry asks nothing and says why', () => {
   )
   parent.setColor({ field: 'chain' })
   expect(structure.statusMessage).toBeUndefined()
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test("UniProt's natural variants are counted on an AlphaFold model one to one, from the download the alignment strip reads", async () => {
+  const { structure } = loaded(
+    { uniprotId: 'P61626' },
+    { field: 'uniprotVariantCount' },
+    { entityId: '1', seq: 'K'.repeat(148) },
+  )
+  expect(structure.variantEffectsPending).toBe(true)
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  const placed = [...(structure.placedValues?.byLabelSeqId ?? [])]
+  expect(placed).toHaveLength(148)
+  expect(placed.filter(([, n]) => n !== 0)).toEqual([
+    [74, 1],
+    [85, 1],
+    [88, 1],
+  ])
+  await loadUniProtFeatures('P61626')
+  expect(
+    vi.mocked(fetch).mock.calls.filter(([url]) => url === LYSOZYME_GFF),
+  ).toHaveLength(1)
+})
+
+test("an AlphaFold isoform model or a structure with no UniProt entry takes none of UniProt's features, and says why", () => {
+  expect(
+    loaded(
+      { uniprotId: 'P61626-2' },
+      { field: 'uniprotVariantCount' },
+      { entityId: '1', seq: 'K' },
+    ).structure.statusMessage,
+  ).toBe(
+    'UniProt features are numbered for the canonical entry, not isoform P61626-2',
+  )
+  expect(
+    loaded(
+      { url: 'x.cif' },
+      { field: 'uniprotVariantCount' },
+      { entityId: '1', seq: 'K' },
+    ).structure.statusMessage,
+  ).toBe('No UniProt entry to place UniProt features on')
   expect(fetch).not.toHaveBeenCalled()
 })
 
@@ -939,4 +993,48 @@ test('coloring by a session’s values on a structure whose alignment will not c
   expect(skipped.colorPlacement?.message).toBe(
     'This structure has no chain to align',
   )
+})
+
+test("a session's lookup of UniProt's active and binding sites lands on a crystal through SIFTS, and a stick mark on it draws them", async () => {
+  const structure = filtered([], { encoding: { color: { field: 'chain' } } }, [
+    {
+      type: 'lookup',
+      from: {
+        source: 'uniprot',
+        filter: [{ field: 'type', oneOf: ['Active site', 'Binding site'] }],
+      },
+      ops: [{ op: 'distinct', field: 'type', as: 'site' }],
+    },
+  ])
+  // the crystal's five residues are lysozyme's 51 to 55, Glu53 its active site
+  structure.setUniProtMappings([
+    {
+      accession: 'P61626',
+      segments: [
+        {
+          entityId: '2',
+          unpStart: 51,
+          unpEnd: 55,
+          structStart: 0,
+          structEnd: 4,
+        },
+      ],
+    },
+  ])
+  const mark: FilterMark = {
+    mark: 'stick',
+    filter: [{ field: 'site', gte: 1 }],
+  }
+  getParent<Instance<typeof TestParent>>(structure, 2).setMarks([mark])
+  await vi.waitFor(() => {
+    expect(structure.variantEffectsPending).toBe(false)
+  })
+  const { table } = structure.markTable(mark)
+  const { residues } = FILTERED_CRYSTAL.model.atomicHierarchy
+  const marked = table
+    ? await residuesPassing(FILTERED_CRYSTAL, mark.filter, table)
+    : new Set<number>()
+  expect(
+    new Set([...marked].map(key => residues.label_seq_id.value(key))),
+  ).toEqual(new Set([3]))
 })

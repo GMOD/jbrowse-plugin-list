@@ -32,6 +32,9 @@ const MARK_TYPE_STRINGS = [
 
 const FILTER_EXAMPLE = "{ mark: 'stick', filter: [{ field: 'plddt', lt: 50 }] }"
 
+const FILTER_TEXT_EXAMPLE =
+  "{ mark: 'text', filter: [{ field: 'plddt', lt: 50 }], encoding: { text: { field: 'residueName' } } }"
+
 const pathogenic = [{ field: 'clinvarPathogenicCount', gte: 1 }]
 
 test('a partner chain drawn as its own cartoon passes', () => {
@@ -218,7 +221,7 @@ test('a text mark needs its text, and a geometry mark writes none', () => {
     `marks[0] is a text mark with no encoding.text: write its text as ${TEXT_EXAMPLE}`,
     'marks[1].encoding.text.value is the text to write, not " "',
     "marks[2].encoding.text is an object such as { value: 'VHL' }",
-    'marks[3].encoding.text.field is not a member of a text, which takes a value',
+    "marks[3].encoding.text takes a value or a field, not both: a value writes the same text on each residue, a field each residue's own",
     `marks[4].encoding.text is refused: a stick mark writes no text; add a text mark at the same site, such as ${TEXT_EXAMPLE}`,
     `marks[5].encoding.text is refused: a sphere mark writes no text; add a text mark at the same site, such as ${TEXT_EXAMPLE}`,
   ])
@@ -558,8 +561,7 @@ test('a mark draws at a site or on the residues a filter passes, never both and 
   ).toEqual([
     `marks[0] names no site or filter: a mark draws at a site such as { site: 'A:248' }, or on the residues a filter passes, such as ${FILTER_EXAMPLE}`,
     'marks[1] names both a site and a filter: a mark draws at a site, or on the residues a filter passes, not both',
-    'marks[2] is a text mark with a filter: text on each residue a filter passes needs encoding.text.field, which the view does not read yet; write a text mark at each site',
-    `marks[2] is a text mark with no encoding.text: write its text as ${TEXT_EXAMPLE}`,
+    `marks[2] is a text mark with no encoding.text: write its text as ${FILTER_TEXT_EXAMPLE}`,
   ])
 })
 
@@ -570,10 +572,10 @@ test('a mark’s filter reads the residue table a structure’s filter reads, co
     { mark: 'stick', filter: [{ field: 'structure', equal: 'x' }] },
   ]
   expect(markProblems(marks, [{}], { columns: ['af'] })).toEqual([
-    'marks[2].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position or a lookup column (af), not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
+    'marks[2].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position or a lookup column (af), not "structure": structure is a color field: a structure\'s filter reads its own residues, and a mark names its structure with structure',
   ])
   expect(markProblems(marks.slice(0, 2), [{}], { columns: [] })).toEqual([
-    'marks[1].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
+    'marks[1].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position, not "af"',
   ])
   // before the view lifts its color, a launch's columns are not known yet
   expect(markProblems(marks.slice(0, 2), [{}])).toEqual([])
@@ -710,5 +712,129 @@ test('a mark colored by a source field reads the column its lookup gives, which 
     }),
   ).toEqual([
     'marks[0].encoding.color.field is a field of the view or a lookup column (pathogenic), not "alphaMissense"',
+  ])
+})
+
+test('a text mark with a filter writes a field of the view or a lookup column on each residue, or one value', () => {
+  expect(
+    markProblems(
+      [
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: { text: { field: 'residueName' } },
+        },
+        {
+          mark: { type: 'text' },
+          filter: pathogenic,
+          encoding: {
+            text: { field: 'alphaMissense' },
+            color: { value: '#d62728', name: 'pathogenic' },
+            size: { value: 0.8 },
+          },
+        },
+        {
+          mark: 'text',
+          filter: [{ field: 'plddt', lt: 50 }],
+          encoding: { text: { value: '*' } },
+        },
+      ],
+      [{}],
+      { columns: ['clinvarPathogenicCount', 'alphaMissense'] },
+    ),
+  ).toEqual([])
+})
+
+test('a text mark writes a field only beside a filter, one known to the view, in one color', () => {
+  expect(
+    markProblems(
+      [
+        {
+          site: 'A:248',
+          mark: 'text',
+          encoding: { text: { field: 'residueName' } },
+        },
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: { text: { field: 'gnomad' } },
+        },
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: { text: { field: 3 } },
+        },
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: { text: { field: 'residue', value: 'x' } },
+        },
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: { text: { field: 'residue', format: '.1f' } },
+        },
+        {
+          mark: 'text',
+          filter: pathogenic,
+          encoding: {
+            text: { field: 'residue' },
+            color: { field: 'alphaMissense' },
+          },
+        },
+        { mark: 'text', filter: pathogenic, encoding: { text: 'residue' } },
+      ],
+      [{}],
+      { columns: ['clinvarPathogenicCount', 'alphaMissense'] },
+    ),
+  ).toEqual([
+    `marks[0].encoding.text.field is refused: a site mark writes one text, { value }; a mark with a filter writes a field's value on each residue it passes, such as ${FILTER_TEXT_EXAMPLE}`,
+    'marks[1].encoding.text.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not "gnomad"',
+    'marks[2].encoding.text.field is a field of the view or a lookup column (clinvarPathogenicCount, alphaMissense), not 3',
+    "marks[3].encoding.text takes a value or a field, not both: a value writes the same text on each residue, a field each residue's own",
+    'marks[4].encoding.text.format is not a member of a text, which takes a value or a field',
+    'marks[5].encoding.color.field is refused: a text mark writes in one color, { value }',
+    "marks[6].encoding.text is an object such as { field: 'residueName' } or { value: 'VHL' }",
+  ])
+})
+
+test('a filter text mark is stored as written, its text a field or a value', () => {
+  const marks = [
+    {
+      mark: { type: 'text' },
+      filter: pathogenic,
+      encoding: { text: { field: 'residueName' }, size: 0.8 },
+    },
+    { mark: 'text', filter: pathogenic, encoding: { text: { value: '*' } } },
+  ]
+  expect(
+    checkedFigure({ marks }, [{}], {
+      columns: ['clinvarPathogenicCount'],
+    }).marks,
+  ).toEqual([
+    {
+      mark: 'text',
+      filter: pathogenic,
+      encoding: { text: { field: 'residueName' }, size: { value: 0.8 } },
+    },
+    { mark: 'text', filter: pathogenic, encoding: { text: { value: '*' } } },
+  ])
+})
+
+test('a setColor that drops the column a text mark writes is refused, as one its filter tests', () => {
+  expect(
+    markProblems(
+      [
+        {
+          mark: 'text',
+          filter: [{ field: 'plddt', lt: 50 }],
+          encoding: { text: { field: 'alphaMissense' } },
+        },
+      ],
+      [{}],
+      { freshlyWritten: false, columns: [] },
+    ),
+  ).toEqual([
+    'marks[0].encoding.text.field is a field of the view or a lookup column, not "alphaMissense"',
   ])
 })

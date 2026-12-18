@@ -31,6 +31,7 @@ import type { Camera } from 'molstar/lib/mol-canvas3d/camera'
 import type { Vec3 } from 'molstar/lib/mol-math/linear-algebra'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
+import type { StateObject } from 'molstar/lib/mol-state'
 import type { CoordinateMapper } from 'p2s_mapper'
 
 type Molstar = Awaited<ReturnType<typeof loadMolstar>>
@@ -388,6 +389,17 @@ export function syncSessionHighlightMarks(
 }
 
 /**
+ * The residues a session-highlight anchor cell selects, read through Mol*'s
+ * own type guard: the first selection of a MultiStructureSelectionFromExpression
+ * cell, undefined for any other cell or before it builds.
+ */
+export function anchorLoci(molstar: Molstar, obj: StateObject | undefined) {
+  return molstar.PluginStateObject.Molecule.Structure.Selections.is(obj)
+    ? obj.data[0]?.loci
+    : undefined
+}
+
+/**
  * The camera that looks at the whole structure from the side the first copy
  * of its labelled residues sits on, at the distance Mol* frames the scene
  * from, or undefined when nothing is labelled or the residues average out at
@@ -411,15 +423,7 @@ export function highlightCameraSnapshot(
   let n = 0
   let sphere: { center: Vec3; radius: number } | undefined
   for (const cell of anchors) {
-    const loci = (
-      cell.obj?.data as
-        | {
-            loci: Parameters<
-              Molstar['StructureElement']['Loci']['getBoundary']
-            >[0]
-          }[]
-        | undefined
-    )?.[0]?.loci
+    const loci = anchorLoci(molstar, cell.obj)
     const first = loci ? copyCenters(molstar, loci)[0] : undefined
     if (loci && first) {
       Vec3.add(mean, mean, first.center)

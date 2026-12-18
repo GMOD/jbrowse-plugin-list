@@ -74,6 +74,9 @@ function uniProtFeatureTrackConf({
         type: 'LinearBasicDisplay',
         encoding: { color: UNIPROT_FEATURE_COLOR },
         facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.scale.domain },
+        // each facet's label names its type, so a key would only repeat them,
+        // floating over the protein's C-terminal features
+        legend: { show: false },
         height: Math.min(450, 60 + 26 * featureTypes.length),
       },
     ],
@@ -95,6 +98,15 @@ function antigenTrackConf(
       },
     },
     assemblyNames: [uniprotId],
+    // an entry has a few epitope bars, which the default height leaves in
+    // 150 px of white
+    displays: [
+      {
+        type: 'LinearBasicDisplay',
+        displayId: `${idPrefix}-Antigen-LinearBasicDisplay`,
+        height: 40,
+      },
+    ],
   }
 }
 

@@ -29,7 +29,9 @@ export default class AlphaMissensePathogenicityAdapter extends BaseProteinAnnota
   }
 
   public async getSources() {
+    // one row per substituted amino acid, alphabetical: in order of first
+    // appearance M came last, as residue 1 is a methionine and lacks it
     const sources = new Set((await this.loadData()).map(f => f.variant))
-    return [...sources].map(s => ({ name: s, __name: s }))
+    return [...sources].sort().map(s => ({ name: s, __name: s }))
   }
 }

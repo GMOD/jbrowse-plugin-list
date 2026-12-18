@@ -1,3 +1,4 @@
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import {
   PROTEIN_FIELDS,
   fieldLevels,
@@ -99,9 +100,7 @@ export function filterProblems(
 function levelProblems(filter: unknown, where: string) {
   const predicates: unknown[] = Array.isArray(filter) ? filter : []
   return predicates.flatMap((predicate, i) => {
-    const { field, equal, oneOf, noneOf } = isRecordValue(predicate)
-      ? predicate
-      : {}
+    const { field, equal, oneOf, noneOf } = isRecord(predicate) ? predicate : {}
     const levels = typeof field === 'string' ? fieldLevels(field) : undefined
     const named: { key: string; value: unknown }[] = [
       ...(equal === undefined ? [] : [{ key: 'equal', value: equal }]),
@@ -124,10 +123,6 @@ function levelProblems(filter: unknown, where: string) {
           )
       : []
   })
-}
-
-function isRecordValue(x: unknown): x is Record<string, unknown> {
-  return typeof x === 'object' && x !== null && !Array.isArray(x)
 }
 
 function candidates(predicates: readonly FilterPredicate[]) {
@@ -211,7 +206,7 @@ export function filterPairLines(
 ) {
   return (Array.isArray(entries) ? entries : []).flatMap((entry, i) => {
     const where = `${key}[${first + i}].filter`
-    const record = isRecordValue(entry) ? entry : {}
+    const record = isRecord(entry) ? entry : {}
     return [
       ...equalAndOneOfLines(record.filter, where),
       ...passesNoValueLines(withChains(record), where),
@@ -222,7 +217,7 @@ export function filterPairLines(
 function canonical(value: unknown): string {
   return Array.isArray(value)
     ? `[${value.map(canonical).join(',')}]`
-    : isRecordValue(value)
+    : isRecord(value)
       ? `{${Object.keys(value)
           .toSorted()
           .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
@@ -231,7 +226,7 @@ function canonical(value: unknown): string {
 }
 
 function stepFrom(step: unknown) {
-  return isRecordValue(step) && isRecordValue(step.from) ? step.from : {}
+  return isRecord(step) && isRecord(step.from) ? step.from : {}
 }
 
 function sourceKey(from: Record<string, unknown>) {

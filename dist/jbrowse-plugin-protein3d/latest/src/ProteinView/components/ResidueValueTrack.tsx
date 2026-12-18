@@ -28,7 +28,7 @@ const Cells = observer(function Cells({
           style={{
             position: 'absolute',
             left: cell.col * columnWidth,
-            width: columnWidth,
+            width: Math.max(1, columnWidth),
             height: '100%',
             backgroundColor: colorFor(cell.value),
           }}

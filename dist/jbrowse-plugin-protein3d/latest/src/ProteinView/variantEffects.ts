@@ -8,6 +8,7 @@ import type { FeatureFilter } from './featureFields'
 
 export const VARIANT_EFFECT_SCHEMES = [
   'alphamissense',
+  'uniprot',
   'clinvar',
   'genome-track',
 ] as const
@@ -17,20 +18,21 @@ export type VariantEffectScheme = (typeof VARIANT_EFFECT_SCHEMES)[number]
 export const VARIANT_EFFECT_SOURCE_NAMES: Record<VariantEffectScheme, string> =
   {
     alphamissense: 'AlphaMissense scores',
+    uniprot: 'UniProt features',
     clinvar: 'ClinVar variants',
     'genome-track': 'Genome track scores',
   }
 
 /**
- * A source's values by the coordinate it numbers. AlphaMissense numbers the
- * 1-based positions of a UniProt entry, beside the sequence it numbers; ClinVar
- * is read off the genome, so its values sit on the 0-based residues of the
- * structure's transcript.
+ * A source's values by the coordinate it numbers. AlphaMissense and UniProt's
+ * features number the 1-based positions of a UniProt entry, AlphaMissense
+ * beside the sequence it numbers; ClinVar is read off the genome, so its
+ * values sit on the 0-based residues of the structure's transcript.
  */
 export type VariantEffectValues =
   | {
       numbering: 'uniprot'
-      sequence: string
+      sequence?: string
       byPosition: ReadonlyMap<number, number>
     }
   | {

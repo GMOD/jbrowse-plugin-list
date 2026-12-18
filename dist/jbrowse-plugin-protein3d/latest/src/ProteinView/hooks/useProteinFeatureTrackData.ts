@@ -2,10 +2,11 @@ import { useMemo } from 'react'
 
 import { structurePos as toStructurePos } from 'p2s_mapper'
 
+import { ENDPOINT_PAIR_TYPES } from '../uniprotFeatures'
 import useUniProtFeatures from './useUniProtFeatures'
 
 import type { JBrowsePluginProteinStructureModel } from '../model'
-import type { UniProtFeature } from './useUniProtFeatures'
+import type { UniProtFeature } from '../uniprotFeatures'
 import type { CoordinateMapper, MapUniProtPosition } from 'p2s_mapper'
 
 /** A UniProt feature placed in alignment columns; drawing it is the view's
@@ -28,10 +29,6 @@ export interface FeatureGroup {
   layouts: FeatureLayout[]
   laneCount: number
 }
-
-// A bond's two positions are its whole meaning, so one residue of a pair says
-// nothing true about the structure.
-const ENDPOINT_PAIR_TYPES = new Set(['Disulfide bond', 'Cross-link'])
 
 /**
  * Places a UniProt feature: its 1-based inclusive UniProt range becomes a
@@ -70,6 +67,7 @@ export function layoutFeature(
   while (!end && last > first) {
     end = placed(--last)
   }
+  // one residue of a bond's pair says nothing true about the structure
   const clipped = first !== feature.start || last !== feature.end
   return !start || !end || (clipped && ENDPOINT_PAIR_TYPES.has(feature.type))
     ? undefined

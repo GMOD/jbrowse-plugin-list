@@ -2,7 +2,7 @@ import { autorun, observable, runInAction } from 'mobx'
 import { expect, test, vi } from 'vitest'
 
 import { makeVariantEffectLoader } from './variantEffectLoader'
-import { alphaMissenseAsk } from './variantEffectSource'
+import { uniProtSourceAsk } from './variantEffectSource'
 
 import type {
   VariantEffectAsk,
@@ -57,7 +57,11 @@ const AM_READ: SourceRead = {
 }
 
 function ask(uniprotId: string) {
-  return alphaMissenseAsk({ uniprotId, isLoading: false }, AM_READ)
+  return uniProtSourceAsk(
+    'alphamissense',
+    { uniprotId, isLoading: false },
+    AM_READ,
+  )
 }
 
 const values: VariantEffectValues = {

@@ -15,9 +15,9 @@ import { proteinViewSnapshot } from './proteinViewSpec'
 import { removeMolstarStructure } from './removeStructure'
 import { PERSISTED_SETTINGS } from './storedSettings'
 
-import type { ValuesMapLookup } from './color/setting'
+import type { SourceLookup, ValuesMapLookup } from './color/setting'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
-import type { FilterMark } from './residueMarks'
+import type { FilterMark, FilterTextMark } from './residueMarks'
 import type { PersistedSetting, PersistedSettings } from './storedSettings'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
@@ -71,7 +71,7 @@ function makeView(settings: PersistedSettings = {}) {
 
 type View = ReturnType<typeof makeView>
 
-function toggleOf(view: View, key: PersistedSetting) {
+function toggleOf(view: View, key: PersistedSetting | 'alignmentZoom') {
   const toggle = view.displayToggles.find(t => t.key === key)
   if (!toggle) {
     throw new Error(`no ${key} toggle`)
@@ -232,7 +232,7 @@ test('the view menu carries actions and the Tune menu carries toggles', () => {
     'Go to residue...',
     'Clear selection',
     'Import manual alignment...',
-    'Re-superpose structures (TM-align)',
+    'Re-superpose structures',
     'Restore hidden feature tracks',
   ])
 
@@ -275,7 +275,7 @@ test('a view-menu action is disabled until there is something for it to do', () 
   view.removeStructure(second!)
   expect(disabledMenuItems(view)).toEqual([
     'Clear selection',
-    'Re-superpose structures (TM-align)',
+    'Re-superpose structures',
   ])
 })
 
@@ -524,7 +524,11 @@ test('the compact toggle reads the lane height, not the flag under it', () => {
 })
 
 const TRACK_TOGGLES = ['showAllFeatureTracks', 'compactTracks'] as const
-const PANEL_TOGGLES = ['showProteinTracks', 'autoScrollAlignment'] as const
+const PANEL_TOGGLES = [
+  'showProteinTracks',
+  'autoScrollAlignment',
+  'alignmentZoom',
+] as const
 
 function disabledKeys(view: View) {
   return view.displayToggles.filter(t => t.disabled).map(t => t.key)
@@ -637,8 +641,22 @@ test('a disabled toggle changes nothing and stores nothing', () => {
 
 test('the Tune menu offers exactly the remembered settings', () => {
   expect(new Set(makeView().displayToggles.map(t => t.key))).toEqual(
-    new Set(PERSISTED_SETTINGS),
+    new Set([...PERSISTED_SETTINGS, 'alignmentZoom']),
   )
+})
+
+test('the fit toggle switches alignmentZoom and remembers it for the next view', () => {
+  const stored = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  })
+  const view = makeView()
+  toggleOf(view, 'alignmentZoom').toggle()
+  expect(view.alignmentZoom).toBe('fit')
+  expect(makeView().alignmentZoom).toBe('fit')
+  expect(makeView({ alignmentZoom: 'residues' }).alignmentZoom).toBe('residues')
+  vi.unstubAllGlobals()
 })
 
 // The tutorial links open a multi-chain entry with the panel hidden, where no
@@ -757,6 +775,46 @@ test('a session coloring by a field that names a source loads its lookup, and a 
       encoding: { color: { field: 'alphaMissense' } },
     }),
   ).not.toThrow()
+})
+
+test("a session colors by UniProt's natural variants and marks residues by the entry's features, all declared", () => {
+  const sites: SourceLookup = {
+    type: 'lookup',
+    from: {
+      source: 'uniprot',
+      filter: [{ field: 'type', oneOf: ['Active site', 'Binding site'] }],
+    },
+    ops: [{ op: 'distinct', field: 'type', as: 'site' }],
+  }
+  const view = loaded({
+    type: 'ProteinView',
+    // a file names no UniProt entry, so nothing is fetched here
+    structures: [{ url: 'a.cif' }],
+    transform: [sites],
+    encoding: { color: { field: 'uniprotVariantCount' } },
+    marks: [
+      { mark: 'stick', filter: [{ field: 'site', gte: 1 }] },
+      { mark: 'sphere', filter: [{ field: 'uniprotVariantCount', gte: 5 }] },
+    ],
+  })
+  expect(view.transform).toEqual([
+    sites,
+    SOURCE_COLORS.uniprotVariantCount.step,
+  ])
+  expect(getSnapshot(loaded(getSnapshot(view))).transform).toEqual(
+    view.transform,
+  )
+  expect(resolvedColor(view.colorSetting, view.colorPresets)).toMatchObject({
+    title: 'UniProt natural variants',
+    paint: {
+      type: 'threshold',
+      names: ['0', '1', '2 to 4', '5 to 9', '10 or more'],
+    },
+  })
+  expect(Object.keys(view.structures[0]!.variantEffectAsks)).toEqual([
+    'uniprotVariantCount',
+    'site',
+  ])
 })
 
 test('the palette menu writes a source field by name, and it lifts as a saved one does', () => {
@@ -1026,7 +1084,7 @@ test('a structure filters on a lookup column of the view’s color setting', () 
       structures: [{ url: 'a.cif', filter: [{ field: 'af', gte: 0.01 }] }],
     }),
   ).toThrow(
-    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position, not "af"',
   )
 })
 
@@ -1039,7 +1097,7 @@ test('a menu choice the view refuses goes to the session’s notifications, and 
   })
   view.chooseColor({ encoding: { color: { field: 'chain' } }, transform: [] })
   expect(notifyError).toHaveBeenCalledWith(
-    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position, not "af"',
     expect.any(Error),
   )
   expect(view.encoding.color?.field).toBe('af')
@@ -1084,7 +1142,7 @@ test('a color that drops a column a structure’s filter tests is refused', () =
   expect(() => {
     view.setColor({ encoding: { color: { field: 'chain' } } })
   }).toThrow(
-    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"',
+    'structures[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position, not "af"',
   )
   view.setColor({
     transform: [AF_LOOKUP],
@@ -1112,6 +1170,29 @@ test('a filter or a mark that names a source lifts its lookup into transform, on
     ],
   })
   expect(view.transform).toEqual([amStep, clinVarStep])
+})
+
+test('a text mark writing a source on each residue its filter passes lifts the lookup, and a saved session reads it back', () => {
+  const amStep = SOURCE_COLORS.alphaMissense.step
+  const clinVarStep = SOURCE_COLORS.clinvarPathogenicCount.step
+  const view = loaded({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }],
+  })
+  const written: FilterTextMark = {
+    mark: 'text',
+    filter: [{ field: 'clinvarPathogenicCount', gte: 1 }],
+    encoding: { text: { field: 'alphaMissense' } },
+  }
+  view.applyFigure({ marks: [written] })
+  expect(view.transform).toEqual([clinVarStep, amStep])
+  expect(view.marks).toEqual([written])
+  expect(getSnapshot(loaded(getSnapshot(view)))).toEqual(getSnapshot(view))
+  expect(() => {
+    view.applyFigure({
+      marks: [{ ...written, encoding: { text: { field: 'gnomad' } } }],
+    })
+  }).toThrow('marks[0].encoding.text.field is a field of the view')
 })
 
 test("3.0's alignmentDomain color lifts to the alignment's two lookups and the mark drawing its sites, after the marks written", () => {
@@ -1284,7 +1365,7 @@ test('a color that drops a column a mark’s filter or color reads is refused', 
   expect(() => {
     view.setColor({ encoding: { color: { field: 'chain' } } })
   }).toThrow(
-    'marks[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, position, not "af"; marks[1].encoding.color.field is a field of the view or a lookup column, not "af"',
+    'marks[0].filter[0].field is one of plddt, chain, secondaryStructure, hydrophobicity, residueName, bFactor, moleculeType, mappedChain, exon, residue, residueCitation, position, not "af"; marks[1].encoding.color.field is a field of the view or a lookup column, not "af"',
   )
   expect(() => {
     view.applyFigure({
@@ -1578,7 +1659,7 @@ test('applyFigure names a key that is not a figure property', () => {
     // @ts-expect-error a misspelled key, which is the refusal
     view.applyFigure({ marcs: [] })
   }).toThrow(
-    'a figure sets camera, surface, marks, distances, silhouettes, occlusion, not marcs',
+    'a figure sets camera, surface, marks, distances, silhouettes, occlusion, superposeOn, not marcs',
   )
 })
 
@@ -1708,4 +1789,26 @@ test('removing the last structure clears what the key shows', () => {
     view.removeStructure(structure)
   }
   expect(view.paintedColor).toBeUndefined()
+})
+
+test('superposeOn is set by its action or applyFigure, saved, and refused by name', () => {
+  const view = makeView()
+  const lid = { transcriptResidues: { start: 118, end: 160 } }
+  view.setSuperposeOn(lid)
+  expect(getSnapshot(view).superposeOn).toEqual(lid)
+  expect(() => {
+    view.setSuperposeOn({ transcriptResidues: { start: 160, end: 118 } })
+  }).toThrow('superposeOn.transcriptResidues ends before it starts (160–118)')
+  expect(view.superposeOn).toEqual(lid)
+  view.applyFigure({ superposeOn: undefined })
+  expect(view.superposeOn).toBeUndefined()
+  view.applyFigure({ superposeOn: lid })
+  expect(view.superposeOn).toEqual(lid)
+  expect(loaded({ ...getSnapshot(view) }).superposeOn).toEqual(lid)
+  expect(() =>
+    proteinViewSnapshot({
+      structures: [{ url: 'a.cif' }],
+      superposeOn: { transcriptResidues: [] },
+    }),
+  ).toThrow('superposeOn.transcriptResidues is { start, end } numbers')
 })

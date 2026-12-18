@@ -1,0 +1,41 @@
+##gff-version 3
+P61626	UniProtKB	Signal peptide	1	18	.	.	.	Ontology_term=ECO:0000269,ECO:0000269,ECO:0000269,ECO:0000269,ECO:0000269;evidence=ECO:0000269|PubMed:11946553,ECO:0000269|PubMed:11946554,ECO:0000269|PubMed:25946035,ECO:0000269|PubMed:5168859,ECO:0000269|PubMed:5284421;Dbxref=PMID:11946553,PMID:11946554,PMID:25946035,PMID:5168859,PMID:5284421	
+P61626	UniProtKB	Chain	19	148	.	.	.	ID=PRO_0000018467;Note=Lysozyme C	
+P61626	UniProtKB	Domain	19	148	.	.	.	Note=C-type lysozyme;Ontology_term=ECO:0000255;evidence=ECO:0000255|PROSITE-ProRule:PRU00680	
+P61626	UniProtKB	Active site	53	53	.	.	.	.	
+P61626	UniProtKB	Active site	71	71	.	.	.	.	
+P61626	UniProtKB	Disulfide bond	24	146	.	.	.	.	
+P61626	UniProtKB	Disulfide bond	48	134	.	.	.	.	
+P61626	UniProtKB	Disulfide bond	83	99	.	.	.	.	
+P61626	UniProtKB	Disulfide bond	95	113	.	.	.	.	
+P61626	UniProtKB	Natural variant	74	74	.	.	.	ID=VAR_004280;Note=In AMYLD5. I->T;Ontology_term=ECO:0000269;evidence=ECO:0000269|PubMed:8464497;Dbxref=dbSNP:rs121913547,PMID:8464497	
+P61626	UniProtKB	Natural variant	85	85	.	.	.	ID=VAR_004281;Note=In AMYLD5. D->H;Ontology_term=ECO:0000269;evidence=ECO:0000269|PubMed:8464497;Dbxref=dbSNP:rs121913548,PMID:8464497	
+P61626	UniProtKB	Natural variant	88	88	.	.	.	ID=VAR_012050;Note=T->N;Dbxref=dbSNP:rs1800973	
+P61626	UniProtKB	Sequence conflict	10	10	.	.	.	Note=V->A;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Sequence conflict	41	41	.	.	.	Note=I->M;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Sequence conflict	111	111	.	.	.	Note=V->A;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Sequence conflict	124	124	.	.	.	Note=I->V;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Sequence conflict	128	128	.	.	.	Note=V->A;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Sequence conflict	136	136	.	.	.	Note=N->D;Ontology_term=ECO:0000305;evidence=ECO:0000305	
+P61626	UniProtKB	Helix	23	32	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Helix	38	40	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:1BB3	
+P61626	UniProtKB	Helix	43	54	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	55	57	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	61	64	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Turn	65	68	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	69	72	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Turn	73	76	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Turn	79	82	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	83	85	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:1LYY	
+P61626	UniProtKB	Beta strand	86	88	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:7AP7	
+P61626	UniProtKB	Beta strand	92	94	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:8QUT	
+P61626	UniProtKB	Helix	99	103	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	104	106	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Helix	108	119	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	120	122	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:1B7M	
+P61626	UniProtKB	Helix	123	126	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Helix	128	133	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Turn	134	136	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Beta strand	137	139	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:8R4A	
+P61626	UniProtKB	Helix	140	142	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	
+P61626	UniProtKB	Turn	143	145	.	.	.	Ontology_term=ECO:0007829;evidence=ECO:0007829|PDB:2NWD	

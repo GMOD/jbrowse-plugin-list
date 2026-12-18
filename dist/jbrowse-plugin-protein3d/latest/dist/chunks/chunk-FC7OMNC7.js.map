@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../src/LaunchProteinView/utils/isRecord.ts"],
+  "sourcesContent": ["/** A plain object: not null, not an array. */\nexport function isRecord(value: unknown): value is Record<string, unknown> {\n  return typeof value === 'object' && value !== null && !Array.isArray(value)\n}\n"],
+  "mappings": "AACO,SAASA,EAASC,EAAkD,CACzE,OAAO,OAAOA,GAAU,UAAYA,IAAU,MAAQ,CAAC,MAAM,QAAQA,CAAK,CAC5E",
+  "names": ["isRecord", "value"]
+}

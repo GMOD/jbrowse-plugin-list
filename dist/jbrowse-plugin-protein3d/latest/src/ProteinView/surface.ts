@@ -38,6 +38,7 @@ async function drawSurfaces({
 }) {
   const molstar = await loadMolstar()
   const {
+    PluginStateObject,
     StateSelection,
     StateTransforms,
     createStructureRepresentationParams,
@@ -56,7 +57,7 @@ async function drawSurfaces({
         .withTag(SURFACE_TAG),
     )
     const current = existing.filter(
-      c => (c.transform.params?.type?.params?.alpha as number) === alpha,
+      c => c.transform.params?.type?.params?.alpha === alpha,
     )
     if (surface && current.length > 0 && current.length === existing.length) {
       continue
@@ -81,8 +82,9 @@ async function drawSurfaces({
         }),
     )
     for (const polymer of polymers) {
-      const data = polymer.obj?.data as Structure | undefined
-      if (data) {
+      const { obj } = polymer
+      if (PluginStateObject.Molecule.Structure.is(obj)) {
+        const { data } = obj
         update.to(polymer).apply(
           StateTransforms.Representation.StructureRepresentation3D,
           createStructureRepresentationParams(plugin, data, {

@@ -19,6 +19,10 @@ export type StructureInteractionHost = ClickProteinToGenomeModel & {
     chain?: string
   }) => void
   setSelectedFeatureId: (uniqueId?: string) => void
+  /** a hover or click on a chain other than the mapped one, such as a
+   * heterodimer's partner, which the structure names; anything else clears */
+  setPartnerHover: (info?: MolstarLocationInfo) => void
+  setClickedPartner: (info?: MolstarLocationInfo) => void
 }
 
 export type ViewInteractionHost = IAnyStateTreeNode & {
@@ -44,6 +48,7 @@ function onClick(
 ) {
   const hit = forStructure(structure, info)
   structure.setSelectedFeatureId(undefined)
+  structure.setClickedPartner(info)
   if (hit) {
     structure.setHoveredPosition(hit)
     clickProteinToGenome({
@@ -120,6 +125,7 @@ export function attachViewInteractions(view: ViewInteractionHost) {
   listen('hover', info => {
     for (const structure of view.structures) {
       structure.setHoveredPosition(forStructure(structure, info))
+      structure.setPartnerHover(info)
     }
   })
 }

@@ -9,10 +9,10 @@ import {
 import { autorun, when } from 'mobx'
 import {
   alignmentCol,
+  alignmentLength,
   alignmentQuality,
   entityAlignedTo,
   entityLabel,
-  fetchUniProtStructureMappings,
   fusionPartnerPositions,
   getAlphaFoldComplexId,
   getPdbIdFromUrl,
@@ -38,6 +38,7 @@ import {
 } from 'p2s_mapper'
 
 import { genomeToTranscriptSeqMapping } from '../mappings'
+import { loadPdbEntry } from '../pdbEntryCache'
 import {
   connectedAlignmentDomains,
   msaColumnStatus,
@@ -60,7 +61,12 @@ import {
 } from './exons'
 import { complexMembersLabel, fileUniProtMappings } from './fileUniProt'
 import { frameResidues } from './frameSelection'
-import { codonLocus, hoverReadout } from './hoverReadout'
+import {
+  codonLocus,
+  hoverReadout,
+  partnerName,
+  partnerReadout,
+} from './hoverReadout'
 import {
   clickProteinToGenome,
   navigateToProteinPosition,
@@ -72,7 +78,7 @@ import {
   liftChains,
   tablePredicates,
 } from './residueFilter'
-import { colorFieldOf, markColumns } from './residueMarks'
+import { colorFieldOf, markColumns, textFieldOf } from './residueMarks'
 import { confidenceCells, hydrophobicityCells, rowScale } from './residueTracks'
 import {
   residueValuesStatus,
@@ -90,10 +96,10 @@ import { type MolstarLocationInfo } from './subscribeMolstarInteraction'
 import { assemblyNaming, errorMessage } from './util'
 import { makeVariantEffectLoader } from './variantEffectLoader'
 import {
-  alphaMissenseAsk,
   clinVarAsk,
   fetchVariantEffects,
   genomeTrackAsk,
+  uniProtSourceAsk,
 } from './variantEffectSource'
 import { variantEffectStatus } from './variantEffectStatus'
 
@@ -107,7 +113,7 @@ import type {
   StructureAssembly,
   StructureData,
 } from './loadStructureData'
-import type { ProteinStructureSpec } from './proteinViewSpec'
+import type { AlignmentZoom, ProteinStructureSpec } from './proteinViewSpec'
 import type { StructureFilter } from './residueFilter'
 import type { FilterMark, MarkTable } from './residueMarks'
 import type { SelectionTarget } from './residueRanges'
@@ -145,6 +151,12 @@ function isGenomeView(view: { id: string }): view is LGV {
   return 'assemblyNames' in view
 }
 type MaybePairwiseAlignment = PairwiseAlignment | undefined
+
+interface PartnerResidue {
+  entity: Entity
+  structureSeqPos: number
+  chain: string
+}
 
 function chainAgainstItself(seq: string): PairwiseAlignment {
   const row = { id: 'structure', seq }
@@ -196,6 +208,7 @@ function filterColumnStatus(
 
 export interface ParentProteinView {
   zoomToBaseLevel: boolean
+  alignmentZoom: AlignmentZoom
   autoScrollAlignment: boolean
   showHighlight: boolean
   showProteinTracks: boolean
@@ -405,6 +418,18 @@ const Structure = types
       | undefined,
     /**
      * #volatile
+     * The hovered residue of a chain other than the mapped one, such as a
+     * heterodimer's partner, which the header names; see partnerPosition
+     */
+    partnerHover: undefined as PartnerResidue | undefined,
+    /**
+     * #volatile
+     * The partner chain last clicked, whose gene, which only an AlphaFold DB
+     * complex's file names, the header offers to go to
+     */
+    clickedPartner: undefined as Entity | undefined,
+    /**
+     * #volatile
      */
     entities: undefined as Entity[] | undefined,
     /**
@@ -417,6 +442,12 @@ const Structure = types
      * #volatile
      */
     isMouseInAlignment: false,
+    /**
+     * #volatile
+     * Width of the alignment panel's scrolling area, px, which a fitted
+     * alignment divides among its columns
+     */
+    panelWidth: 0,
     /**
      * #volatile
      * Why no alignment could be computed, when the structure has sequences but
@@ -547,6 +578,11 @@ const Structure = types
     loadAttempt: 0,
     /**
      * #volatile
+     * Bumped by retrySifts; a failed SIFTS request stands until it changes
+     */
+    siftsAttempt: 0,
+    /**
+     * #volatile
      * The AlphaFold file an attempt is loading, kept as `url` only once it
      * loads, so a 404 is asked about again rather than saved
      */
@@ -558,6 +594,12 @@ const Structure = types
      */
     retryLoad() {
       self.loadAttempt += 1
+    },
+    /**
+     * #action
+     */
+    retrySifts() {
+      self.siftsAttempt += 1
     },
     /**
      * #action
@@ -819,6 +861,9 @@ const Structure = types
     /**
      * #action
      */
+    setPanelWidth(width: number) {
+      self.panelWidth = width
+    },
     setIsMouseInAlignment(val: boolean) {
       self.isMouseInAlignment = val
     },
@@ -1271,11 +1316,34 @@ const Structure = types
     },
     /**
      * #getter
+     * Whether the panel fits the whole alignment to its width (see the view's
+     * alignmentZoom)
+     */
+    get fitsPanel() {
+      return this.parentView.alignmentZoom === 'fit'
+    },
+    /**
+     * #getter
      * Pixels per alignment column: the x scale every row of the panel draws
-     * with and every pointer position is read back through.
+     * with and every pointer position is read back through. One letter's
+     * width, or under `alignmentZoom: 'fit'` the panel's width shared among
+     * the columns, never wider than a letter
      */
     get columnWidth(): number {
-      return CHAR_WIDTH
+      const { panelWidth } = self
+      const columns = this.panelAlignment
+        ? alignmentLength(this.panelAlignment)
+        : 0
+      return this.fitsPanel && panelWidth > 0 && columns > 0
+        ? Math.min(CHAR_WIDTH, panelWidth / columns)
+        : CHAR_WIDTH
+    },
+    /**
+     * #getter
+     * Whether a column is wide enough for its residue's letter
+     */
+    get lettersFit() {
+      return this.columnWidth >= CHAR_WIDTH
     },
     get trackHeight(): number {
       return trackHeightOf(this.parentView)
@@ -1319,6 +1387,24 @@ const Structure = types
       return self.molstarModelIds.includes(info.modelId) &&
         info.entityId === self.mappedEntity?.entityId
         ? self.labelSeqIdIndex.get(info.labelSeqId)
+        : undefined
+    },
+    /**
+     * #method
+     * The residue a Mol* hover or click names on a chain of this structure
+     * other than the mapped one, such as a heterodimer's partner, or
+     * undefined when it landed on the mapped chain, another structure, or no
+     * polymer. A homodimer's copies are one entity, so they map instead.
+     */
+    partnerPosition(info: MolstarLocationInfo): PartnerResidue | undefined {
+      const entity =
+        self.molstarModelIds.includes(info.modelId) &&
+        info.entityId !== self.mappedEntity?.entityId
+          ? self.entities?.find(e => e.entityId === info.entityId)
+          : undefined
+      const structureSeqPos = entity?.seqIds.indexOf(info.labelSeqId) ?? -1
+      return entity && structureSeqPos >= 0
+        ? { entity, structureSeqPos, chain: info.chain }
         : undefined
     },
     /**
@@ -1453,20 +1539,25 @@ const Structure = types
             aggregate: column.aggregate,
             filter: column.step.from.filter,
           }
+          const { source } = column.step.from
           asks[column.name] =
-            column.step.from.source === 'alphaMissense'
-              ? alphaMissenseAsk(self.uniProtEntry, read)
-              : clinVarAsk(
-                  {
-                    feature: self.feature,
-                    assemblyName,
-                    assemblyNames: [
-                      ...(assemblyName ? [assemblyName] : []),
-                      ...(assembly ? [assembly.name, ...assembly.aliases] : []),
-                    ],
-                  },
-                  read,
-                )
+            source === 'uniprot'
+              ? uniProtSourceAsk('uniprot', self.uniProtEntry, read)
+              : source === 'alphaMissense'
+                ? uniProtSourceAsk('alphamissense', self.uniProtEntry, read)
+                : clinVarAsk(
+                    {
+                      feature: self.feature,
+                      assemblyName,
+                      assemblyNames: [
+                        ...(assemblyName ? [assemblyName] : []),
+                        ...(assembly
+                          ? [assembly.name, ...assembly.aliases]
+                          : []),
+                      ],
+                    },
+                    read,
+                  )
         }
       }
       return asks
@@ -1647,7 +1738,8 @@ const Structure = types
     /**
      * #getter
      * The hovered residue, read out for the header, with its exon while the
-     * view colors by exon; see hoverReadout
+     * view colors by exon; see hoverReadout. A partner chain's residue is
+     * read out by the protein it belongs to; see partnerReadout
      */
     get hoverString() {
       const hover = self.hoverPosition
@@ -1662,6 +1754,7 @@ const Structure = types
         transcriptPosition !== undefined
           ? self.residueExons.get(transcriptPosition)
           : undefined
+      const partner = self.partnerHover
       return hover
         ? hoverReadout({
             hover,
@@ -1671,7 +1764,12 @@ const Structure = types
             locus: self.hoverGenomeLocus,
             exon: exon && exons ? exonLabel(exon, exons.numbering) : undefined,
           })
-        : ''
+        : partner
+          ? partnerReadout({
+              ...partner,
+              name: partnerName(partner.entity, self.uniProtMappings),
+            })
+          : ''
     },
     /**
      * #getter
@@ -1886,7 +1984,13 @@ const Structure = types
      * in `quietFields` and draws what passes.
      */
     markTable(mark: FilterMark): MarkTable {
-      const tested = tablePredicates(mark.filter).map(p => p.field)
+      // a text mark's field is the text it writes, so one that cannot be
+      // read fails the mark as a field its filter tests does
+      const written = textFieldOf(mark)
+      const tested = [
+        ...tablePredicates(mark.filter).map(p => p.field),
+        ...(written === undefined ? [] : [written]),
+      ]
       const color = colorFieldOf(mark)
       const statuses = [
         ...new Set([
@@ -1946,12 +2050,31 @@ const Structure = types
       const filtered = Object.values(self.filterFieldStatuses).find(
         c => c.message !== undefined,
       )
+      // a SIFTS failure leads the notes, so the Retry beside it is its own
       return error === undefined
-        ? (note(filtered?.message, filtered?.severity) ??
+        ? (note(
+            self.uniProtMappingsError === undefined
+              ? undefined
+              : `SIFTS did not answer, so the chain's UniProt entry is unknown: ${errorMessage(self.uniProtMappingsError)}`,
+            'error',
+          ) ??
+            note(filtered?.message, filtered?.severity) ??
             note(self.alignmentSkipped) ??
             note(self.plddtMissing) ??
             note(color?.message, color?.severity))
         : { message: errorMessage(error), severity: 'error' }
+    },
+    /**
+     * #getter
+     * What the header's Retry asks again for: the structure after a failed
+     * load, else SIFTS after a failed request when no other error shows
+     */
+    get retryTarget(): 'load' | 'sifts' | undefined {
+      return self.loadFailed
+        ? 'load'
+        : self.error === undefined && self.uniProtMappingsError !== undefined
+          ? 'sifts'
+          : undefined
     },
   }))
   .views(self => ({
@@ -2137,6 +2260,31 @@ const Structure = types
       self.setAlignmentHoverRange(undefined)
       self.setSelectedFeatureId(undefined)
       self.setHoveredPosition(undefined)
+      self.partnerHover = undefined
+      self.clickedPartner = undefined
+    },
+    /**
+     * #action
+     * Records a Mol* hover that landed on a partner chain of this structure,
+     * or clears it; unchanged residues write nothing, as setHoveredPosition
+     */
+    setPartnerHover(info?: MolstarLocationInfo) {
+      const next = info && self.partnerPosition(info)
+      const current = self.partnerHover
+      if (
+        next?.entity !== current?.entity ||
+        next?.structureSeqPos !== current?.structureSeqPos ||
+        next?.chain !== current?.chain
+      ) {
+        self.partnerHover = next
+      }
+    },
+    /**
+     * #action
+     * Records which partner chain a Mol* click landed on, or none
+     */
+    setClickedPartner(info?: MolstarLocationInfo) {
+      self.clickedPartner = info && self.partnerPosition(info)?.entity
     },
   }))
   .actions(self => ({
@@ -2329,18 +2477,32 @@ const Structure = types
           loader.cancel()
         }
       })
+      // SIFTS for a PDB entry. Retry (siftsAttempt) asks again after a failure,
+      // which otherwise stood for the session and left the chain's UniProt
+      // entry, its fusion unmapping and AlphaMissense unresolved
       if (pdbId) {
-        fetchUniProtStructureMappings(pdbId).then(
-          mappings => {
-            if (isAlive(self)) {
-              self.setUniProtMappings(mappings)
+        addDisposer(
+          self,
+          autorun(() => {
+            const attempt = self.siftsAttempt
+            if (self.uniProtMappings !== undefined) {
+              return
             }
-          },
-          (e: unknown) => {
-            if (isAlive(self)) {
-              self.setUniProtMappings(undefined, e)
-            }
-          },
+            const current = () => isAlive(self) && self.siftsAttempt === attempt
+            self.setUniProtMappings(undefined, undefined)
+            loadPdbEntry(pdbId).then(
+              entry => {
+                if (current()) {
+                  self.setUniProtMappings(entry.mappings)
+                }
+              },
+              (e: unknown) => {
+                if (current()) {
+                  self.setUniProtMappings(undefined, e)
+                }
+              },
+            )
+          }),
         )
       }
       // Resolves once, when the structure has what the seed's numbering needs,

@@ -180,6 +180,13 @@ function oneLetterCode(l: StructureElement.Location) {
     : code
 }
 
+// the residue as a paper cites it: its one letter, a modified residue's
+// parent's, and its author number, R248
+const citationOf: Reader = l =>
+  getElementMoleculeType(l.unit, l.element) === MoleculeType.Protein
+    ? `${oneLetterCode(l)}${StructureProperties.residue.auth_seq_id(l)}`
+    : OFF_FIELD
+
 const hydrophobicityOf: Reader = l =>
   getElementMoleculeType(l.unit, l.element) === MoleculeType.Protein
     ? kyteDoolittle(oneLetterCode(l))
@@ -221,27 +228,29 @@ export function fieldReader(
     ? () => undefined
     : field === 'residue'
       ? StructureProperties.residue.auth_seq_id
-      : field === 'plddt'
-        ? plddtReader(context.confident)
-        : field === 'bFactor'
-          ? bFactorOf
-          : field === 'chain'
-            ? StructureProperties.chain.auth_asym_id
-            : field === 'structure'
-              ? ({ unit }) => context.structureOf(unit.model) ?? OFF_FIELD
-              : field === 'residueName'
-                ? StructureProperties.atom.label_comp_id
-                : field === 'moleculeType'
-                  ? ({ unit, element }) =>
-                      MOLECULE_TYPES[getElementMoleculeType(unit, element)] ??
-                      'unknown'
-                  : field === 'secondaryStructure'
-                    ? secondaryStructureReader(structure)
-                    : field === 'hydrophobicity'
-                      ? hydrophobicityOf
-                      : field === 'mappedChain'
-                        ? mappedChainReader(context.entityId)
-                        : placedReader(context.placed)
+      : field === 'residueCitation'
+        ? citationOf
+        : field === 'plddt'
+          ? plddtReader(context.confident)
+          : field === 'bFactor'
+            ? bFactorOf
+            : field === 'chain'
+              ? StructureProperties.chain.auth_asym_id
+              : field === 'structure'
+                ? ({ unit }) => context.structureOf(unit.model) ?? OFF_FIELD
+                : field === 'residueName'
+                  ? StructureProperties.atom.label_comp_id
+                  : field === 'moleculeType'
+                    ? ({ unit, element }) =>
+                        MOLECULE_TYPES[getElementMoleculeType(unit, element)] ??
+                        'unknown'
+                    : field === 'secondaryStructure'
+                      ? secondaryStructureReader(structure)
+                      : field === 'hydrophobicity'
+                        ? hydrophobicityOf
+                        : field === 'mappedChain'
+                          ? mappedChainReader(context.entityId)
+                          : placedReader(context.placed)
 }
 
 // The view's color reads a model's confidence and id from the registry its
@@ -369,7 +378,7 @@ function ProteinColorTheme(
  * takes the ramp's top color rather than stretching it.
  */
 export function structureFieldValues(
-  field: 'chain' | 'residueName' | 'bFactor' | 'residue',
+  field: 'chain' | 'residueName' | 'residueCitation' | 'bFactor' | 'residue',
   structures: readonly Structure[],
 ) {
   const observed = new Set<string>()

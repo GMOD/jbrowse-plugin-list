@@ -290,7 +290,7 @@ const SCALE_MEMBERS: Record<string, [(value: unknown) => boolean, string]> = {
 function scaleProblems(scale: unknown) {
   return scale === undefined
     ? []
-    : !isRecord(scale) || Array.isArray(scale)
+    : !isRecord(scale)
       ? ['encoding.color.scale is an object, such as { type: "linear" }']
       : [
           ...listProblems(
@@ -332,7 +332,7 @@ const LEGEND_MEMBERS = ['title', 'descending', 'invalid']
 function legendProblems(legend: unknown) {
   return legend === undefined
     ? []
-    : !isRecord(legend) || Array.isArray(legend)
+    : !isRecord(legend)
       ? ['encoding.color.legend is an object, such as { title: "pLDDT" }']
       : [
           ...(legend.title === undefined || typeof legend.title === 'string'
@@ -356,7 +356,7 @@ function legendProblems(legend: unknown) {
 function channelProblems(color: unknown) {
   return color === undefined
     ? []
-    : !isRecord(color) || Array.isArray(color)
+    : !isRecord(color)
       ? ["encoding.color is an object, such as { field: 'alphaMissense' }"]
       : [
           ...(color.field === undefined || typeof color.field === 'string'
@@ -657,10 +657,7 @@ function stepColumns(step: unknown) {
   const ops = isRecord(step) && Array.isArray(step.ops) ? step.ops : []
   const fields = isRecord(step) && Array.isArray(step.fields) ? step.fields : []
   const compact =
-    isRecord(step) &&
-    isRecord(step.from) &&
-    isRecord(step.from.values) &&
-    !Array.isArray(step.from.values)
+    isRecord(step) && isRecord(step.from) && isRecord(step.from.values)
   return [
     ...ops.map(op => (isRecord(op) && typeof op.as === 'string' ? op.as : '')),
     ...(compact ? [] : fields.filter(field => typeof field === 'string')),
@@ -711,7 +708,7 @@ export function settingRefusals(setting: {
   return [
     ...(encoding === undefined
       ? []
-      : !isRecord(encoding) || Array.isArray(encoding)
+      : !isRecord(encoding)
         ? ['encoding is an object, such as { color: { field: "plddt" } }']
         : [
             ...Object.keys(encoding)

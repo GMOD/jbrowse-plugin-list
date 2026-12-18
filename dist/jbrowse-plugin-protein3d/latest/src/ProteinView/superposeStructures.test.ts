@@ -9,6 +9,7 @@ import { describeSuperposition } from './superpositionOutcome'
 import { withTemporaryMolstarPlugin } from './withTemporaryMolstarPlugin'
 
 import type { TestChain } from '../test_data/molstarStructure'
+import type { SuperposeOn } from './superposeOn'
 import type { LoadMapping } from './superposeStructures'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
@@ -62,17 +63,21 @@ async function superposeTwo(
   pivotMapping: LoadMapping | undefined,
   mobileChains: TestChain[],
   mobileMapping: LoadMapping | undefined,
-  options?: { drawChains?: string[] },
+  options?: { drawChains?: string[]; superposeOn?: SuperposeOn },
 ) {
   let result: Awaited<ReturnType<typeof superposeStructures>> = []
   let moved: ReturnType<typeof transforms> = []
   await withTemporaryMolstarPlugin(async plugin => {
     const pivot = await loadCaOnly(plugin, pivotChains)
     const mobile = await loadCaOnly(plugin, mobileChains, options)
-    result = await superposeStructures(plugin, [
-      load('pivot', pivot.structures, pivotMapping),
-      load('mobile', mobile.structures, mobileMapping),
-    ])
+    result = await superposeStructures(
+      plugin,
+      [
+        load('pivot', pivot.structures, pivotMapping),
+        load('mobile', mobile.structures, mobileMapping),
+      ],
+      options?.superposeOn,
+    )
     moved = transforms(plugin)
   })
   return { outcome: result[1], pivotOutcome: result[0], moved }
@@ -147,6 +152,7 @@ const partner: TestChain = {
 
 // TM-align flattens every chain it is given into one: a partner, another copy
 // or a DNA strand steered the fit, and 7OW4's MHC heavy chain landed on NRAS.
+// Two chains of one protein lie on the core of their transcript pairs.
 test('a mapped structure aligns by its mapped chain alone', async () => {
   const { outcome, pivotOutcome } = await superposeTwo(
     [gene, partner],
@@ -159,13 +165,12 @@ test('a mapped structure aligns by its mapped chain alone', async () => {
   )
   expect(pivotOutcome).toBeUndefined()
   expect(outcome).toMatchObject({
-    method: 'tm-align',
+    method: 'residue-core',
     structure: { label: 'mobile', chain: 'B' },
     pivot: { label: 'pivot', chain: 'A' },
-    alignedLength: 40,
-    pairs: { count: 40 },
+    pairs: { count: 40, core: { count: 40 } },
   })
-  expect(outcome?.method === 'tm-align' && outcome.pairs?.rmsd).toBeLessThan(
+  expect(outcome?.method === 'residue-core' && outcome.pairs.rmsd).toBeLessThan(
     0.1,
   )
 })
@@ -222,17 +227,62 @@ test('a short mapped chain is fit on its residue pairs', async () => {
   expect(moved).toHaveLength(1)
 })
 
+// too few pairs for a core fit, and TM-align finds no fold the two share
 test('a chain with no shared fold is fit on its residue pairs', async () => {
   const { outcome } = await superposeTwo(
     [gene],
     mapped('1', 40),
     [{ ...gene, extended: true }],
-    mapped('1', 40),
+    mapped('1', 20),
   )
   expect(outcome).toMatchObject({
     method: 'residue-pairs',
     reason: { kind: 'dissimilar' },
+    pairs: { count: 20 },
+  })
+})
+
+// A structure sharing no residue with the first is placed through the one it
+// shares most with: 1YCR's p53 peptide beside 1TUP's DNA-binding domain lies
+// on the full-length model loaded after it. Each test chain is a helix from
+// the origin, its entry's second chain 20 Å along x: `whole` moves 20 Å back
+// onto `first`, and `second`, transcript positions 40-79, lies on `whole`'s
+// and goes with it, 60 Å up the helix and not 20 Å along x.
+test('a structure sharing nothing with the first lies on one it shares with', async () => {
+  let result: Awaited<ReturnType<typeof superposeStructures>> = []
+  let moved: ReturnType<typeof transforms> = []
+  await withTemporaryMolstarPlugin(async plugin => {
+    const first = await loadCaOnly(plugin, [gene])
+    const second = await loadCaOnly(plugin, [gene])
+    const whole = await loadCaOnly(plugin, [
+      { ...partner, asym: 'A' },
+      { ...gene, asym: 'B', residues: residues(80) },
+    ])
+    result = await superposeStructures(plugin, [
+      load('first', first.structures, mapped('1', 40)),
+      load('second', second.structures, mapped('1', 40, { start: 40 })),
+      load('whole', whole.structures, mapped('1', 80)),
+    ])
+    moved = transforms(plugin)
+  })
+  // rounded, and -0 read as 0
+  const translations = moved.map(m =>
+    m?.slice(12, 15).map(v => Math.round(Number(v)) || 0),
+  )
+  expect(translations).toEqual([
+    [0, 0, 60],
+    [-20, 0, 0],
+  ])
+  const [, second, whole] = result
+  expect(whole).toMatchObject({
+    method: 'residue-core',
+    pivot: { label: 'first' },
     pairs: { count: 40 },
+  })
+  expect(second).toMatchObject({
+    method: 'residue-core',
+    pivot: { label: 'whole' },
+    pairs: { count: 40, core: { count: 40 } },
   })
 })
 
@@ -270,4 +320,58 @@ test('residue pairs too unalike to be the same protein do not move it', async ()
     /are 0% identical, under the 50% that says they are the same protein's/,
   )
   expect(moved).toEqual([])
+})
+
+// transcript positions 0-39 pair; superposeOn's 1-based residues 1-35 are
+// positions 0-34, and residues 1-10 too few to fit on
+test('superposeOn fits on its pairs, or with too few says so and fits as before', async () => {
+  const on = await superposeTwo(
+    [gene],
+    mapped('1', 40),
+    [gene],
+    mapped('1', 40),
+    {
+      superposeOn: { transcriptResidues: { start: 1, end: 35 } },
+    },
+  )
+  expect(on.outcome).toMatchObject({
+    method: 'residue-core',
+    pairs: { count: 40 },
+    superposeOn: {
+      transcriptResidues: { start: 1, end: 35 },
+      use: 'fit',
+      pairs: { count: 35, core: { count: 35 } },
+    },
+  })
+  const few = await superposeTwo(
+    [gene],
+    mapped('1', 40),
+    [gene],
+    mapped('1', 40),
+    {
+      superposeOn: { transcriptResidues: { start: 1, end: 10 } },
+    },
+  )
+  expect(few.outcome).toMatchObject({
+    method: 'residue-core',
+    pairs: { count: 40 },
+    superposeOn: { use: 'unused', pairs: { count: 10, identity: 1 } },
+  })
+  expect(few.outcome && describeSuperposition(few.outcome)).toMatch(
+    /superposeOn's transcript residues 1–10 hold only 10 residues .* under the 30 a fit is made from, so mobile chain A was placed as with no region\.$/,
+  )
+})
+
+test('a structure no transcript maps ignores superposeOn', async () => {
+  const { outcome } = await superposeTwo(
+    [chain],
+    undefined,
+    [chain],
+    undefined,
+    {
+      superposeOn: { transcriptResidues: { start: 1, end: 30 } },
+    },
+  )
+  expect(outcome?.method).toBe('tm-align')
+  expect(outcome?.superposeOn).toBeUndefined()
 })

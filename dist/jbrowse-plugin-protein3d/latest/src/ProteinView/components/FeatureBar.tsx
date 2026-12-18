@@ -7,8 +7,8 @@ import { UNIPROT_FEATURE_COLOR } from '../uniprotFeatureTypes'
 import RangeBar, { rangeText } from './RangeBar'
 
 import type { FeatureLayout } from '../hooks/useProteinFeatureTrackData'
-import type { UniProtFeature } from '../hooks/useUniProtFeatures'
 import type { JBrowsePluginProteinStructureModel } from '../model'
+import type { UniProtFeature } from '../uniprotFeatures'
 
 const featureTypeColor = cssPainterOf(
   ordinalPaint([], UNIPROT_FEATURE_COLOR.scale),

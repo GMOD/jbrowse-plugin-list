@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 import { toAlignment } from '../../test_data/positionLookups'
 import { layoutFeature } from './useProteinFeatureTrackData'
 
-import type { UniProtFeature } from './useUniProtFeatures'
+import type { UniProtFeature } from '../uniprotFeatures'
 
 function feature(start: number, end: number): UniProtFeature {
   return {

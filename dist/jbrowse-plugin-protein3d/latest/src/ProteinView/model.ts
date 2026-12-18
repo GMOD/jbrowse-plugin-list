@@ -11,6 +11,7 @@ import {
 } from 'p2s_mapper'
 
 import { isRecord } from '../LaunchProteinView/utils/isRecord'
+import { resolveShortLaunch } from '../LaunchProteinViewExtensionPoint/resolveShortLaunch'
 import { alignmentScaleOf } from './alignmentDomains'
 import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
 import {
@@ -42,6 +43,7 @@ import { drawnResidueIds } from './drawnResidueIds'
 import { exonGroupLabel, exonTitle } from './exons'
 import { applyFigureStyle } from './figureStyle'
 import { makeSelectionFramer, structuresSettled } from './frameSelection'
+import { readLaunchSpec, withoutStructure } from './launchSpec'
 import loadMolstar from './loadMolstar'
 import { makeLociChannel } from './lociChannel'
 import { thicknessNotices } from './markEncoding'
@@ -92,6 +94,7 @@ import Structure from './structureModel'
 import { drawOnlyTableResidues } from './structurePipeline'
 import { makeStructureSuperposer } from './structureSuperposer'
 import { setStructuresHidden } from './structureVisibility'
+import { superposeOnProblems } from './superposeOn'
 import { syncSurfaces } from './surface'
 import { upgradeSnapshot } from './upgradeSnapshot'
 import { errorMessage } from './util'
@@ -101,12 +104,17 @@ import type { PaintedColor } from './applyColorTheme'
 import type { ColorChannel, ColorSetting, LookupStep } from './color/setting'
 import type { FigurePart } from './markProblems'
 import type { DistanceMeasurement } from './measurements'
-import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
+import type {
+  AlignmentZoom,
+  ProteinFigure,
+  ProteinStructureSpec,
+} from './proteinViewSpec'
 import type { FigureNoticeKind } from './reportPluginFailure'
 import type { FilterMark, MarkColorKey, ResidueMark } from './residueMarks'
 import type { SavedCamera } from './savedCamera'
 import type { JBrowsePluginProteinStructureModel } from './structureModel'
 import type { SuperpositionKey } from './structureSuperposer'
+import type { SuperposeOn } from './superposeOn'
 import type { ProteinSurface } from './surface'
 import type { Instance } from '@jbrowse/mobx-state-tree'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
@@ -161,6 +169,7 @@ function bareView({
   surface: _surface,
   silhouettes: _silhouettes,
   occlusion: _occlusion,
+  superposeOn: _superposeOn,
   structures,
   ...rest
 }: Record<string, unknown>) {
@@ -176,8 +185,6 @@ function bareView({
   }
 }
 
-// the entries a removal leaves, addressing the same structures in the shorter
-// list; an entry with no `structure` addresses the first
 const NO_STRUCTURE_IDS: readonly string[] = []
 
 function noPaintedColor(): PaintedColor | undefined {
@@ -185,24 +192,6 @@ function noPaintedColor(): PaintedColor | undefined {
 }
 
 const NO_MARK_KEYS: readonly MarkColorKey[] = []
-
-// a filter mark with no `structure` draws on every structure, so a removal
-// leaves it as it is
-function withoutStructure<T extends { structure?: number }>(
-  entries: readonly T[],
-  removed: number,
-) {
-  return entries.flatMap(entry => {
-    const index = entry.structure ?? ('filter' in entry ? undefined : 0)
-    return index === undefined
-      ? [entry]
-      : index === removed
-        ? []
-        : index > removed
-          ? [{ ...entry, structure: index - 1 }]
-          : [entry]
-  })
-}
 
 // Queued on the session rather than mounted in the view's body, which is not
 // there while Mol* loads, after it fails, or while the view is minimized
@@ -350,6 +339,17 @@ function stateModelFactory() {
         autoScrollAlignment: false,
         /**
          * #property
+         * how the alignment panel spends its width: `residues` draws a letter
+         * per column and scrolls, `fit` shares the panel's width among every
+         * column so the whole protein shows, its letters dropped once a column
+         * is narrower than one
+         */
+        alignmentZoom: types.optional(
+          types.enumeration(['residues', 'fit']),
+          'residues',
+        ),
+        /**
+         * #property
          * the channels every loaded structure is drawn by: `color`, the
          * host's color channel over a protein field (see PROTEIN_FIELDS) or
          * a lookup column; no color is Mol*'s default
@@ -407,6 +407,14 @@ function stateModelFactory() {
          * applyFigureStyle)
          */
         occlusion: types.frozen<FigurePart | undefined>(),
+        /**
+         * #property
+         * the residues every fit of two chains of the transcript's protein is
+         * made on (see SuperposeOn), in place of the rigid core of all their
+         * pairs; absent fits on that core. A structure with too few pairs
+         * there is placed as with no region, and says so in a notice
+         */
+        superposeOn: types.frozen<SuperposeOn | undefined>(),
         /**
          * #property
          * show the alignment panel of transcript and structure sequences under
@@ -516,13 +524,13 @@ function stateModelFactory() {
       molstarPluginContext: undefined as PluginContext | undefined,
       /**
        * #volatile
-       * the loads the last TM-align superposition covered, see
+       * the loads the last superposition covered, see
        * makeStructureSuperposer
        */
       superposedKeys: [] as readonly SuperpositionKey[],
       /**
        * #volatile
-       * a TM-align superposition is under way in the current plugin
+       * a superposition is under way in the current plugin
        */
       superposing: false,
       /**
@@ -825,6 +833,22 @@ function stateModelFactory() {
         if (Object.hasOwn(figure, 'occlusion')) {
           self.occlusion = figure.occlusion
         }
+        if (Object.hasOwn(figure, 'superposeOn')) {
+          self.superposeOn = figure.superposeOn
+        }
+      },
+      /**
+       * #action
+       * Fits every same-protein superposition on `superposeOn`'s residues,
+       * or with undefined on each pair's rigid core, and superposes again;
+       * throws, naming every reason, on a region that does not read.
+       */
+      setSuperposeOn(superposeOn: SuperposeOn | undefined) {
+        const problems = superposeOnProblems(superposeOn)
+        if (problems.length > 0) {
+          throw new Error(problems.join('; '))
+        }
+        self.superposeOn = superposeOn
       },
     }))
     .views(self => ({
@@ -945,6 +969,22 @@ function stateModelFactory() {
       },
       /**
        * #action
+       */
+      setAlignmentZoom(zoom: AlignmentZoom) {
+        self.alignmentZoom = zoom
+      },
+      /**
+       * #action
+       * The Tune menu's fit toggle, remembered for views opened later as the
+       * other panel toggles are
+       */
+      toggleAlignmentFit() {
+        const zoom = self.alignmentZoom === 'fit' ? 'residues' : 'fit'
+        self.alignmentZoom = zoom
+        storeSetting('alignmentZoom', zoom)
+      },
+      /**
+       * #action
        * What a menu or dialog sets the color through: a setting the view
        * refuses goes to the session's notifications, naming the reason.
        */
@@ -1038,6 +1078,11 @@ function stateModelFactory() {
               self.countPaint(1)
               colorQueue = colorQueue
                 .then(async () => {
+                  // a later run is queued behind this one and redraws all of
+                  // it from newer state, so an outdated run does nothing
+                  if (run !== colorRun) {
+                    return
+                  }
                   const keys = await drawOnlyTableResidues({
                     plugin: molstarPluginContext,
                     structures: narrowing.flatMap(
@@ -1206,7 +1251,7 @@ function stateModelFactory() {
         // synchronous and how it guards against duplicate/stale loads.
         addDisposer(self, autorun(makeStructureLoader(self)))
 
-        // Superpose (TM-align) whenever the set of loaded structures grows past
+        // Superpose whenever the set of loaded structures grows past
         // one. Keeping this reactive means adding a structure only pushes it and
         // lets the loader load it; see makeStructureSuperposer.
         addDisposer(self, autorun(makeStructureSuperposer(self)))
@@ -1431,6 +1476,21 @@ function stateModelFactory() {
       },
       /**
        * #method
+       * The session spec that re-opens this view, `{ views: [entry] }`, and
+       * `lost`, a line for each thing the view has that the spec does not
+       * carry. Structures go by their source, the transcript by the
+       * `transcriptId` a re-launch finds it by on the connected genome view,
+       * else spelled out, and the settings and figure where they differ from
+       * the defaults; see docs/launching.md
+       */
+      launchSpec() {
+        const session = getSession(self)
+        return readLaunchSpec(self, (transcriptId, connectedView) =>
+          resolveShortLaunch({ session, transcriptId, connectedView }),
+        )
+      },
+      /**
+       * #method
        * Each structure's residues under a 0-based half-open genome region; see
        * the structure's locateGenomeRegion
        */
@@ -1543,24 +1603,42 @@ function stateModelFactory() {
        * noPanelReason).
        */
       get displayToggles() {
-        return DISPLAY_SETTINGS.map(({ key, label, requires = [] }) => {
-          const disabled =
-            (!!self.noPanelReason &&
-              (key === 'showAlignment' ||
-                requires.includes('showAlignment'))) ||
-            requires.some(required => !self[required])
-          return {
-            key,
-            label,
-            checked: key === 'compactTracks' ? self.tracksCompact : self[key],
-            disabled,
-            toggle: () => {
-              if (!disabled) {
-                self.toggleSetting(key)
-              }
-            },
-          }
-        })
+        const toggles = DISPLAY_SETTINGS.map(
+          ({ key, label, requires = [] }) => {
+            const disabled =
+              (!!self.noPanelReason &&
+                (key === 'showAlignment' ||
+                  requires.includes('showAlignment'))) ||
+              requires.some(required => !self[required])
+            return {
+              key,
+              label,
+              checked: key === 'compactTracks' ? self.tracksCompact : self[key],
+              disabled,
+              toggle: () => {
+                if (!disabled) {
+                  self.toggleSetting(key)
+                }
+              },
+            }
+          },
+        )
+        // the one remembered setting that is not on or off, offered as the
+        // toggle between its two values, among the panel's toggles
+        const panelOff = !!self.noPanelReason || !self.showAlignment
+        const fit = {
+          key: 'alignmentZoom' as const,
+          label: 'Fit the whole alignment to the panel',
+          checked: self.alignmentZoom === 'fit',
+          disabled: panelOff,
+          toggle: () => {
+            if (!panelOff) {
+              self.toggleAlignmentFit()
+            }
+          },
+        }
+        const at = toggles.findIndex(t => t.key === 'autoScrollAlignment') + 1
+        return [...toggles.slice(0, at), fit, ...toggles.slice(at)]
       },
       /**
        * #getter
@@ -1649,7 +1727,7 @@ function stateModelFactory() {
             },
           },
           {
-            label: 'Re-superpose structures (TM-align)',
+            label: 'Re-superpose structures',
             disabled: self.structures.length < 2,
             onClick: () => {
               self.setSuperposedKeys([])

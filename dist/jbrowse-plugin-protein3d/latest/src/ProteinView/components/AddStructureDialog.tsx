@@ -218,11 +218,13 @@ const AddStructureDialog = observer(function AddStructureDialog({
         ) : null}
 
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          The new structure is superposed on the first with TM-align. A chain
-          too short or too unlike the first for TM-align is fitted on the
-          residues both map to on the transcript instead, or left where its file
-          places it, and its header row says so. To move it by hand, open the
-          Mol* controls with the wrench button beside the 3D view.
+          The new structure is superposed on the first: a chain of the same
+          protein on the rigid core of the residues both map to on the
+          transcript, any other with TM-align. A peptide, or a chain too unlike
+          the first for TM-align, is fitted on all those residues instead, or
+          left where its file places it, and its header row says so. To move it
+          by hand, open the Mol* controls with the wrench button beside the 3D
+          view.
         </Typography>
       </DialogContent>
       <DialogActions>

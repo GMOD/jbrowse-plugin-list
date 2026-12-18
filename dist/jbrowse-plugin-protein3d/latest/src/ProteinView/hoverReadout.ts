@@ -1,6 +1,15 @@
-import { codonGenomeSpan, residueNumber, structurePos } from 'p2s_mapper'
+import {
+  chooseUniProtMappingForEntity,
+  codonGenomeSpan,
+  residueNumber,
+  structurePos,
+} from 'p2s_mapper'
 
-import type { CoordinateMapper, Entity } from 'p2s_mapper'
+import type {
+  CoordinateMapper,
+  Entity,
+  UniProtStructureMapping,
+} from 'p2s_mapper'
 
 function withSeparators(locus: string) {
   const coords = locus.lastIndexOf(':') + 1
@@ -69,6 +78,53 @@ export function hoverReadout({
     hover.chain ? `chain ${hover.chain}` : undefined,
     locus === undefined ? undefined : withSeparators(locus),
     exon,
+  ]
+    .filter(part => !!part)
+    .join(' · ')
+}
+
+/**
+ * Who a chain other than the mapped one is, from what the structure already
+ * loaded: the gene and accession an AlphaFold DB complex's file states, else
+ * the UniProt entry name and accession SIFTS aligns it to, which names no
+ * gene. Undefined for a chain neither knows, such as DNA.
+ */
+export function partnerName(
+  entity: Entity,
+  uniProtMappings: UniProtStructureMapping[] | undefined,
+) {
+  const ref =
+    entity.uniProt ??
+    (uniProtMappings
+      ? chooseUniProtMappingForEntity(uniProtMappings, entity)
+      : undefined)
+  return ref
+    ? [entity.uniProt?.gene ?? ref.name, ref.accession]
+        .filter(part => !!part)
+        .join(' ')
+    : undefined
+}
+
+/**
+ * The header's readout of a residue on a chain other than the mapped one,
+ * which has no transcript and so no locus: `GSTM1 P09488 · Y112 · chain B`,
+ * the partner's name, its letter and author number, and the chain.
+ */
+export function partnerReadout({
+  entity,
+  structureSeqPos: pos,
+  chain,
+  name,
+}: {
+  entity: Entity
+  structureSeqPos: number
+  chain: string
+  name: string | undefined
+}) {
+  return [
+    name,
+    `${entity.seq[pos] ?? ''}${residueNumber(entity, pos)}`,
+    `chain ${chain}`,
   ]
     .filter(part => !!part)
     .join(' · ')

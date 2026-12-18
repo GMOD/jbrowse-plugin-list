@@ -1,3 +1,4 @@
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import { isProteinField } from './color/presets'
 import { settingRefusals } from './color/setting'
 import { equalAndOneOfLines } from './fieldPredicates'
@@ -16,6 +17,7 @@ import {
 import { DEFAULT_MARK_COLOR, MARK_ATOMS } from './residueMarks'
 import { parseSite } from './residueSpec'
 import { storedFigureOf } from './storedFigure'
+import { superposeOnProblems } from './superposeOn'
 
 import type { FilterPredicate } from './residueFilter'
 
@@ -30,9 +32,8 @@ const DISTANCE_MEMBERS = ['a', 'b', 'structure', 'encoding']
 const TEXT_EXAMPLE =
   "{ site: 'A:*', mark: 'text', encoding: { text: { value: 'VHL' } } }"
 
-function isRecord(x: unknown): x is Record<string, unknown> {
-  return typeof x === 'object' && x !== null && !Array.isArray(x)
-}
+const FILTER_TEXT_EXAMPLE =
+  "{ mark: 'text', filter: [{ field: 'plddt', lt: 50 }], encoding: { text: { field: 'residueName' } } }"
 
 function shown(value: unknown) {
   return typeof value === 'number' || value === undefined
@@ -195,7 +196,11 @@ function channelProblems(
   where: string,
   encoding: Record<string, unknown>,
   thickness: 'size' | 'strokeWidth',
-  reading: { filtered: boolean; columns?: readonly string[] } = {
+  reading: {
+    filtered: boolean
+    writes?: boolean
+    columns?: readonly string[]
+  } = {
     filtered: false,
   },
 ) {
@@ -210,7 +215,11 @@ function channelProblems(
     ...(color === undefined
       ? []
       : thickness === 'size' && isRecord(color) && color.field !== undefined
-        ? fieldColorProblems(where, color, reading.filtered, reading.columns)
+        ? reading.writes
+          ? [
+              `${where}.encoding.color.field is refused: a text mark writes in one color, { value }`,
+            ]
+          : fieldColorProblems(where, color, reading.filtered, reading.columns)
         : colorProblems(where, color, thickness === 'size')),
     ...(encoding[thickness] === undefined
       ? []
@@ -233,7 +242,7 @@ function encodingProblems(
           `${where}.encoding is an object such as { color: { value: '#2e9e6b' } }`,
         ]),
     ...(thickness === 'size' && writes
-      ? textProblems(where, text)
+      ? textProblems(where, text, entry.filter !== undefined, columns)
       : thickness === 'size' && text !== undefined
         ? [
             `${where}.encoding.text is refused: a ${String(markTypeName(entry.mark) ?? 'sphere')} mark writes no text; add a text mark at the same site, such as ${TEXT_EXAMPLE}`,
@@ -245,29 +254,60 @@ function encodingProblems(
         ? channels
         : { ...channels, text },
       thickness,
-      { filtered: entry.filter !== undefined, columns },
+      { filtered: entry.filter !== undefined, writes, columns },
     ),
   ]
 }
 
-function textProblems(where: string, text: unknown) {
+/**
+ * A text mark's text: a constant, `{ value }`, or on a mark with a filter
+ * `{ field }`, a field of the view or a lookup column whose value each
+ * residue writes, never both, as the color channel takes a value or a field.
+ */
+function textProblems(
+  where: string,
+  text: unknown,
+  filtered: boolean,
+  columns: readonly string[] | undefined,
+) {
   const path = `${where}.encoding.text`
   return text === undefined
     ? [
-        `${where} is a text mark with no encoding.text: write its text as ${TEXT_EXAMPLE}`,
+        `${where} is a text mark with no encoding.text: write its text as ${filtered ? FILTER_TEXT_EXAMPLE : TEXT_EXAMPLE}`,
       ]
     : !isRecord(text)
-      ? [`${path} is an object such as { value: 'VHL' }`]
+      ? [
+          `${path} is an object such as ${filtered ? "{ field: 'residueName' } or " : ''}{ value: 'VHL' }`,
+        ]
       : [
           ...unreadMembers(
             text,
-            ['value'],
+            ['value', 'field'],
             path,
-            'a member of a text, which takes a value',
+            'a member of a text, which takes a value or a field',
           ),
-          ...(typeof text.value === 'string' && text.value.trim() !== ''
-            ? []
-            : [`${path}.value is the text to write, not ${shown(text.value)}`]),
+          ...(text.field !== undefined && text.value !== undefined
+            ? [
+                `${path} takes a value or a field, not both: a value writes the same text on each residue, a field each residue's own`,
+              ]
+            : text.field === undefined
+              ? typeof text.value === 'string' && text.value.trim() !== ''
+                ? []
+                : [
+                    `${path}.value is the text to write, not ${shown(text.value)}`,
+                  ]
+              : !filtered
+                ? [
+                    `${path}.field is refused: a site mark writes one text, { value }; a mark with a filter writes a field's value on each residue it passes, such as ${FILTER_TEXT_EXAMPLE}`,
+                  ]
+                : typeof text.field === 'string' &&
+                    (isProteinField(text.field) ||
+                      columns === undefined ||
+                      columns.includes(text.field))
+                  ? []
+                  : [
+                      `${path}.field is a field of the view or a lookup column${columns && columns.length > 0 ? ` (${columns.join(', ')})` : ''}, not ${shown(text.field)}`,
+                    ]),
         ]
 }
 
@@ -369,11 +409,7 @@ function filterPlacementProblems(
         ? [
             `${where} names both a site and a filter: a mark draws at a site, or on the residues a filter passes, not both`,
           ]
-        : mark.mark === 'text'
-          ? [
-              `${where} is a text mark with a filter: text on each residue a filter passes needs encoding.text.field, which the view does not read yet; write a text mark at each site`,
-            ]
-          : filterProblems(mark.filter, `${where}.filter`, columns, valued)
+        : filterProblems(mark.filter, `${where}.filter`, columns, valued)
 }
 
 /**
@@ -381,7 +417,8 @@ function filterPlacementProblems(
  * filter, or both, a site, filter or mark type that does not parse, a
  * structure index the view does not have, an encoding channel it does not
  * read, a color that is not a CSS color or, on a filter mark, a color channel
- * that does not read, a size not above 0 and at most 10, or a cartoon over a
+ * that does not read, a text that is neither one value nor, on a filter mark,
+ * a field the view reads, a size not above 0 and at most 10, or a cartoon over a
  * chain the structure already draws whole. `structures` are the view's, whose
  * `filter` says what is drawn.
  */
@@ -711,6 +748,7 @@ export const FIGURE_KEYS = [
   'distances',
   'silhouettes',
   'occlusion',
+  'superposeOn',
 ] as const
 
 const FIGURE_KEY_SET: ReadonlySet<string> = new Set(FIGURE_KEYS)
@@ -775,6 +813,7 @@ export function checkedFigure<T extends Record<string, unknown>>(
     distances: writtenDistances,
     silhouettes,
     occlusion,
+    superposeOn,
     ...rest
   } = snapshot
   const marks = expandedList(writtenMarks)
@@ -789,6 +828,7 @@ export function checkedFigure<T extends Record<string, unknown>>(
     ...cameraProblems(camera),
     ...surfaceProblems(surface),
     ...FIGURE_PARTS.flatMap(key => partProblems(key, snapshot[key])),
+    ...superposeOnProblems(superposeOn),
   ]
   if (problems.length > 0) {
     throw new Error(problems.join('; '))
@@ -803,6 +843,7 @@ export function checkedFigure<T extends Record<string, unknown>>(
       ...(has('distances') ? { distances } : {}),
       ...(has('silhouettes') ? { silhouettes } : {}),
       ...(has('occlusion') ? { occlusion } : {}),
+      ...(has('superposeOn') ? { superposeOn } : {}),
     }),
   }
 }

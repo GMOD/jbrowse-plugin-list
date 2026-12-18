@@ -21,6 +21,9 @@ export interface TestChain {
   /** each residue's B_iso_or_equiv, a model's pLDDT; the file writes the
    * column only when a chain gives them, and `?` for a chain that does not */
   bFactors?: number[]
+  /** the first residue's auth_seq_id, the rest numbered on from it; 1 by
+   * default, as label_seq_id is */
+  authFrom?: number
 }
 
 function entityPolyLoop(chains: TestChain[]) {
@@ -99,7 +102,10 @@ export function caOnlyMmcif(
   const withB = chains.some(c => c.bFactors)
   for (let model = 1; model <= models; model++) {
     chains.forEach(
-      ({ asym, entity, residues, extended, bFactors }, chainIndex) => {
+      (
+        { asym, entity, residues, extended, bFactors, authFrom = 1 },
+        chainIndex,
+      ) => {
         residues.forEach((comp, i) => {
           const b = withB ? ` ${bFactors?.[i] ?? '?'}` : ''
           const turn = (i * 100 * Math.PI) / 180
@@ -110,7 +116,7 @@ export function caOnlyMmcif(
           const y = extended ? (i % 2) * 1.0 : 2.3 * Math.sin(turn)
           const z = (extended ? 3.3 : 1.5) * i
           rows.push(
-            `ATOM ${rows.length + 1} C CA ${comp} ${asym} ${entity} ${i + 1} ${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${i + 1} ${asym} ${model}${b}`,
+            `ATOM ${rows.length + 1} C CA ${comp} ${asym} ${entity} ${i + 1} ${x.toFixed(3)} ${y.toFixed(3)} ${z.toFixed(3)} ${authFrom + i} ${asym} ${model}${b}`,
           )
         })
       },

@@ -2,9 +2,11 @@ import { isAlive } from '@jbrowse/mobx-state-tree'
 
 import { reportPluginFailure } from './reportPluginFailure'
 import { drawsChain } from './residueFilter'
+import { superposeOnKey } from './superposeOn'
 import { superposeStructures } from './superposeStructures'
 
 import type { StructureFilter } from './residueFilter'
+import type { SuperposeOn } from './superposeOn'
 import type { SuperposedLoad } from './superposeStructures'
 import type { SuperpositionOutcome } from './superpositionOutcome'
 import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'
@@ -55,6 +57,8 @@ export interface SuperpositionState {
   /** Whether a run is under way in the current plugin; it ends in a camera
    * reset whatever is loaded by then. */
   readonly superposing: boolean
+  /** the region every same-protein fit is made on, see SuperposeOn */
+  readonly superposeOn?: SuperposeOn
 }
 
 export type StructureSuperposerHost = IAnyStateTreeNode &
@@ -96,9 +100,15 @@ function superposedLoad(s: SuperposedStructure): SuperposedLoad {
 // and alignment that pick the copy it aligns by. The alignment is the one the
 // coordinate mapper is built from, SIFTS-trimmed for a fusion, and a stable
 // computed while this autorun reads it; the mapper itself is a new object on
-// every read outside a reaction.
-function loadKey(s: KeyedStructure): SuperpositionKey {
-  return [s.molstarStructures, s.mappedEntity?.entityId, s.alignment]
+// every read outside a reaction. The view's `superposeOn`, by value, joins
+// every key, so a new region places every structure again.
+function loadKey(s: KeyedStructure, region: string | undefined) {
+  return [
+    s.molstarStructures,
+    s.mappedEntity?.entityId,
+    s.alignment,
+    region,
+  ] satisfies SuperpositionKey
 }
 
 function sameKeys(
@@ -111,8 +121,12 @@ function sameKeys(
   )
 }
 
-export function superpositionKeys(structures: readonly KeyedStructure[]) {
-  return structures.filter(s => s.loadedToMolstar).map(loadKey)
+export function superpositionKeys(
+  structures: readonly KeyedStructure[],
+  superposeOn?: SuperposeOn,
+) {
+  const region = superposeOnKey(superposeOn)
+  return structures.filter(s => s.loadedToMolstar).map(s => loadKey(s, region))
 }
 
 /** No run is under way, and the structures loaded now are the ones the last
@@ -122,7 +136,7 @@ export function superpositionKeys(structures: readonly KeyedStructure[]) {
 export function structuresSuperposed(
   host: SuperpositionState & { readonly structures: readonly KeyedStructure[] },
 ) {
-  const keys = superpositionKeys(host.structures)
+  const keys = superpositionKeys(host.structures, host.superposeOn)
   return (
     !host.superposing &&
     (keys.length < 2 || sameKeys(keys, host.superposedKeys))
@@ -133,11 +147,11 @@ export function structuresSuperposed(
  * Builds the body of the autorun that keeps Molstar's structures superposed.
  *
  * Superposition is a pure function of which structures are loaded into the
- * current plugin and the chain each maps, so it is modeled as a reaction
- * rather than triggered imperatively when a structure is added. That keeps a
- * single loading path (the structure loader). The body reads its observable
- * dependencies synchronously (MobX only tracks reads before the first
- * `await`) and dispatches one guarded, fire-and-forget run:
+ * current plugin, the chain each maps and the view's `superposeOn`, so it is
+ * modeled as a reaction rather than triggered imperatively when a structure
+ * is added. That keeps a single loading path (the structure loader). The body
+ * reads its observable dependencies synchronously (MobX only tracks reads
+ * before the first `await`) and dispatches one guarded, fire-and-forget run:
  *
  *   - it waits for every loaded structure's alignment, and for the SIFTS
  *     answer of a PDB entry that has one, which say which chain to align by
@@ -152,8 +166,8 @@ export function structuresSuperposed(
  *     plugin holds nothing back;
  *   - the host's `superposedKeys`, the keys of the loads it covered, and
  *     `superposedPlugin` remember the last alignment, so a run only happens
- *     when the loaded set, a mapped chain or the plugin changes, not on every
- *     reaction. The loads are compared by identity, since a removal and a
+ *     when the loaded set, a mapped chain, the region or the plugin changes,
+ *     not on every reaction. The loads are compared by identity, since a removal and a
  *     load during a run can leave as many loaded as it covered;
  *   - after a run finishes it re-checks, because the loaded set may have grown
  *     (or the plugin been swapped) while it was aligning;
@@ -166,9 +180,10 @@ export function makeStructureSuperposer(host: StructureSuperposerHost) {
   let superposedPlugin: PluginContext | undefined
 
   function run() {
-    const { molstarPluginContext: plugin, structures } = host
+    const { molstarPluginContext: plugin, structures, superposeOn } = host
     const loaded = structures.filter(s => s.loadedToMolstar)
-    const keys = loaded.map(loadKey)
+    const region = superposeOnKey(superposeOn)
+    const keys = loaded.map(s => loadKey(s, region))
     const mapped = loaded.every(
       s =>
         s.error !== undefined ||
@@ -191,7 +206,7 @@ export function makeStructureSuperposer(host: StructureSuperposerHost) {
     if (plugin && !superposing && mapped && loadedCount >= 2 && changed) {
       superposing = true
       host.setSuperposing(true)
-      superposeStructures(plugin, loads)
+      superposeStructures(plugin, loads, superposeOn)
         .then(outcomes => {
           if (host.molstarPluginContext === plugin) {
             loaded.forEach((s, i) => {

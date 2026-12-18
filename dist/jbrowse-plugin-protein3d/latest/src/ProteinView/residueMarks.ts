@@ -2,7 +2,12 @@ import { proteinColorThemeParams } from './applyColorTheme'
 import { colorKeyOf, resolvedColor } from './color/resolve'
 import { proteinColorThemeOf } from './color/themeNames'
 import loadMolstar from './loadMolstar'
-import { encodedColor, encodedThickness } from './markEncoding'
+import {
+  TEXT_SIZE,
+  encodedColor,
+  encodedThickness,
+  siteTextSize,
+} from './markEncoding'
 import { markPlacedKey } from './placedValueRegistry'
 import { filterColumns, residueKeyTest } from './residueFilter'
 import { parseSite, siteExpression } from './residueSpec'
@@ -17,6 +22,8 @@ import type { FieldPresets } from '../vendor/jbrowse-color/colorScale'
 import type { ColorKey } from './color/resolve'
 import type { ColorChannel, LookupStep } from './color/setting'
 import type {
+  FilterTextEncoding,
+  FilterTextEncodingInput,
   MarkEncoding,
   MarkEncodingInput,
   TextEncoding,
@@ -61,7 +68,7 @@ export interface SiteMark {
  * constant or the view color's own channel over a field, `{ field, scale,
  * legend }`, which keys it in the view's legend.
  */
-export interface FilterMark {
+export interface FilterGeometryMark {
   filter: FilterPredicate[]
   structure?: number
   mark?: MarkDef
@@ -73,7 +80,7 @@ export interface FilterMarkEncoding {
   size?: MarkEncoding['size']
 }
 
-export type GeometryMark = SiteMark | FilterMark
+export type GeometryMark = SiteMark | FilterGeometryMark
 
 /** A mark that writes `encoding.text.value` beside its site, in its color on
  * a white ground, a gene's name on its chain say; `size` scales the text. */
@@ -83,6 +90,25 @@ export interface TextMark {
   mark: 'text'
   encoding: TextEncoding
 }
+
+/**
+ * A text mark on every residue its `filter` passes, among the residues its
+ * structure draws, as a filter mark draws: `encoding.text.field` writes the
+ * value that field of the residue table or lookup column gives the residue,
+ * a number other than a whole one to two significant digits (valueText), and
+ * `encoding.text.value` the same text on each. Each label sits where a site
+ * text mark at the residue would, in its color on a white ground, a line
+ * 1.7 Å high at size 1, beside the first model of an NMR ensemble.
+ */
+export interface FilterTextMark {
+  filter: FilterPredicate[]
+  structure?: number
+  mark: 'text'
+  encoding: FilterTextEncoding
+}
+
+/** A mark drawn on the residues a filter passes */
+export type FilterMark = FilterGeometryMark | FilterTextMark
 
 export type MarkGeometry = 'sphere' | 'stick' | 'cartoon'
 
@@ -102,7 +128,7 @@ export type MarkDef =
   | MarkGeometry
   | { type: 'sphere' | 'stick'; atoms: 'sidechain' }
 
-export type ResidueMark = GeometryMark | TextMark
+export type ResidueMark = GeometryMark | TextMark | FilterTextMark
 
 /** A mark type as written: the type, or the host's mark definition
  * `{ type }`, whose bare string is the shorthand. */
@@ -118,7 +144,10 @@ export interface SiteMarkInput extends Omit<SiteMark, 'mark' | 'encoding'> {
   encoding?: MarkEncodingInput
 }
 
-export interface FilterMarkInput extends Omit<FilterMark, 'mark' | 'encoding'> {
+export interface FilterMarkInput extends Omit<
+  FilterGeometryMark,
+  'mark' | 'encoding'
+> {
   mark?: MarkDefInput
   encoding?: { color?: FilterMarkEncoding['color']; size?: ThicknessInput }
 }
@@ -128,9 +157,21 @@ export interface TextMarkInput extends Omit<TextMark, 'mark' | 'encoding'> {
   encoding: TextEncodingInput
 }
 
+export interface FilterTextMarkInput extends Omit<
+  FilterTextMark,
+  'mark' | 'encoding'
+> {
+  mark: MarkTypeInput<'text'>
+  encoding: FilterTextEncodingInput
+}
+
 /** A mark as a launch or applyFigure takes it, with the 3.0 shorthands the
  * view stores in their full spelling. */
-export type ResidueMarkInput = SiteMarkInput | FilterMarkInput | TextMarkInput
+export type ResidueMarkInput =
+  | SiteMarkInput
+  | FilterMarkInput
+  | TextMarkInput
+  | FilterTextMarkInput
 
 /** The geometry a mark draws */
 export function geometryOf(mark: MarkDef | undefined) {
@@ -141,13 +182,15 @@ export function isFilterMark(mark: ResidueMark): mark is FilterMark {
   return 'filter' in mark
 }
 
-/** The lookup columns a filter mark's filter tests or its color reads, and
- * any other name it reads that is no column, which the caller looks up. */
+/** The lookup columns a filter mark's filter tests, its color reads or its
+ * text writes, and any other name it reads that is no column, which the
+ * caller looks up. */
 export function markColumns(mark: FilterMark) {
-  const field = colorFieldOf(mark)
   return [
     ...filterColumns(mark.filter),
-    ...(field === undefined ? [] : [field]),
+    ...[colorFieldOf(mark), textFieldOf(mark)].filter(
+      (field): field is string => field !== undefined,
+    ),
   ]
 }
 
@@ -163,6 +206,16 @@ function markRepresentation(mark: MarkGeometry | undefined, size: number) {
       : { type: 'spacefill' as const, typeParams: { sizeFactor: size } }
 }
 export const DEFAULT_MARK_COLOR = '#f28e2b'
+
+// the white ground a text mark is written on, the same at a site and on each
+// residue a filter passes
+const TEXT_LOOK = {
+  borderWidth: 0,
+  offsetZ: 4,
+  background: true,
+  backgroundOpacity: 0.85,
+  backgroundMargin: 0.2,
+}
 
 /** What a filter mark reads on one structure: its residue table once every
  * field the mark and the structure's filter read is known, or why a field of
@@ -240,7 +293,14 @@ export function colorFieldOf(mark: FilterMark) {
   return channel && 'field' in channel ? channel.field : undefined
 }
 
-function fieldColorOf(mark: FilterMark) {
+/** The field a filter text mark writes, undefined for a constant text or
+ * any other mark. */
+export function textFieldOf(mark: FilterMark) {
+  const text = mark.mark === 'text' ? mark.encoding.text : undefined
+  return text && 'field' in text ? text.field : undefined
+}
+
+function fieldColorOf(mark: FilterGeometryMark) {
   const channel = mark.encoding?.color
   const field = colorFieldOf(mark)
   return channel && 'field' in channel && field !== undefined
@@ -264,7 +324,8 @@ interface Marked {
  * Each entry of `structures` holds a view structure's Mol* structures, one per
  * model of an NMR ensemble: a mark draws on every model, its text beside the
  * first. A filter mark draws once its table on a structure is known, on the
- * residues the structure's filter and its own both pass.
+ * residues the structure's filter and its own both pass; a filter text mark
+ * writes on each of them that has a text, as one representation.
  */
 export function syncResidueMarks({
   plugin,
@@ -284,6 +345,7 @@ export function syncResidueMarks({
     const molstar = await loadMolstar()
     const {
       Color,
+      Loci,
       MolScriptBuilder: MS,
       Script,
       StateSelection,
@@ -293,10 +355,14 @@ export function syncResidueMarks({
       createStructureColorThemeParams,
       createStructureRepresentationParams,
       registerPlacedValues,
+      registerResidueText,
       residueColorValues,
+      residueTexts,
       residuesPassing,
+      ResidueTextRepresentationProvider,
     } = molstar
     revision++
+    registerResidueText(plugin)
     const emptiedByQuietColumns = async (
       molstarStructures: readonly Structure[],
       filter: readonly FilterPredicate[],
@@ -374,6 +440,69 @@ export function syncResidueMarks({
           drawnUnder(root, RESIDUE_MARKS_TAG),
         )
     }
+    // a filter text mark's text on each residue it passes that has one, a
+    // structure's all in one representation
+    const writeTexts = async (
+      index: number,
+      mark: FilterTextMark,
+      marked: readonly Marked[],
+    ) => {
+      const channel = mark.encoding.text
+      let written = 0
+      for (const { root, structure, keys: passing, table } of marked) {
+        const texts =
+          'field' in channel
+            ? await residueTexts(structure, passing, channel.field, table)
+            : [...passing].map((key): [number, string] => [key, channel.value])
+        written += texts.length
+        if (texts.length > 0) {
+          const component = update.to(root).apply(
+            StateTransforms.Model.StructureComponent,
+            {
+              type: {
+                name: 'expression',
+                params: MS.struct.generator.atomGroups({
+                  'residue-test': residueKeyTest(
+                    MS,
+                    new Set(texts.map(([key]) => key)),
+                  ),
+                }),
+              },
+              nullIfEmpty: true,
+              label: `marks[${index}]`,
+            },
+            drawnUnder(root, RESIDUE_MARKS_TAG),
+          )
+          if (labels) {
+            component.apply(
+              StateTransforms.Representation.StructureRepresentation3D,
+              createStructureRepresentationParams(plugin, structure, {
+                type: ResidueTextRepresentationProvider,
+                typeParams: {
+                  texts,
+                  ...TEXT_LOOK,
+                  backgroundColor: Color.fromHexStyle('#ffffff'),
+                },
+                colorParams: {
+                  value: Color.fromHexStyle(
+                    encodedColor(mark.encoding, DEFAULT_MARK_COLOR),
+                  ),
+                },
+                sizeParams: {
+                  value: TEXT_SIZE * encodedThickness(mark.encoding.size),
+                },
+              }),
+              drawnUnder(root, RESIDUE_MARKS_TAG),
+            )
+          }
+        }
+      }
+      if (marked.length > 0 && written === 0 && 'field' in channel) {
+        notices.push(
+          `marks[${index}] writes no text: no residue its filter passes has a value of ${channel.field}`,
+        )
+      }
+    }
     for (const [index, mark] of marks.entries()) {
       if (isFilterMark(mark)) {
         const marked: Marked[] = []
@@ -398,7 +527,10 @@ export function syncResidueMarks({
                 `marks[${index}] colors by ${String(colorFieldOf(mark))}, which draws grey on ${onWhich(j, structures.length)}: ${read.colorFailure}`,
               )
             }
-            for (const structure of molstarStructures) {
+            // text beside the first model of an ensemble, as a site's
+            for (const structure of mark.mark === 'text'
+              ? molstarStructures.slice(0, 1)
+              : molstarStructures) {
               const root = structureRootCell(plugin, molstar, structure)
               const passing = root
                 ? await residuesPassing(structure, predicates, read.table)
@@ -425,6 +557,10 @@ export function syncResidueMarks({
           notices.push(
             `marks[${index}]'s filter passes no residue ${structures.length > 1 ? 'the structures draw' : 'the structure draws'}`,
           )
+        }
+        if (mark.mark === 'text') {
+          await writeTexts(index, mark, marked)
+          continue
         }
         const colored = fieldColorOf(mark)
         const values = colored
@@ -544,13 +680,11 @@ export function syncResidueMarks({
             textColor: Color.fromHexStyle(
               encodedColor(mark.encoding, DEFAULT_MARK_COLOR),
             ),
-            textSize: 0.14 * encodedThickness(mark.encoding.size),
-            borderWidth: 0,
-            offsetZ: 4,
-            background: true,
+            textSize:
+              siteTextSize(Loci.getBoundingSphere(loci)?.radius ?? 0) *
+              encodedThickness(mark.encoding.size),
+            ...TEXT_LOOK,
             backgroundColor: Color.fromHexStyle('#ffffff'),
-            backgroundOpacity: 0.85,
-            backgroundMargin: 0.2,
           },
         })
       }

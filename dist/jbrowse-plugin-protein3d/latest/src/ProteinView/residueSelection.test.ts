@@ -1,7 +1,11 @@
 import { expect, test } from 'vitest'
 
 import { parseMmcif, parseStructure } from '../test_data/molstarStructure'
-import { residueColorValues, residuesPassing } from './residueSelection'
+import {
+  residueColorValues,
+  residueTexts,
+  residuesPassing,
+} from './residueSelection'
 
 import type { FieldPredicate } from './fieldPredicates'
 import type { ResidueTable } from './residueSelection'
@@ -238,4 +242,42 @@ test('a per-atom field reads the trace atom the cartoon colors by, in the filter
   expect(
     (await residueColorValues(nAndCa, all, 'bFactor', CONFIDENT)).numbers,
   ).toEqual([31, 29, 10])
+})
+
+test('residueCitation is the residue as a paper cites it, its one letter and author number, a modified residue by its parent', async () => {
+  // 1TUP's chains start at author residue 94; selenomethionine is MSE
+  const cited = await parseStructure([
+    {
+      asym: 'A',
+      entity: '1',
+      residues: ['SER', 'SER', 'SER', 'VAL', 'PRO', 'MSE', 'ARG'],
+      canonical: 'SSSVPMR',
+      authFrom: 94,
+    },
+    { asym: 'C', entity: '2', residues: ['ZN'] },
+  ])
+  const table: ResidueTable = { entityId: '1', confidence: false, placed: {} }
+  const every = await residuesPassing(
+    cited,
+    [{ field: 'residue', gte: 0 }],
+    table,
+  )
+  expect(
+    (await residueTexts(cited, every, 'residueCitation', table)).map(
+      ([, text]) => text,
+    ),
+  ).toEqual(['S94', 'S95', 'S96', 'V97', 'P98', 'M99', 'R100'])
+  expect(
+    labelsOf(
+      cited,
+      await residuesPassing(
+        cited,
+        [{ field: 'residueCitation', oneOf: ['M99', 'R100', 'R248'] }],
+        table,
+      ),
+    ),
+  ).toEqual(['A:100', 'A:99'])
+  expect(
+    (await residueColorValues(cited, every, 'residueCitation', table)).observed,
+  ).toEqual(['S94', 'S95', 'S96', 'V97', 'P98', 'M99', 'R100'])
 })

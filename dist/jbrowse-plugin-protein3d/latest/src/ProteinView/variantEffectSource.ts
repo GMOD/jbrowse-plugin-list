@@ -5,6 +5,7 @@ import { parseAlphaMissense } from '../AlphaMissensePathogenicityAdapter/parseAl
 import { clinVarBuild, isUnnumberedMitochondrion } from './clinVar'
 import { featureFilterLabel } from './featureFields'
 import { fetchTrackScores } from './trackScoresSource'
+import { loadUniProtFeatures, uniProtFeatureRecords } from './uniprotFeatures'
 import {
   VARIANT_EFFECT_SOURCE_NAMES,
   VariantEffectRefusal,
@@ -30,8 +31,9 @@ export interface SourceRead {
 }
 
 /**
- * What a structure asks a variant-effect source for: AlphaMissense by the
- * UniProt entry it scores, ClinVar by the transcript whose genome it reads.
+ * What a structure asks a variant-effect source for: AlphaMissense and
+ * UniProt's features by the UniProt entry they number, ClinVar by the
+ * transcript whose genome it reads.
  * `key` names the answer in the page-wide cache and tells a stale answer from
  * a current one; `recordsKey` names the source's records, which every column
  * reading them shares; `label` names the request in a message.
@@ -41,7 +43,7 @@ export type VariantEffectRequest = {
   label: string
 } & (
   | {
-      scheme: 'alphamissense'
+      scheme: 'alphamissense' | 'uniprot'
       recordsKey: string
       accession: string
       read: SourceRead
@@ -65,16 +67,17 @@ export type VariantEffectRequest = {
     }
 )
 
-/**
- * AlphaMissense scores a UniProt entry, so a PDB entry waits for SIFTS to name
- * one. An isoform model is numbered for the isoform while the scores number
- * the entry, so it asks nothing.
- */
 function readKey({ aggregate, filter }: SourceRead) {
   return `${aggregate.op}:${aggregate.field}:${JSON.stringify(filter ?? [])}`
 }
 
-export function alphaMissenseAsk(
+/**
+ * AlphaMissense and UniProt's features number a UniProt entry, so a PDB entry
+ * waits for SIFTS to name one. An isoform model is numbered for the isoform
+ * while they number the entry, so it asks nothing.
+ */
+export function uniProtSourceAsk(
+  scheme: 'alphamissense' | 'uniprot',
   {
     uniprotId,
     isoformAccession,
@@ -86,7 +89,7 @@ export function alphaMissenseAsk(
   },
   read: SourceRead,
 ): VariantEffectAsk {
-  const source = VARIANT_EFFECT_SOURCE_NAMES.alphamissense
+  const source = VARIANT_EFFECT_SOURCE_NAMES[scheme]
   return isLoading
     ? { status: 'waiting' }
     : isoformAccession
@@ -98,9 +101,9 @@ export function alphaMissenseAsk(
         ? {
             status: 'ready',
             request: {
-              scheme: 'alphamissense',
-              key: `alphamissense:${uniprotId}:${readKey(read)}`,
-              recordsKey: `alphamissense:${uniprotId}`,
+              scheme,
+              key: `${scheme}:${uniprotId}:${readKey(read)}`,
+              recordsKey: `${scheme}:${uniprotId}`,
               label: uniprotId,
               accession: uniprotId,
               read,
@@ -392,36 +395,46 @@ async function load(
       }),
     }
   }
-  if (request.scheme === 'alphamissense') {
+  if (request.scheme === 'clinvar') {
+    const { fetchClinVarRecords } = await import('./clinVarSource')
     const records = await sharedFetch(
-      alphaMissenseCache,
+      clinVarCache,
       request.recordsKey,
-      s => fetchAlphaMissense(request.accession, s),
+      s =>
+        fetchClinVarRecords({
+          build: request.build,
+          feature: new SimpleFeature(request.feature),
+          assemblyName: request.assemblyName,
+          session,
+          signal: s,
+        }),
       signal,
       { lingering: true },
     )
     return {
-      numbering: 'uniprot',
-      sequence: records.sequence,
+      numbering: 'transcript',
       byPosition: readRecords(records, request),
     }
   }
-  const { fetchClinVarRecords } = await import('./clinVarSource')
+  if (request.scheme === 'uniprot') {
+    const features = await loadUniProtFeatures(request.accession)
+    return {
+      numbering: 'uniprot',
+      byPosition: readRecords(uniProtFeatureRecords(features), request),
+    }
+  }
   const records = await sharedFetch(
-    clinVarCache,
+    alphaMissenseCache,
     request.recordsKey,
-    s =>
-      fetchClinVarRecords({
-        build: request.build,
-        feature: new SimpleFeature(request.feature),
-        assemblyName: request.assemblyName,
-        session,
-        signal: s,
-      }),
+    s => fetchAlphaMissense(request.accession, s),
     signal,
     { lingering: true },
   )
-  return { numbering: 'transcript', byPosition: readRecords(records, request) }
+  return {
+    numbering: 'uniprot',
+    sequence: records.sequence,
+    byPosition: readRecords(records, request),
+  }
 }
 
 const cache = new Map<string, CacheEntry<VariantEffectValues>>()

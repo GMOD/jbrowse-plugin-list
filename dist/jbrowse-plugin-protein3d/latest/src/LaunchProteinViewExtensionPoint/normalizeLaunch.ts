@@ -1,5 +1,6 @@
 import { isPairwiseAlignment, resolveStructureUrl } from 'p2s_mapper'
 
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import {
   cameraProblems,
   isFigurePart,
@@ -8,10 +9,12 @@ import {
   liftSurface,
   surfaceProblems,
 } from '../ProteinView/markProblems'
+import { isSuperposeOn, superposeOnProblems } from '../ProteinView/superposeOn'
 import { VARIANT_SPELLING, parseLaunchVariant } from './launchVariant'
 
 import type { DistanceMeasurement } from '../ProteinView/measurements'
 import type {
+  AlignmentZoom,
   ProteinStructureSpec,
   ProteinViewSpec,
 } from '../ProteinView/proteinViewSpec'
@@ -69,10 +72,6 @@ const BESIDE_STRUCTURES = {
   source: 'names no structure; add it as an entry of `structures`',
   selection: 'applies to no structure; put it on the one it selects in',
   setting: 'applies to no structure; put it on the one it describes',
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function isString(value: unknown): value is string {
@@ -307,6 +306,10 @@ function readLinkage(
   }
 }
 
+function isAlignmentZoom(value: unknown): value is AlignmentZoom {
+  return value === 'residues' || value === 'fit'
+}
+
 function readViewSettings(
   fields: ReadonlyMap<string, unknown>,
   warnings: string[],
@@ -332,6 +335,11 @@ function readViewSettings(
     showAllFeatureTracks: flag('showAllFeatureTracks'),
     zoomToBaseLevel: flag('zoomToBaseLevel'),
     autoScrollAlignment: flag('autoScrollAlignment'),
+    alignmentZoom: read(
+      'alignmentZoom',
+      isAlignmentZoom,
+      "'residues' or 'fit'",
+    ),
     alignmentAlgorithm: read('alignmentAlgorithm', isString, 'a string'),
     encoding: fields.get('encoding'),
     transform: fields.get('transform'),
@@ -359,6 +367,7 @@ function readViewSettings(
       part => partProblems('occlusion', part),
       liftPart,
     ),
+    superposeOn: readLayer('superposeOn', isSuperposeOn, superposeOnProblems),
   } satisfies Record<keyof LaunchViewSettings, unknown>
 }
 

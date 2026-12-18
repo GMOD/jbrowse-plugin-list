@@ -1,6 +1,6 @@
-import { fetchPdbEntry } from 'p2s_mapper'
 import useSWR from 'swr'
 
+import { loadPdbEntry } from '../../pdbEntryCache'
 import { STATIC_SWR_OPTIONS } from './swrOptions'
 
 // The entry's protein sequences rank the isoforms and label the picker: a few
@@ -9,7 +9,7 @@ import { STATIC_SWR_OPTIONS } from './swrOptions'
 export default function usePdbEntry(pdbId: string | undefined) {
   const { data, error, isLoading, isValidating } = useSWR(
     pdbId ? (['pdb-entry', pdbId] as const) : null,
-    ([, id]) => fetchPdbEntry(id),
+    ([, id]) => loadPdbEntry(id),
     STATIC_SWR_OPTIONS,
   )
   return { entry: data, error, isLoading, isValidating }

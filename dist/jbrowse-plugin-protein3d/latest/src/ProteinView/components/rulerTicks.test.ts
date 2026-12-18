@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { alignmentToStructure } from '../../test_data/positionLookups'
-import { rulerTicks } from './AlignmentRuler'
+import { labelStep, rulerTicks } from './AlignmentRuler'
 
 test('labels every tenth residue and ticks every fifth, in alignment columns', () => {
   // a gap at column 3 shifts structure positions right by one
@@ -35,4 +35,25 @@ test('ticks follow the author numbering, not the position', () => {
 
 test('no alignment gives no ticks', () => {
   expect(rulerTicks(undefined, 10, pos => pos + 1)).toEqual([])
+})
+
+test('a narrower column labels the ruler at a wider residue step, never closer than 40 px', () => {
+  expect([6, 1, 0.5, 0.1, 0.01].map(labelStep)).toEqual([
+    10, 50, 100, 500, 5000,
+  ])
+})
+
+test('a wider label step labels its multiples and ticks the halves', () => {
+  const map: Record<number, number> = {}
+  for (let col = 0; col < 201; col++) {
+    map[col] = col
+  }
+  const ticks = rulerTicks(alignmentToStructure(map), 201, pos => pos, 100)
+  expect(ticks).toEqual([
+    { col: 0, label: '0' },
+    { col: 50 },
+    { col: 100, label: '100' },
+    { col: 150 },
+    { col: 200, label: '200' },
+  ])
 })

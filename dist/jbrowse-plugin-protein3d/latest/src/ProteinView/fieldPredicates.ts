@@ -1,3 +1,4 @@
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 /**
  * One Vega-Lite field predicate, the host's: the `field` it reads and the
  * tests its value must pass, every one given. `noneOf` admits every value it
@@ -75,10 +76,6 @@ export interface PredicateGrammar {
   unreadField?: (field: unknown) => string | undefined
   fields: string
   example: string
-}
-
-function isRecord(x: unknown): x is Record<string, unknown> {
-  return typeof x === 'object' && x !== null && !Array.isArray(x)
 }
 
 function isNumber(value: unknown): value is number {

@@ -48,6 +48,13 @@ const antigen = {
     },
   },
   assemblyNames: ['P04637'],
+  displays: [
+    {
+      type: 'LinearBasicDisplay',
+      displayId: 'P04637-Antigen-LinearBasicDisplay',
+      height: 40,
+    },
+  ],
 }
 
 function featureTrack(height: number) {
@@ -63,6 +70,7 @@ function featureTrack(height: number) {
         type: 'LinearBasicDisplay',
         encoding: { color: UNIPROT_FEATURE_COLOR },
         facet: { field: 'type', sort: UNIPROT_FEATURE_COLOR.scale.domain },
+        legend: { show: false },
         height,
       },
     ],
@@ -160,8 +168,9 @@ test("the 1D track paints a type the 3D bar's color, and an unlisted one grey", 
   const paint = cssPainterOf(
     ordinalPaint([], { ...UNIPROT_FEATURE_COLOR.scale, ...scale }),
   )
-  expect(paint('Zinc finger')).toBe('#d62728')
-  expect(paint('Region')).toBe('#2ca02c')
+  // a site a few residues wide is saturated, a span pale
+  expect(paint('Active site')).toBe('#d62728')
+  expect(paint('Region')).toBe('#aec7e8')
   expect(paint('Novel type')).toBe('#999999')
 })
 
@@ -174,7 +183,7 @@ test('the prefix reaches every track and display id, and nothing else', () => {
   const plain = proteinTrackConfs({ ...args, idPrefix: 'P04637' })
   const prefixed = proteinTrackConfs({ ...args, idPrefix: 'view1-P04637' })
   const ids = JSON.stringify(prefixed).match(/"(trackId|displayId)":"[^"]+"/g)
-  expect(ids).toHaveLength(7)
+  expect(ids).toHaveLength(8)
   expect(ids?.every(id => id.includes(':"view1-P04637-'))).toBe(true)
   expect(
     JSON.parse(

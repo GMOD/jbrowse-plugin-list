@@ -1,7 +1,7 @@
 import { identityUniProtPositionMap, makeCoordinateMapper } from 'p2s_mapper'
 import { expect, test } from 'vitest'
 
-import { alphaMissenseAsk, clinVarAsk } from './variantEffectSource'
+import { clinVarAsk, uniProtSourceAsk } from './variantEffectSource'
 import { variantEffectStatus } from './variantEffectStatus'
 import { VariantEffectRefusal } from './variantEffects'
 
@@ -185,7 +185,8 @@ test('asks GRCh37 for an hg19 transcript, keyed apart from GRCh38', () => {
 })
 
 test('an AlphaFold model whose chain spells another sequence stays grey', () => {
-  const ask = alphaMissenseAsk(
+  const ask = uniProtSourceAsk(
+    'alphamissense',
     { uniprotId: 'P0OLD1', isLoading: false },
     AM_READ,
   )

@@ -905,6 +905,72 @@ test('an unmapped structure answers hovers on its first chain only', async () =>
   expect(s!.interactionPosition(hover('2', 'B'))).toBeUndefined()
 })
 
+// A complex's partner chain lit nothing and the header said nothing of it:
+// the header now names the protein, and a click offers its gene
+test("a hover on a complex's partner chain names the partner", async () => {
+  const parent = TestParent.create({ structures: [{ url: COMPLEX_URL }] })
+  const [s] = parent.structures
+  const molstarStructure = await parseStructure([
+    { asym: 'A', entity: '2', residues: ['MET', 'PRO', 'MET', 'ILE', 'LEU'] },
+    { asym: 'B', entity: '1', residues: ['MET', 'PRO', 'PRO', 'TYR'] },
+  ])
+  s!.setStructureData({
+    entities: GSTP1_GSTM1,
+    molstarStructures: [molstarStructure],
+  })
+  s!.setMappedEntityId('1')
+  const at = (entityId: string, chain: string, labelSeqId: number) => ({
+    labelSeqId,
+    code: 'PRO',
+    chain,
+    entityId,
+    modelId: molstarStructure.model.id,
+  })
+
+  expect(s!.partnerPosition(at('1', 'B', 2))).toBeUndefined()
+  expect(s!.partnerPosition({ ...at('2', 'A', 2), modelId: 'other' })).toBe(
+    undefined,
+  )
+  s!.setPartnerHover(at('2', 'A', 2))
+  expect(s!.hoverString).toBe('GSTM1 P09488 · P2 · chain A')
+  s!.setClickedPartner(at('2', 'A', 2))
+  expect(s!.clickedPartner?.uniProt?.gene).toBe('GSTM1')
+
+  // a residue of the mapped chain reads out as before, and puts the partner
+  // down on a click
+  s!.setHoveredPosition({ structureSeqPos: 1, chain: 'B' })
+  expect(s!.hoverString).toMatch(/^P2 · chain B/)
+  s!.setClickedPartner(at('1', 'B', 2))
+  expect(s!.clickedPartner).toBeUndefined()
+
+  s!.setHoveredPosition(undefined)
+  s!.setPartnerHover(undefined)
+  expect(s!.hoverString).toBe('')
+})
+
+// both copies of a homodimer are one entity, which the transcript maps
+test("a homodimer's second copy maps rather than reading as a partner", async () => {
+  const parent = TestParent.create({ structures: [{ url: COMPLEX_URL }] })
+  const [s] = parent.structures
+  const molstarStructure = await parseStructure([
+    { asym: 'A', entity: '1', residues: ['MET', 'PRO', 'PRO', 'TYR'] },
+    { asym: 'B', entity: '1', residues: ['MET', 'PRO', 'PRO', 'TYR'] },
+  ])
+  s!.setStructureData({
+    entities: [{ ...GSTP1_GSTM1[1]!, chains: ['A', 'B'] }],
+    molstarStructures: [molstarStructure],
+  })
+  const copy = {
+    labelSeqId: 2,
+    code: 'PRO',
+    chain: 'B',
+    entityId: '1',
+    modelId: molstarStructure.model.id,
+  }
+  expect(s!.partnerPosition(copy)).toBeUndefined()
+  expect(s!.interactionPosition(copy)).toBe(1)
+})
+
 // a protein-DNA complex listing its DNA first still answers on the protein
 test('an unmapped structure reads hovers from its first protein chain', () => {
   const parent = TestParent.create({ structures: [{ url: 'complex.cif' }] })
@@ -941,6 +1007,37 @@ test('label names the structure by id so stacked panels can be told apart', () =
     'kras_g12c.pdb',
     '1YCR',
   ])
+})
+
+test('a fitted alignment shares the panel among its columns, never wider than a letter', () => {
+  const parent = TestParent.props({
+    alignmentZoom: types.optional(
+      types.enumeration(['residues', 'fit']),
+      'residues',
+    ),
+  }).create({
+    alignmentZoom: 'fit',
+    structures: [
+      {
+        userProvidedTranscriptSequence: 'PPMKAA',
+        pairwiseAlignment: {
+          consensus: '  ||||',
+          alns: [
+            { id: 'a', seq: 'PPMKAA' },
+            { id: 'b', seq: '--MKAA' },
+          ],
+        },
+      },
+    ],
+  })
+  const model = parent.structures[0]!
+  expect(model.columnWidth).toBe(6)
+  model.setPanelWidth(12)
+  expect(model.columnWidth).toBe(2)
+  expect(model.lettersFit).toBe(false)
+  model.setPanelWidth(600)
+  expect(model.columnWidth).toBe(6)
+  expect(model.lettersFit).toBe(true)
 })
 
 test('hoverString reads out the aligned transcript residue beside the structure residue', () => {
@@ -1639,6 +1736,38 @@ const STANDALONE_1TUP = [
   ...ONE_TUP_ENTITIES,
   { entityId: '4', seq: 'MKAA', seqIds: [1, 2, 3, 4], chains: ['D'] },
 ]
+
+test('a SIFTS request that failed is asked again on Retry, and says so until then', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ data: { entry: null } }))),
+  )
+  const parent = TestParent.create({ structures: [{ pdbId: '8RTY' }] })
+  const s = parent.structures[0]!
+  await vi.waitFor(() => {
+    expect(s.uniProtMappingsError).toBeDefined()
+  })
+  expect(s.status).toMatchObject({ severity: 'error' })
+  expect(s.statusMessage).toMatch(/SIFTS did not answer.*no entry 8RTY/)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ data: { entry: { polymer_entities: [] } } }),
+        ),
+    ),
+  )
+  expect(s.retryTarget).toBe('sifts')
+  s.retrySifts()
+  expect(s.loadAttempt).toBe(0)
+  await vi.waitFor(() => {
+    expect(s.uniProtMappings).toEqual([])
+  })
+  expect(s.uniProtMappingsError).toBeUndefined()
+  expect(s.statusMessage).toBeUndefined()
+  expect(s.retryTarget).toBeUndefined()
+})
 
 async function standalone1tup() {
   const parent = TestParent.create({ structures: [{ pdbId: '1TUP' }] })

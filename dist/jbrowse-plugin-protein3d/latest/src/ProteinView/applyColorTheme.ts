@@ -37,6 +37,7 @@ async function fieldValues(
   const numbers = values.filter(v => typeof v === 'number')
   return field === 'chain' ||
     field === 'residueName' ||
+    field === 'residueCitation' ||
     field === 'bFactor' ||
     field === 'residue'
     ? (await loadMolstar()).structureFieldValues(

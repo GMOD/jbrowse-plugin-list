@@ -14,6 +14,7 @@ import type {
   StructureSuperposerHost,
   SuperpositionKey,
 } from './structureSuperposer'
+import type { SuperposeOn } from './superposeOn'
 import type { SuperpositionOutcome } from './superpositionOutcome'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 
@@ -94,6 +95,7 @@ const TestHost = types
     molstarPluginContext: undefined as object | undefined,
     superposedKeys: [] as readonly SuperpositionKey[],
     superposing: false,
+    superposeOn: undefined as SuperposeOn | undefined,
     errors: [] as unknown[],
   }))
   .views(self => ({
@@ -113,6 +115,9 @@ const TestHost = types
     },
     addNotice(e: unknown) {
       self.errors.push(e)
+    },
+    setSuperposeOn(superposeOn: SuperposeOn | undefined) {
+      self.superposeOn = superposeOn
     },
   }))
 
@@ -221,10 +226,14 @@ test('superposes the loaded structures of the view, each with all its models', a
   host.structures[0]!.setMolstarStructures([model1, model2])
   host.structures[2]!.setMolstarStructures([single])
   makeStructureSuperposer(host as unknown as StructureSuperposerHost)()
-  expect(mockSuperpose).toHaveBeenCalledWith({}, [
-    { label: 'test', structures: [model1, model2], mapping: undefined },
-    { label: 'test', structures: [single], mapping: undefined },
-  ])
+  expect(mockSuperpose).toHaveBeenCalledWith(
+    {},
+    [
+      { label: 'test', structures: [model1, model2], mapping: undefined },
+      { label: 'test', structures: [single], mapping: undefined },
+    ],
+    undefined,
+  )
 })
 
 // Re-align resets the count while a run that started earlier is in flight: the
@@ -424,4 +433,49 @@ test('each structure keeps its outcome until it is the only one', async () => {
   host.structures[0]!.clearMolstarStructures()
   expect(host.structures[1]!.superposition).toBeUndefined()
   dispose()
+})
+
+const LID = { transcriptResidues: { start: 118, end: 160 } }
+
+// the region joins every load's key by value, so a new region places every
+// structure again and the same one written afresh does not
+test('a new superposeOn superposes again on it, the same one does not', async () => {
+  const { host, run } = setup({}, 2)
+  const dispose = autorun(run)
+  await tick()
+  expect(mockSuperpose).toHaveBeenCalledTimes(1)
+  expect(mockSuperpose.mock.calls[0]?.[2]).toBeUndefined()
+  const finish = blockNextSuperpose()
+  host.setSuperposeOn(LID)
+  expect(mockSuperpose).toHaveBeenCalledTimes(2)
+  expect(mockSuperpose.mock.calls[1]?.[2]).toBe(LID)
+  expect(structuresSuperposed(host)).toBe(false)
+  finish()
+  await tick()
+  expect(structuresSuperposed(host)).toBe(true)
+  host.setSuperposeOn({ transcriptResidues: [{ start: 118, end: 160 }] })
+  await tick()
+  expect(mockSuperpose).toHaveBeenCalledTimes(2)
+  host.setSuperposeOn(undefined)
+  await tick()
+  expect(mockSuperpose).toHaveBeenCalledTimes(3)
+  dispose()
+})
+
+// the region left unused is said in the structure's own superposition line,
+// current whatever region comes next, never as a banner notice that outlives it
+test('a structure that leaves superposeOn unused adds no banner notice', async () => {
+  const outcome = {
+    method: 'residue-core',
+    structure: { label: '2ECK', chain: 'A' },
+    pivot: { label: '4AKE', chain: 'A' },
+    pairs: { count: 80, identity: 1, rmsd: 1, core: { count: 80, rmsd: 1 } },
+    superposeOn: { ...LID, use: 'unused', pairs: { count: 0, identity: 0 } },
+  } satisfies SuperpositionOutcome
+  mockSuperpose.mockResolvedValue([undefined, outcome])
+  const { host, run } = setup({}, 2)
+  host.setSuperposeOn(LID)
+  run()
+  await tick()
+  expect(host.errors).toEqual([])
 })

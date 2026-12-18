@@ -293,8 +293,10 @@ function rampKey(
   return {
     kind: 'ramp',
     title,
-    minLabel: names[0] ?? endLabel(domainMin),
-    maxLabel: names[1] ?? endLabel(domainMax),
+    // a name says what an end means and the number where it sits, each
+    // beside the gradient's end
+    minLabel: [names[0], endLabel(domainMin)].filter(Boolean).join(' '),
+    maxLabel: [endLabel(domainMax), names[1]].filter(Boolean).join(' '),
     colors: rampKeyColors(paint, RAMP_KEY_STOPS),
     noValue,
   }

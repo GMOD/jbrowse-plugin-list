@@ -1,3 +1,8 @@
+import { CORE_CUTOFF } from './coreFit'
+import { superposeOnText } from './superposeOn'
+
+import type { SuperposeOn } from './superposeOn'
+
 /** Fewer traced residues than this and TM-align has too little fold to place
  * a chain by: a 10-residue peptide on an MHC groove scored 0.27. */
 export const MIN_TM_ALIGN_RESIDUES = 30
@@ -9,6 +14,10 @@ export const MIN_TM_SCORE = 0.5
 
 /** The fewest residue pairs a fit by transcript position is trusted on. */
 export const MIN_RESIDUE_PAIRS = 5
+
+/** The fewest corresponding pairs a fit on their rigid core is made from;
+ * fewer, a peptide's, are fit whole. */
+export const MIN_CORE_PAIRS = 30
 
 /** Identity over those pairs below which they are chance, not the same
  * protein: NRAS's transcript re-mapped to 9BTM's SHOC2 pairs 48 residues at
@@ -33,10 +42,24 @@ export interface ResiduePairs {
 }
 
 export interface ResiduePairFit extends ResiduePairs {
+  /** over every pair, as placed */
   rmsd: number
+  /** the pairs within `CORE_CUTOFF` of each other as placed, and their RMSD */
+  core: { count: number; rmsd: number }
 }
 
-export type SuperpositionOutcome =
+/**
+ * How the view's `superposeOn` bore on a placement: `fit` made it on the
+ * region's pairs, `unused` found them too few or too unlike to place by
+ * (`coreCorresponds`) and placed the structure as with no region.
+ */
+export type SuperposedOn = SuperposeOn &
+  (
+    | { use: 'fit'; pairs: ResiduePairFit }
+    | { use: 'unused'; pairs: ResiduePairs }
+  )
+
+export type SuperpositionOutcome = (
   | {
       method: 'tm-align'
       structure: SuperposedChain
@@ -45,6 +68,12 @@ export type SuperpositionOutcome =
       rmsd: number
       alignedLength: number
       pairs?: ResiduePairFit
+    }
+  | {
+      method: 'residue-core'
+      structure: SuperposedChain
+      pivot: SuperposedChain
+      pairs: ResiduePairFit
     }
   | {
       method: 'residue-pairs'
@@ -60,6 +89,10 @@ export type SuperpositionOutcome =
       reason: FallbackReason
       pairs: ResiduePairs
     }
+) & {
+  /** absent with no region, and for a chain no transcript maps */
+  superposeOn?: SuperposedOn
+}
 
 /**
  * Why TM-align's placement is not to be used, if it is not: either chain too
@@ -89,6 +122,11 @@ export function pairsCorrespond({ count, identity }: ResiduePairs) {
   return count >= MIN_RESIDUE_PAIRS && identity >= MIN_PAIR_IDENTITY
 }
 
+/** Pairs enough, and alike enough, to place a structure by their core. */
+export function coreCorresponds(pairs: ResiduePairs) {
+  return pairs.count >= MIN_CORE_PAIRS && pairsCorrespond(pairs)
+}
+
 export function chainName({ label, chain }: SuperposedChain) {
   return chain ? `${label} chain ${chain}` : label
 }
@@ -100,9 +138,32 @@ function reasonText(reason: FallbackReason) {
 }
 
 /**
+ * Why the region was not fit on, for a placement that left it unused, in a
+ * sentence naming the region.
+ */
+export function superposeOnUnused(outcome: SuperpositionOutcome) {
+  const on = outcome.superposeOn
+  if (on?.use !== 'unused') {
+    return undefined
+  }
+  const { count, identity } = on.pairs
+  const why =
+    count < MIN_CORE_PAIRS
+      ? `only ${count} residues aligned to the same transcript positions as ${chainName(outcome.pivot)}'s, under the ${MIN_CORE_PAIRS} a fit is made from`
+      : `${count} residues aligned to the same transcript positions as ${chainName(outcome.pivot)}'s, ${Math.round(identity * 100)}% identical, under the ${MIN_PAIR_IDENTITY * 100}% that says they are the same protein's`
+  return `superposeOn's ${superposeOnText(on)} hold ${why}, so ${chainName(outcome.structure)} was placed as with no region.`
+}
+
+/**
  * The superposition in a sentence, for the Mol* log and the header's tooltip.
  */
 export function describeSuperposition(outcome: SuperpositionOutcome) {
+  const unused = superposeOnUnused(outcome)
+  const line = placementLine(outcome)
+  return unused ? `${line} ${unused}` : line
+}
+
+function placementLine(outcome: SuperpositionOutcome) {
   const mobile = chainName(outcome.structure)
   const pivot = chainName(outcome.pivot)
   if (outcome.method === 'tm-align') {
@@ -112,6 +173,16 @@ export function describeSuperposition(outcome: SuperpositionOutcome) {
         ? `; ${pairs.count} residues aligned to the same transcript position sit ${pairs.rmsd.toFixed(2)} Å apart`
         : ''
     }.`
+  }
+  const on = outcome.superposeOn
+  if (outcome.method === 'residue-core' && on?.use === 'fit') {
+    const { count, rmsd, core } = on.pairs
+    const all = outcome.pairs
+    return `Superposed ${mobile} on ${pivot} by the rigid core of the ${count} residues aligned to the same transcript positions in superposeOn's ${superposeOnText(on)}: ${core.count} lie within ${CORE_CUTOFF} Å (RMSD ${core.rmsd.toFixed(2)} Å), all ${count} at RMSD ${rmsd.toFixed(2)} Å; all ${all.count} residues aligned to the same transcript positions sit at RMSD ${all.rmsd.toFixed(2)} Å, ${all.core.count} within ${CORE_CUTOFF} Å.`
+  }
+  if (outcome.method === 'residue-core') {
+    const { count, rmsd, core } = outcome.pairs
+    return `Superposed ${mobile} on ${pivot} by the rigid core of the ${count} residues aligned to the same transcript positions: ${core.count} lie within ${CORE_CUTOFF} Å (RMSD ${core.rmsd.toFixed(2)} Å), all ${count} at RMSD ${rmsd.toFixed(2)} Å.`
   }
   if (outcome.method === 'residue-pairs') {
     const { reason, pairs } = outcome
@@ -125,11 +196,18 @@ export function describeSuperposition(outcome: SuperpositionOutcome) {
   return `${reasonText(outcome.reason)}, and ${why}, so ${mobile} was left where its file places it.`
 }
 
-/** The header chip's text, for a superposition the reader should know of. */
+/** The header chip's text, for a superposition the reader should know of: a
+ * fit on `superposeOn`'s region names it, and a core fit earns one when under
+ * half its pairs lie on each other, a hinge or a fold the two do not share. */
 export function superpositionChip(outcome: SuperpositionOutcome | undefined) {
-  return outcome?.method === 'residue-pairs'
-    ? `fit on ${outcome.pairs.count} residues`
-    : outcome?.method === 'unmoved'
-      ? 'not superposed'
-      : undefined
+  return outcome?.superposeOn?.use === 'fit'
+    ? `fit on ${superposeOnText(outcome.superposeOn)}`
+    : outcome?.method === 'residue-pairs'
+      ? `fit on ${outcome.pairs.count} residues`
+      : outcome?.method === 'residue-core' &&
+          outcome.pairs.core.count < outcome.pairs.count / 2
+        ? `fit on ${outcome.pairs.core.count} of ${outcome.pairs.count} residues`
+        : outcome?.method === 'unmoved'
+          ? 'not superposed'
+          : undefined
 }

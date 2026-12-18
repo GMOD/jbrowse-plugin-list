@@ -33,7 +33,8 @@ const Band = observer(function Band({
         top: 0,
         bottom: 0,
         left: start * columnWidth,
-        width: (end - start + 1) * columnWidth,
+        // a fitted column can be under a pixel, and one residue must still show
+        width: Math.max(1, (end - start + 1) * columnWidth),
         background,
         border,
         boxSizing: 'border-box',

@@ -1,5 +1,6 @@
 import React from 'react'
 
+import { getSession } from '@jbrowse/core/util'
 import ChevronRightIcon from '@mui/icons-material/ChevronRight'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
@@ -24,6 +25,7 @@ import {
   uniprotEntryUrl,
 } from 'p2s_mapper'
 
+import { findGeneByName } from '../../LaunchProteinViewExtensionPoint/findGeneByName'
 import {
   describeSuperposition,
   superpositionChip,
@@ -65,6 +67,40 @@ const UniProtLink = observer(function UniProtLink({
         UniProt {uniprotId}
       </Link>
     </Tooltip>
+  ) : null
+})
+
+// Shown once a click lands on a partner chain whose file names its gene: the
+// partner has no transcript, so the genome view can only be taken to its gene
+const GoToPartnerGene = observer(function GoToPartnerGene({
+  model,
+  structure,
+}: {
+  model: JBrowsePluginProteinViewModel
+  structure: JBrowsePluginProteinStructureModel
+}) {
+  const { clickedPartner, connectedView: view } = structure
+  const gene = clickedPartner?.uniProt?.gene
+  const assemblyName = view?.assemblyNames[0]
+  return gene && view && assemblyName ? (
+    <Button
+      size="small"
+      onClick={() => {
+        findGeneByName({ session: getSession(model), gene, assemblyName })
+          .then(({ feature }) =>
+            view.navToLocString(
+              `${feature.get('refName')}:${feature.get('start') + 1}-${feature.get('end')}`,
+              assemblyName,
+            ),
+          )
+          .catch((e: unknown) => {
+            model.addNotice(e)
+          })
+      }}
+      sx={{ minWidth: 0, py: 0, flexShrink: 0 }}
+    >
+      Go to {gene}
+    </Button>
   ) : null
 })
 
@@ -148,11 +184,15 @@ const StructureRow = observer(function StructureRow({
           {statusMessage}
         </Typography>
       ) : null}
-      {structure.loadFailed ? (
+      {structure.retryTarget ? (
         <Button
           size="small"
           onClick={() => {
-            structure.retryLoad()
+            if (structure.retryTarget === 'load') {
+              structure.retryLoad()
+            } else {
+              structure.retrySifts()
+            }
           }}
           sx={{ minWidth: 0, py: 0 }}
         >
@@ -187,6 +227,7 @@ const StructureRow = observer(function StructureRow({
         </Tooltip>
       ) : null}
       <UniProtLink structure={structure} />
+      <GoToPartnerGene model={model} structure={structure} />
       <div style={{ flex: 1 }} />
       {model.offersChainPicker(structure) ? (
         <ChainSelect model={structure} />

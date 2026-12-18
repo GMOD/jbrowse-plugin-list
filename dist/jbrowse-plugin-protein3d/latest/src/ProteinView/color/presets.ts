@@ -105,9 +105,10 @@ export interface ViewField {
  * The view's own fields, each a residue or structure property, which the
  * color, a structure's `filter` and a mark's read alike. `residue` is the
  * author residue number (`auth_seq_id`) a paper cites and `marks` address,
- * `chain` the author chain id (`auth_asym_id`), and `position` the 1-based
- * position on the transcript's protein a `values` lookup keys on, missing off
- * the alignment.
+ * `chain` the author chain id (`auth_asym_id`), `residueCitation` the residue
+ * as a paper cites it, its one-letter code and author number (`R248`), and
+ * `position` the 1-based position on the transcript's protein a `values`
+ * lookup keys on, missing off the alignment.
  */
 export const PROTEIN_FIELDS = {
   plddt: { label: 'pLDDT confidence (AlphaFold)', kind: 'number' },
@@ -147,6 +148,13 @@ export const PROTEIN_FIELDS = {
     label: 'Residue number',
     kind: 'number',
     valued: 'residue is never missing',
+    unlisted: true,
+  },
+  residueCitation: {
+    label: 'Residue as cited',
+    kind: 'string',
+    valued:
+      'residueCitation names every protein residue and says nothing of anything else',
     unlisted: true,
   },
   position: {
@@ -281,6 +289,10 @@ export const PROTEIN_FIELD_PRESETS = {
   },
   exon: { scale: { type: 'ordinal' }, legend: { title: 'Exon' } },
   residue: { scale: { type: 'linear' }, legend: { title: 'Residue number' } },
+  residueCitation: {
+    scale: { type: 'ordinal' },
+    legend: { title: 'Residue as cited' },
+  },
   position: {
     scale: { type: 'linear' },
     legend: { title: 'Transcript position' },
@@ -314,4 +326,11 @@ export function presetsUnderScheme(
     !color.scale.range?.length
     ? { ...presets, [field]: { ...preset, scale } }
     : presets
+}
+
+/** The AlphaFold confidence band a pLDDT falls in, as the pLDDT key names it */
+export function plddtBand(plddt: number) {
+  const { domain, names } = PROTEIN_FIELD_PRESETS.plddt.scale
+  const band = domain.filter(cut => plddt >= Number(cut)).length
+  return names[band] ?? ''
 }

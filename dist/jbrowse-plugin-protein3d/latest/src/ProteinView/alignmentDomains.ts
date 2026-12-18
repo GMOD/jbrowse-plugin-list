@@ -10,6 +10,7 @@
  */
 import { transcriptPos } from 'p2s_mapper'
 
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import { featureFilterLabel, passesPredicate } from './featureFields'
 import { placeValues } from './variantEffects'
 
@@ -66,10 +67,6 @@ export interface DomainColor {
 export interface ConnectedDomains {
   features: readonly ConnectedDomain[]
   colors: Readonly<Record<string, DomainColor>>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function strings(value: unknown) {

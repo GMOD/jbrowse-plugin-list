@@ -147,14 +147,47 @@ describe('resolvedColor', () => {
     ])
   })
 
+  // the figures' idiom for "these residues, against the rest": no lookup step,
+  // the residues as a paper cites them and one Other row for every residue
+  // the domain leaves out
+  it('- highlights residues by their citation, the rest in one Other row', () => {
+    const r = resolved(
+      setting({
+        field: 'residueCitation',
+        scale: {
+          domain: ['R248', 'R273'],
+          range: ['#d1007a', '#0072b2'],
+          unknown: '#d9dde3',
+        },
+        legend: { title: 'Hotspots' },
+      }),
+      { observed: ['M1', 'R248', 'P72', 'R273', 'G245'] },
+    )!
+    const paint = cssPainterOf(r.paint)
+    expect(['R248', 'R273', 'P72', 'G245'].map(paint)).toEqual([
+      '#d1007a',
+      '#0072b2',
+      '#d9dde3',
+      '#d9dde3',
+    ])
+    expect(colorKeyOf(r)).toMatchObject({
+      title: 'Hotspots',
+      entries: [
+        { label: 'R248', color: '#d1007a' },
+        { label: 'R273', color: '#0072b2' },
+        { label: 'Other', color: '#d9dde3' },
+      ],
+    })
+  })
+
   it('- names a ramp’s ends, and adds the no-value row in invalid', () => {
     const r = resolved(
       setting({ field: 'hydrophobicity', scale: { invalid: '#ff00ff' } }),
     )!
     expect(colorKeyOf(r)).toMatchObject({
       kind: 'ramp',
-      minLabel: 'Hydrophilic',
-      maxLabel: 'Hydrophobic',
+      minLabel: 'Hydrophilic -4.5',
+      maxLabel: '4.5 Hydrophobic',
       noValue: { label: '(no value)', color: '#ff00ff' },
     })
   })

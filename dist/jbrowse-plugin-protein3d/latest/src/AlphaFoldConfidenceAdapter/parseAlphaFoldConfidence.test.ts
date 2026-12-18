@@ -24,3 +24,17 @@ test('handles a gapped/renumbered residueNumber sequence', () => {
     [41, 42],
   ])
 })
+
+test('a file of another shape fails by name', () => {
+  for (const json of [
+    null,
+    [],
+    { residueNumber: [1, 2] },
+    { residueNumber: [1, 2], confidenceScore: [90] },
+    { residueNumber: ['1'], confidenceScore: [90] },
+  ]) {
+    expect(() => parseAlphaFoldConfidence(json)).toThrow(
+      /not an AlphaFold confidence file/,
+    )
+  }
+})

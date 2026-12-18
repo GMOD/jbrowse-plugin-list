@@ -16,6 +16,7 @@ export function rulerTicks(
   alignmentToStructure: CoordinateMapper['alignmentToStructure'] | undefined,
   columns: number,
   residueNumber: (pos: number) => number,
+  labelEvery = 10,
 ) {
   const ticks: { col: number; label?: string }[] = []
   if (!alignmentToStructure) {
@@ -27,13 +28,25 @@ export function rulerTicks(
       continue
     }
     const residue = residueNumber(pos)
-    if (residue % 10 === 0) {
+    if (residue % labelEvery === 0) {
       ticks.push({ col, label: `${residue}` })
-    } else if (residue % 5 === 0) {
+    } else if (residue % (labelEvery / 2) === 0) {
       ticks.push({ col })
     }
   }
   return ticks
+}
+
+// a label is about four digits of 8 px type, so labels sit far enough apart
+// that one never runs into the next however narrow a fitted column is
+const LABEL_STEPS = [10, 50, 100, 500, 1000]
+const LABEL_SPACING_PX = 40
+
+/** The residue step between ruler labels at a column width */
+export function labelStep(columnWidth: number) {
+  return (
+    LABEL_STEPS.find(step => step * columnWidth >= LABEL_SPACING_PX) ?? 5000
+  )
 }
 
 const AlignmentRuler = observer(function AlignmentRuler({
@@ -48,6 +61,7 @@ const AlignmentRuler = observer(function AlignmentRuler({
     model.panelMapper?.alignmentToStructure,
     columns,
     pos => model.residueNumber(pos),
+    labelStep(columnWidth),
   )
   return (
     <div

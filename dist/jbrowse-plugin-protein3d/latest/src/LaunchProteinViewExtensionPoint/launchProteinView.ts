@@ -17,7 +17,10 @@ import {
   withConnectedGenomeView,
 } from './transcriptLinkage'
 
-import type { ProteinStructureSpec } from '../ProteinView/proteinViewSpec'
+import type {
+  ProteinStructureSpec,
+  ProteinViewSpec,
+} from '../ProteinView/proteinViewSpec'
 import type {
   LaunchStructure,
   LaunchViewSettings,
@@ -60,7 +63,17 @@ export function launchViewSettings({
 // `connectedViewId` the defaults every entry of `structures` shares.
 export interface LaunchArgs extends LaunchViewSettings, ProteinStructureSpec {
   session: AbstractSessionModel
+  /**
+   * the structures to open, each taking the launch's transcript (`feature`,
+   * `userProvidedTranscriptSequence`, `connectedViewId`) unless it names its
+   * own; absent, the launch's own structure members name one
+   */
   structures?: LaunchStructure[]
+  /**
+   * the protein sequence to align against; absent, the translation of the
+   * transcript the launch finds through `transcriptId`, `gene` or `feature`
+   */
+  userProvidedTranscriptSequence?: string
   /**
    * a gene name, looked up in the assembly's text search index; alone it
    * launches the gene's AlphaFold model beside a genome view on the gene
@@ -71,9 +84,25 @@ export interface LaunchArgs extends LaunchViewSettings, ProteinStructureSpec {
    * `transcriptId`, else `gene`, the launch opens
    */
   datasetId?: string
+  /**
+   * the transcript the structures map to, matched with or without its version;
+   * among the `gene`'s transcripts, else found on a track at `connectedView`'s
+   * `loc`
+   */
   transcriptId?: string
   /** 'chr17:7674220 C>T' or 'chr17:7674220', placed on the transcript */
   variant?: string
+  /**
+   * the view's `encoding` (see ProteinViewSpec), checked on launch, an
+   * `alignmentDomain` color adding its sites mark
+   */
+  encoding?: ProteinViewSpec['encoding']
+  /** the view's `transform` lookup steps (see ProteinViewSpec), checked on launch */
+  transform?: ProteinViewSpec['transform']
+  /**
+   * a genome view the launch opens and connects: a LinearGenomeView spec
+   * entry's `assembly`, `loc` and `tracks`
+   */
   connectedView?: ConnectedViewSpec
   /**
    * place a connectedView this launch creates beside the protein view; unset,

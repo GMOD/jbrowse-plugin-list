@@ -20,6 +20,8 @@ const TestStructure = types
     clickedStructureRanges: [] as readonly { start: number; end: number }[],
     selectedFeatureId: undefined as string | undefined,
     hovered: undefined as { structureSeqPos?: number } | undefined,
+    partnerHovered: undefined as MolstarLocationInfo | undefined,
+    partnerClicked: undefined as MolstarLocationInfo | undefined,
     genomeToTranscriptSeqMapping: undefined,
     pairwiseAlignment: undefined,
     structureSeqToTranscriptSeqPosition: undefined,
@@ -37,6 +39,12 @@ const TestStructure = types
     },
     setHoveredPosition(arg?: { structureSeqPos?: number }) {
       self.hovered = arg
+    },
+    setPartnerHover(info?: MolstarLocationInfo) {
+      self.partnerHovered = info
+    },
+    setClickedPartner(info?: MolstarLocationInfo) {
+      self.partnerClicked = info
     },
     // every structure of a view hears every interaction, so this is what says
     // whether one landed on this one
@@ -167,6 +175,26 @@ test('a hover reports its position on its own structure only, and off it clears'
 
   hover(undefined)
   expect(b!.hovered).toBeUndefined()
+})
+
+// whether the event names a partner chain of a structure is that structure's
+// call, so each hears every event, and off the canvas clears them all
+test('every structure hears a hover and a click for its partner chains', async () => {
+  const { view, hover, click } = await attach('a', 'b')
+
+  hover(location('b'))
+  click(location('b'))
+  for (const structure of view.structures) {
+    expect(structure.partnerHovered).toEqual(location('b'))
+    expect(structure.partnerClicked).toEqual(location('b'))
+  }
+
+  hover(undefined)
+  click(undefined)
+  for (const structure of view.structures) {
+    expect(structure.partnerHovered).toBeUndefined()
+    expect(structure.partnerClicked).toBeUndefined()
+  }
 })
 
 test('a structure added later hears the next hover', async () => {

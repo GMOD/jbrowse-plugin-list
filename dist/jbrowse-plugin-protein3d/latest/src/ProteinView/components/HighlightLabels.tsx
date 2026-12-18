@@ -4,11 +4,15 @@ import { observer } from 'mobx-react'
 
 import { nearestInFront, placeLabels } from '../labelLayout'
 import loadMolstar from '../loadMolstar'
-import { copyCenters, labelAnchors, pickHitsCopy } from '../sessionHighlights'
+import {
+  anchorLoci,
+  copyCenters,
+  labelAnchors,
+  pickHitsCopy,
+} from '../sessionHighlights'
 
 import type { JBrowsePluginProteinViewModel } from '../model'
-import type { Vec2, Vec4 } from 'molstar/lib/mol-math/linear-algebra'
-import type { StructureElement } from 'molstar/lib/mol-model/structure'
+import type { Vec4 } from 'molstar/lib/mol-math/linear-algebra'
 
 interface DrawnLabel {
   ref: string
@@ -61,29 +65,30 @@ const HighlightLabels = observer(function HighlightLabels({
     let cancelled = false
     // the chains whose copy Mol* last saw unoccluded, by anchor ref
     let visible = new Map<string, Set<number>>()
-    const projected = [0, 0, 0, 0] as unknown as Vec4
+    // Mol*'s projection target, made once Mol* loads
+    let projected: Vec4 | undefined
     const copiesOnScreen = () => {
       const { camera } = canvas3d
       const pixelRatio = canvas3d.webgl.pixelRatio
       const height = camera.viewport.height / pixelRatio
+      const at = projected
       return [...labelAnchors(plugin)].map(([ref, anchor]) => {
-        const loci = (
-          plugin.state.data.cells.get(ref)?.obj?.data as
-            | { loci: StructureElement.Loci }[]
-            | undefined
-        )?.[0]?.loci
-        const copies = (loci && molstar ? copyCenters(molstar, loci) : []).map(
-          ({ chain, center }) => {
-            camera.project(projected, center)
-            return {
-              chain,
-              x: projected[0]! / pixelRatio,
-              y: height - projected[1]! / pixelRatio,
-              depth: projected[2]!,
-              visible: visible.get(ref)?.has(chain),
-            }
-          },
-        )
+        const loci = molstar
+          ? anchorLoci(molstar, plugin.state.data.cells.get(ref)?.obj)
+          : undefined
+        const copies =
+          loci && molstar && at
+            ? copyCenters(molstar, loci).map(({ chain, center }) => {
+                camera.project(at, center)
+                return {
+                  chain,
+                  x: at[0]! / pixelRatio,
+                  y: height - at[1]! / pixelRatio,
+                  depth: at[2]!,
+                  visible: visible.get(ref)?.has(chain),
+                }
+              })
+            : []
         return { ref, ...anchor, copies }
       })
     }
@@ -124,8 +129,8 @@ const HighlightLabels = observer(function HighlightLabels({
         const seen = new Set<number>()
         for (const { chain, x, y, depth } of copies) {
           const pick =
-            depth > 0 && depth < 1
-              ? canvas3d.identify([x, y] as unknown as Vec2)
+            molstar && depth > 0 && depth < 1
+              ? canvas3d.identify(molstar.Vec2.create(x, y))
               : undefined
           const { loci } = pick ? canvas3d.getLoci(pick.id) : {}
           if (molstar && pickHitsCopy(molstar, loci, chain, labelSeqIds)) {
@@ -151,6 +156,7 @@ const HighlightLabels = observer(function HighlightLabels({
       .then(loaded => {
         if (!cancelled) {
           molstar = loaded
+          projected = loaded.Vec4()
           onDraw()
         }
       })

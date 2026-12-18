@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 
 import { fetchClinVarRecords } from './clinVarSource'
 import {
-  alphaMissenseAsk,
+  uniProtSourceAsk,
   clinVarAsk,
   fetchVariantEffects,
   genomeTrackAsk,
@@ -59,7 +59,11 @@ const session: AbstractSessionModel = Object.create(null)
 const tick = () => new Promise(resolve => setTimeout(resolve, 5))
 
 function amRequest(accession: string, read: SourceRead) {
-  const ask = alphaMissenseAsk({ uniprotId: accession, isLoading: false }, read)
+  const ask = uniProtSourceAsk(
+    'alphamissense',
+    { uniprotId: accession, isLoading: false },
+    read,
+  )
   return ask.status === 'ready' ? ask.request : undefined
 }
 
