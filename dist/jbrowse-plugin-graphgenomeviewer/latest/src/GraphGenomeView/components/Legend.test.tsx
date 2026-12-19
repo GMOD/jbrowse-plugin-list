@@ -174,7 +174,8 @@ test('a key that only takes room writes the asked-for list as one line of words,
 
 // GSTM1's walk row set the key's width by its unbreakable
 // `CM090045.1:109,693,797-109,812,658 (119 kb)`
-test('the line under a row may break after its colon and its hyphen, and reads the same', () => {
+// MHC's ramp range, `32,510,009-32,600,009 (90 kb)`, broke before its `kb)`
+test('the line under a row may break after its colon and its hyphen and not inside its brackets, and reads the same', () => {
   const under = 'CM090045.1:109,693,797-109,812,658 (119 kb)'
   const { container } = render(
     <LegendRowView
@@ -186,6 +187,8 @@ test('the line under a row may break after its colon and its hyphen, and reads t
       }}
     />,
   )
-  expect(screen.getByText(/CM090045/).textContent).toBe(under)
+  expect(screen.getByText(/CM090045/).textContent).toBe(
+    under.replace('(119 kb)', '(119\u00a0kb)'),
+  )
   expect(container.querySelectorAll('wbr')).toHaveLength(2)
 })

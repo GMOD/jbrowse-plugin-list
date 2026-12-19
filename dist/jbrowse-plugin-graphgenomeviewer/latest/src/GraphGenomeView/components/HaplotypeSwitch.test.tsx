@@ -58,7 +58,7 @@ test("the track's haplotype switch lists the menu's Highlight rows, a row highli
   const model = await loaded(WALKS_GFA, 'ordered')
   render(<HaplotypeSwitch model={model} />)
   const button = screen.getByTitle('Highlight haplotypes')
-  expect(button.textContent).toBe('highlight▾')
+  expect(button.textContent).toBe('highlight haplotypes▾')
   fireEvent.click(button)
   const rows = model
     .highlightMenuItems()
@@ -68,7 +68,7 @@ test("the track's haplotype switch lists the menu's Highlight rows, a row highli
   fireEvent.click(screen.getByText(walk.label))
   expect(model.walkLayers).toEqual([{ walk: walk.name, color: {} }])
   await waitFor(() => {
-    expect(button.textContent).toBe('1 of 3▾')
+    expect(button.textContent).toBe('1 of 3 haplotypes▾')
   })
 })
 

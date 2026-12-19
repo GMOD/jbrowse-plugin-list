@@ -28,7 +28,6 @@ const HaplotypeSwitch = observer(function HaplotypeSwitch({
       aria-label="Haplotypes"
       data-testid="graph-haplotype-switch"
     >
-      <span className={classes.heading}>Haplotypes</span>
       <CascadingMenuButton
         ButtonComponent={MenuButton}
         menuItems={() => model.highlightMenuItems()}
@@ -38,8 +37,8 @@ const HaplotypeSwitch = observer(function HaplotypeSwitch({
       >
         <span>
           {highlighted > 0
-            ? `${highlighted} of ${walkChoices.length}`
-            : 'highlight'}
+            ? `${highlighted} of ${walkChoices.length} haplotypes`
+            : 'highlight haplotypes'}
         </span>
         <span aria-hidden>▾</span>
       </CascadingMenuButton>

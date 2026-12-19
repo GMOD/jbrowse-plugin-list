@@ -7,12 +7,15 @@ import {
   stripPixels,
 } from '@jbrowse/bandage-core/referenceStrip'
 import { rangeText } from '@jbrowse/bandage-core/walkKey'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import GraphCanvas from '../GraphGenomeView/components/GraphCanvas'
+import GraphCanvas, { Legends } from '../GraphGenomeView/components/GraphCanvas'
+import LayoutSwitch from '../GraphGenomeView/components/LayoutSwitch'
 import { LegendPanel } from '../GraphGenomeView/components/Legend'
 import { PaneSvgLayer } from '../GraphGenomeView/components/PaneLayer'
+import { KeySwitch } from '../GraphGenomeView/components/keyControls'
 import { hostWindow } from '../GraphGenomeView/host'
 import { legendSections } from '../GraphGenomeView/legendSections'
 import { MIN_CANVAS_HEIGHT } from '../GraphGenomeView/pane/paneBase'
@@ -477,4 +480,64 @@ test("the key's column is sized by every row the key could show, so the drawing'
   await wait(SETTLE_MS)
   expect(shown()).not.toContain('graph-line-end-legend')
   expect(sizer()).toBe(tip)
+})
+
+// The key took a fifth of a 1400 px track and nothing on the track took it
+// away: only Edit plot's legend.show did
+test("the key's switch, beside the controls that head the key, takes the key and its column away, leaving the controls, and brings both back measured again", async () => {
+  const { pane } = await forceGraph()
+  await wait(SETTLE_MS)
+  const { unmount } = render(
+    createElement(Legends, { model: pane }, [
+      createElement(LayoutSwitch, { model: pane, key: 'layout' }),
+      createElement(KeySwitch, { model: pane, key: 'key' }),
+    ]),
+  )
+  const sized = () => {
+    pane.setLegendSize({ width: 120, height: 40 })
+  }
+  sized()
+  const shown = pane.keyShape
+  expect(pane.keyColumnPx).toBe(120 + 2 * LEGEND_INSET_PX)
+  expect(screen.queryByTestId('graph-key-column-sizer')).not.toBeNull()
+  const button = screen.getByTestId('graph-key-switch')
+  expect(button.getAttribute('aria-pressed')).toBe('true')
+  expect(button.title).toBe('Hide the key')
+
+  fireEvent.click(button)
+  expect(pane.legendShown).toBe(false)
+  expect(pane.keyShape).not.toBe(shown)
+  expect(pane.keyColumnPx).toBe(0)
+  expect(pane.drawingWidth).toBe(pane.paneWidth)
+  expect(screen.queryByTestId('graph-key-column-sizer')).toBeNull()
+  expect(document.querySelector('[data-testid$="-legend"]')).toBeNull()
+  expect(screen.queryByTestId('graph-layout-switch')).not.toBeNull()
+  expect(button.getAttribute('aria-pressed')).toBe('false')
+  expect(button.title).toBe('Show the key')
+
+  fireEvent.click(button)
+  sized()
+  expect(pane.legendShown).toBe(true)
+  expect(pane.keyShape).toBe(shown)
+  expect(pane.keyColumnPx).toBe(120 + 2 * LEGEND_INSET_PX)
+  expect(document.querySelector('[data-testid$="-legend"]')).not.toBeNull()
+  unmount()
+})
+
+test("the key's switch is drawn on a track after its layout switch and in the graph genome view's pane, which has no controls of its own over the key", async () => {
+  const { pane } = await forceGraph()
+  const onTrack = renderToStaticMarkup(
+    createElement(GraphCanvas, {
+      model: pane,
+      handle: { canvasRef: () => {}, canvas: null },
+    }),
+  )
+  expect(onTrack.indexOf('graph-key-switch')).toBeGreaterThan(
+    onTrack.indexOf('graph-layout-switch'),
+  )
+  const standalone = renderToStaticMarkup(
+    createElement(GraphCanvas, { model: pane }),
+  )
+  expect(standalone).toContain('data-testid="graph-key-switch"')
+  expect(standalone).not.toContain('graph-layout-switch')
 })

@@ -112,6 +112,8 @@ test('the key says what it draws and is measured as that, and the labels are pla
       'CFHR3',
     ])
   })
-  expect(model.keyShape).toBe(JSON.stringify(legendSections(model)))
+  expect(model.keyShape).toBe(
+    JSON.stringify([model.legendShown, legendSections(model)]),
+  )
   expect(model.measuredKeyShape).toBe(model.keyShape)
 })

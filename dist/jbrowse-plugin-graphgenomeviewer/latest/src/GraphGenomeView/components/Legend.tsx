@@ -3,10 +3,18 @@ import { Tooltip } from '@mui/material'
 import { observer } from 'mobx-react'
 import { Fragment } from 'react'
 
-import { countWords, rowPitch, swatchColumn } from '../legendSections'
+import {
+  countWords,
+  rowPitch,
+  screenAt,
+  screenRow,
+  swatchColumn,
+} from '../legendSections'
 import { LegendSwatchView } from './LegendSwatch'
 import {
   HEADING_GAP_PX,
+  legendAsideStyle,
+  legendAtStyle,
   legendBoxStyle,
   legendHeadingStyle,
   legendLabelStyle,
@@ -72,6 +80,11 @@ export const LegendRowView = observer(function LegendRowView({
         </span>
         <span style={oneLine ? legendOneLineStyle : legendLabelStyle}>
           {row.strong ? <strong>{row.strong}</strong> : null}
+          {row.aside === undefined ? null : at ? (
+            <span data-testid="graph-walk-at"> · {at}</span>
+          ) : (
+            <span style={legendAsideStyle}> · {row.aside}</span>
+          )}
           {row.label}
         </span>
         {row.sizer === undefined ? null : (
@@ -93,8 +106,11 @@ export const LegendRowView = observer(function LegendRowView({
         )}
         {after}
       </div>
-      {at ? (
-        <div style={indent} data-testid="graph-walk-at">
+      {row.aside !== undefined ? null : at ? (
+        <div
+          style={oneLine ? indent : { ...indent, ...legendAtStyle }}
+          data-testid="graph-walk-at"
+        >
           {words(at)}
         </div>
       ) : row.under === undefined ? null : (
@@ -126,7 +142,9 @@ export const LegendRowView = observer(function LegendRowView({
       ))}
     </div>
   ) : (
-    <div style={legendNoteStyle}>{row.label}</div>
+    <div style={legendNoteStyle} title={row.title}>
+      {row.label}
+    </div>
   )
 })
 
@@ -181,12 +199,16 @@ export const LegendPanel = observer(function LegendPanel({
   if (sections.length === 0) {
     return null
   }
-  const rows = sections.flatMap(section => section.rows)
+  const drawn = sections.map(section => ({
+    ...section,
+    rows: section.rows.map(screenRow),
+  }))
+  const rows = drawn.flatMap(section => section.rows)
   const pitch = rowPitch(rows)
   const column = swatchColumn(rows)
   return (
     <div style={{ ...legendBoxStyle, lineHeight: `${pitch}px` }}>
-      {sections.map(({ testid, rows, heading, spaced }, i) => (
+      {drawn.map(({ testid, rows, heading, spaced }, i) => (
         <Fragment key={testid}>
           {heading ? (
             <div
@@ -209,7 +231,11 @@ export const LegendPanel = observer(function LegendPanel({
                 column={column}
                 bare={bare}
                 onRemoveAsked={model.showLengthOnly}
-                at={row.walk && !bare ? model.hoveredOn(row.walk) : undefined}
+                at={
+                  row.walk && !bare
+                    ? screenAt(row.walk, model.hoveredOn(row.walk))
+                    : undefined
+                }
                 after={
                   row.closesBubble && bare ? (
                     <span style={closeStyle}>close</span>
@@ -236,8 +262,10 @@ export const LegendPanel = observer(function LegendPanel({
 })
 
 // A line that may break after a colon or a hyphen, so a walk's
-// `contig:start-end` wraps between its parts and not inside a number
+// `contig:start-end` wraps between its parts and not inside a number, and
+// never inside brackets, so a range's `(33 kb)` keeps its unit
 const breakable = (text: string) =>
   text
+    .replaceAll(/\([^()]*\)/g, bracketed => bracketed.replaceAll(' ', '\u00a0'))
     .split(/(?<=[:-])/)
     .flatMap((part, i) => (i > 0 ? [<wbr key={i} />, part] : [part]))

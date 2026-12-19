@@ -1,12 +1,19 @@
 import { COMPRESSED_KEY } from '@jbrowse/bandage-core/bubbleSpreads'
 import { resolvedSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
-import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
+import {
+  drawnMarks,
+  foldedSitesText,
+  graphKey,
+} from '@jbrowse/bandage-core/graphKey'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { keyMotif } from '@jbrowse/bandage-core/renderer/keyMotifs'
 import { walkLift } from '@jbrowse/bandage-core/walkHighlight'
+import { rangeText } from '@jbrowse/bandage-core/walkKey'
 
 import {
   legendSections,
+  screenAt,
+  screenRow,
   rowPitch,
   swatchHeight,
   swatchWidth,
@@ -18,6 +25,7 @@ import type { GraphPaneModel } from './model'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { GraphKeyOptions } from '@jbrowse/bandage-core/graphKey'
 import type { Graph } from '@jbrowse/bandage-core/types'
+import type { LiftedWalk } from '@jbrowse/bandage-core/walkHighlight'
 
 function labels(
   readsShown: { shown: number; total: number } | undefined,
@@ -396,4 +404,41 @@ test('a strip with no walk lifted keys its grey as outside the open bubble', () 
     'reference',
     'reference outside the open bubble',
   ])
+})
+
+// Three lifted walks' stretches took nine of the key's lines, and the fold's
+// line wrapped at its second count
+test("the screen's key writes a walk's length after its name with the stretch in its hover, and what a fold hid in one line, and leaves the ramp's range and rows worded otherwise alone", () => {
+  const walk = { range: { contig: 'CM090045.1' } } as LiftedWalk
+  const under = rangeText('CM090045.1', 109_693_796, 109_812_658)
+  expect(
+    screenRow({ key: 'walk-a', label: '', strong: 'HG00133#1', under, walk }),
+  ).toEqual({
+    key: 'walk-a',
+    label: '',
+    strong: 'HG00133#1',
+    walk,
+    aside: '119 kb',
+    title: under,
+  })
+  const ramp = { key: 'ramp', label: 'position on GRCh38 chr1', under }
+  expect(screenRow(ramp)).toBe(ramp)
+
+  expect(
+    screenRow({ key: 'folded', label: foldedSitesText(393, 94, 340) }),
+  ).toEqual({
+    key: 'folded',
+    label: '393 variants < 340 bp hidden',
+    title:
+      '393 variants under 340 bp are hidden at this zoom, 94 of them carried by most haplotypes. Zoom in to draw them',
+  })
+  expect(
+    screenRow({ key: 'folded', label: foldedSitesText(1, 0, 340) }).label,
+  ).toBe('1 variant < 340 bp hidden')
+  const other = { key: 'folded', label: 'something core words otherwise' }
+  expect(screenRow(other)).toBe(other)
+
+  expect(screenAt(walk, 'CM090045.1:109,700,123')).toBe('109,700,123')
+  expect(screenAt(walk, 'not on this walk')).toBe('not on this walk')
+  expect(screenAt(walk, undefined)).toBeUndefined()
 })

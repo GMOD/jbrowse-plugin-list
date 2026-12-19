@@ -144,6 +144,9 @@ export interface LegendRow {
   // the haplotypes asked for in full, each of which its × takes off the
   // list; one with no name is every haplotype
   asked?: readonly AskedChip[]
+  // after the row's name on the screen's key, set apart by a dot: a walk's
+  // length, in place of the line under
+  aside?: string
 }
 
 interface LegendSection {
@@ -866,4 +869,50 @@ export function drawnLegendSections(model: GraphPaneModel) {
             },
     ),
   }))
+}
+
+// `contig:start-end (length)`, as bandage-core's rangeText writes a walk's
+// stretch
+const RANGE = /^(.+) \(([^()]+)\)$/
+
+// "393 variants under 340 bp hidden, 94 in most haplotypes", as bandage-core's
+// foldedSitesText writes what a fold hid
+const FOLDED = /^(.+) under (.+) hidden(?:, (.+) in most haplotypes)?$/
+
+// A key row as the screen's key writes it, which has a hover for what a
+// figure's key must spell out. A walk's stretch, two or three lines under
+// its name, is its length after the name, the stretch in the row's hover:
+// three lifted walks took nine lines. What a fold hid is one line, with the
+// count most haplotypes carry in its hover. A row core words otherwise is
+// left as it is
+export function screenRow(row: LegendRow): LegendRow {
+  const range = row.walk && row.under ? RANGE.exec(row.under) : null
+  if (range) {
+    const { under, ...rest } = row
+    return {
+      ...rest,
+      aside: range[2]!,
+      title: [under, row.title].filter(Boolean).join('\n'),
+    }
+  }
+  const folded =
+    row.key === 'folded' && !row.swatch ? FOLDED.exec(row.label) : null
+  return folded
+    ? {
+        ...row,
+        label: `${folded[1]} < ${folded[2]} hidden`,
+        title: `${folded[1]} under ${folded[2]} are hidden at this zoom${
+          folded[3] ? `, ${folded[3]} of them carried by most haplotypes` : ''
+        }. Zoom in to draw them`,
+      }
+    : row
+}
+
+// Where the hovered node sits on a walk, without the walk's contig, which
+// its row's hover names: beside the name, in place of the length
+export function screenAt(walk: LiftedWalk, at: string | undefined) {
+  const contig = walk.range?.contig
+  return at && contig && at.startsWith(`${contig}:`)
+    ? at.slice(contig.length + 1)
+    : at
 }

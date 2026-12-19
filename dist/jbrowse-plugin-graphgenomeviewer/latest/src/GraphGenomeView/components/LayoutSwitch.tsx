@@ -7,7 +7,8 @@ import type { MenuItem } from '@jbrowse/core/ui'
 
 // The two force engines and the tube map as a switch, each named as the track
 // menu's Layout rows name it and running its row, then that menu's whole list,
-// whose button names the layout drawn when it is none of the switch's
+// whose button names the layout drawn when it is none of the switch's. It
+// carries no heading, so the row is no wider than the key under it
 const LayoutSwitch = observer(function LayoutSwitch({
   model,
   inline = false,
@@ -39,7 +40,6 @@ const LayoutSwitch = observer(function LayoutSwitch({
       aria-label="Layout"
       data-testid="graph-layout-switch"
     >
-      <span className={classes.heading}>Layout</span>
       <span className={classes.joined}>
         {layouts.map(({ name, about, row }) => (
           <button
@@ -64,7 +64,12 @@ const LayoutSwitch = observer(function LayoutSwitch({
         title="Every layout"
         aria-haspopup="menu"
       >
-        <span>{other ? model.layoutLabel() : 'more'}</span>
+        <span
+          className={classes.clipped}
+          title={other ? model.layoutLabel() : undefined}
+        >
+          {other ? model.layoutLabel() : 'more'}
+        </span>
         <span aria-hidden>▾</span>
       </CascadingMenuButton>
     </div>
