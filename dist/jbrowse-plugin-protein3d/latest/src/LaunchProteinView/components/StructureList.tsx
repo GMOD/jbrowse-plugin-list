@@ -13,8 +13,10 @@ import type { SectionStatus } from '../hooks/useGeneStructures'
 import type { StructureRow, StructureSection } from '../utils/structureList'
 
 const useStyles = makeStyles()(theme => ({
+  // shrinks long before the UniProt chooser above it does, so an open chooser
+  // keeps its rows while the list scrolls down to its floor
   list: {
-    flex: '1 1 auto',
+    flex: '1 1000 auto',
     minHeight: 160,
     overflowY: 'auto',
     borderTop: `1px solid ${theme.palette.divider}`,

@@ -19,7 +19,7 @@ test('an AlphaFold model is named without its file version, linked to its entry'
   expect(
     foldseekTarget(
       'AF-P16442-F1-model_v6 Histo-blood group ABO transferase',
-      'afdb-swissprot',
+      'afdb_swissprot',
     ),
   ).toEqual({
     label: 'AF-P16442-F1',
@@ -30,7 +30,7 @@ test('an AlphaFold model is named without its file version, linked to its entry'
 
 test("a long protein's later fragment is named but not linked", () => {
   expect(
-    foldseekTarget('AF-Q8WZ42-F7-model_v6 Titin', 'afdb-proteome'),
+    foldseekTarget('AF-Q8WZ42-F7-model_v6 Titin', 'afdb_proteome'),
   ).toEqual({
     label: 'AF-Q8WZ42-F7',
     href: undefined,

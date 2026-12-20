@@ -43,9 +43,10 @@ const useStyles = makeStyles()(theme => ({
     fontSize: '0.7rem',
     height: 20,
   },
-  // its own scroll, so the structure list keeps a few rows beneath it
+  // its own scroll, capped and shrinking with the dialog, so the structure
+  // list keeps a few rows beneath it and the footer stays in view
   panel: {
-    flex: 'none',
+    flex: '0 1 auto',
     maxHeight: '40vh',
     overflowY: 'auto',
     display: 'flex',

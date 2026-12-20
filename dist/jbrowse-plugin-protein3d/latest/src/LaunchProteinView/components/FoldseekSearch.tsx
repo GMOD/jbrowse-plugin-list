@@ -31,11 +31,14 @@ import type { LaunchingGenomeView } from '../utils/genomeView'
 import type { AbstractSessionModel, Feature } from '@jbrowse/core/util'
 
 const useStyles = makeStyles()({
+  // scrolls as a whole in a short dialog rather than squeezing its parts, an
+  // error box among them
   dialogContent: {
     width: '80em',
     display: 'flex',
     flexDirection: 'column',
     gap: 20,
+    '& > *': { flexShrink: 0 },
   },
   sequenceInput: {
     fontFamily: 'monospace',

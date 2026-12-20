@@ -106,10 +106,13 @@ async function launch1DProteinView({
   selectedTranscript,
   uniprotId,
   confidenceUrl,
+  sideBySide,
 }: Omit<LaunchViewParams, 'session' | 'uniprotId'> & {
   session: AbstractSessionModel & TemporaryAssemblySession
   uniprotId: string
   confidenceUrl?: string
+  // explicit only: left undefined the view is added below
+  sideBySide?: boolean
 }) {
   // An isoform's pLDDT is in the isoform's numbering and has no place on the
   // entry
@@ -122,6 +125,7 @@ async function launch1DProteinView({
     confidenceUrl: entry === uniprotId ? confidenceUrl : undefined,
     connectedViewId: view.id,
     connectedAssemblyName: view.assemblyNames[0],
+    sideBySide,
     clinVar: (linkage, idPrefix) =>
       clinVarTrackConfFor({ session, linkage, idPrefix }),
   })
@@ -150,7 +154,13 @@ export function getConditionalProteinLaunches({
   selectedTranscript,
   uniprotId,
   confidenceUrl,
-}: LaunchViewParams & { confidenceUrl?: string }) {
+  sideBySide,
+}: LaunchViewParams & {
+  confidenceUrl?: string
+  // A function is read when the launch runs, for a caller whose answer is a
+  // stored preference that may change while its menu stays mounted
+  sideBySide?: boolean | (() => boolean)
+}) {
   const assemblySession = canAddTemporaryAssembly(session) ? session : undefined
   return {
     launch1D:
@@ -163,6 +173,8 @@ export function getConditionalProteinLaunches({
               selectedTranscript,
               uniprotId,
               confidenceUrl,
+              sideBySide:
+                typeof sideBySide === 'function' ? sideBySide() : sideBySide,
             })
         : undefined,
   }

@@ -76,6 +76,7 @@ const ProteinViewActions = observer(function ProteinViewActions({
     selectedTranscript,
     uniprotId,
     confidenceUrl,
+    sideBySide,
   })
   const { can3D, can1D, canOpenOptions } = launchControls({
     ready,

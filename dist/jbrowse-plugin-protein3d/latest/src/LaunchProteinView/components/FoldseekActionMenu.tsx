@@ -16,6 +16,7 @@ import {
   getConditionalProteinLaunches,
   launch3DProteinView,
 } from '../utils/launchViewUtils'
+import { getLaunchSideBySide } from '../utils/sideBySide'
 
 import type { LaunchingGenomeView } from '../utils/genomeView'
 import type { AbstractSessionModel, Feature } from '@jbrowse/core/util'
@@ -78,6 +79,8 @@ const FoldseekActionMenu = observer(function FoldseekActionMenu({
   const { launch1D } = getConditionalProteinLaunches({
     ...baseParams,
     confidenceUrl: getConfidenceUrlFromTarget(hit.target),
+    // as its 3D launch: the stored preference, read at click
+    sideBySide: getLaunchSideBySide,
   })
 
   const canLoad = !!hit.structureUrl || hasValidCaCoords(hit)

@@ -51,12 +51,17 @@ import type {
 import type { AbstractSessionModel, Feature } from '@jbrowse/core/util'
 
 const useStyles = makeStyles()(theme => ({
-  // Bounded by the window less the dialog's title, tabs and margins, so the
-  // list and the UniProt chooser shrink to fit and Launch never scrolls away
+  // Sized by the dialog's paper, through the tab panel, to what its title and
+  // tabs leave, so the list and the UniProt chooser shrink and scroll and the
+  // footer and Launch stay in view down to the list's 160px floor. The window
+  // bound, a few px the tighter of the two in an unpadded window, keeps a
+  // plain window's fit on a host whose dialog wrapper the paper's flex column
+  // misses
   root: {
     width: '80em',
     maxWidth: '100%',
     maxHeight: 'calc(100vh - 180px)',
+    minHeight: 0,
     display: 'flex',
     flexDirection: 'column',
   },

@@ -37,26 +37,6 @@ const alphaMissense = {
   ],
 }
 
-const antigen = {
-  type: 'FeatureTrack',
-  trackId: 'P04637-Antigen',
-  name: 'Antigen',
-  adapter: {
-    type: 'Gff3Adapter',
-    gffLocation: {
-      uri: 'https://www.ebi.ac.uk/proteins/api/antigen/P04637?format=gff',
-    },
-  },
-  assemblyNames: ['P04637'],
-  displays: [
-    {
-      type: 'LinearBasicDisplay',
-      displayId: 'P04637-Antigen-LinearBasicDisplay',
-      height: 40,
-    },
-  ],
-}
-
 function featureTrack(height: number) {
   return {
     type: 'FeatureTrack',
@@ -87,7 +67,6 @@ test('prefixed by the accession, the configs are the ones the session used to ho
     }),
   ).toEqual([
     featureTrack(112),
-    antigen,
     {
       type: 'QuantitativeTrack',
       trackId: 'P04637-AlphaFold-confidence',
@@ -133,7 +112,7 @@ test('an entry with no confidence url gets no confidence track', () => {
       confidenceUrl: undefined,
       idPrefix: 'P04637',
     }),
-  ).toEqual([featureTrack(60), antigen, alphaMissense])
+  ).toEqual([featureTrack(60), alphaMissense])
 })
 
 // TP53's fifteen types drew nineteen GPU tracks, three past the page's
@@ -183,7 +162,7 @@ test('the prefix reaches every track and display id, and nothing else', () => {
   const plain = proteinTrackConfs({ ...args, idPrefix: 'P04637' })
   const prefixed = proteinTrackConfs({ ...args, idPrefix: 'view1-P04637' })
   const ids = JSON.stringify(prefixed).match(/"(trackId|displayId)":"[^"]+"/g)
-  expect(ids).toHaveLength(8)
+  expect(ids).toHaveLength(6)
   expect(ids?.every(id => id.includes(':"view1-P04637-'))).toBe(true)
   expect(
     JSON.parse(

@@ -83,33 +83,6 @@ function uniProtFeatureTrackConf({
   }
 }
 
-function antigenTrackConf(
-  uniprotId: string,
-  idPrefix: string,
-): ProteinTrackConf {
-  return {
-    type: 'FeatureTrack',
-    trackId: `${idPrefix}-Antigen`,
-    name: 'Antigen',
-    adapter: {
-      type: 'Gff3Adapter',
-      gffLocation: {
-        uri: `https://www.ebi.ac.uk/proteins/api/antigen/${uniprotId}?format=gff`,
-      },
-    },
-    assemblyNames: [uniprotId],
-    // an entry has a few epitope bars, which the default height leaves in
-    // 150 px of white
-    displays: [
-      {
-        type: 'LinearBasicDisplay',
-        displayId: `${idPrefix}-Antigen-LinearBasicDisplay`,
-        height: 40,
-      },
-    ],
-  }
-}
-
 function alphaFoldConfidenceTrackConf({
   uniprotId,
   confidenceUrl,
@@ -186,7 +159,6 @@ export function proteinTrackConfs({
 }): ProteinTrackConf[] {
   return [
     uniProtFeatureTrackConf({ uniprotId, featureTypes, idPrefix }),
-    antigenTrackConf(uniprotId, idPrefix),
     ...(confidenceUrl
       ? [alphaFoldConfidenceTrackConf({ uniprotId, confidenceUrl, idPrefix })]
       : []),

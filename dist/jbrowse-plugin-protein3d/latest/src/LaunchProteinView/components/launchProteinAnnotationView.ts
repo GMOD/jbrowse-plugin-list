@@ -1,4 +1,5 @@
 import { formatViewName } from '../utils/launchViewUtils'
+import { maybeLaunchSideBySide } from '../utils/sideBySide'
 import { setupProteinAssembly } from './proteinAssemblySetup'
 import {
   fetchUniProtFeatureTypes,
@@ -63,6 +64,10 @@ interface AnnotationViewArgs {
   connectedViewId?: string
   connectedAssemblyName?: string
   clinVar?: ClinVarTrackSource
+  /** Split the view off to the right of the genome view. Left undefined the
+   * view is added below, whatever the launch dialog's stored preference says:
+   * only the dialog passes it. */
+  sideBySide?: boolean
 }
 
 export async function launchProteinAnnotationView(args: AnnotationViewArgs) {
@@ -83,6 +88,7 @@ export async function openProteinAnnotationView({
   connectedAssemblyName,
   featureTypes,
   clinVar,
+  sideBySide,
 }: AnnotationViewArgs & { featureTypes: string[] }) {
   // A second view of an entry, another isoform's say, shares the first's
   // assembly; adding it again makes the host warn. `has`, because `get` reports
@@ -117,6 +123,11 @@ export async function openProteinAnnotationView({
   })
   if (!isTrackLaunchingView(view)) {
     throw new Error('The host added a view that cannot open tracks')
+  }
+  // Only when asked: maybeLaunchSideBySide falls back to the stored preference
+  // on undefined, which would move the callers that never passed it
+  if (sideBySide !== undefined) {
+    maybeLaunchSideBySide(session, view.id, sideBySide, connectedViewId)
   }
 
   const idPrefix = `${view.id}-${uniprotId}`

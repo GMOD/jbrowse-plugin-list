@@ -4,6 +4,7 @@ import { Dialog } from '@jbrowse/core/ui'
 import { getSession } from '@jbrowse/core/util'
 import { Tab, Tabs } from '@mui/material'
 import { observer } from 'mobx-react'
+import { makeStyles } from 'tss-react/mui'
 
 import { getGeneDisplayName } from '../utils/util'
 import FoldseekSearch from './FoldseekSearch'
@@ -14,6 +15,19 @@ import UserProvidedStructure from './UserProvidedStructure'
 
 import type { LaunchingGenomeView } from '../utils/genomeView'
 import type { AbstractTrackModel, Feature } from '@jbrowse/core/util'
+
+const useStyles = makeStyles()({
+  // The paper is a flex column capped at the room the window and the page's
+  // styles leave it; making the host's ScopedCssBaseline between it and the
+  // tabs a shrinking column too hands that height down to the open tab
+  paper: {
+    '& > .MuiScopedCssBaseline-root': {
+      display: 'flex',
+      flexDirection: 'column',
+      minHeight: 0,
+    },
+  },
+})
 
 const LaunchProteinViewDialog = observer(function LaunchProteinViewDialog({
   handleClose,
@@ -29,6 +43,7 @@ const LaunchProteinViewDialog = observer(function LaunchProteinViewDialog({
   model: AbstractTrackModel
   view: LaunchingGenomeView
 }) {
+  const { classes } = useStyles()
   const [choice, setChoice] = useState(0)
   const idPrefix = useId()
   const session = getSession(model)
@@ -38,6 +53,7 @@ const LaunchProteinViewDialog = observer(function LaunchProteinViewDialog({
     <Dialog
       data-testid="launch-protein-view-dialog"
       maxWidth="xl"
+      slotProps={{ paper: { className: classes.paper } }}
       title="Launch protein view"
       titleNode={
         <>
