@@ -840,6 +840,9 @@ test('a folded node and the skip of a deletion the fold kept are headed by the l
   expect(screen.getByText('deletion 100 bp, 1 haplotype').tagName).toBe(
     'STRONG',
   )
+  // the label counts its haplotypes, so no share of those drawn counts them
+  // again among another total
+  expect(screen.queryAllByText(/haplotypes drawn/)).toEqual([])
   cleanup()
   // a link no event was drawn for has no such line
   render(
@@ -856,4 +859,5 @@ test('a folded node and the skip of a deletion the fold kept are headed by the l
     />,
   )
   expect(screen.queryByText(/haplotypes?$/)).toBeNull()
+  expect(screen.queryAllByText(/haplotypes drawn/)).not.toEqual([])
 })
