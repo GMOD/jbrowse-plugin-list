@@ -184,17 +184,67 @@ const closeStyle = {
   textDecoration: 'underline',
 }
 
+type DrawnSection = ReturnType<typeof drawnLegendSections>[number]
+
+// A key's groups, each from a section with a heading up to the next, cut
+// into two runs whose taller is as short as it can be: the lines each takes,
+// a row's line under it and a heading counted as lines. One run where there
+// is one group
+function twoRuns(sections: readonly DrawnSection[]) {
+  const groups: DrawnSection[][] = []
+  for (const section of sections) {
+    const last = groups.at(-1)
+    if (section.heading || !last) {
+      groups.push([section])
+    } else {
+      last.push(section)
+    }
+  }
+  const lines = (group: readonly DrawnSection[]) =>
+    group.reduce(
+      (sum, { rows, heading }) =>
+        sum +
+        (heading ? 1 : 0) +
+        rows.reduce((n, row) => n + (row.under === undefined ? 1 : 2), 0),
+      0,
+    )
+  const counts = groups.map(lines)
+  const total = counts.reduce((a, b) => a + b, 0)
+  let best = { at: groups.length, tallest: total }
+  let before = 0
+  for (let at = 1; at < groups.length; at++) {
+    before += counts[at - 1]!
+    const tallest = Math.max(before, total - before)
+    if (tallest < best.tallest) {
+      best = { at, tallest }
+    }
+  }
+  return [groups.slice(0, best.at), groups.slice(best.at)]
+    .map(run => run.flat())
+    .filter(run => run.length > 0)
+}
+
+const runsStyle = {
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 14,
+}
+
 // Every key the drawing needs in one box, a section each, every line at one
 // pitch: the sections the pane measures it for. A `bare` panel only takes
-// room: no test ids, no hover readouts, nothing to click.
+// room: no test ids, no hover readouts, nothing to click. `columns` lays its
+// groups in two columns side by side, the taller as short as it can be, for
+// a key wider than it is tall, as one in a corner of the drawing
 export const LegendPanel = observer(function LegendPanel({
   model,
   sections,
   bare = false,
+  columns = false,
 }: {
   model: GraphPaneModel
   sections: ReturnType<typeof drawnLegendSections>
   bare?: boolean
+  columns?: boolean
 }) {
   if (sections.length === 0) {
     return null
@@ -206,57 +256,71 @@ export const LegendPanel = observer(function LegendPanel({
   const rows = drawn.flatMap(section => section.rows)
   const pitch = rowPitch(rows)
   const column = swatchColumn(rows)
+  const sectionsOf = (run: typeof drawn) =>
+    run.map(({ testid, rows, heading, spaced }, i) => (
+      <Fragment key={testid}>
+        {heading ? (
+          <div
+            style={{
+              ...legendHeadingStyle,
+              paddingTop: i === 0 ? 0 : HEADING_GAP_PX,
+            }}
+          >
+            {heading}
+          </div>
+        ) : null}
+        <div
+          data-testid={bare ? undefined : testid}
+          style={spaced ? { paddingTop: HEADING_GAP_PX } : undefined}
+        >
+          {rows.map(row => (
+            <LegendRowView
+              key={row.key}
+              row={row}
+              column={column}
+              bare={bare}
+              onRemoveAsked={model.showLengthOnly}
+              at={
+                row.walk && !bare
+                  ? screenAt(row.walk, model.hoveredOn(row.walk))
+                  : undefined
+              }
+              after={
+                row.closesBubble && bare ? (
+                  <span style={closeStyle}>close</span>
+                ) : row.closesBubble ? (
+                  <button
+                    type="button"
+                    style={closeStyle}
+                    data-testid="graph-close-bubble"
+                    onClick={() => {
+                      model.closeBubbles()
+                    }}
+                  >
+                    close
+                  </button>
+                ) : null
+              }
+            />
+          ))}
+        </div>
+      </Fragment>
+    ))
+  const runs = columns ? twoRuns(drawn) : [drawn]
   return (
     <div style={{ ...legendBoxStyle, lineHeight: `${pitch}px` }}>
-      {drawn.map(({ testid, rows, heading, spaced }, i) => (
-        <Fragment key={testid}>
-          {heading ? (
-            <div
-              style={{
-                ...legendHeadingStyle,
-                paddingTop: i === 0 ? 0 : HEADING_GAP_PX,
-              }}
-            >
-              {heading}
-            </div>
-          ) : null}
-          <div
-            data-testid={bare ? undefined : testid}
-            style={spaced ? { paddingTop: HEADING_GAP_PX } : undefined}
-          >
-            {rows.map(row => (
-              <LegendRowView
-                key={row.key}
-                row={row}
-                column={column}
-                bare={bare}
-                onRemoveAsked={model.showLengthOnly}
-                at={
-                  row.walk && !bare
-                    ? screenAt(row.walk, model.hoveredOn(row.walk))
-                    : undefined
-                }
-                after={
-                  row.closesBubble && bare ? (
-                    <span style={closeStyle}>close</span>
-                  ) : row.closesBubble ? (
-                    <button
-                      type="button"
-                      style={closeStyle}
-                      data-testid="graph-close-bubble"
-                      onClick={() => {
-                        model.closeBubbles()
-                      }}
-                    >
-                      close
-                    </button>
-                  ) : null
-                }
-              />
-            ))}
-          </div>
-        </Fragment>
-      ))}
+      {runs.length > 1 ? (
+        <div
+          style={runsStyle}
+          data-testid={bare ? undefined : 'graph-key-runs'}
+        >
+          {runs.map(run => (
+            <div key={run[0]!.testid}>{sectionsOf(run)}</div>
+          ))}
+        </div>
+      ) : (
+        sectionsOf(drawn)
+      )}
     </div>
   )
 })

@@ -31,10 +31,7 @@ import {
   referenceReach,
   shownBounds,
 } from '@jbrowse/bandage-core/pipeline'
-import {
-  REFERENCE_STRIP_PX,
-  REFERENCE_STRIP_ZONE_PX,
-} from '@jbrowse/bandage-core/referenceStrip'
+import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
 import {
   buildGeometry,
   drawnOf,
@@ -207,6 +204,10 @@ export const TOOLTIP_INSET_PX = 8
 export const FACET_KEY_ROW_PX = 19
 // a two-line tooltip and its inset
 const TOOLTIP_ROOM_PX = 48
+// the room a key's band along the pane's foot leaves under the drawing, for
+// a name hung under it: a pinned leader's sits 14 px under its bubble and
+// reaches 3 px below its baseline
+const KEY_BAND_GAP_PX = 20
 
 export function walkRowGeneKey(
   pitch: RowPitch | undefined,
@@ -708,9 +709,11 @@ export const withFitViews = withHostViews
       return rough ? frameAt(rough.scale, false) : undefined
     },
     // The lanes of the lifted walks side by side, which a link's drawing
-    // spreads across its centre line and a skip they take arches clear of
+    // spreads across its centre line and a skip they take arches clear of,
+    // as under threads.mark 'line' does one they do not take of at least the
+    // spec's fold threshold
     get liftedLanes() {
-      return laneBandOf(self.walkLift, self.contigThickness)
+      return laneBandOf(self.walkLift, self.contigThickness, self.resolvedSpec)
     },
     // Whether the layout holds the reference straight (stress, the anchored
     // and ordered modes), which lifts a link that turns strand into a loop;
@@ -814,12 +817,66 @@ export const withFitViews = withHostViews
         ? band + FIT_PADDING
         : undefined
     },
+    // A key in a corner over a drawing the window places sits in a band
+    // along the pane's foot, where the track is tall enough for both, and
+    // what the window shows of the drawing is centred in the room above it:
+    // a translation only, the scale and the layout as with no key. A name
+    // hung under the drawing, as a pinned leader's, keeps KEY_BAND_GAP_PX of
+    // that room, and the room starts under the controls at the top right.
+    // The band's px and the translateY centring the reach at `t`,
+    // or undefined where the track is too short or grows to the drawing,
+    // which is then placed as with no key, the key taking a corner its ink
+    // leaves clear, if any. A
+    // band at the top would need the same height, so the key never goes
+    // there in place of the foot. The key's own measure, not the frame held
+    // across a pan: a translation changes nothing the key lists
+    keyFootBand(t: { scale: number; translateX: number } | undefined) {
+      const held = this.heldLayout
+      const { height } = self.legendSize
+      const band =
+        self.legendShown &&
+        self.legendPlacement === 'corner' &&
+        !self.facetPanels &&
+        this.trackFit !== 'grow' &&
+        height > 0
+          ? height + 2 * LEGEND_INSET_PX + KEY_BAND_GAP_PX
+          : 0
+      const reach =
+        t && held && band > 0
+          ? reachOver(
+              held.segments,
+              -t.translateX / t.scale,
+              (this.drawingWidth - t.translateX) / t.scale,
+            )
+          : undefined
+      // below the controls at the top right as well as the strip's pad, by
+      // the room a link's arch over the nodes takes, which their reach leaves
+      // out
+      const top = Math.max(
+        this.followPads.padTop,
+        self.referenceStripZonePx +
+          self.keyControlsSize.height +
+          LEGEND_INSET_PX +
+          KEY_BAND_GAP_PX,
+      )
+      return t &&
+        reach &&
+        top + (reach.maxY - reach.minY) * t.scale + band <= this.canvasHeight
+        ? {
+            px: band,
+            translateY:
+              (top + this.canvasHeight - band) / 2 -
+              ((reach.minY + reach.maxY) / 2) * t.scale,
+          }
+        : undefined
+    },
     get windowTransform() {
       const { graphRegion, layoutResult } = self
       const seen = this.heldWindow
       const bounds = this.heldBounds
       const held = this.heldLayout
       const followed = this.viewFrame ?? this.followedTransform
+      const foot = this.keyFootBand(followed)
       const placed =
         seen && followed && held && bounds && clipsToReference(this.trackFit)
           ? {
@@ -836,10 +893,13 @@ export const withFitViews = withHostViews
                 pads: {
                   ...this.followPads,
                   padTop: this.keyBandTop ?? this.followPads.padTop,
+                  padBottom: foot?.px ?? this.followPads.padBottom,
                 },
               }),
             }
-          : followed
+          : followed && foot
+            ? { ...followed, translateY: foot.translateY }
+            : followed
       return placed &&
         layoutResult &&
         (graphRegion?.refName !== seen?.refName ||
@@ -861,7 +921,7 @@ export const withFitViews = withHostViews
       return this.followsWindow && this.keyColumnPx > 0
     },
     get drawingCut() {
-      const top = self.referenceStripShown ? REFERENCE_STRIP_PX : 0
+      const top = self.referenceStripShown ? self.referenceStripPx : 0
       const right = this.showsKeyRule ? self.paneWidth - this.drawingWidth : 0
       return this.followsWindow && (top > 0 || right > 0)
         ? { top, right }

@@ -9,6 +9,11 @@ import {
 import { labelWidth } from '@jbrowse/bandage-core/overlayLabels'
 import { panSNContig } from '@jbrowse/bandage-core/pansn'
 import { passLeader } from '@jbrowse/bandage-core/passLabels'
+import {
+  TICK_FONT_PX,
+  TICK_HALO_PX,
+  TICK_INK,
+} from '@jbrowse/bandage-core/referenceTicks'
 import { abgrToCssRgba } from '@jbrowse/bandage-core/renderer/colorBits'
 import { isAlive } from '@jbrowse/mobx-state-tree'
 import { useTheme } from '@mui/material'
@@ -57,12 +62,14 @@ const LabelLayer = observer(function LabelLayer({
 }) {
   const { palette } = useTheme()
   const { bubbles, genes, ticks, passes, loopNames } = model.overlayLabels
+  const referenceTicks = model.overlayLabels.referenceTicks ?? []
   const highlights = model.highlightLabels
   if (
     bubbles.length +
       genes.length +
       ticks.length +
       passes.length +
+      referenceTicks.length +
       highlights.length ===
     0
   ) {
@@ -143,6 +150,46 @@ const LabelLayer = observer(function LabelLayer({
             style={{ pointerEvents: 'all', cursor: 'pointer' }}
           />
         ))}
+      </g>
+      <g data-testid="graph-reference-ticks" style={{ pointerEvents: 'none' }}>
+        {referenceTicks.map(
+          ({ refName, coordinate, x1, y1, x2, y2, x, y, text }) => (
+            <g key={`${refName}:${coordinate}`}>
+              <line
+                x1={x1}
+                x2={x2}
+                y1={y1}
+                y2={y2}
+                stroke="#fff"
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+              <line
+                x1={x1}
+                x2={x2}
+                y1={y1}
+                y2={y2}
+                stroke={TICK_INK}
+                strokeWidth={1}
+                strokeLinecap="round"
+              />
+              <text
+                x={x}
+                y={y}
+                fontSize={TICK_FONT_PX}
+                fontFamily="Helvetica, Arial, sans-serif"
+                fill={TICK_INK}
+                textAnchor="middle"
+                stroke="#fff"
+                strokeWidth={TICK_HALO_PX}
+                strokeLinejoin="round"
+                paintOrder="stroke"
+              >
+                {text}
+              </text>
+            </g>
+          ),
+        )}
       </g>
       {genes.map(({ item: { pin, name }, x, y, w, text }) => {
         const { gene } = pin

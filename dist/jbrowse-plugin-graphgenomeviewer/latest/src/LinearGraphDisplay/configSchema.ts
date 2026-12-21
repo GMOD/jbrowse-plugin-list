@@ -1,10 +1,13 @@
 import { BUBBLE_SPREAD_VALUES } from '@jbrowse/bandage-core/bubbleSpreads'
+import { GRAPH_DEFAULTS } from '@jbrowse/bandage-core/grammar/defaults'
 import { readGraphSpec } from '@jbrowse/bandage-core/grammar/read'
 import {
+  BOX_WIDTH_SCALES,
   DATA_LINKS,
   DELETION_WIDTH_FIELDS,
   EXTENTS,
   FRAMES,
+  GENE_COPIES,
   HOVERS,
   LAYOUT_TABLES,
   LEGEND_PLACEMENTS,
@@ -13,13 +16,20 @@ import {
   NODE_COLOR_FIELDS,
   NODE_NUMBER_FIELDS,
   NODE_WIDTH_FIELDS,
+  REFERENCE_LABEL_FIELDS,
+  RESOLUTIONS,
+  ROW_FIELDS,
   ROW_SORTS,
   SITE_LIGHTNESS_FIELDS,
   SITE_WIDTH_FIELDS,
   STATS,
   THREAD_FIELDS,
+  THREAD_MARKS,
+  THREAD_REVERSED,
   THREAD_WIDTH_SCALES,
   TUBE_SORTS,
+  TUBE_WIDTH_FIELDS,
+  TUBE_WIDTH_SCALES,
 } from '@jbrowse/bandage-core/grammar/spec'
 import { LAYOUT_ENGINE_VALUES } from '@jbrowse/bandage-core/layoutEngines'
 import { LAYOUT_MODE_VALUES } from '@jbrowse/bandage-core/layoutModes'
@@ -86,7 +96,9 @@ export function configSchemaFactory() {
        * #slot
        * where the nodes are placed: `mode` is `force`, which `engine` draws
        * (`stress`, which holds the reference straight, or Bandage's `fmmm`),
-       * or `anchored`, whose x is reference bp
+       * or `anchored`, whose x is reference bp; `spacing` and `separation`
+       * scale a force layout's link length and the gap between its
+       * disconnected parts, and `along` names the walk it is drawn along
        * ```js
        * { layout: { mode: 'anchored' } }
        * ```
@@ -135,6 +147,66 @@ export function configSchemaFactory() {
             description: 'the force layout laid out along one line',
             plot: true,
           },
+          spacing: {
+            ...boundedSlot(
+              'GraphLayoutSpacing',
+              BOUNDS.positive,
+              'the length of links as a multiple of the default, a number above 0; unset is 1',
+            ),
+            plot: true,
+          },
+          separation: {
+            ...boundedSlot(
+              'GraphLayoutSeparation',
+              BOUNDS.positive,
+              'the gap between disconnected parts of the graph as a multiple of the default, a number above 0; unset is 1',
+            ),
+            plot: true,
+          },
+          along: {
+            type: 'maybeString',
+            description:
+              'the walk the layout is drawn along, named as data.reference names its own; unset is data.reference',
+            plot: true,
+          },
+        },
+        {
+          ...partOptions,
+          preProcessSnapshot: withoutRefused('GraphLayout', {
+            spacing: BOUNDS.positive,
+            separation: BOUNDS.positive,
+          }),
+        },
+      ),
+      /**
+       * #slot
+       * how scales are shared: `scale.strokeWidth` `shared` (nodes and links
+       * by walks on one width scale) or `independent`; `scale.color`
+       * `independent` (each lifted walk a colour family of its own) or
+       * `shared` (every lifted walk on one scale)
+       * ```js
+       * { resolve: { scale: { color: 'shared' } } }
+       * ```
+       */
+      resolve: ConfigurationSchema(
+        'GraphResolve',
+        {
+          scale: ConfigurationSchema(
+            'GraphResolveScale',
+            {
+              strokeWidth: enumSlot(
+                'GraphResolveScaleStrokeWidth',
+                RESOLUTIONS,
+                'shared or independent; unset is shared',
+              ),
+              color: enumSlot(
+                'GraphResolveScaleColor',
+                RESOLUTIONS,
+                'shared or independent; unset is independent',
+              ),
+            },
+            partOptions,
+          ),
         },
         partOptions,
       ),
@@ -168,7 +240,8 @@ export function configSchemaFactory() {
        * `unabridged`, the haplotypes a walk file reads in full; `hops`, the links an
        * rGFA cut from segment rows follows past the region; `context`, the bp
        * a GBZ or walk-file cut keeps past the region's ends, over the track's
-       * own; `limits.nodes` and `limits.bp`, the caps
+       * own; `frequencies`, each segment's frequency by name; `limits.nodes`
+       * and `limits.bp`, the caps
        */
       data: ConfigurationSchema(
         'GraphData',
@@ -196,6 +269,19 @@ export function configSchemaFactory() {
             ),
             description:
               'the haplotypes cut; unset is the track’s, empty every one',
+            plot: true,
+          },
+          frequencies: {
+            type: 'maybeFrozen',
+            model: types.maybe(
+              types.refinement(
+                'GraphDataFrequencies',
+                types.frozen<Readonly<Record<string, number>>>(),
+                BOUNDS.frequencies.holds,
+              ),
+            ),
+            description:
+              'each segment’s frequency by segment name, such as { "146684935": 0.5 }, each a number of 0 or more, which stands in place of its AF tag and of the share its walks give',
             plot: true,
           },
           unabridged: {
@@ -261,6 +347,7 @@ export function configSchemaFactory() {
             hops: BOUNDS.whole,
             context: BOUNDS.whole,
             haplotypes: BOUNDS.names,
+            frequencies: BOUNDS.frequencies,
             unabridged: BOUNDS.unabridged,
           }),
         },
@@ -272,7 +359,8 @@ export function configSchemaFactory() {
        * scale of core's schemes, or a CSS `value`; unset colours an anchored
        * graph by position. `strokeWidth` by `depth` (linear counts walks,
        * sqrt thickens around the mean), `haplotypes` or `frequency`, or a px
-       * `value`. `opacity` fades by `lifted`
+       * `value`. `opacity` fades by `lifted`. `width` is a tube map box's
+       * length along the map, by `scale.type` `log`, `linear` or `identity`
        * ```js
        * { nodes: { encoding: { color: { field: 'depth' } } } }
        * { nodes: { encoding: { strokeWidth: { field: 'depth', scale: { type: 'sqrt' } } } } }
@@ -300,6 +388,23 @@ export function configSchemaFactory() {
                 NODE_NUMBER_FIELDS,
                 'the node field the opacity maps',
                 { amount: 'unit' },
+              ),
+              width: ConfigurationSchema(
+                'GraphNodeWidth',
+                {
+                  scale: ConfigurationSchema(
+                    'GraphNodeWidthScale',
+                    {
+                      type: enumSlot(
+                        'GraphNodeWidthScaleType',
+                        BOX_WIDTH_SCALES,
+                        'log, linear (100 bp a character) or identity (a base a character)',
+                      ),
+                    },
+                    partOptions,
+                  ),
+                },
+                partOptions,
               ),
             },
             encodingOptions,
@@ -401,6 +506,52 @@ export function configSchemaFactory() {
       ),
       /**
        * #slot
+       * a scale bar at the lower right, on a layout whose x is reference bp;
+       * `ticks` coordinate ticks along the reference's own nodes on any
+       * layout, each `interval` bp, written as the linear view's ruler writes
+       * them
+       */
+      axis: ConfigurationSchema(
+        'GraphAxis',
+        {
+          show: {
+            type: 'boolean',
+            defaultValue: false,
+            description:
+              'draws a scale bar at the lower right on a layout whose x is reference bp',
+            plot: true,
+          },
+          ticks: ConfigurationSchema(
+            'GraphAxisTicks',
+            {
+              show: {
+                type: 'boolean',
+                defaultValue: false,
+                description:
+                  'draws a tick across the reference at each round coordinate, labelled as the ruler labels it',
+                plot: true,
+              },
+              interval: {
+                ...boundedSlot(
+                  'GraphAxisTicksInterval',
+                  BOUNDS.count,
+                  'the bp between ticks, a whole number of 1 or more, which shows them unless show is false; unset puts 3 to 8 ticks over the region at 1, 2 or 5 times a power of ten',
+                ),
+                plot: true,
+              },
+            },
+            {
+              ...partOptions,
+              preProcessSnapshot: withoutRefused('GraphAxisTicks', {
+                interval: BOUNDS.count,
+              }),
+            },
+          ),
+        },
+        partOptions,
+      ),
+      /**
+       * #slot
        * reference segments at their bp, over a drawing in its own
        * coordinates
        */
@@ -412,7 +563,11 @@ export function configSchemaFactory() {
       /**
        * #slot
        * the session's genes, exons along the nodes that carry them, read
-       * from `data.track`, or the assembly's annotation track where unset
+       * from `data.track`, or the assembly's annotation track where unset;
+       * `data.names` draws only the genes it lists, `copies: 'reference'`
+       * outlines only the reference's copies, so an insertion's loop is not
+       * outlined, and `encoding.strokeWidth.value` and
+       * `encoding.opacity.value` set the outlines' px line and opacity
        */
       genes: ConfigurationSchema(
         'GraphGenes',
@@ -431,6 +586,67 @@ export function configSchemaFactory() {
                 description: 'the track the genes come from',
                 plot: true,
               },
+              names: {
+                type: 'maybeFrozen',
+                model: types.maybe(
+                  types.refinement(
+                    'GraphGenesDataNames',
+                    types.frozen<readonly string[]>(),
+                    BOUNDS.names.holds,
+                  ),
+                ),
+                description:
+                  'the genes drawn, by name as the annotation writes it; unset draws every one',
+                plot: true,
+              },
+            },
+            {
+              ...partOptions,
+              preProcessSnapshot: withoutRefused('GraphGenesData', {
+                names: BOUNDS.names,
+              }),
+            },
+          ),
+          copies: enumSlot(
+            'GraphGenesCopies',
+            GENE_COPIES,
+            "the copies whose exons are outlined: all, or reference, the reference's alone; unset is all",
+          ),
+          encoding: ConfigurationSchema(
+            'GraphGenesEncoding',
+            {
+              strokeWidth: ConfigurationSchema(
+                'GraphGenesStrokeWidth',
+                {
+                  value: boundedSlot(
+                    'GraphGenesStrokeWidthValue',
+                    BOUNDS.width,
+                    'the px of each exon outline’s line, a number of 0 or more; unset is 2',
+                  ),
+                },
+                {
+                  ...partOptions,
+                  preProcessSnapshot: withoutRefused('GraphGenesStrokeWidth', {
+                    value: BOUNDS.width,
+                  }),
+                },
+              ),
+              opacity: ConfigurationSchema(
+                'GraphGenesOpacity',
+                {
+                  value: boundedSlot(
+                    'GraphGenesOpacityValue',
+                    BOUNDS.unit,
+                    'the exon outlines’ opacity, from 0 to 1; unset is 1',
+                  ),
+                },
+                {
+                  ...partOptions,
+                  preProcessSnapshot: withoutRefused('GraphGenesOpacity', {
+                    value: BOUNDS.unit,
+                  }),
+                },
+              ),
             },
             partOptions,
           ),
@@ -508,7 +724,12 @@ export function configSchemaFactory() {
       /**
        * #slot
        * a haplotype thread's width, by the `count` of haplotypes that take
-       * it, on a `log` or `linear` scale
+       * it, on a `log` or `linear` scale; `minWidth` the least px a lit
+       * thread of counted haplotypes is drawn at, and `reversed` how a lit
+       * thread shows a run of reference nodes it reads the other way, `step`
+       * or `heads`; `mark` how a lifted walk is drawn, `lane` in place of the
+       * nodes it visits or `line`, a thin line over nodes that keep their own
+       * colours
        */
       threads: ConfigurationSchema(
         'GraphThreads',
@@ -525,15 +746,39 @@ export function configSchemaFactory() {
             },
             encodingOptions,
           ),
+          minWidth: {
+            ...boundedSlot(
+              'GraphThreadsMinWidth',
+              BOUNDS.width,
+              'the least px a lit thread of counted haplotypes is drawn at, a number of 0 or more; unset is as wide as its count says',
+            ),
+            plot: true,
+          },
+          reversed: enumSlot(
+            'GraphThreadsReversed',
+            THREAD_REVERSED,
+            'step lifts a lit thread off the band over a run of reference nodes it reads the other way; heads, the default, puts heads on its lane there',
+          ),
+          mark: enumSlot(
+            'GraphThreadsMark',
+            THREAD_MARKS,
+            'lane, the default, draws a lifted walk in its colour in place of the nodes it visits; line draws it as a thin line over them, the nodes and links keeping their own colours and widths',
+          ),
         },
-        partOptions,
+        {
+          ...partOptions,
+          preProcessSnapshot: withoutRefused('GraphThreads', {
+            minWidth: BOUNDS.width,
+          }),
+        },
       ),
       /**
        * #slot
        * a tube map's tubes: `stat: 'route'` draws a tube per route the
        * haplotypes take, `sort: 'route'` a tube per haplotype grouped by
        * route, `encoding.color.field` a sample table column colouring
-       * them, the reference charcoal, and `arrows` where a walk runs a
+       * them, `encoding.strokeWidth` their width by `count` or a px `value`,
+       * the reference charcoal, and `arrows` where a walk runs a
        * node backwards
        */
       tubes: ConfigurationSchema(
@@ -555,6 +800,12 @@ export function configSchemaFactory() {
                 undefined,
                 'a sample table column whose values colour the tubes',
               ),
+              strokeWidth: numberChannelSchema(
+                'GraphTubeStrokeWidth',
+                TUBE_WIDTH_FIELDS,
+                'count',
+                { scales: TUBE_WIDTH_SCALES },
+              ),
             },
             encodingOptions,
           ),
@@ -566,15 +817,16 @@ export function configSchemaFactory() {
        * the walks highlighted, each lifted out of the drawing as a lane of
        * its own while the rest fade; a walk's `encoding.color` takes a lane
        * `field` (`progress`, `walk`, `position` or `pass`) and a
-       * `scale.scheme`
+       * `scale.scheme`, and its `label` is the name a reader sees, in the
+       * key, the reference strip, a loop's names and its copy of a gene's
        * ```js
-       * { walks: [{ name: 'GRCh38#0#chr6' }, { name: 'HG00133#1#CM090045.1' }] }
+       * { walks: [{ name: 'GRCh38#0#chr6' }, { name: 'HG00133#1#CM090045.1', label: 'HG00133' }] }
        * ```
        */
       walks: {
         type: 'frozen',
         defaultValue: [],
-        description: 'the walks lifted, each { name, encoding, passes }',
+        description: 'the walks lifted, each { name, label, encoding, passes }',
         plot: true,
       },
       /**
@@ -617,7 +869,12 @@ export function configSchemaFactory() {
       /**
        * #slot
        * the labels: `lengths.show` writes each node's length on it, and
-       * `repeats.show` names a collapsed site by its repeat family
+       * `repeats.show` names a collapsed site by its repeat family;
+       * `shares.show` writes the share of haplotypes that walk what some
+       * leave out; `loops` writes each loop's length (`show`), the names of
+       * the walks on it (`field`, at most `max`, in `encoding.color`); and
+       * `reference` names the reference in the key by `field` or `value`,
+       * and under threads.mark line its band on the reference strip
        */
       labels: ConfigurationSchema(
         'GraphLabels',
@@ -632,6 +889,86 @@ export function configSchemaFactory() {
             "names a collapsed site by the RepeatMasker family covering most of one haplotype's own sequence there",
             false,
           ),
+          shares: shownSchema(
+            'GraphShareLabels',
+            'writes the share of the drawn haplotypes that walk a node or loop some of them leave out, after its length',
+            SHOWN.shares,
+          ),
+          loops: ConfigurationSchema(
+            'GraphLoopLabels',
+            {
+              show: {
+                type: 'boolean',
+                defaultValue: SHOWN.loops,
+                description:
+                  'writes each loop off the reference its length, or its share alone where lengths are off',
+                plot: true,
+              },
+              field: enumSlot(
+                'GraphLoopLabelsField',
+                ROW_FIELDS,
+                'writes before each loop’s length the names of the walks stepping on exactly its nodes, by walk, sample or haplotype',
+              ),
+              max: {
+                ...boundedSlot(
+                  'GraphLoopLabelsMax',
+                  BOUNDS.count,
+                  'the most names a loop writes before counting the rest as +N, a whole number of 1 or more; unset is 3',
+                ),
+                plot: true,
+              },
+              encoding: ConfigurationSchema(
+                'GraphLoopLabelsEncoding',
+                {
+                  color: ConfigurationSchema(
+                    'GraphLoopLabelsColor',
+                    {
+                      value: {
+                        type: 'maybeColor',
+                        description:
+                          'a CSS colour the loops’ names are written in',
+                      },
+                      field: enumSlot(
+                        'GraphLoopLabelsColorField',
+                        ROW_FIELDS,
+                        'writes the names in the colour the nodes take by this field that only walks of the loop’s one value of it step on',
+                      ),
+                    },
+                    {
+                      shorthand: 'field',
+                      writes: 'whole',
+                      plot: true,
+                      closed: true,
+                    },
+                  ),
+                },
+                encodingOptions,
+              ),
+            },
+            {
+              ...partOptions,
+              preProcessSnapshot: withoutRefused('GraphLoopLabels', {
+                max: BOUNDS.count,
+              }),
+            },
+          ),
+          reference: ConfigurationSchema(
+            'GraphReferenceLabel',
+            {
+              field: enumSlot(
+                'GraphReferenceLabelField',
+                REFERENCE_LABEL_FIELDS,
+                'names the reference in the key by its sample or by its walk, and under threads.mark line the reference strip’s band, by default by its sample alone; stated beside value, it is refused',
+              ),
+              value: {
+                type: 'maybeString',
+                description:
+                  'the reference’s name in the key, such as hg38 chr6, and under threads.mark line at the left end of the reference strip’s band, as each lifted walk’s label is written on its line',
+                plot: true,
+              },
+            },
+            partOptions,
+          ),
         },
         partOptions,
       ),
@@ -645,8 +982,12 @@ export function configSchemaFactory() {
       /**
        * #slot
        * the key: `placement` `column`, a column of its own at the track's
-       * right edge, or `overlay`, at its top right with no column; `show:
-       * false` draws none
+       * right edge, `overlay`, at its top right with no column, or `corner`,
+       * over the drawing scaled as with no key: in a band along the track's
+       * foot with the drawing moved up above it where the track holds both,
+       * else in the first corner its ink leaves clear; `show: false`
+       * draws none; `compact` lays it in two lines where it can, and
+       * `counts: false` leaves the counts out of it
        */
       legend: ConfigurationSchema(
         'GraphLegend',
@@ -663,7 +1004,20 @@ export function configSchemaFactory() {
               ...LEGEND_PLACEMENTS,
             ]),
             defaultValue: 'column',
-            description: 'column or overlay',
+            description: 'column, overlay or corner',
+            plot: true,
+          },
+          compact: {
+            type: 'boolean',
+            defaultValue: GRAPH_DEFAULTS.legend.compact,
+            description: 'lays the key in two lines where it can',
+            plot: true,
+          },
+          counts: {
+            type: 'boolean',
+            defaultValue: GRAPH_DEFAULTS.legend.counts,
+            description:
+              'keys counts: a lifted thread’s count line, the width entry and the count of folded sites',
             plot: true,
           },
         },

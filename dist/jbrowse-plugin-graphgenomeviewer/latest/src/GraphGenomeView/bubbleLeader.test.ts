@@ -1,4 +1,4 @@
-import { leaderBubble, pinnedBubbles } from './bubbleLeader'
+import { leaderBubble, leaderEnd, pinnedBubbles } from './bubbleLeader'
 
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 
@@ -144,5 +144,25 @@ describe('pinnedBubbles', () => {
         'chr9',
       )[0]!.bubble,
     ).toBeUndefined()
+  })
+})
+
+test("a leader ends at the nearest point of its bubble's bounds, and slides along their edge off a name it would cross", () => {
+  const bounds = { x0: 100, x1: 200, y0: 300, y1: 400 }
+  // from above and to the right, the bounds' top right corner
+  expect(leaderEnd({ x: 250, y: 0 }, bounds)).toEqual({ x: 200, y: 300 })
+  // from straight above, the top edge under it, never the centre
+  expect(leaderEnd({ x: 150, y: 0 }, bounds)).toEqual({ x: 150, y: 300 })
+  // a tick's name in the way: the nearest point of the top edge clear of it
+  const name = { x0: 170, x1: 260, y0: 200, y1: 215 }
+  const end = leaderEnd({ x: 220, y: 0 }, bounds, [name])
+  expect(end.y).toBe(300)
+  expect(end.x).toBeLessThan(170)
+  expect(end.x).toBeGreaterThan(130)
+  // nowhere clear: the nearest point
+  const wall = { x0: 0, x1: 1000, y0: 100, y1: 120 }
+  expect(leaderEnd({ x: 220, y: 0 }, bounds, [wall])).toEqual({
+    x: 200,
+    y: 300,
   })
 })

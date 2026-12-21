@@ -503,3 +503,118 @@ test('a display config holding a value core refuses still draws, the value unset
   expect(display.configSpecRead.spec).toEqual({ facet: { field: 'walk' } })
   expect(display.graph).toBeDefined()
 })
+
+test('a display config passes the slots that state core spec keys into the spec it renders', () => {
+  const stated = {
+    layout: { spacing: 2, separation: 3, along: 'GRCh38#0#chr6' },
+    resolve: { scale: { color: 'shared', strokeWidth: 'independent' } },
+    data: { frequencies: { '146684935': 0.5, '2': 1.25 } },
+    nodes: { encoding: { width: { scale: { type: 'identity' } } } },
+    axis: { show: true },
+    genes: { data: { names: ['HLA-A', 'HLA-B'] } },
+    threads: { minWidth: 3, reversed: 'step' },
+    tubes: {
+      encoding: { strokeWidth: { field: 'count', scale: { type: 'log' } } },
+    },
+    labels: {
+      shares: { show: true },
+      loops: {
+        show: false,
+        field: 'sample',
+        max: 5,
+        encoding: { color: { field: 'haplotype' } },
+      },
+      reference: { value: 'hg38 chr6' },
+    },
+    legend: { compact: true, counts: false },
+  }
+  const read = configSpec(
+    configSchemaFactory().create({
+      type: 'LinearGraphDisplay',
+      displayId: 'passthrough',
+      ...stated,
+    }),
+  )
+  expect(read.problems).toEqual([])
+  expect(read.spec).toMatchObject(stated)
+})
+
+test.each([
+  [{ labels: { loops: { encoding: { color: { value: '#ff0000' } } } } }],
+  [{ labels: { reference: { field: 'walk' } } }],
+  [{ threads: { reversed: 'heads' } }],
+  [{ tubes: { encoding: { strokeWidth: { value: 4 } } } }],
+  [{ nodes: { encoding: { width: { scale: { type: 'linear' } } } } }],
+  [{ axis: { ticks: { show: true } } }],
+  [{ axis: { ticks: { show: true, interval: 10_000 } } }],
+  [
+    {
+      genes: {
+        copies: 'reference',
+        encoding: { strokeWidth: { value: 1.5 }, opacity: { value: 0.6 } },
+      },
+    },
+  ],
+])('a display config passes %j into the spec', stated => {
+  const read = configSpec(
+    configSchemaFactory().create({
+      type: 'LinearGraphDisplay',
+      displayId: 'passthrough',
+      ...stated,
+    }),
+  )
+  expect(read.problems).toEqual([])
+  expect(read.spec).toMatchObject(stated)
+})
+
+test('a display config leaves the new spec keys out of the spec while it states none', () => {
+  const read = configSchemaFactory().create({
+    type: 'LinearGraphDisplay',
+    displayId: 'unstated',
+  })
+  expect(configSpec(read).spec).toEqual(
+    configSpec(
+      configSchemaFactory().create({
+        type: 'LinearGraphDisplay',
+        displayId: 'unstated',
+      }),
+    ).spec,
+  )
+  const { spec } = configSpec(read)
+  expect(spec.resolve).toBeUndefined()
+  expect(spec.axis).toBeUndefined()
+  expect(spec.layout?.spacing).toBeUndefined()
+  expect(spec.data?.frequencies).toBeUndefined()
+  expect(spec.legend?.compact).toBeUndefined()
+})
+
+test.each([
+  ['layout.spacing', 0],
+  ['layout.separation', -1],
+  ['threads.minWidth', -1],
+  ['labels.loops.max', 0],
+  ['axis.ticks.interval', 0.5],
+  ['genes.data.names', ['']],
+  ['genes.copies', 'some'],
+  ['genes.encoding.strokeWidth.value', -1],
+  ['genes.encoding.opacity.value', 1.5],
+  ['data.frequencies', { a: -1 }],
+])(
+  'a display config writes at %s what core reads there: %j is refused',
+  (at, value) => {
+    const conf: AnyConfigurationModel = configSchemaFactory().create({
+      type: 'LinearGraphDisplay',
+      displayId: 'bounds',
+    })
+    expect(
+      takes(() => {
+        setConf(conf, at.split('.'), value)
+      }),
+    ).toBe(false)
+    expect(
+      takes(() => {
+        specWith({}, at.split('.'), value)
+      }),
+    ).toBe(false)
+  },
+)

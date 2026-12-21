@@ -35,7 +35,7 @@ import { usePaneGestures, useWheelZoom } from './usePaneGestures'
 
 import type { GraphPaneModel } from '../model'
 import type { CanvasHandle } from '@jbrowse/display-kit/DisplayChromeBase'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, ReactNode, RefObject } from 'react'
 
 const wrapperStyle = { position: 'relative' as const }
 
@@ -190,43 +190,28 @@ const KeyControls = observer(function KeyControls({
   )
 })
 
-// Measures itself for the model, so no label is placed under a legend and
-// none gives way to one that is not drawn.
+// Measures a box of the legends for the model, at rest only, and again on
+// returning to rest: a hover's walk keys would otherwise refit the view, and
+// the refit clears the hover that grew them. The stack at the top right is
+// the key under it, or under legend.placement 'corner' the controls alone,
+// the key being the corner's box.
 //
-// At rest only, and again on returning to rest: a hover's walk keys would
-// otherwise refit the view, and the refit clears the hover that grew them
-//
-// `children` head the column, over the key, and are measured with it
-export const Legends = observer(function Legends({
-  model,
-  children,
-}: {
-  model: GraphPaneModel
-  children?: ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
+// The last callback can land after the track is closed. scrollHeight is the
+// whole box, even where the pane caps it to scroll, so the pane still grows
+// to show it all when it can. The key mounts once it has sections, which can
+// be after this, so each measure observes what the box holds.
+function useMeasured(
+  ref: RefObject<HTMLDivElement | null>,
+  model: GraphPaneModel,
+  shape: string | undefined,
+  part: 'key' | 'controls' | undefined,
+) {
   const atRest = model.legendAtRest
-  // what the key draws, which the model derives as the drawing changes, so
-  // the labels wait for its measure; the panel draws in the same render, so
-  // the measure after it is of that key
-  const shape = model.keyShape
-  // whether the key is drawn is part of its shape, so a key hidden or brought
-  // back is measured again and the frame a pan held lets go
-  useEffect(() => {
-    model.setKeyShapeOf(() =>
-      JSON.stringify([model.legendShown, legendSections(model)]),
-    )
-  }, [model])
   useEffect(() => {
     const el = ref.current
-    if (!el || !atRest) {
+    if (!el || !atRest || !part) {
       return
     }
-    // the last callback can land after the track is closed. scrollHeight is
-    // the whole key, even where the pane caps it to scroll, so the pane
-    // still grows to show it all when it can. The key mounts once it has
-    // sections, which can be after this, so each measure observes what the
-    // column holds.
     const resizes = new ResizeObserver(() => {
       measure()
     })
@@ -235,10 +220,12 @@ export const Legends = observer(function Legends({
         resizes.observe(child)
       }
       if (isAlive(model) && model.legendAtRest) {
-        model.setLegendSize(
-          { width: el.offsetWidth, height: el.scrollHeight },
-          shape,
-        )
+        const size = { width: el.offsetWidth, height: el.scrollHeight }
+        if (part === 'controls') {
+          model.setKeyControlsSize(size)
+        } else {
+          model.setLegendSize(size, shape)
+        }
       }
     }
     resizes.observe(el)
@@ -246,43 +233,104 @@ export const Legends = observer(function Legends({
     return () => {
       resizes.disconnect()
     }
-  }, [model, atRest, shape])
+  }, [ref, model, atRest, shape, part])
+}
+
+// Measures itself for the model, so no label is placed under a legend and
+// none gives way to one that is not drawn.
+//
+// `children`, the controls, stand at the top right whether the key is drawn
+// or not; `heading`, the layout switch, is the key's first row and goes with
+// it. Under legend.placement 'corner' the key, its switch with it, lies in the
+// corner the model finds clear of the drawing, measured apart from the
+// controls, which keep the top right alone
+export const Legends = observer(function Legends({
+  model,
+  heading,
+  children,
+}: {
+  model: GraphPaneModel
+  heading?: ReactNode
+  children?: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const cornerRef = useRef<HTMLDivElement>(null)
+  // what the key draws, which the model derives as the drawing changes, so
+  // the labels wait for its measure; the panel draws in the same render, so
+  // the measure after it is of that key
+  const shape = model.keyShape
+  const corner = model.keyInCorner
+  // whether the key is drawn is part of its shape, so a key hidden or brought
+  // back is measured again and the frame a pan held lets go
+  useEffect(() => {
+    model.setKeyShapeOf(() =>
+      JSON.stringify([model.legendShown, legendSections(model)]),
+    )
+  }, [model])
+  useMeasured(ref, model, shape, corner ? 'controls' : 'key')
+  useMeasured(cornerRef, model, shape, corner ? 'key' : undefined)
+  const top = LEGEND_INSET_PX + model.referenceStripZonePx
+  const key = model.legendShown ? (
+    <>
+      {heading}
+      <LegendPanel
+        model={model}
+        sections={drawnLegendSections(model)}
+        columns={corner}
+      />
+    </>
+  ) : null
+  const box = corner ? (model.keyCorner ?? model.keyUnderControls) : undefined
   return (
-    <div
-      ref={ref}
-      data-testid="graph-legend-stack"
-      style={{
-        ...legendStackStyle,
-        top: LEGEND_INSET_PX + model.referenceStripZonePx,
-        ...(model.showsKeyRule
-          ? { left: model.drawingWidth + LEGEND_INSET_PX }
-          : { right: LEGEND_INSET_PX }),
-        minWidth:
-          model.legendShown && model.legendPlacement === 'column'
-            ? KEY_MIN_WIDTH_PX
-            : undefined,
-        maxHeight:
-          model.canvasHeight - 2 * LEGEND_INSET_PX - model.referenceStripZonePx,
-      }}
-    >
-      {children}
-      {!model.legendShown ? null : (
-        <LegendPanel model={model} sections={drawnLegendSections(model)} />
-      )}
-      {model.legendShown && model.legendPlacement === 'column' ? (
+    <>
+      <div
+        ref={ref}
+        data-testid="graph-legend-stack"
+        style={{
+          ...legendStackStyle,
+          top,
+          ...(model.showsKeyRule
+            ? { left: model.drawingWidth + LEGEND_INSET_PX }
+            : { right: LEGEND_INSET_PX }),
+          minWidth:
+            model.legendShown && model.legendPlacement === 'column'
+              ? KEY_MIN_WIDTH_PX
+              : undefined,
+          maxHeight: model.canvasHeight - LEGEND_INSET_PX - top,
+        }}
+      >
+        {children}
+        {box ? null : key}
+        {model.legendShown && model.legendPlacement === 'column' ? (
+          <div
+            aria-hidden
+            data-testid="graph-key-column-sizer"
+            style={keySizerStyle}
+          >
+            <LegendPanel
+              model={model}
+              sections={legendSections(model, model.possibleGraphKey)}
+              bare
+            />
+          </div>
+        ) : null}
+      </div>
+      {box ? (
         <div
-          aria-hidden
-          data-testid="graph-key-column-sizer"
-          style={keySizerStyle}
+          ref={cornerRef}
+          data-testid="graph-key-corner"
+          data-corner={model.keyCorner?.corner}
+          style={{
+            ...legendStackStyle,
+            left: box.x0,
+            top: box.y0,
+            maxHeight: model.canvasHeight - LEGEND_INSET_PX - box.y0,
+          }}
         >
-          <LegendPanel
-            model={model}
-            sections={legendSections(model, model.possibleGraphKey)}
-            bare
-          />
+          {key}
         </div>
       ) : null}
-    </div>
+    </>
   )
 })
 
@@ -431,8 +479,10 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             <LabelLayer model={model} />
             <WalkRowsOverlay model={model} />
             <WalkStripLocator model={model} />
-            <Legends model={model}>
-              {ownChrome ? null : <LayoutSwitch model={model} />}
+            <Legends
+              model={model}
+              heading={ownChrome ? null : <LayoutSwitch model={model} />}
+            >
               <KeyControls model={model} haplotypes={!ownChrome} />
             </Legends>
           </>

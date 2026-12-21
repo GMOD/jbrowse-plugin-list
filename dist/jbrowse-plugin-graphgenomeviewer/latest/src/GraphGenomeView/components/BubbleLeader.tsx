@@ -1,11 +1,12 @@
-import { REFERENCE_STRIP_PX } from '@jbrowse/bandage-core/referenceStrip'
+import { boxAt } from '@jbrowse/bandage-core/overlayLabels'
 import { observer } from 'mobx-react'
 
-import { insideNodes, unsigned } from '../bubbleLeader'
+import { insideNodes, leaderEnd, unsigned } from '../bubbleLeader'
 import { PaneSvgLayer } from './PaneLayer'
 
 import type { GraphPaneModel } from '../model'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
+import type { Box } from '@jbrowse/bandage-core/overlayLabels'
 
 // A leader line from a bubble's span on the reference strip to the
 // bubble in the drawing, so a bubble in a force layout can be found on the
@@ -15,11 +16,38 @@ import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 // dashed.
 
 const LEADER_COLOR = '#c2185b'
-// from a node's centreline to the label's baseline: clear of the node's
-// drawn width and of the leader's end ring
-const LABEL_GAP_PX = 20
+// the dot the leader ends in at the bubble's edge
+const END_DOT_PX = 6
+// a pinned leader's name, and from the bubble's drawn foot to its baseline
+const LABEL_FONT_PX = 12
+const LABEL_GAP_PX = 14
+// a pinned leader's name as wide as its text at LABEL_FONT_PX, bold, about
+const labelWidthPx = (text: string) => text.length * 7.5 + 4
 
-export function leaderLine(model: GraphPaneModel, bubble: MinigraphBubble) {
+// The names on the drawing a leader keeps off where it can: the coordinate
+// ticks', the genes' and the loops', once the labels are placed
+function namedBoxes(model: GraphPaneModel): Box[] {
+  const { genes, loopNames, referenceTicks } = model.overlayLabels
+  return [
+    ...(referenceTicks ?? []).map(t => t.box),
+    ...genes.map(g => boxAt(g.x, g.y, g.w)),
+    ...loopNames.map(l => boxAt(l.x, l.y, l.w)),
+  ]
+}
+
+// a pinned leader's name, centred under its bubble's drawn bounds
+function labelBox(bounds: Box, text: string): Box {
+  const x = (bounds.x0 + bounds.x1) / 2
+  const y = bounds.y1 + LABEL_GAP_PX
+  const w = labelWidthPx(text)
+  return { x0: x - w / 2, x1: x + w / 2, y0: y - LABEL_FONT_PX, y1: y + 3 }
+}
+
+export function leaderLine(
+  model: GraphPaneModel,
+  bubble: MinigraphBubble,
+  label?: string,
+) {
   const frame = model.hostBpFrame
   const positions = model.layoutResult?.nodePositions
   if (!frame || !positions) {
@@ -36,25 +64,35 @@ export function leaderLine(model: GraphPaneModel, bubble: MinigraphBubble) {
   const drawn = (ids: string[]) => ids.flatMap(id => byId.get(id) ?? [])
   // a deletion has no node of its own: its flanks, where its edge runs
   const keys = drawn(inside).length > 0 ? drawn(inside) : drawn(ends)
-  const points = keys.flatMap(key => positions[key]!)
-  if (points.length === 0) {
+  const { scaleX, scaleY, translateX, translateY, nodeInk } = model
+  // the bubble's drawn bounds on screen: its nodes' lines and their ink
+  const bounds = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }
+  for (const key of keys) {
+    const half = nodeInk?.halfWidthPx(key) ?? 0
+    for (const p of positions[key]!) {
+      const x = translateX + scaleX * p.x
+      const y = translateY + scaleY * p.y
+      bounds.x0 = Math.min(bounds.x0, x - half)
+      bounds.x1 = Math.max(bounds.x1, x + half)
+      bounds.y0 = Math.min(bounds.y0, y - half)
+      bounds.y1 = Math.max(bounds.y1, y + half)
+    }
+  }
+  if (bounds.x0 > bounds.x1) {
     return undefined
   }
-  const { scaleX, scaleY, translateX, translateY } = model
-  const cx = points.reduce((s, p) => s + p.x, 0) / points.length
-  const cy = points.reduce((s, p) => s + p.y, 0) / points.length
-  let bottom = -Infinity
-  for (const p of points) {
-    bottom = Math.max(bottom, translateY + scaleY * p.y)
+  const from = {
+    x: frame.translateX + (frame.scale * (bubble.start + bubble.end)) / 2,
+    y: model.referenceStripPx,
   }
-  return {
-    x1: frame.translateX + (frame.scale * (bubble.start + bubble.end)) / 2,
-    y1: REFERENCE_STRIP_PX,
-    x2: translateX + scaleX * cx,
-    y2: translateY + scaleY * cy,
-    // the lowest of the bubble's drawn nodes, which a label goes under
-    bottom,
-  }
+  // the leader keeps off the names placed on the drawing and its own
+  const named = label ? labelBox(bounds, label) : undefined
+  const avoid = [
+    ...(model.labelFrameSettled ? namedBoxes(model) : []),
+    ...(named ? [named] : []),
+  ]
+  const end = leaderEnd(from, bounds, avoid)
+  return { x1: from.x, y1: from.y, x2: end.x, y2: end.y, bounds }
 }
 
 const Leader = observer(function Leader({
@@ -66,7 +104,7 @@ const Leader = observer(function Leader({
   pinned: boolean
   label?: string
 }) {
-  const { x1, y1, x2, y2, bottom } = line
+  const { x1, y1, x2, y2, bounds } = line
   return (
     <>
       <line
@@ -79,23 +117,16 @@ const Leader = observer(function Leader({
         strokeDasharray={pinned ? undefined : '5 3'}
       />
       <circle cx={x1} cy={y1} r={4} fill={LEADER_COLOR} />
-      <circle
-        cx={x2}
-        cy={y2}
-        r={5}
-        fill="none"
-        stroke={LEADER_COLOR}
-        strokeWidth={2}
-      />
+      <circle cx={x2} cy={y2} r={END_DOT_PX / 2} fill={LEADER_COLOR} />
       {label ? (
-        // centred under the bubble's lowest node: the line runs up from the
-        // bubble to the strip, so neither it nor the bubble, nor a reference
-        // the bubble sits on, crosses the name
+        // centred under the bubble's drawn bounds: the line ends at the
+        // bubble's edge nearest the strip, so neither it nor the bubble, nor
+        // a reference the bubble sits on, crosses the name
         <text
-          x={x2}
-          y={Math.max(bottom, y2) + LABEL_GAP_PX}
+          x={(bounds.x0 + bounds.x1) / 2}
+          y={bounds.y1 + LABEL_GAP_PX}
           textAnchor="middle"
-          fontSize={12}
+          fontSize={LABEL_FONT_PX}
           fontWeight={600}
           fill={LEADER_COLOR}
           stroke="#fff"
@@ -115,7 +146,7 @@ const BubbleLeader = observer(function BubbleLeader({
   model: GraphPaneModel
 }) {
   const pinned = model.pinnedLeaderBubbles.flatMap(({ pin, bubble }, i) => {
-    const line = bubble ? leaderLine(model, bubble) : undefined
+    const line = bubble ? leaderLine(model, bubble, pin.label) : undefined
     return line ? [{ key: `pinned-${i}`, line, label: pin.label }] : []
   })
   const hovered = model.leaderBubble

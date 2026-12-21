@@ -72,3 +72,48 @@ test("a pass's name is drawn in its thread's colour, with a leader to the thread
     'rgba(255,128,0,1)',
   )
 })
+
+test('reference ticks are drawn as core placed them, a grey tick and its coordinate over a white halo', () => {
+  const tick = {
+    node: '1+',
+    refName: 'chr1',
+    coordinate: 75_080_000,
+    text: '75,080,000',
+    x1: 100,
+    y1: 100,
+    x2: 100,
+    y2: 92,
+    x: 100,
+    y: 84,
+    box: { x0: 70, x1: 130, y0: 75, y1: 88 },
+  }
+  const model = {
+    overlayLabels: {
+      bubbles: [],
+      genes: [],
+      ticks: [],
+      sizes: [],
+      loopNames: [],
+      passes: [],
+      referenceTicks: [tick],
+    },
+    highlightLabels: [],
+    paneWidth: 400,
+    canvasHeight: 300,
+    hoveredBubble: null,
+    bubbleFaded: () => false,
+    bubbleIsOpen: () => false,
+  }
+  const { getByTestId } = render(
+    <svg>
+      <LabelLayer model={model as unknown as GraphPaneModel} />
+    </svg>,
+  )
+  const ticks = getByTestId('graph-reference-ticks')
+  expect(ticks.textContent).toBe('75,080,000')
+  const [halo, line] = ticks.querySelectorAll('line')
+  expect(halo!.getAttribute('stroke')).toBe('#fff')
+  expect(line!.getAttribute('stroke')).toBe('#555')
+  expect(line!.getAttribute('y2')).toBe('92')
+  expect(ticks.querySelector('text')!.getAttribute('font-size')).toBe('10')
+})

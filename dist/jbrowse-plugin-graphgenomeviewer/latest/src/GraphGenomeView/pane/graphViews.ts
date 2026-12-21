@@ -10,7 +10,12 @@ import {
 } from '@jbrowse/bandage-core/deletionEdges'
 import { facetSettingOf } from '@jbrowse/bandage-core/facetGrid'
 import { linkEventLines } from '@jbrowse/bandage-core/foldedHover'
-import { exonStretches } from '@jbrowse/bandage-core/genes/exonOutline'
+import {
+  exonCuts,
+  exonOutlineStyle,
+  exonStretches,
+  outlinedCopies,
+} from '@jbrowse/bandage-core/genes/exonOutline'
 import { genePins } from '@jbrowse/bandage-core/genes/genePins'
 import {
   isDepthLinear,
@@ -78,6 +83,7 @@ import { threadLayers, threadPicks } from '@jbrowse/bandage-core/threadFold'
 import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
 import { axisScaleOf } from '@jbrowse/bandage-core/viewport'
 import { facetLifts, walkLift } from '@jbrowse/bandage-core/walkHighlight'
+import { liftedLabelOf, liftedLabelsOf } from '@jbrowse/bandage-core/walkLabels'
 import SerializableFilterChain from '@jbrowse/core/pluggableElementTypes/renderers/util/serializableFilterChain'
 import {
   getContainingTrack,
@@ -1001,7 +1007,14 @@ export const withGraphViews = paneBase
     // What the keys call the reference, the graph's key and the walk rows' alike
     get keyReference() {
       const graph = self.drawnGraph
-      return graph ? keyReferenceName(graph, self.graphRegion) : 'the reference'
+      return graph
+        ? keyReferenceName(
+            graph,
+            self.graphRegion,
+            undefined,
+            self.fullSpec.labels?.reference,
+          )
+        : 'the reference'
     },
     // The window a lane coloured by reference position spans, by name
     get walkReference() {
@@ -1017,13 +1030,23 @@ export const withGraphViews = paneBase
     get liftedWalks() {
       return this.walkLift?.walks.map(walk => walk.name)
     },
+    // the lifted walks' walks[].labels, which name their copies of genes,
+    // a loop's walks and every other place a walk is named
+    get liftedLabels() {
+      return liftedLabelsOf(this.walkLift?.walks)
+    },
     // A label per walk, which the pickers, the keys and a bubble's label all
     // read, so a walk name repeated across records reads the same everywhere
     get walkLabels() {
       return walkLabelsOf(this.walkChoices)
     },
+    // a lifted walk's walks[].label where it states one
     walkLabel(name: string) {
-      return this.walkLabels.get(name) ?? name
+      return (
+        liftedLabelOf(this.liftedLabels, name) ??
+        this.walkLabels.get(name) ??
+        name
+      )
     },
     // the thickness nodes are drawn at, where widths take one value, and
     // the top of their scale's range over a scale's
@@ -1071,9 +1094,10 @@ export const withGraphViews = paneBase
     },
     // Why no node scheme is on screen to pick, for every control that
     // offers one: lifted walks colour their own lanes and grey the rest,
-    // and reads take a tube map's reds and blues
+    // unless drawn as lines over the nodes (threads.mark 'line'), and reads
+    // take a tube map's reds and blues
     get colorSchemeLock() {
-      return this.walkLift
+      return this.walkLift && this.resolvedSpec?.threads?.mark !== 'line'
         ? {
             value: 'By walk',
             why: 'Each highlighted haplotype colours its own lane: set it under Haplotypes, Color highlighted...',
@@ -1762,15 +1786,18 @@ export const withGraphViews = paneBase
           self.graph &&
           genes.length > 0 &&
           positions
-          ? ownPinsInWindow(
-              genePins(
-                self.graph,
-                genes,
-                positions,
-                self.layoutResult?.stranded,
+          ? outlinedCopies(
+              ownPinsInWindow(
+                genePins(
+                  self.graph,
+                  genes,
+                  positions,
+                  self.layoutResult?.stranded,
+                ),
+                new Set(own),
+                self.outsideView,
               ),
-              new Set(own),
-              self.outsideView,
+              self.fullSpec.genes?.copies,
             )
           : NO_PINS
       },
@@ -1794,6 +1821,10 @@ export const withGraphViews = paneBase
       // wide are outlined as one and one shorter is lengthened to that width,
       // a capsule, as its round caps would draw a ring. An open bubble rings
       // only its own exons
+      // genes.encoding's line and opacity for the exon outlines
+      get exonOutlineStyle() {
+        return exonOutlineStyle(self.fullSpec.genes)
+      },
       get exonOutlines() {
         const { genePins, walkLift, nodeInk } = self
         const focus = walkLift ? undefined : self.openBubbleFocus
@@ -1812,7 +1843,23 @@ export const withGraphViews = paneBase
           undefined,
           self.notDrawn,
           settledAxis.get(),
+          this.exonOutlineStyle.linePx,
         )
+      },
+      // under threads.mark 'line', the lifted walks' lines and casings over
+      // the exon outlines, which the outlines are cut along so the lines run
+      // on unbroken over them
+      get exonCuts() {
+        const axis = settledAxis.get()
+        return axis
+          ? exonCuts(
+              self.settledBatch,
+              this.exonOutlines,
+              axis,
+              undefined,
+              this.exonOutlineStyle.linePx,
+            )
+          : []
       },
     }
   })

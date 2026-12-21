@@ -57,15 +57,18 @@ export function thinGeneNames(
     bpPerPx,
     pxPerUnit,
     liftedWalks,
+    liftedLabels,
     highlighted,
   }: {
     bpPerPx: number | undefined
     pxPerUnit: number
     liftedWalks?: readonly string[]
+    // their walks[].labels (liftedLabelsOf)
+    liftedLabels?: ReadonlyMap<string, string>
     highlighted: Highlighted
   },
 ): GeneNameThinning {
-  const named = namedGenePins(pins, liftedWalks)
+  const named = namedGenePins(pins, liftedWalks, liftedLabels)
   if (
     bpPerPx === undefined ||
     bpPerPx < THIN_GENE_NAMES_BP_PER_PX ||
@@ -138,6 +141,8 @@ export function unnamedPinnedCount(m: LabelLayoutSource, unnamed: GenePin[]) {
       positions: m.nodePositions ?? {},
     },
     m.liftedWalks,
+    {},
+    m.liftedLabels,
   )
   return candidates.filter(c => c.pinned).length
 }
@@ -153,8 +158,9 @@ export function geneHoverLine(
   pins: readonly GenePin[],
   nodeId: string,
   notNamed: ReadonlySet<string>,
+  labels?: ReadonlyMap<string, string>,
 ) {
-  const genes = genesOverNode(pins, nodeId)
+  const genes = genesOverNode(pins, nodeId, labels)
   const unnamed = pins.filter(
     pin =>
       (pin.nodeIds.has(nodeId) || pin.walkedOver?.has(nodeId)) &&
@@ -173,10 +179,11 @@ export function genesNotNamed(
   pins: GenePin[],
   liftedWalks: readonly string[] | undefined,
   placed: readonly { item: { pin: GenePin } }[],
+  labels?: ReadonlyMap<string, string>,
 ): ReadonlySet<string> {
   const onChips = new Set(placed.map(chip => geneKey(chip.item.pin.gene)))
   return new Set(
-    namedGenePins(pins, liftedWalks).flatMap(({ pin }) => {
+    namedGenePins(pins, liftedWalks, labels).flatMap(({ pin }) => {
       const key = geneKey(pin.gene)
       return onChips.has(key) ? [] : [key]
     }),

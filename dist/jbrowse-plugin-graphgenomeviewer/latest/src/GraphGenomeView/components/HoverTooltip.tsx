@@ -130,7 +130,12 @@ function hoverTip(
         node.id,
         referenceLabel(graph, region) ?? undefined,
       )
-    const genes = geneHoverLine(model.genePins, node.id, model.genesNotNamed)
+    const genes = geneHoverLine(
+      model.genePins,
+      node.id,
+      model.genesNotNamed,
+      model.liftedLabels,
+    )
     const genesLine = genes ? (
       <>
         <br />

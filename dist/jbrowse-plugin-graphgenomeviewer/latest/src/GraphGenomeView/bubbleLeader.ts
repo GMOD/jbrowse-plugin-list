@@ -1,4 +1,8 @@
+import { crosses } from '@jbrowse/bandage-core/overlayLabels'
+import { segmentMeetsBox } from '@jbrowse/bandage-core/util/hitDetection'
+
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
+import type { Box } from '@jbrowse/bandage-core/overlayLabels'
 
 // Which bubble the leader line and its linear-view band follow.
 
@@ -101,4 +105,71 @@ export function leaderBubble(model: LeaderSource) {
     }
   }
   return best
+}
+
+// how far apart, in px, the points along a bubble's bounds a leader may end
+// at are tried
+const END_STEP_PX = 2
+
+// The points along a box's edge, END_STEP_PX apart, corners included
+function edgePoints({ x0, x1, y0, y1 }: Box) {
+  const along = (from: number, to: number) => {
+    const n = Math.max(1, Math.ceil((to - from) / END_STEP_PX))
+    return Array.from({ length: n + 1 }, (_, i) => from + ((to - from) * i) / n)
+  }
+  return [
+    ...along(x0, x1).flatMap(x => [
+      { x, y: y0 },
+      { x, y: y1 },
+    ]),
+    ...along(y0, y1).flatMap(y => [
+      { x: x0, y },
+      { x: x1, y },
+    ]),
+  ]
+}
+
+// Where a leader from `from` to a bubble drawn over `bounds` ends: the
+// nearest point of the bounds, so the line stops at the bubble's edge and
+// does not cut through its loop, or, where the line there would cross one of
+// the `avoid` boxes (the coordinate ticks' and genes' names), the nearest
+// point along the bounds' edge it reaches crossing none, and the nearest
+// point where every one crosses something
+export function leaderEnd(
+  from: { x: number; y: number },
+  bounds: Box,
+  avoid: readonly Box[] = [],
+) {
+  const nearest = {
+    x: Math.min(Math.max(from.x, bounds.x0), bounds.x1),
+    y: Math.min(Math.max(from.y, bounds.y0), bounds.y1),
+  }
+  const inner = {
+    x0: bounds.x0 + 1,
+    x1: bounds.x1 - 1,
+    y0: bounds.y0 + 1,
+    y1: bounds.y1 - 1,
+  }
+  const clear = (to: { x: number; y: number }) => {
+    const line = { x1: from.x, y1: from.y, x2: to.x, y2: to.y }
+    return (
+      !(
+        inner.x0 < inner.x1 &&
+        inner.y0 < inner.y1 &&
+        segmentMeetsBox(from, to, inner)
+      ) && avoid.every(box => !crosses(line, box))
+    )
+  }
+  if (clear(nearest)) {
+    return nearest
+  }
+  const length = (p: { x: number; y: number }) =>
+    Math.hypot(p.x - from.x, p.y - from.y)
+  let best: { x: number; y: number } | undefined
+  for (const p of edgePoints(bounds)) {
+    if ((!best || length(p) < length(best)) && clear(p)) {
+      best = p
+    }
+  }
+  return best ?? nearest
 }

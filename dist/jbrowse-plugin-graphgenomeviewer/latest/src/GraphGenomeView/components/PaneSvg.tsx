@@ -219,11 +219,18 @@ function Keys({
   const boxWidth =
     rows.reduce((max, r) => Math.max(max, r.width), -Infinity) + pad * 2
   const boxHeight = rows.reduce((sum, r) => sum + r.height, 0) + pad
+  // under legend.placement 'corner', in the screen's corner, against its
+  // edges there
+  const corner = model.keyInCorner ? model.keyCorner : undefined
   const left =
     (model.showsKeyRule
       ? model.drawingWidth + LEGEND_INSET_PX
-      : model.paneWidth - LEGEND_INSET_PX - boxWidth) + pad
-  const top = LEGEND_INSET_PX + model.referenceStripZonePx
+      : corner?.corner.endsWith('left')
+        ? corner.x0
+        : model.paneWidth - LEGEND_INSET_PX - boxWidth) + pad
+  const top = corner?.corner.startsWith('bottom')
+    ? model.canvasHeight - LEGEND_INSET_PX - boxHeight
+    : (corner?.y0 ?? LEGEND_INSET_PX + model.referenceStripZonePx)
   const placed: { row: KeyRow; y: number }[] = []
   let y = top + pad / 2 + pitch / 2 + 4
   for (const row of rows) {

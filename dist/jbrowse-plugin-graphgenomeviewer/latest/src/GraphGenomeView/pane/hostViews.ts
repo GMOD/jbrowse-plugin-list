@@ -1,9 +1,14 @@
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
+import { stripReferenceLabel } from '@jbrowse/bandage-core/reference'
 import {
-  REFERENCE_STRIP_ZONE_PX,
   referenceStripBlocks,
+  referenceStripPx,
+  referenceStripZonePx,
   stripBlockAt,
   stripFadedShown,
+  stripLabels,
+  stripLines,
+  stripRows,
 } from '@jbrowse/bandage-core/referenceStrip'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { referenceBoxes } from '@jbrowse/bandage-core/tubeMap/axis'
@@ -206,15 +211,48 @@ export const withHostViews = withWalkRowViews
         ? nodeId
         : null
     },
+    // under threads.mark 'line', each lifted walk's label, or its sample,
+    // written at the left end of its line on the strip
+    get referenceStripLabels() {
+      return stripLabels(self.walkLift?.walks)
+    },
+    // under threads.mark 'line', what the reference's band is labelled at
+    // its left end: labels.reference's value, else the backbone's sample
+    get referenceStripReferenceLabel() {
+      const graph = self.drawnGraph
+      return graph
+        ? stripReferenceLabel(
+            graph,
+            self.graphRegion,
+            self.fullSpec.labels?.reference,
+          )
+        : undefined
+    },
     referenceStripNodeAt(sx: number, sy: number) {
       const frame = self.hostBpFrame
       return self.referenceStripShown && frame
         ? stripBlockAt(self.referenceStripBlocks, frame, sx, sy)
         : undefined
     },
-    // the strip, and the gap the fit leaves under it
+    // the strip's height: 12 px, or 8 px a lifted walk where several are,
+    // each walk's row staggered; under threads.mark 'line' the 12 px band
+    // and an 11 px row a lifted walk under it, its line and its label
+    get referenceStripPx() {
+      const blocks = self.referenceStripBlocks
+      return referenceStripPx(stripRows(blocks), { lines: stripLines(blocks) })
+    },
+    // the strip, and the gap under it. The fit reserves the zone of a strip
+    // of one row (layoutFit), which a layout is cached by, so lifting walks
+    // does not lay the graph out again: two walks' 16 px strip takes half the
+    // gap, and three or more cut the drawing's top at the strip's foot
+    // (drawingCut)
     get referenceStripZonePx() {
-      return self.referenceStripShown ? REFERENCE_STRIP_ZONE_PX : 0
+      const blocks = self.referenceStripBlocks
+      return self.referenceStripShown
+        ? referenceStripZonePx(stripRows(blocks), {
+            lines: stripLines(blocks),
+          })
+        : 0
     },
   }))
   .views(self => ({

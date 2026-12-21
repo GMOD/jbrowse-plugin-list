@@ -593,6 +593,14 @@ export const withSettingActions = withTubeMapViews
         self.facetKeyHeight = height
       }
     },
+    setKeyControlsSize(size: { width: number; height: number }) {
+      if (
+        size.width !== self.keyControlsSize.width ||
+        size.height !== self.keyControlsSize.height
+      ) {
+        self.keyControlsSize = size
+      }
+    },
     setLegendSize(size: { width: number; height: number }, shape?: string) {
       if (shape !== undefined) {
         self.measuredKeyShape = shape

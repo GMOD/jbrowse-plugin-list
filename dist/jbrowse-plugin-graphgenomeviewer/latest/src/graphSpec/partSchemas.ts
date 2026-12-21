@@ -148,7 +148,18 @@ export const BOUNDS = {
       finite(value) && Number.isInteger(value) && value >= 1,
     wants: 'a whole number of 1 or more',
   },
+  positive: {
+    holds: (value: unknown) => finite(value) && value > 0,
+    wants: 'a number above 0',
+  },
   names: { holds: isNames, wants: 'a list of names' },
+  frequencies: {
+    holds: (value: unknown) =>
+      isRecord(value) &&
+      !isArray(value) &&
+      Object.values(value).every(member => finite(member) && member >= 0),
+    wants: 'an object whose values are each a number of 0 or more',
+  },
   unabridged: {
     holds: (value: unknown) =>
       value === 'auto' ||
@@ -301,5 +312,7 @@ export const SHOWN = {
   small: GRAPH_DEFAULTS.sites.small.show,
   ticks: GRAPH_DEFAULTS.sites.ticks.show,
   lengths: GRAPH_DEFAULTS.labels.lengths.show,
+  shares: GRAPH_DEFAULTS.labels.shares.show,
+  loops: GRAPH_DEFAULTS.labels.loops.show,
   legend: GRAPH_DEFAULTS.legend.show,
 }

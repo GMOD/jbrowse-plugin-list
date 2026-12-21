@@ -22,6 +22,8 @@ export function paintReferenceStrip(
       width: model.paneWidth,
       lit,
       dpr,
+      labels: model.referenceStripLabels,
+      referenceLabel: model.referenceStripReferenceLabel,
     })
   }
 }

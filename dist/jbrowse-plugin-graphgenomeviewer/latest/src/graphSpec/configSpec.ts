@@ -11,6 +11,7 @@ import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
 // The display's slots that are the graph spec's keys, which nest as it does
 const SPEC_SLOTS = [
   'layout',
+  'resolve',
   'transform',
   'data',
   'nodes',
@@ -20,6 +21,7 @@ const SPEC_SLOTS = [
   'paths',
   'ends',
   'strip',
+  'axis',
   'genes',
   'repeats',
   'sites',

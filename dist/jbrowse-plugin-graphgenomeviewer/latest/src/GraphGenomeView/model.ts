@@ -1,5 +1,6 @@
-import { sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
+import { inkUnderBox, sameInkOnPane } from '@jbrowse/bandage-core/drawnInk'
 import { drawnMarks, graphKey } from '@jbrowse/bandage-core/graphKey'
+import { LEGEND_INSET_PX, keyCornerBox } from '@jbrowse/bandage-core/keyColumn'
 import {
   genesForDeeperZoom,
   layoutLabels,
@@ -56,7 +57,9 @@ import type {
   GraphKey,
   GraphKeyEntry,
 } from '@jbrowse/bandage-core/graphKey'
+import type { KeyCornerBox } from '@jbrowse/bandage-core/keyColumn'
 import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
+import type { Box } from '@jbrowse/bandage-core/overlayLabels'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
 import type { Graph } from '@jbrowse/bandage-core/types'
 import type { Instance } from '@jbrowse/mobx-state-tree'
@@ -294,6 +297,78 @@ export const GraphPane = withLaunchActions
       },
     }
   })
+  // Under legend.placement 'corner' the key lies over the drawing, at the fit
+  // it has with no key: its controls at the top right, where they are with
+  // the key hidden, and the key in the first corner bandage-core's
+  // keyCornerBox finds clear of the drawing's ink and of them, else under them
+  .views(self => ({
+    get keyInCorner() {
+      return (
+        self.legendShown &&
+        self.legendPlacement === 'corner' &&
+        !self.facetPanels
+      )
+    },
+    get keyControlsBox(): Box | undefined {
+      const { width, height } = self.keyControlsSize
+      const top = self.referenceStripZonePx + LEGEND_INSET_PX
+      return this.keyInCorner && width > 0
+        ? {
+            x0: self.paneWidth - LEGEND_INSET_PX - width,
+            x1: self.paneWidth - LEGEND_INSET_PX,
+            y0: top,
+            y1: top + height,
+          }
+        : undefined
+    },
+    get keyCorner(): KeyCornerBox | undefined {
+      const batch = this.keyInCorner ? self.drawnInk : undefined
+      const controls = this.keyControlsBox
+      const under =
+        batch &&
+        inkUnderBox(batch, {
+          ...self.screenTransform,
+          width: self.paneWidth,
+          height: self.canvasHeight,
+        })
+      return under
+        ? keyCornerBox(
+            {
+              paneWidth: self.paneWidth,
+              canvasHeight: self.canvasHeight,
+              legendSize: self.legendSize,
+              referenceStripZonePx: self.referenceStripZonePx,
+              reserved: controls ? [controls] : [],
+            },
+            box => under(box, () => false),
+          )
+        : undefined
+    },
+    // the key's box where no corner is clear: under its controls, at the
+    // pane's right edge
+    get keyUnderControls(): Box {
+      const { width, height } = self.legendSize
+      const y0 =
+        (this.keyControlsBox?.y1 ??
+          self.referenceStripZonePx + LEGEND_INSET_PX) + LEGEND_INSET_PX
+      return {
+        x0: self.paneWidth - LEGEND_INSET_PX - width,
+        x1: self.paneWidth - LEGEND_INSET_PX,
+        y0,
+        y1: y0 + height,
+      }
+    },
+    // what the labels keep out of in place of the key's column
+    get keyBoxes(): Box[] | undefined {
+      const controls = this.keyControlsBox
+      return this.keyInCorner
+        ? [
+            ...(controls ? [controls] : []),
+            this.keyCorner ?? this.keyUnderControls,
+          ]
+        : undefined
+    },
+  }))
   // The named sites: each site of the graph on screen whose chip carrier's
   // stretch this pane has read a name for, joined by that read, so a name
   // read for a cut that is gone names only a site of the same stretch
@@ -335,6 +410,23 @@ export const GraphPane = withLaunchActions
     get labels() {
       return self.fullSpec.labels
     },
+    // the spec's axis, whose ticks mark reference coordinates along the
+    // reference's nodes, where the canvas draws them and not a tube map
+    get axis() {
+      return self.drawsNodes && !self.layoutResult?.tubeMap
+        ? self.fullSpec.axis
+        : undefined
+    },
+    // the stretch an unstated tick interval is chosen for: the linear view's
+    // window, else the region cut
+    get tickRegion() {
+      return self.viewWindow ?? self.graphRegion
+    },
+    // the linear view's zoom, whose ruler the ticks write their coordinates
+    // as
+    get rulerBpPerPx() {
+      return self.host?.bpPerPx
+    },
   }))
   // The bp a px of the drawing spans: the linear view's zoom where one hosts
   // the pane, else the drawing's own where its x is reference bp, else none
@@ -354,6 +446,7 @@ export const GraphPane = withLaunchActions
         bpPerPx: self.drawnBpPerPx,
         pxPerUnit: Math.abs(self.axisScale.scaleX),
         liftedWalks: self.liftedWalks,
+        liftedLabels: self.liftedLabels,
         highlighted: self.highlighted,
       })
     },
@@ -422,6 +515,7 @@ export const GraphPane = withLaunchActions
             self.genePins,
             self.liftedWalks,
             self.overlayLabels.genes,
+            self.liftedLabels,
           )
         : NO_GENES
     },
