@@ -19,10 +19,16 @@ import {
 } from '../../hoverSync/lgvHover'
 import { walksForRow } from '../../hoverSync/rowWalks'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
+import { hostWindow } from '../host'
 import { trackedDpr } from '../trackedDpr'
 import { routesToLoad } from '../unloadedWalks'
-import { withLoadActions } from './loadActions'
-import { EMPTY_BATCH, TUBE_MAP_MODES, dependOn } from './paneBase'
+import { KEPT_VIEW_SLACK, laidOutFor, withLoadActions } from './loadActions'
+import {
+  EMPTY_BATCH,
+  TUBE_MAP_MODES,
+  VIEWPORT_DEBOUNCE_MS,
+  dependOn,
+} from './paneBase'
 
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
@@ -582,6 +588,48 @@ export const withRenderingActions = withLoadActions
               a.mode === b.mode &&
               a.engine === b.engine &&
               a.maxNodes === b.maxNodes,
+          },
+        ),
+      )
+      // A coarse cut's kept sites are laid out as rings and arches sized in
+      // px for the pane the layout is fitted to and the bp the host's window
+      // takes in (bandage-core's keptRings), so the cut is laid out again
+      // wherever the pane's width is not the one its layout was fitted to, as
+      // when the key's column first takes its width while the layout runs,
+      // or the view has zoomed within the held cut: laid out once, one step
+      // in drew the rings under 50 kb at 19 px beside the key's 12
+      addDisposer(
+        self,
+        reaction(
+          () => {
+            const laid = self.layoutResult
+            const was = laid ? laidOutFor.get(laid) : undefined
+            return self.graph?.variantFold?.drawn &&
+              self.usesLayoutEngine &&
+              was
+              ? {
+                  width: Math.round(self.layoutFit.width),
+                  viewBp: self.host ? hostWindow(self.host)?.span : undefined,
+                  was,
+                }
+              : undefined
+          },
+          now => {
+            const was = now?.was
+            const zoomed =
+              was?.viewBp !== undefined &&
+              now?.viewBp !== undefined &&
+              Math.abs(now.viewBp / was.viewBp - 1) > KEPT_VIEW_SLACK
+            if (now && was && (Math.abs(was.width - now.width) > 1 || zoomed)) {
+              void self.recomputeLayout()
+            }
+          },
+          {
+            equals: (a, b) =>
+              a?.width === b?.width &&
+              a?.viewBp === b?.viewBp &&
+              a?.was === b?.was,
+            delay: VIEWPORT_DEBOUNCE_MS,
           },
         ),
       )

@@ -25,7 +25,7 @@ import {
   unreadError,
 } from '../../hollowWalks'
 import { highlightMarks, highlightPaths } from '../highlightSpans'
-import { hostBlocks, hostFrame } from '../host'
+import { hostBlocks, hostFrame, hostRegionOf, hostReversed } from '../host'
 import { dependOn } from './paneBase'
 import { withWalkRowViews } from './walkRowViews'
 
@@ -57,6 +57,19 @@ export const withHostViews = withWalkRowViews
         self.xIsReferenceBp &&
         !hostBlocks(host).some(b => b.refName === region.refName && b.reversed)
       )
+    },
+  }))
+  .views(self => ({
+    // Whether the linear view shows the cut's sequence right to left, which a
+    // force drawing is mirrored to follow
+    get hostReversed() {
+      const { host, graphRegion } = self
+      return !!host && !!graphRegion && hostReversed(host, graphRegion)
+    },
+    // In a linear view of several regions, the one the graph is drawn for
+    get hostRegion() {
+      const { host } = self
+      return host?.initialized ? hostRegionOf(host) : undefined
     },
   }))
   .views(self => ({
@@ -186,6 +199,12 @@ export const withHostViews = withWalkRowViews
     },
   }))
   .views(self => ({
+    // what the legend says of a view of several regions, whose other rulers
+    // the drawing lies under too
+    get regionNote() {
+      const region = self.hostRegion
+      return region && `Graph covers only ${region.label}`
+    },
     // The lit span on the strip: the hovered node's while hover lights
     // nodes, the hovered bubble's, or the selected node's
     get referenceStripLit() {
@@ -230,7 +249,10 @@ export const withHostViews = withWalkRowViews
     },
     referenceStripNodeAt(sx: number, sy: number) {
       const frame = self.hostBpFrame
-      return self.referenceStripShown && frame
+      const region = self.hostRegion
+      return self.referenceStripShown &&
+        frame &&
+        (!region || (sx >= region.x0 && sx <= region.x1))
         ? stripBlockAt(self.referenceStripBlocks, frame, sx, sy)
         : undefined
     },

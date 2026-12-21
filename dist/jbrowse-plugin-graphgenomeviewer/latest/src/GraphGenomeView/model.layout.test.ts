@@ -484,9 +484,20 @@ describe('layoutMode', () => {
       ),
     ).toBe(true)
     expect(options.rotateComponents).toBe(false)
-    // MOCK_LAYOUT already reads left to right, so the orientation pass is a
-    // no-op on it
-    expect(model.layoutResult).toEqual({ ...MOCK_LAYOUT, stranded: true })
+    // MOCK_LAYOUT already reads left to right, so the orientation pass moves
+    // nothing on it beyond the rounding of its rotation
+    expect(model.layoutResult).toEqual({
+      nodePositions: Object.fromEntries(
+        Object.entries(MOCK_LAYOUT.nodePositions).map(([id, line]) => [
+          id,
+          line.map(({ x, y }) => ({
+            x: expect.closeTo(x, 9),
+            y: expect.closeTo(y, 9),
+          })),
+        ]),
+      ),
+      stranded: true,
+    })
   })
 
   test('the engine setting reaches the layout request, and a change re-asks', async () => {

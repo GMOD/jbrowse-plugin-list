@@ -34,7 +34,7 @@ and haplotype assemblies.
 
 ## Quick start
 
-- Add the plugin to your JBrowse 5.0.0-beta.20 or later config:
+- Add the plugin to your JBrowse 5.0.0-rc.2 or later config:
 
   ```json
   {

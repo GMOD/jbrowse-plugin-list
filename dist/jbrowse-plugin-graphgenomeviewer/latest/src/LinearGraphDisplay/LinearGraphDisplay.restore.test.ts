@@ -11,6 +11,7 @@ import {
   createEnvironment,
   fakeRenderer,
   forceGraph,
+  placement,
   screenExtent,
   screenXOf,
   wait,
@@ -79,22 +80,57 @@ test('framed by the whole cut, a held cut is never refitted to a view it does no
   expect(screenExtent(pane).x0).toBeGreaterThan(pane.paneWidth)
 })
 
-test('in a flipped view a force track cuts and slides as the release line did, so its drawing moves with the ruler rather than against it', async () => {
-  const { view, pane, cuts } = await forceGraph({ paths: true })
-  expect(pane.snapsHostCut).toBe(true)
+test('a view flipped over a held force cut mirrors its drawing without another cut or layout, each bp as far from the right edge as it was from the left, and flipped back draws it as before', async () => {
+  const { view, pane, cuts, layouts } = await forceGraph({ paths: true })
+  const bps = [1_000_000, 1_015_000, 1_030_000, 1_045_000, 1_060_000]
+  const xs = () => bps.map(bp => screenXOf(pane, bp)!)
+  const before = xs()
+  const drawn = placement(pane)
+  const asked = [cuts.length, layouts()]
+  const width = pane.drawingWidth
+  expect(before).toEqual(before.toSorted((a, b) => a - b))
+
   view.horizontallyFlip()
   await wait(SETTLE_MS)
-  expect(pane.snapsHostCut).toBe(false)
-  expect(pane.followsWindow).toBe(false)
-  const seen = hostWindow(pane.host!)!
-  expect(cuts.at(-1)!.region).toMatchObject({
-    start: Math.floor(seen.start),
-    end: Math.ceil(seen.end),
+  expect(hostWindow(pane.host!)!.start).toBeCloseTo(1_000_000, 0)
+  expect(pane.snapsHostCut).toBe(true)
+  expect(pane.framesView).toBe(true)
+  expect(pane.cutRegion).toEqual(drawn.cut)
+  expect([cuts.length, layouts()]).toEqual(asked)
+  expect(pane.scale).toBeCloseTo(drawn.scale, 9)
+  xs().forEach((x, i) => {
+    expect(x).toBeCloseTo(width - before[i]!, 3)
   })
-  const before = pane.translateX
-  view.horizontalScroll(100)
-  expect(pane.translateX - before).toBeCloseTo(-100, 6)
+
+  view.horizontallyFlip()
+  await wait(SETTLE_MS)
+  expect(pane.layoutResult).toBe(drawn.layout)
+  xs().forEach((x, i) => {
+    expect(x).toBeCloseTo(before[i]!, 6)
+  })
 })
+
+test.each(['view', 'cut'] as const)(
+  'in a flipped view framed by the %s, a held force drawing moves the way its ruler does as the view pans',
+  async frame => {
+    const { view, pane, cuts } = await forceGraph({
+      paths: true,
+      display: { frame },
+    })
+    view.horizontallyFlip()
+    await wait(SETTLE_MS)
+    const asked = cuts.length
+    const x = () => screenXOf(pane, 1_030_000)!
+    const before = x()
+    view.horizontalScroll(100)
+    const right = x()
+    expect(right).toBeLessThan(before)
+    expect(right).toBeGreaterThan(before - 250)
+    view.horizontalScroll(-200)
+    expect(x()).toBeGreaterThan(before)
+    expect(cuts).toHaveLength(asked)
+  },
+)
 
 test('a restored force track fetches its snapped cut once, folded for the window it is restored into', async () => {
   const { view, cuts, signals } = createEnvironment()

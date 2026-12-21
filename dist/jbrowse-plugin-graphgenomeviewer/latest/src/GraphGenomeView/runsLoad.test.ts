@@ -1,5 +1,10 @@
+import { ownRuns } from '@gmod/gfa-tabix'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
+import { foldThreadRuns } from '@jbrowse/bandage-core/threadFoldRuns'
+import PluginManager from '@jbrowse/core/PluginManager'
+import { isRpcResult } from '@jbrowse/core/util/librpc'
 
+import GetSubgraph from '../GetSubgraph'
 import Adapter from '../GfaTabixAdapter/GfaTabixAdapter.ts'
 import configSchema from '../GfaTabixAdapter/configSchema.ts'
 import { ggvSpec } from '../graphSpec/hostSpec'
@@ -7,6 +12,7 @@ import stateModelFactory from './viewModel'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
+import type { Graph } from '@jbrowse/bandage-core/types'
 
 const mockRpcCall = vi.fn()
 const mockSession = {
@@ -23,6 +29,11 @@ vi.mock('@jbrowse/core/util', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getSession: () => mockSession,
   getRpcSessionId: () => 'test',
+}))
+
+vi.mock('../adapterImplementing', () => ({
+  adapterImplementing: () =>
+    Promise.resolve({ adapter: worker.adapter, name: 'GfaTabixAdapter' }),
 }))
 
 // Twelve 500 bp reference nodes over chr1:0-6000 in one 10 kb tile:
@@ -47,27 +58,43 @@ const adapter = new Adapter(
 const TRACK = { trackId: 'walks', adapter: { type: 'GfaTabixAdapter' } }
 const region = { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 6000 }
 
-// GetSubgraph as the worker answers it: runs where the cut is for a fold to
-// threads, unless `refuse` stands in for runs graph-fold will not fold
+const worker: { adapter: Pick<Adapter, 'getSubgraph' | 'getSubgraphRuns'> } = {
+  adapter,
+}
+
+// GetSubgraph itself, its answer cloned as postMessage clones it, which drops
+// what a class holds in its prototype. `refuse` stands in for runs graph-fold
+// will not fold
 function answer({ refuse = false } = {}) {
+  worker.adapter = {
+    getSubgraph: (cut, opts) => adapter.getSubgraph(cut, opts),
+    getSubgraphRuns: async (cut, opts) => {
+      const read = await adapter.getSubgraphRuns(cut, opts)
+      return read && refuse
+        ? { ...read, runs: { ...read.runs, revisited: Number.NaN } }
+        : read
+    },
+  }
+  const method = new GetSubgraph(new PluginManager([]))
   mockRpcCall.mockImplementation(
     async (
       _sid: unknown,
-      method: string,
+      name: string,
       args: EngineRequest & { opts?: SubgraphCutOptions },
     ) => {
-      const read = args.opts?.foldRuns
-        ? await adapter.getSubgraphRuns(region, args.opts)
-        : undefined
-      return method === 'GraphComputeLayout'
-        ? layoutEngine(args)
-        : method !== 'GetSubgraph'
-          ? Promise.reject(new Error(`Unexpected RPC: ${method}`))
-          : read
-            ? refuse
-              ? { runs: { ...read.runs, revisited: Number.NaN } }
-              : read
-            : adapter.getSubgraph(region, args.opts)
+      if (name === 'GraphComputeLayout') {
+        return layoutEngine(args)
+      }
+      if (name !== 'GetSubgraph') {
+        throw new Error(`Unexpected RPC: ${name}`)
+      }
+      const sent: unknown = await method.execute({
+        adapterConfig: TRACK.adapter,
+        region,
+        sessionId: 'test',
+        opts: args.opts,
+      })
+      return structuredClone(isRpcResult(sent) ? sent.value : sent)
     },
   )
 }
@@ -75,7 +102,9 @@ function answer({ refuse = false } = {}) {
 const asked = () =>
   mockRpcCall.mock.calls
     .filter(([, method]) => method === 'GetSubgraph')
-    .map(([, , args]) => !!(args as { opts: SubgraphCutOptions }).opts.foldRuns)
+    .map(
+      ([, , args]) => (args as { opts: SubgraphCutOptions }).opts.foldBelowBp,
+    )
 
 function createView() {
   return stateModelFactory().create({
@@ -94,7 +123,7 @@ test("a cut folded to threads reads the window's walks as runs, and lists the cu
   const model = createView()
   await model.cutSubgraph(TRACK.adapter, region, {}, 500)
   expect(model.error).toBeUndefined()
-  expect(asked()).toEqual([true])
+  expect(asked()).toEqual([500])
   expect(model.foldedBelowBp).toBe(500)
   expect(model.unfoldedGraph).toBeUndefined()
   expect(model.cutWalks?.map(walk => walk.name)).toEqual([
@@ -109,6 +138,28 @@ test("a cut folded to threads reads the window's walks as runs, and lists the cu
   expect(model.pathCount).toBe(4)
   expect(model.notLoadedNames.size).toBe(0)
   expect(model.graph?.threadFold?.haplotypes).toBe(4)
+})
+
+test('the graph a view is sent is the one core folds of the same runs, its visits still read by segment', async () => {
+  answer()
+  const model = createView()
+  await model.cutSubgraph(TRACK.adapter, region, {}, 500)
+  const read = await adapter.getSubgraphRuns(region)
+  const { runs } = read!
+  const folded = foldThreadRuns(runs, 500, {
+    name: model.graph?.name,
+    encoding: model.chosenSite,
+    ownRuns: ownRuns(runs),
+  })
+  expect(folded.folded).toBe(true)
+  // a clone's typed arrays are another realm's, which toEqual tells apart
+  const plain = (graph?: Graph) =>
+    graph && { ...graph, pathVisits: [...(graph.pathVisits ?? [])] }
+  expect(plain(model.graph)).toEqual(
+    folded.folded ? plain(folded.graph) : undefined,
+  )
+  expect(model.graph?.pathVisits?.size).toBeGreaterThan(0)
+  expect(model.graph?.name).toBe('chr1:1-6,000')
 })
 
 test("on a cut folded to threads, a hovered node on a lifted thread says nothing of where it lies on the thread's contig, and one off it says it is not on it", async () => {
@@ -132,7 +183,7 @@ test('runs graph-fold refuses are cut instead, and the cut folds as before', asy
   const model = createView()
   await model.cutSubgraph(TRACK.adapter, region, {}, 500)
   expect(model.error).toBeUndefined()
-  expect(asked()).toEqual([true, false])
+  expect(asked()).toEqual([500])
   expect(model.cutWalks).toBeUndefined()
   expect(model.unfoldedGraph?.paths).toHaveLength(4)
   expect(model.graph?.threadFold?.haplotypes).toBe(4)
@@ -144,6 +195,6 @@ test('a cut under the size walks fold from, or anchored on a path the user picke
   await model.cutSubgraph(TRACK.adapter, region, {}, 0)
   model.setReferencePath('HG002#2#chr1')
   await model.cutSubgraph(TRACK.adapter, region, {}, 500)
-  expect(asked()).toEqual([false, false])
+  expect(asked()).toEqual([undefined, undefined])
   expect(model.cutWalks).toBeUndefined()
 })

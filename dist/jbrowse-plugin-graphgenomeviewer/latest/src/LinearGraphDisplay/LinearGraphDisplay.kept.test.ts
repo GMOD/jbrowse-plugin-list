@@ -16,6 +16,7 @@ import {
   snapLevel,
   snappedCut,
 } from '../GraphGenomeView/host'
+import { legendSections } from '../GraphGenomeView/legendSections'
 import {
   ASM,
   CONTIG,
@@ -358,7 +359,7 @@ test('framed by the view, a track sized grow or fixed draws as one framed by the
   }
 }, 30_000)
 
-test('framed by the view, facet panels, a view of two regions and a flipped view draw as framed by the whole cut', async () => {
+test('framed by the view, facet panels and a view of two regions draw as framed by the whole cut', async () => {
   const faceted = await forceGraph({
     paths: true,
     display: {
@@ -388,6 +389,16 @@ test('framed by the view, facet panels, a view of two regions and a flipped view
   view.scrollTo(990_000 / view.bpPerPx)
   await wait(SETTLE_MS)
   expect(view.dynamicBlocks.contentBlocks).toHaveLength(2)
+  expect(pane.regionNote).toMatch(
+    new RegExp(`^Graph covers only ${REF}:[\\d,]+-[\\d,]+$`),
+  )
+  expect(
+    legendSections(pane).some(s => s.testid === 'graph-region-legend'),
+  ).toBe(true)
+  const { x0, x1 } = pane.hostRegion!
+  expect(pane.referenceStripNodeAt((x0 + x1) / 2, 4)).toBeDefined()
+  expect(pane.referenceStripNodeAt(x1 + 2, 4)).toBeUndefined()
+  expect(pane.referenceStripNodeAt(x0 - 2, 4)).toBeUndefined()
   expect(pane.followsWindow).toBe(true)
   expect(pane.framesView).toBe(false)
   expect(frameMakesNoDifference(pane)).toBe(true)
@@ -397,12 +408,7 @@ test('framed by the view, facet panels, a view of two regions and a flipped view
     expect(pane.framesView).toBe(false)
   }
   expect(view.dynamicBlocks.contentBlocks).toHaveLength(1)
-
-  const flipped = await forceGraph({ paths: true })
-  flipped.view.horizontallyFlip()
-  await wait(SETTLE_MS)
-  expect(flipped.pane.framesView).toBe(false)
-  expect(frameMakesNoDifference(flipped.pane)).toBe(true)
+  expect(pane.regionNote).toBeUndefined()
 }, 30_000)
 
 test("framed by the view, a view running past the held cut frames the cut's last view-width until its own cut lands, and one wholly past it slides the held drawing away with the ruler", async () => {

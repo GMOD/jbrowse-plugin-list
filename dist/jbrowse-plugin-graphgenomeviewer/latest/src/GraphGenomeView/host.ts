@@ -1,3 +1,4 @@
+import { regionLabel } from '@jbrowse/bandage-core/hoverText'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
 
 import type { SubgraphRegion } from '../GetSubgraph'
@@ -95,6 +96,44 @@ export function hostFrame(view: LinearHost, region: SubgraphRegion) {
     : { scale: 1 / bpPerPx, translateX: left - block.start / bpPerPx }
 }
 
+// Whether the view shows the sequence right to left, by the widest block it
+// has of it, the one hostFrame places a drawing by
+export function hostReversed(
+  view: LinearHost,
+  { refName, assemblyName }: Pick<SubgraphRegion, 'refName' | 'assemblyName'>,
+) {
+  return !!widest(
+    hostBlocks(view).filter(
+      b => b.refName === refName && b.assemblyName === assemblyName,
+    ),
+  )?.reversed
+}
+
+// What a view of several regions shows of the one a graph is drawn for, the
+// widest: its left and right px on screen, and its range. Undefined in a view
+// of one region
+export function hostRegionOf(view: LinearHost) {
+  const blocks = hostBlocks(view)
+  const block = widest(blocks)
+  if (
+    !block ||
+    blocks.every(b => b.displayedRegionIndex === block.displayedRegionIndex)
+  ) {
+    return undefined
+  }
+  const { refName, start, end } = block
+  const x0 = block.offsetPx - view.offsetPx
+  return {
+    x0,
+    x1: x0 + (end - start) / view.bpPerPx,
+    label: regionLabel({
+      refName,
+      start: Math.floor(start),
+      end: Math.ceil(end),
+    }),
+  }
+}
+
 // Read off the LIVE blocks even when the coarse ones woke the caller: those
 // name where the window was half a second ago (SyntenyFollow/CLAUDE.md).
 export function hostWindow(view: LinearHost): HostWindow | undefined {
@@ -121,11 +160,15 @@ export function hostWindow(view: LinearHost): HostWindow | undefined {
 // sequence's ends where the view does, where hostWindow stops at them
 export function paneWindow(view: LinearHost) {
   const block = widest(hostBlocks(view))
-  const start =
-    block && block.start - (block.offsetPx - view.offsetPx) * view.bpPerPx
-  return start === undefined
-    ? undefined
-    : { start, end: start + view.bpPerPx * view.width }
+  if (!block) {
+    return undefined
+  }
+  const span = view.bpPerPx * view.width
+  const before = (block.offsetPx - view.offsetPx) * view.bpPerPx
+  const start = block.reversed
+    ? block.end + before - span
+    : block.start - before
+  return { start, end: start + span }
 }
 
 // The window plus one window-width each side, clamped to the displayed

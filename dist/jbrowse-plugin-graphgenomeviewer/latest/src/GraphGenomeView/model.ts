@@ -206,6 +206,7 @@ export const GraphPane = withLaunchActions
             unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,
             genesNamed: 'reserved',
             abridged: self.drawnAbridged,
+            counts: spec.legend?.counts !== false,
           })
         : []
     }
@@ -877,13 +878,18 @@ export const GraphPane = withLaunchActions
             shape: self.keyShape,
             view: self.keyView,
             rebuilt: self.builtViewport?.view,
+            // the zoom the exon outlines are measured at, which can add or
+            // take away the exon row
+            settled: self.settledBuildView?.view.axis,
             layout: self.layoutResult,
             width: self.paneWidth,
             owner: self.viewportOwner,
           }),
           (now, was) => {
             const moved =
-              !sameBounds(now.view, was.view) || now.rebuilt !== was.rebuilt
+              !sameBounds(now.view, was.view) ||
+              now.rebuilt !== was.rebuilt ||
+              now.settled !== was.settled
             if (
               now.layout !== was.layout ||
               now.width !== was.width ||

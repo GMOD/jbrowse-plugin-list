@@ -553,12 +553,35 @@ export function configSchemaFactory() {
       /**
        * #slot
        * reference segments at their bp, over a drawing in its own
-       * coordinates
+       * coordinates; `collapsed: true` draws them in one band, where
+       * touching ones alternate between two tiers by default, and
+       * `walks.show: false` draws no line per lifted walk under the band
+       * under threads.mark line
        */
-      strip: shownSchema(
+      strip: ConfigurationSchema(
         'GraphStrip',
-        'draws the reference strip over a drawing in its own coordinates',
-        SHOWN.strip,
+        {
+          show: {
+            type: 'boolean',
+            defaultValue: SHOWN.strip,
+            description:
+              'draws the reference strip over a drawing in its own coordinates',
+            plot: true,
+          },
+          collapsed: {
+            type: 'boolean',
+            defaultValue: GRAPH_DEFAULTS.strip.collapsed,
+            description:
+              'draws every block on the strip in one band, as a feature track’s records.collapsed packs features onto one row; false alternates touching blocks between two tiers',
+            plot: true,
+          },
+          walks: shownSchema(
+            'GraphStripWalks',
+            'under threads.mark line, draws a line per lifted walk under the strip’s band, broken where the walk skips a segment',
+            SHOWN.stripWalks,
+          ),
+        },
+        partOptions,
       ),
       /**
        * #slot
@@ -1055,8 +1078,8 @@ export function configSchemaFactory() {
        * what a force drawing sized `fit` is scaled to: `view`, the reference
        * in view and what touches it, the scale following the view; or `cut`,
        * the whole stretch fetched, at one scale while the view pans inside
-       * it. Tracks sized `fixed` or `grow`, facet panels, a reversed region
-       * and a view of several regions always draw as `cut`
+       * it. Tracks sized `fixed` or `grow`, facet panels and a view of
+       * several regions always draw as `cut`
        */
       frame: {
         type: 'stringEnum',

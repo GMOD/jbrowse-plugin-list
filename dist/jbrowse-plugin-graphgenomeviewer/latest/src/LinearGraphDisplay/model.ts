@@ -856,6 +856,21 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             },
           ),
         )
+        // A view flipped over a force drawing mirrors it, off the layout the
+        // cut already has
+        addDisposer(
+          self,
+          reaction(
+            () => self.hostReversed,
+            () => {
+              if (self.drawnLayoutMode === 'force') {
+                self.finishMorph()
+                void self.recomputeLayout()
+              }
+            },
+            { name: 'GraphHostFlip' },
+          ),
+        )
         // The stretch clock: a drawing whose x is not bp follows the host's
         // zoom and pan as a screen-space map, x' = k x + c, until the re-cut
         // lands and morphs from it, as a linear track stretches its blocks

@@ -216,6 +216,20 @@ test('Show small sites is off by default; turned on, it draws every node, neithe
   expect(stateModelFactory().create(snapshot).smallSites).toBe('nodes')
 })
 
+test('legend.counts: false leaves the thickness entry and the count of folded sites out of the key', async () => {
+  const model = await drawnGap571()
+  const keyed = () =>
+    model.graphKey.flatMap(s => s.entries.map(e => e.text)).join(' | ')
+  const counted = keyed()
+  expect(counted).toMatch(/hidden/)
+  model.writeSpec(['legend', 'counts'], false)
+  draw(model)
+  expect(keyed()).not.toMatch(/hidden|to \d+ haplotypes/)
+  model.writeSpec(['legend', 'counts'], true)
+  draw(model)
+  expect(keyed()).toBe(counted)
+})
+
 // panbandage's chrM:8,000-8,300: a skip drawn at one fit was too short to
 // draw at the next, and a key column that followed the key back and forth
 // re-fitted the drawing without end

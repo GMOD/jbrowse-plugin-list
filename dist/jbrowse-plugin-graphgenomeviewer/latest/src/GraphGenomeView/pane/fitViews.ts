@@ -57,12 +57,13 @@ import { walkPosition } from '@jbrowse/bandage-core/walkKey'
 
 import { KEY_MIN_WIDTH_PX } from '../components/legendStyles'
 import { DEFAULT_FRAME } from '../frame'
-import { cutRuleOf, hostBlocks, hostWindow, paneWindow } from '../host'
+import { cutRuleOf, hostWindow, paneWindow } from '../host'
 import { measureReadout } from '../readoutMeasure'
 import { trackedDpr } from '../trackedDpr'
 import { positionsWithout } from '../viewWindow'
 import { sectionHeadersPx, sectionPlacement } from '../walkRowGroups'
 import { withHostViews } from './hostViews'
+import { countedDown } from './mirrored'
 import { fadeEntering } from './morph'
 import {
   MAX_CANVAS_HEIGHT,
@@ -597,19 +598,8 @@ export const withFitViews = withHostViews
       const { top, bottom } = this.fitPads
       return this.viewBox.height - top - bottom
     },
-    // A flipped view runs bp right to left, which a held cut's slide does not
     get snapsHostCut() {
-      const { host, graphRegion } = self
-      const seen = host && hostWindow(host)
-      return (
-        !!host &&
-        cutRuleOf(self.chosenLayoutMode) === 'snapped' &&
-        !hostBlocks(host).some(
-          b =>
-            b.reversed &&
-            (b.refName === graphRegion?.refName || b.refName === seen?.refName),
-        )
-      )
+      return !!self.host && cutRuleOf(self.chosenLayoutMode) === 'snapped'
     },
     get placedByWindow() {
       const layout = self.layoutResult
@@ -776,7 +766,9 @@ export const withFitViews = withHostViews
         : undefined
     },
     // a window on another sequence puts the held cut past the pane's edge,
-    // and a view past its sequence's end lays its bp there as the ruler does
+    // and a view past its sequence's end lays its bp there as the ruler does.
+    // A mirrored drawing is placed by bp counted down, which run left to right
+    // as its ruler does
     get followedTransform() {
       const { host } = self
       const seen = this.heldWindow
@@ -784,10 +776,11 @@ export const withFitViews = withHostViews
       const pieces = this.heldReference
       const scale = this.heldScale
       const bounds = this.heldBounds
+      const reversed = self.hostReversed
       return seen && ruler && pieces && scale !== undefined && bounds
         ? followTransform(
-            pieces,
-            ruler,
+            reversed ? countedDown(pieces) : pieces,
+            reversed ? { start: -ruler.end, end: -ruler.start } : ruler,
             scale,
             bounds,
             this.drawingWidth,

@@ -17,14 +17,21 @@ import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
-import { foldedRuns } from '../GraphGenomeView/foldedRuns.ts'
+import { foldedRuns } from '../foldedRuns.ts'
 import { isUnzoomableNodeLimitError } from '../nodeLimitError.ts'
+import { receivedFold } from '../sentFold.ts'
 import Adapter from './GfaTabixAdapter.ts'
 import configSchema from './configSchema.ts'
 
-import type { WalkCut } from './walkCut.ts'
+import type { RunsCut, WalkCut } from './walkCut.ts'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
+
+// The fold of a read's runs as the view gets it from the worker, or why not
+function runsFold({ runs, abridged }: RunsCut, bp: number, name: string) {
+  const fold = foldedRuns(runs, bp)
+  return 'refusal' in fold ? fold : receivedFold({ fold, abridged }, name)
+}
 
 // chr22 of HPRC v2.1 at base level, one walk file per reference in walk
 // format 8, built under ~/work/scratch/walks8. Skipped where the files are
@@ -706,7 +713,7 @@ describe.each([
     async bp => {
       const adapter = makeAdapter(prefix)
       const read = await adapter.getSubgraphRuns(region)
-      const fromRuns = foldedRuns(read!.runs, bp, 'chr1:1-6,000')
+      const fromRuns = runsFold(read!, bp, 'chr1:1-6,000')
       expect(foldShown(fromRuns)).toEqual(foldShown(await cutFold(adapter, bp)))
     },
   )
@@ -714,7 +721,7 @@ describe.each([
   test("name the cut's walks for the pickers, which the fold has no unfolded graph to list", async () => {
     const adapter = makeAdapter(prefix)
     const read = await adapter.getSubgraphRuns(region)
-    const fold = foldedRuns(read!.runs, 500, 'chr1:1-6,000')
+    const fold = runsFold(read!, 500, 'chr1:1-6,000')
     const cut = await cutFold(adapter, 500)
     expect('cutWalks' in fold ? fold.cutWalks : undefined).toEqual(
       cut.unfoldedGraph?.anchorPaths,
@@ -727,7 +734,7 @@ describe.each([
   test("hold only reference nodes in a folded node's members", async () => {
     const adapter = makeAdapter(prefix)
     const read = await adapter.getSubgraphRuns(region)
-    const fold = foldedRuns(read!.runs, 2000, 'chr1:1-6,000')
+    const fold = runsFold(read!, 2000, 'chr1:1-6,000')
     const reference = new Set(
       (await cutFold(adapter, 2000)).unfoldedGraph?.nodes
         .filter(node => node.stable?.rank === 0)
@@ -753,7 +760,7 @@ test('a fold of runs tells a haplotype that jumps over the window from one with 
     'HG005#1#ctg',
     'HG007#1#ctg',
   ])
-  const fold = foldedRuns(read!.runs, 50, 'chr1:3,001-4,000')
+  const fold = runsFold(read!, 50, 'chr1:3,001-4,000')
   expect(
     'graph' in fold
       ? absentHaplotypesText(
@@ -809,7 +816,7 @@ test.skipIf(!hostedPresent)(
       regionTooLarge: true,
     })
     const read = await adapter.getSubgraphRuns(hla)
-    const fold = foldedRuns(read!.runs, 640, 'chr6:32,510,001-32,600,000')
+    const fold = runsFold(read!, 640, 'chr6:32,510,001-32,600,000')
     const graph = 'graph' in fold ? fold.graph : undefined
     expect('refusal' in fold ? fold.refusal : undefined).toBeUndefined()
     expect(graph?.threadFold?.haplotypes).toBeGreaterThan(400)
@@ -830,7 +837,7 @@ test.skipIf(!hostedPresent)(
     const adapter = makeAdapter(hosted)
     const tile = { ...chr1(38_993_920, 39_059_456), refName: 'chr9' }
     const read = await adapter.getSubgraphRuns(tile)
-    const fold = foldedRuns(read!.runs, 668, 'chr9:38,993,921-39,059,456')
+    const fold = runsFold(read!, 668, 'chr9:38,993,921-39,059,456')
     expect('refusal' in fold ? fold.refusal : undefined).toMatch(
       /^the 464 haplotypes here are in [\d,]+ pieces, more than 1.5 a haplotype/,
     )

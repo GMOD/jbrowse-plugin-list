@@ -7,6 +7,7 @@ import { adapterImplementing } from './adapterImplementing'
 import type { RunsCut, WalkCut } from './GfaTabixAdapter/walkCut.ts'
 import type { Unabridged } from './hollowWalks.ts'
 import type { LinksDrawn } from './linksDrawn.ts'
+import type { FoldCut } from './sentFold.ts'
 import type { FoldStep } from '@jbrowse/bandage-core/grammar/spec'
 import type { SiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
 import type { RpcExecuteArgs } from '@jbrowse/core/rpc/RpcRegistry'
@@ -50,10 +51,12 @@ export interface SubgraphCutOptions {
   // reads in full
   nodeLimit?: number
   forcedByteBudget?: number
-  // a cut for a fold to threads: a walk-indexed adapter hands back the
-  // window's walks as runs, bounded by `walkByteBudget` alone, unless the file
-  // does not state that its reference passes no node twice
-  foldRuns?: boolean
+  // a cut for a fold to threads under this many bp, with `sites` and `site`: a
+  // walk-indexed adapter reads the window's walks as runs, bounded by
+  // `walkByteBudget` alone, and the worker folds them. The window is cut
+  // instead where the file does not state that its reference passes no node
+  // twice, or graph-fold refuses the runs
+  foldBelowBp?: number
 }
 
 // The most walks a view fetches every node of on its own: the rows a
@@ -79,14 +82,14 @@ export interface GetSubgraphArgs {
   opts?: SubgraphCutOptions
 }
 
-// A cut is tables, or runs, whose typed arrays cross to the main thread
-// without a copy, or GFA text the tables cannot hold
+// A cut is tables, whose typed arrays cross to the main thread without a copy,
+// a fold to threads, which is small, or GFA text the tables cannot hold
 declare module '@jbrowse/core/rpc/RpcRegistry' {
   interface RpcRegistry {
     GetSubgraph: {
       args: GetSubgraphArgs
-      return: string | WalkCut | RunsCut
-      transferables: WalkCut | RunsCut
+      return: string | WalkCut | FoldCut
+      transferables: WalkCut
     }
   }
 }
@@ -130,37 +133,48 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
     // `signal` arrives on every call and has to be named to be forwarded:
     // unnamed, a cut the view had replaced went on querying to the end, one
     // tabix read per off-reference segment per hop.
-    const { region, opts, signal } = args
+    const { region, signal, statusCallback } = args
+    const { foldBelowBp, ...opts } = args.opts ?? {}
     const { adapter, name } = await adapterImplementing<SubgraphAdapter>(
       this.pluginManager,
       args,
       'getSubgraph',
     )
-    const runsAdapter = opts?.foldRuns
-      ? (
-          await adapterImplementing<SubgraphRunsAdapter>(
-            this.pluginManager,
-            args,
-            'getSubgraphRuns',
-          )
-        ).adapter
-      : undefined
-    const runs = await runsAdapter?.getSubgraphRuns(region, {
-      ...opts,
-      signal,
-    })
-    // runs nest their tables three deep, each array made for this call
-    if (runs) {
-      return rpcResultWithArrayBuffers(runs, { depth: 3 })
+    if (foldBelowBp !== undefined) {
+      const { adapter: runsAdapter } =
+        await adapterImplementing<SubgraphRunsAdapter>(
+          this.pluginManager,
+          args,
+          'getSubgraphRuns',
+        )
+      const read = await runsAdapter?.getSubgraphRuns(region, {
+        ...opts,
+        signal,
+      })
+      if (read) {
+        // the fold takes no signal, so a cut the view moved on from while it
+        // read is dropped here; its abort is a message queued behind the
+        // read's, seen only after a macrotask
+        await new Promise(resolve => setTimeout(resolve, 0))
+        signal?.throwIfAborted()
+        statusCallback?.('Folding haplotypes')
+        const { foldedRuns } = await import('./foldedRuns.ts')
+        const fold = foldedRuns(read.runs, foldBelowBp, opts.sites, opts.site)
+        if (!('refusal' in fold)) {
+          return { fold, abridged: read.abridged }
+        }
+      }
     }
     // A text cut is read into tables here, off the main thread: a GBZ cut of
     // every haplotype is tens of MB of W lines
     if (adapter) {
       const cut = await adapter.getSubgraph(region, { ...opts, signal })
-      if (typeof cut !== 'string') {
-        return rpcResultWithArrayBuffers(cut)
-      }
-      return cut ? rpcResultWithArrayBuffers(gfaTables(cut)) : cut
+      const tables = typeof cut === 'string' && cut ? gfaTables(cut) : cut
+      // the tables nest three deep: `gaps.segments` holds the arrays of what
+      // lies between a walk's fragments
+      return typeof tables === 'string'
+        ? tables
+        : rpcResultWithArrayBuffers(tables, { depth: 3 })
     }
     // The pane's cutSubgraph reports an empty result as a track that cannot
     // cut subgraphs

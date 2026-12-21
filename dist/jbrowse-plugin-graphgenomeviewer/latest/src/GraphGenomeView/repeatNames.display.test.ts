@@ -2,11 +2,13 @@ import { WALK_CONTEXT, WalkFile } from '@gmod/gfa-tabix'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { readConfObject } from '@jbrowse/core/configuration'
 
+import { foldedRuns } from '../foldedRuns'
 import { ggvSpec } from '../graphSpec/hostSpec'
 import { isRecord } from '../isRecord'
 import { mockRpcCall, mockSession } from './modelTestMocks'
 import stateModelFactory from './viewModel'
 
+import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { CarrierStretch } from '../repeatNames/sourceNames'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
@@ -35,6 +37,26 @@ const SVA_F = {
 }
 const CHIP = 'SVA_F · HG002#1'
 
+// The window's walks folded as the worker folds them for GetSubgraph
+async function sentFold({
+  region,
+  opts,
+}: {
+  region?: { start: number; end: number }
+  opts?: SubgraphCutOptions
+}) {
+  const { abridged, ...runs } = await new WalkFile({
+    walksPath: walks,
+  }).getRunsForRange('chr1', region?.start ?? 0, region?.end ?? 0, {
+    context: WALK_CONTEXT,
+    contained: true,
+  })
+  return {
+    fold: foldedRuns(runs, opts?.foldBelowBp ?? 0, opts?.sites, opts?.site),
+    abridged,
+  }
+}
+
 type Answer = (read: CarrierStretch, signal?: AbortSignal) => Promise<unknown>
 let answerRead: Answer = () => Promise.resolve(SVA_F)
 
@@ -59,14 +81,7 @@ beforeEach(() => {
     ) => {
       const [read] = args.reads ?? []
       return method === 'GetSubgraph'
-        ? {
-            runs: await new WalkFile({ walksPath: walks }).getRunsForRange(
-              'chr1',
-              args.region?.start ?? 0,
-              args.region?.end ?? 0,
-              { context: WALK_CONTEXT, contained: true },
-            ),
-          }
+        ? sentFold(args)
         : method === 'GraphComputeLayout'
           ? layoutEngine(args)
           : method === 'GetRepeatNames'

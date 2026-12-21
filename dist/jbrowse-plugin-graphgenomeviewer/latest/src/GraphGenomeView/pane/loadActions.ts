@@ -1,7 +1,11 @@
 import { loadedInFullText } from '@jbrowse/bandage-core/abridgedKey'
 import { bubbleSegmentIds } from '@jbrowse/bandage-core/bubbles/bubbleLabel'
 import { sameBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
-import { foldedCut, foldsThreads } from '@jbrowse/bandage-core/foldedCut'
+import {
+  columnPick,
+  foldedCut,
+  foldsThreads,
+} from '@jbrowse/bandage-core/foldedCut'
 import { resolveGraphSpec } from '@jbrowse/bandage-core/grammar/resolve'
 import { regionLabel } from '@jbrowse/bandage-core/hoverText'
 import { trimToWindow } from '@jbrowse/bandage-core/layout/trimToWindow'
@@ -41,9 +45,10 @@ import {
 } from '../../hollowWalks'
 import { locationIsSet } from '../../locationName.ts'
 import { DrawLimitError } from '../../nodeLimitError'
-import { foldedRuns } from '../foldedRuns'
+import { receivedFold } from '../../sentFold.ts'
 import { geneModelsFrom } from '../genes/geneFeatures'
 import { gfaText } from '../gfaText'
+import { hostWindow } from '../host'
 import { repeatArraysFrom } from '../repeats/repeatFeatures'
 import {
   graphOfPaths,
@@ -52,6 +57,7 @@ import {
 } from '../tubeMapPanels'
 import { walkRowsGraph } from '../walkRowsCut.ts'
 import { holdReference } from './fitViews'
+import { mirroredLayout } from './mirrored'
 import {
   EMPTY_BATCH,
   TUBE_MAP_MODES,
@@ -62,9 +68,10 @@ import {
 import { withSettingActions } from './settingActions'
 
 import type { SubgraphCutOptions, SubgraphRegion } from '../../GetSubgraph'
-import type { RunsCut, WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
+import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GafReads } from '../../gaf/gafFile'
 import type { AbridgedCut } from '../../hollowWalks'
+import type { FoldCut } from '../../sentFold.ts'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
@@ -87,13 +94,49 @@ import type { FileLocation } from '@jbrowse/core/util/types'
 // a host panning back and forth over a few snapped cuts
 const KEPT_CUTS = 4
 
+// The width of the pane each force layout was fitted to and the bp the host's
+// window took in, which a cut whose kept sites the layout sizes in px is laid
+// out again for when either changes
+export const laidOutFor = new WeakMap<
+  object,
+  { width: number; viewBp: number | undefined }
+>()
+
+// A view zoomed within a held cut by more than this share of the bp its
+// window took in when the cut was laid out has its kept sites laid out again
+export const KEPT_VIEW_SLACK = 0.05
+
+const atViews = new WeakMap<Graph, Map<number, Graph>>()
+
+/**
+ * The graph as a host draws it with its window taking in `viewBp`: a cut
+ * whose fold kept sites, with its fold's `drawn` at that bp, so the layout
+ * sizes their rings and arches in px at the scale the track now draws, as a
+ * view zooms within a held cut; one graph a bp, so the force cache holds
+ */
+export function atViewBp(graph: Graph, viewBp: number | undefined) {
+  const fold = graph.variantFold
+  const bp = viewBp === undefined ? undefined : Math.round(viewBp)
+  if (
+    !fold?.drawn ||
+    bp === undefined ||
+    bp <= 0 ||
+    bp === Math.round(fold.drawn.viewBp)
+  ) {
+    return graph
+  }
+  const held = atViews.get(graph) ?? new Map<number, Graph>()
+  atViews.set(graph, held)
+  const at = held.get(bp) ?? {
+    ...graph,
+    variantFold: { ...fold, drawn: { ...fold.drawn, viewBp: bp } },
+  }
+  held.set(bp, at)
+  return at
+}
+
 // A window's runs folded to threads, with what their read left hollow
 type FoldedRuns = FoldedCut & { abridged?: AbridgedCut }
-
-const withAbridged = (
-  folded: ReturnType<typeof foldedRuns>,
-  abridged: AbridgedCut,
-) => ('refusal' in folded ? folded : { ...folded, abridged })
 
 interface ParsedCut {
   graph: Graph
@@ -282,16 +325,23 @@ export const withLoadActions = withEngineSettings.actions(self => {
     assertDrawable(graph)
     const settings = self.engineSettings
     const fit = self.layoutFit
-    const hit = forceLayouts.ready(graph, settings, fit)
+    // kept sites sized at the scale the track draws now, which a zoom within
+    // a held cut changes
+    const bp = viewBp()
+    const atView = atViewBp(graph, bp)
+    const laidFor = { width: fit.width, viewBp: bp }
+    const hit = forceLayouts.ready(atView, settings, fit)
     if (hit) {
       awaitRun()
+      laidOutFor.set(hit, laidFor)
       return {
         result: hit,
         duration: performance.now() - start,
         mode: 'force' as const,
       }
     }
-    const forced = yield* forceRun(graph, settings, fit, wanted)
+    const forced = yield* forceRun(atView, settings, fit, wanted)
+    laidOutFor.set(forced.result, laidFor)
     return { ...forced, mode: 'force' as const }
   }
 
@@ -384,12 +434,20 @@ export const withLoadActions = withEngineSettings.actions(self => {
       layoutError = undefined
       const previous = self.layoutResult
       const before = self.screenTransform
+      const result =
+        computed.mode === 'force' && self.hostReversed
+          ? mirroredLayout(computed.result)
+          : computed.result
+      const laidFor = laidOutFor.get(computed.result)
+      if (laidFor) {
+        laidOutFor.set(result, laidFor)
+      }
       if (self.snapsHostCut) {
-        holdReference(graph, computed.result, self.graphRegion)
+        holdReference(graph, result, self.graphRegion)
       }
       self.laidOutGraph = graph
       self.laidOutAbridged = self.abridged
-      self.layoutResult = computed.result
+      self.layoutResult = result
       self.drawnLayoutMode = computed.mode
       self.setLayoutMs(computed.duration)
       self.followNewLayout(previous)
@@ -542,7 +600,18 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // `readsOf` fetches the reads over the parsed graph before its one
   // layout, since the tube map lays them out with the paths. `foldBelowBp`
   // is what a host's zoom cannot show: variants under it fold into the
-  // reference, and the drawing is clipped to the region it was cut for.
+  // reference, and the drawing is clipped to the region it was cut for. On
+  // a cut of the coarse tier, a fold the zoom sized also keeps the largest
+  // site in each column of the reference that size draws 24 px wide (core's
+  // columnPick), so a wide view shows where its largest sites lie; a fold
+  // stated in bp keeps what it says, and a cut of the fine tier is folded as
+  // before
+  // the bp a linear view's window takes in, as the drawing's windowScale
+  // reads it against the pane the layout is sized for
+  function viewBp() {
+    return self.host ? hostWindow(self.host)?.span : undefined
+  }
+
   function deriveGraph(
     source: string | WalkCut,
     name: string,
@@ -550,6 +619,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     foldBelowBp: number,
     withReads: boolean,
     whole = false,
+    coarse = false,
   ) {
     const parsed = parseCut(source, name, region, whole)
     const loaded = region ? loadedReference(parsed, region) : undefined
@@ -565,6 +635,22 @@ export const withLoadActions = withEngineSettings.actions(self => {
         threads: self.foldsToThreads,
         sites: self.foldSites,
         encoding: self.chosenSite,
+        ...(coarse && self.foldFollowsZoom && foldBelowBp > 0
+          ? {
+              pick: columnPick(foldBelowBp),
+              // how the track draws the cut, which the layout draws kept
+              // sites' rings and arches to scale for
+              ...(region && viewBp()
+                ? {
+                    drawn: {
+                      start: region.start,
+                      end: region.end,
+                      viewBp: viewBp()!,
+                    },
+                  }
+                : {}),
+            }
+          : {}),
       }),
       loadedReferencePath: loaded,
     }
@@ -578,6 +664,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     readsOf?: (graph: Graph) => Promise<GafReads>,
     foldBelowBp = 0,
     haplotypes?: readonly string[],
+    coarse = false,
   ) {
     const { signal } = loadController
     const tables =
@@ -594,7 +681,15 @@ export const withLoadActions = withEngineSettings.actions(self => {
     } =
       typeof source !== 'string' && 'graph' in source
         ? { ...source, loadedReferencePath: undefined }
-        : deriveGraph(source, name, region, foldBelowBp, !!readsOf)
+        : deriveGraph(
+            source,
+            name,
+            region,
+            foldBelowBp,
+            !!readsOf,
+            false,
+            coarse,
+          )
     let readsShown: { shown: number; total: number } | undefined
     if (readsOf) {
       self.setStatusMessage('Reading alignments')
@@ -1300,37 +1395,31 @@ export const withLoadActions = withEngineSettings.actions(self => {
                 fetchMs += performance.now() - fetchStart
               })
           }
-          // A fold to threads of the walks on the file's own reference reads
-          // them as runs, whichever of them it reads in full; where
-          // graph-fold refuses the runs, the window is cut so it is drawn
-          // whole with the reason, as a refused cut is
-          const asRuns =
+          // A fold to threads of the walks on the file's own reference is
+          // made in the worker, from their runs, whichever of them it reads in
+          // full; where graph-fold refuses the runs, the worker cuts the
+          // window so it is drawn whole with the reason, as a refused cut is
+          const foldOpts =
             !readsOf &&
             !self.referencePath &&
             !opts.walkRows &&
             foldsThreads(foldBelowBp ?? 0, self.foldsToThreads)
+              ? {
+                  foldBelowBp,
+                  sites: self.foldSites,
+                  site: self.chosenSite,
+                }
+              : {}
           const readCut = function* (cutOpts: SubgraphCutOptions) {
             const eventsRead = eventsOf?.()
-            const fetched = (yield fetchCut(
-              asRuns ? { ...cutOpts, foldRuns: true } : cutOpts,
-            )) as string | WalkCut | RunsCut
-            const read =
-              typeof fetched === 'string' || !('runs' in fetched)
-                ? fetched
-                : withAbridged(
-                    foldedRuns(
-                      fetched.runs,
-                      foldBelowBp ?? 0,
-                      regionLabel(region),
-                      self.foldSites,
-                      self.chosenSite,
-                    ),
-                    fetched.abridged,
-                  )
+            const fetched = (yield fetchCut({
+              ...cutOpts,
+              ...foldOpts,
+            })) as string | WalkCut | FoldCut
             const source =
-              typeof read !== 'string' && 'refusal' in read
-                ? ((yield fetchCut(cutOpts)) as string | WalkCut)
-                : read
+              typeof fetched !== 'string' && 'fold' in fetched
+                ? receivedFold(fetched, regionLabel(region))
+                : fetched
             if (isLive() && !source) {
               throw new Error(
                 'Adapter returned no GFA — region may be outside indexed data or the adapter does not implement getSubgraph',
@@ -1344,6 +1433,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
                   readsOf,
                   foldBelowBp,
                   cutOpts.haplotypes,
+                  cutOpts.tier === 'coarse',
                 )
               : undefined
             const events = eventsRead

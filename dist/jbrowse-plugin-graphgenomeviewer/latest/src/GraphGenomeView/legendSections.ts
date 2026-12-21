@@ -182,7 +182,8 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'halo':
       return 10
     case 'motif':
-      return MOTIF_HEIGHT_PX
+      // a kept site's ring is as tall as those it keys
+      return swatch.motif.height ?? MOTIF_HEIGHT_PX
     case 'wedge':
       return Math.max(swatch.fromPx, swatch.toPx)
     case 'outline':
@@ -317,6 +318,8 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
     case 'skip':
     case 'turn':
     case 'lineEnd':
+    case 'ring':
+    case 'tube':
       return { kind: 'motif', motif: keyMotif(swatch) }
     case 'outline':
       return {
@@ -508,6 +511,11 @@ function missedRows(model: GraphPaneModel): LegendRow[] {
 function foldRows(model: GraphPaneModel): LegendRow[] {
   const note = model.foldNote
   return note ? [{ key: 'fold', label: note }] : []
+}
+
+function regionRows(model: GraphPaneModel): LegendRow[] {
+  const note = model.regionNote
+  return note ? [{ key: 'region', label: note }] : []
 }
 
 function tierRows(model: GraphPaneModel): LegendRow[] {
@@ -825,6 +833,7 @@ export function legendSections(
     core('graph-compressed-legend', 'compressed'),
     { testid: 'graph-fold-legend', rows: foldRows(model) },
     { testid: 'graph-tier-legend', rows: tierRows(model) },
+    { testid: 'graph-region-legend', rows: regionRows(model) },
     { testid: 'graph-asked-legend', rows: askedRows(model) },
     { testid: 'graph-missed-legend', rows: missedRows(model) },
   ].filter(section => section.rows.length > 0)

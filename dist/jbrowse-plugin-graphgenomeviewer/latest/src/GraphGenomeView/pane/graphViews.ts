@@ -538,6 +538,10 @@ export const withGraphViews = paneBase
       get showReferenceStrip() {
         return !!this.fullSpec.strip?.show
       },
+      // strip.collapsed draws the strip's blocks in one band
+      get referenceStripCollapsed() {
+        return this.fullSpec.strip?.collapsed === true
+      },
       get showLengths() {
         return !!this.fullSpec.labels?.lengths?.show
       },
@@ -676,7 +680,11 @@ export const withGraphViews = paneBase
     // a fact about the graph (measured 6.9 ms an allocation on a 30k-node cut).
     get nodeLengths() {
       const graph = self.drawnGraph
-      const lengths = labelledNodeLengths(graph, self.fullSpec.labels)
+      const lengths = labelledNodeLengths(
+        graph,
+        self.fullSpec.labels,
+        self.layoutResult?.kept?.rings,
+      )
       return graph
         ? lengthsInWindow(lengths, graph, self.outsideView, self.viewWindow)
         : lengths
@@ -1843,14 +1851,36 @@ export const withGraphViews = paneBase
               ),
             }))
           : genePins
+        const axis = settledAxis.get()
+        const layout = self.layoutResult
+        // a site drawn as a ring or an arch is drawn larger than its scale,
+        // so its exons are not outlined along it
+        const kept = layout?.kept
+        const notOutlined = kept
+          ? new Set([
+              ...self.notDrawn,
+              ...Object.keys(kept.rings),
+              ...kept.arches,
+            ])
+          : self.notDrawn
+        let minX = Infinity
+        let maxX = -Infinity
+        for (const points of Object.values(layout?.nodePositions ?? {})) {
+          for (const { x } of points) {
+            minX = Math.min(minX, x)
+            maxX = Math.max(maxX, x)
+          }
+        }
         return exonStretches(
           pins,
           nodeInk?.halfWidthPx ?? (() => 0),
           walkLift,
           undefined,
-          self.notDrawn,
-          settledAxis.get(),
+          notOutlined,
+          axis,
           this.exonOutlineStyle.linePx,
+          // the px the drawing spans, over which the genes are told apart
+          axis && maxX > minX ? (maxX - minX) * axis.scaleX : undefined,
         )
       },
       // under threads.mark 'line', the lifted walks' lines and casings over

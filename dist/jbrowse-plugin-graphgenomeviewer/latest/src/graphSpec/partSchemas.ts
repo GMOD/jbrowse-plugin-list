@@ -303,6 +303,7 @@ export const SHOWN = {
   paths: GRAPH_DEFAULTS.paths.show,
   ends: GRAPH_DEFAULTS.ends.show,
   strip: GRAPH_DEFAULTS.strip.show,
+  stripWalks: GRAPH_DEFAULTS.strip.walks.show,
   links: GRAPH_DEFAULTS.links.show,
   genes: GRAPH_DEFAULTS.genes.show,
   rows: GRAPH_DEFAULTS.rows.show,

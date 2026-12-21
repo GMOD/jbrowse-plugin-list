@@ -17,7 +17,6 @@ import {
   screenRow,
   rowPitch,
   swatchHeight,
-  swatchWidth,
   tubeMapRows,
   walkRowSwatch,
 } from './legendSections'
@@ -234,7 +233,7 @@ test('an inversion drawn as a lane has its key row among the marks, the lane it 
   expect(rowsOf(keyModel(DEPTHS), 'graph-turn-legend')).toBeUndefined()
 })
 
-test('colour keys are square chips, unlike the thickness bars', () => {
+test('a node off the reference is keyed as the piece of tube the drawing draws, not a square chip', () => {
   const model = keyModel(
     { name: 'off', nodes: [node('x', 1)], edges: [] },
     {
@@ -243,8 +242,12 @@ test('colour keys are square chips, unlike the thickness bars', () => {
     },
   )
   const [ramp] = legendSections(model)
-  const off = ramp!.rows.find(r => r.key === 'off')!.swatch!
-  expect(swatchWidth(off)).toBe(swatchHeight(off))
+  expect(ramp!.rows.find(r => r.key === 'off')!.swatch).toEqual({
+    kind: 'motif',
+    motif: expect.objectContaining({
+      width: keyMotif({ kind: 'tube', ink: 0 }).width,
+    }),
+  })
 })
 
 // with no link drawn, so the Marks group holds nothing
