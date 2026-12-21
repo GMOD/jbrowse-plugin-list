@@ -181,14 +181,7 @@ test("forty pins of eight haplotypes' copies of five genes give five names, each
   )
   expect(copies).toHaveLength(40)
   expect(chips(model)).toEqual(
-    [
-      'CFH',
-      'CFHR1',
-      'CFHR2',
-      'CFHR3',
-      'CFHR4 (partly in view)',
-      'NBPF26',
-    ].sort(),
+    ['CFH', 'CFHR1', 'CFHR2', 'CFHR3', 'CFHR4', 'NBPF26'].sort(),
   )
 })
 
@@ -201,7 +194,7 @@ test("lifting one walk names that walk's own copies, with its haplotype, and no 
       'CFHR1',
       'CFHR2',
       'CFHR3',
-      'CFHR4 (partly in view)',
+      'CFHR4',
       ...SYMBOLS.map(name => `${name} · HG00133#1`),
       'NBPF26 · HG00128#1',
     ].sort(),

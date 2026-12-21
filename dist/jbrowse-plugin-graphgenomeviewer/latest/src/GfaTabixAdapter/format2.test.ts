@@ -1,4 +1,5 @@
 import { readConfObject } from '@jbrowse/core/configuration'
+import { getSnapshot } from '@jbrowse/mobx-state-tree'
 import { firstValueFrom } from 'rxjs'
 import { toArray } from 'rxjs/operators'
 
@@ -103,6 +104,27 @@ test('the uri shorthand resolves the one file, with format: 2 or none', () => {
       uri: 'hprc.graph.bed.gz.tbi',
     })
   }
+})
+
+test("a relative coarse tier keeps its config's folder once the track's config is rebuilt from a snapshot", () => {
+  const config = configSchema.create({
+    walksUri: 'https://example.com/d/ecoli.K12',
+    coarse: {
+      uri: 'ecoli.fold50',
+      format: 2,
+      aboveBpPerPx: 5,
+      baseUri: 'https://example.com/d/config.json',
+    },
+  })
+  const rebuilt = configSchema.create(getSnapshot(config))
+  const baseUri = 'https://example.com/d/config.json'
+  expect(readConfObject(rebuilt, ['coarse', 'graphLocation'])).toMatchObject({
+    uri: 'ecoli.fold50.graph.bed.gz',
+    baseUri,
+  })
+  expect(
+    readConfObject(rebuilt, ['coarse', 'graphIndex', 'location']),
+  ).toMatchObject({ uri: 'ecoli.fold50.graph.bed.gz.tbi', baseUri })
 })
 
 test('Open track takes a format 2 graph file', () => {

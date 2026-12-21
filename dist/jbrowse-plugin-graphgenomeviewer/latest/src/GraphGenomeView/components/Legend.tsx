@@ -201,7 +201,7 @@ export const LegendPanel = observer(function LegendPanel({
   }
   const drawn = sections.map(section => ({
     ...section,
-    rows: section.rows.map(screenRow),
+    rows: section.rows.map(row => screenRow(row, model.foldFollowsZoom)),
   }))
   const rows = drawn.flatMap(section => section.rows)
   const pitch = rowPitch(rows)

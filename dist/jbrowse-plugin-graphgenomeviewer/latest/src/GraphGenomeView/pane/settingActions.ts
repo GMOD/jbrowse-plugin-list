@@ -304,7 +304,7 @@ export const withSettingActions = withTubeMapViews
     },
     setHover(hover: HoverHighlight) {
       self.writeSpec(['hover'], hover)
-      if (!self.hoverLightsEverything) {
+      if (self.hoveredEdge !== null && !self.hoversLink(self.hoveredEdge)) {
         self.hoveredEdge = null
       }
     },
@@ -629,7 +629,8 @@ export const withSettingActions = withTubeMapViews
       self.keyFrame = undefined
     },
     setHoveredEdge(edgeIdx: number | null) {
-      self.hoveredEdge = self.hoverLightsEverything ? edgeIdx : null
+      self.hoveredEdge =
+        edgeIdx !== null && self.hoversLink(edgeIdx) ? edgeIdx : null
     },
     setSelectedNode(nodeId: string | null) {
       self.selectedNode = nodeId

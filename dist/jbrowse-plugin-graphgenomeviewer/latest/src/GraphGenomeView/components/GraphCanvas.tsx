@@ -10,6 +10,7 @@ import { drawnLegendSections, legendSections } from '../legendSections'
 import { PANE_RULE_CSS, PAPER_CSS } from '../pane/paneBase'
 import { createGraphRenderer } from '../renderer/GraphRenderer'
 import BubbleHalos from './BubbleHalos'
+import BubbleLeader from './BubbleLeader'
 import FacetPanels from './FacetPanels'
 import GenePins from './GenePins'
 import GraphToolbar from './GraphToolbar'
@@ -424,6 +425,7 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             <GraphSizeLabels model={model} />
             <HighlightSpans model={model} />
             <BubbleHalos model={model} />
+            <BubbleLeader model={model} />
             <GenePins model={model} />
             <LabelLayer model={model} />
             <WalkRowsOverlay model={model} />

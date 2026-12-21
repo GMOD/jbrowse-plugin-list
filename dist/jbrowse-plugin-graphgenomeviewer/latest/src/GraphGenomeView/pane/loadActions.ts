@@ -103,6 +103,8 @@ interface ParsedCut {
   cutFoldBelowBp: number
   readsShown: { shown: number; total: number } | undefined
   haplotypes?: readonly string[]
+  // cut from a track's coarse tier
+  coarse?: boolean
 }
 
 const withEngineSettings = withSettingActions
@@ -443,6 +445,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     self.graphHaplotypes = cut?.haplotypes
     self.loadedReferencePath = cut?.loadedReferencePath
     self.foldedBelowBp = cut?.foldedBelowBp
+    self.coarseTierCut = !!cut?.coarse
     self.foldRefusal = cut?.foldRefusal
     self.threadEvents = cut?.threadEvents
     self.unfoldedGraph = cut?.unfoldedGraph
@@ -1285,7 +1288,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
                 'Adapter returned no GFA — region may be outside indexed data or the adapter does not implement getSubgraph',
               )
             }
-            return isLive()
+            const parsed = isLive()
               ? yield* parsedCut(
                   source,
                   regionLabel(region),
@@ -1295,6 +1298,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
                   cutOpts.haplotypes,
                 )
               : undefined
+            return parsed && cutOpts.tier === 'coarse'
+              ? { ...parsed, coarse: true }
+              : parsed
           }
           cut = yield* readCut(opts)
           if (isLive()) {

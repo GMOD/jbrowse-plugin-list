@@ -671,9 +671,10 @@ export function configSchemaFactory() {
       ),
       /**
        * #slot
-       * what the pointer lights: `nodes` lightens a hovered node and bands
-       * its span on the view; `everything` also lights edges, and the node
-       * at the view's pointer bp
+       * what the pointer lights: `nodes` lightens a hovered node, or a skip
+       * a fold to threads keeps for a deletion, and bands its span on the
+       * view; `everything` also lights every other edge, and the node at the
+       * view's pointer bp
        */
       hover: {
         type: 'stringEnum',

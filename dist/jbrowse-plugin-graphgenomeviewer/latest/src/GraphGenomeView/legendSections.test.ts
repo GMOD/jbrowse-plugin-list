@@ -214,6 +214,25 @@ test('a tip drawn where a line continues outside the region has its key row amon
   expect(rowsOf(keyModel(DEPTHS), 'graph-line-end-legend')).toBeUndefined()
 })
 
+test('a link drawn as a turn has its key row among the marks, the loop it draws, and none drawn has none', () => {
+  const drawn = keyModel(DEPTHS, { marks: { ...MARKS, turnArc: true } })
+  expect(rowsOf(drawn, 'graph-turn-legend')).toMatchObject([
+    {
+      label: expect.stringMatching(/^turns to read .* backwards$/),
+      swatch: {
+        kind: 'motif',
+        motif: expect.objectContaining({
+          width: keyMotif({ kind: 'turn', ink: 0 }).width,
+        }),
+      },
+    },
+  ])
+  expect(
+    legendSections(drawn).find(s => s.testid === 'graph-turn-legend')?.group,
+  ).toBe('Marks')
+  expect(rowsOf(keyModel(DEPTHS), 'graph-turn-legend')).toBeUndefined()
+})
+
 test('colour keys are square chips, unlike the thickness bars', () => {
   const model = keyModel(
     { name: 'off', nodes: [node('x', 1)], edges: [] },
@@ -435,6 +454,22 @@ test("the screen's key writes a walk's length after its name with the stretch in
   expect(
     screenRow({ key: 'folded', label: foldedSitesText(1, 0, 340) }).label,
   ).toBe('1 variant < 340 bp hidden')
+  // under a stated fold, which zooming in leaves as it is
+  expect(
+    screenRow({ key: 'folded', label: foldedSitesText(393, 94, 340) }, false)
+      .title,
+  ).toBe(
+    '393 variants under 340 bp are hidden, 94 of them carried by most haplotypes',
+  )
+  // a coarse tier's cut, which keeps no record of what its tier folded
+  expect(
+    screenRow({ key: 'folded', label: 'Variants under 250 kb hidden' }),
+  ).toEqual({
+    key: 'folded',
+    label: 'Variants < 250 kb hidden',
+    title:
+      'Variants under 250 kb are hidden at this zoom. Zoom in to draw them',
+  })
   const other = { key: 'folded', label: 'something core words otherwise' }
   expect(screenRow(other)).toBe(other)
 

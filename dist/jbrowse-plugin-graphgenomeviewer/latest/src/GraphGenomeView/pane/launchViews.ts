@@ -51,7 +51,7 @@ export const withLaunchViews = withGraphViews
     },
   }))
   // the paired view's highlights, on the backbone or the highlight's own
-  // assembly's contigs, and the feature selected
+  // assembly's contigs, and the feature selected with the genes kept named
   .views(self => {
     const geneContigs = computed(
       () => [...new Set(self.genePins.map(pin => pin.gene.refName))],
@@ -99,7 +99,7 @@ export const withLaunchViews = withGraphViews
         )?.featureName
         return {
           regions: [...onBackbone, ...onContigs],
-          genes: name ? [name] : [],
+          genes: [...(name ? [name] : []), ...self.keptGeneNames],
         }
       },
     }

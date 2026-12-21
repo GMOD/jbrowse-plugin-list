@@ -332,6 +332,64 @@ test('the note on haplotypes with no walk counts the ones the drawing on screen 
   expect(absent()).toBe(drawn)
 })
 
+// chr17:44-47 Mb on the HPRC demo: the track's 8 default haplotypes of the
+// walk file's 463 drew "1 to 9 haplotypes" with nothing saying they were all
+// that was read
+test("the key says how many haplotypes the cut was chosen for, of the walk file's own list, and nothing when it read every one", async () => {
+  const tables = gfaTables(
+    [
+      GFA,
+      'W\tGRCh38\t0\tchr6\t32000000\t32001900\t>s1>s3',
+      'W\tNA20809\t2\tCM094351.1\t31900800\t31903000\t>s1>h1>s3',
+    ].join('\n'),
+  )
+  mockRpcCall.mockImplementation(
+    (_sid: unknown, method: string, request: EngineRequest) =>
+      method === 'GetSubgraph'
+        ? Promise.resolve(cutOf(tables))
+        : method === 'GraphComputeLayout'
+          ? layoutEngine(request)
+          : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+  )
+  const loaded = async (spec: Record<string, unknown>) => {
+    const model = createView({
+      loadedTrackId: TRACK.trackId,
+      loadedRegion: ON_HG38,
+      spec: { layout: { mode: 'anchored' }, ...spec },
+    })
+    await model.load()
+    model.startRenderingBackend(fakeRenderer())
+    model.setWidth(800)
+    return model
+  }
+  const chosen = (model: Awaited<ReturnType<typeof loaded>>) =>
+    model.graphKey
+      .flatMap(section => section.entries)
+      .find(entry => entry.key === 'chosen')?.text
+  const fileList = (n: number) =>
+    Array.from({ length: n }, (_, i) => `HG${i}#1`)
+
+  const some = await loaded({
+    data: { haplotypes: ['NA20809#2', 'HG002#1', 'HG002#2'] },
+  })
+  // the reference's walk is drawn beside them, and named
+  expect(chosen(some)).toBe('GRCh38 and 3 chosen haplotypes')
+  for (const n of [5, 463]) {
+    some.setHaplotypeNames(fileList(n))
+    expect(chosen(some)).toBe(
+      `GRCh38 and 3 chosen haplotypes of ${n} in the file`,
+    )
+  }
+  some.setHaplotypeNames(undefined)
+  expect(chosen(some)).toBe('GRCh38 and 3 chosen haplotypes')
+
+  const every = await loaded({})
+  every.setHaplotypeNames(fileList(463))
+  expect(every.graphKey.flatMap(section => section.entries)).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ key: 'chosen' })]),
+  )
+})
+
 test('a cut on the reference draws', async () => {
   const model = await cut(ON_HG38)
   expect(model.error).toBeUndefined()

@@ -678,7 +678,10 @@ test('an anchored cut holds every link between two of its segments', async () =>
 // The cut worked out from the whole graph with no index: the backbone under
 // the window, every bubble whose backbone attachments span it, the backbone
 // links that jump the window, the segments one link out, and the links among
-// all of those.
+// all of those. Less what lies outside the window on one side: a bubble whose
+// every link lands on the backbone there, by the link's strand, and a
+// backbone link between two places there other than the step from one
+// segment onto the next.
 function expectedCut(start: number, end: number) {
   const rows = (kind: string) =>
     gunzipSync(readFileSync(`${prefix}.${kind}.bed.gz`))
@@ -733,11 +736,54 @@ function expectedCut(start: number, end: number) {
   }
   const overlaps = (s: { start: number; end: number }) =>
     s.start < end && s.end > start
+  // where a link meets a backbone segment, -1 or 1 past either side of the
+  // window or 0 in it: `a+` is left from a's end, `b+` entered at b's start
+  const sideAt = (id: string, strand: string, leaves: boolean) => {
+    const segment = segments.get(id)!
+    const at = (strand === '+') === leaves ? segment.end : segment.start
+    return at < start ? -1 : at > end ? 1 : 0
+  }
+  const met = new Map<string, Set<number>>()
+  const outsideStep = new Set<string>()
+  for (const link of links) {
+    const a = allele(link.source)
+    const b = allele(link.target)
+    if (a !== b) {
+      const comp = find(a ? link.source : link.target)
+      const sides = met.get(comp) ?? new Set()
+      sides.add(
+        a
+          ? sideAt(link.target, link.targetStrand, false)
+          : sideAt(link.source, link.sourceStrand, true),
+      )
+      met.set(comp, sides)
+    } else if (!a) {
+      const from = sideAt(link.source, link.sourceStrand, true)
+      const to = sideAt(link.target, link.targetStrand, false)
+      const abut =
+        segments.get(link.source)![
+          link.sourceStrand === '+' ? 'end' : 'start'
+        ] ===
+        segments.get(link.target)![link.targetStrand === '+' ? 'start' : 'end']
+      if (from !== 0 && from === to && !abut) {
+        outsideStep.add(linkKey(link))
+      }
+    }
+  }
+  const strandedBubble = (id: string) => {
+    const sides = met.get(find(id))
+    return allele(id) && sides?.size === 1 && !sides.has(0)
+  }
+  const dropped = (l: (typeof links)[number]) =>
+    outsideStep.has(linkKey(l)) ||
+    strandedBubble(l.source) ||
+    strandedBubble(l.target)
   const under = new Set(
     [...segments.keys()].filter(id => {
       const segment = segments.get(id)!
       return allele(id)
-        ? overlaps(span.get(find(id)) ?? { start: 0, end: 0 })
+        ? !strandedBubble(id) &&
+            overlaps(span.get(find(id)) ?? { start: 0, end: 0 })
         : segment.refName === 'K12#1#chr' && overlaps(segment)
     }),
   )
@@ -753,9 +799,10 @@ function expectedCut(start: number, end: number) {
   }
   const touching = links.filter(
     l =>
-      under.has(l.source) ||
-      under.has(l.target) ||
-      side(l.source) * side(l.target) === -1,
+      !dropped(l) &&
+      (under.has(l.source) ||
+        under.has(l.target) ||
+        side(l.source) * side(l.target) === -1),
   )
   const held = new Set([
     ...under,
@@ -764,7 +811,7 @@ function expectedCut(start: number, end: number) {
   return {
     segments: [...held].sort(),
     links: links
-      .filter(l => held.has(l.source) && held.has(l.target))
+      .filter(l => !dropped(l) && held.has(l.source) && held.has(l.target))
       .map(l => linkKey(l))
       .sort(),
   }

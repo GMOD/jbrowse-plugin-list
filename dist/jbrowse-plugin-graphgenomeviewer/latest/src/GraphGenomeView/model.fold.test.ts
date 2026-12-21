@@ -114,6 +114,26 @@ function haloOnFold(model: GraphPaneModel) {
     halo.nodeIds.every(id => fold?.within.has(id))
 }
 
+test('a hit test reads the drawing on the canvas: its fold, the layout as laid out, the scale on screen and what the drawing was told of its links', async () => {
+  const model = await drawnGap571()
+  expect(model.drawnFold?.sites.length).toBeGreaterThan(0)
+  expect(model.drawn).toEqual({
+    nodePositions: model.nodePositions,
+    graph: model.graph,
+    axis: model.axisScale,
+    version: model.positionsVersion,
+    drawPaths: model.effectiveDrawPaths,
+    deletions: model.deletionEdgeIndexes,
+    hiddenEdges: model.hiddenEdgeIndexes,
+    deletionRoutes: model.deletionRoutes,
+    stranded: model.stranded,
+    collapsed: model.drawnFold,
+    straight: model.straightLayout,
+  })
+  expect(model.drawn?.nodePositions).toBe(model.nodePositions)
+  expect(model.drawn?.collapsed).toBe(model.drawnFold)
+})
+
 test('a bubble is ringed along its drawn nodes, and not at all where the drawing folds it whole, until a zoom draws it again', async () => {
   const model = await drawnGap571({ bubbles: { show: true } })
   const onFold = haloOnFold(model)

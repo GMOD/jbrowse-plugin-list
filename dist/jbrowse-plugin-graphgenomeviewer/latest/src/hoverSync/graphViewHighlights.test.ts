@@ -253,3 +253,103 @@ describe("a hovered node's span on a haplotype's own assembly", () => {
     ])
   })
 })
+
+// A graph track's leader band reaches a view beside it on the same
+// assembly (a genotype view), replaces the track's own hover band, and goes
+// nowhere else
+test("a graph track's leader band goes to every view of its assembly, in place of its hover band", () => {
+  const LEADER = { ...HIGHLIGHT, start: 32_500_400, end: 32_500_400 }
+  const viewA = {
+    ...linearView('lgvA'),
+    tracks: [
+      {
+        displays: [
+          {
+            id: 'display1',
+            type: 'LinearGraphDisplay',
+            hoverHighlight: HIGHLIGHT,
+            leaderHighlight: LEADER,
+          },
+        ],
+      },
+    ],
+  }
+  const views = [viewA, linearView('lgvB')]
+  const leader = { key: 'display1-leader', region: LEADER, kind: 'leader' }
+  expect(graphViewHighlights(views, 'lgvA', ['hg38'])).toEqual([leader])
+  expect(graphViewHighlights(views, 'lgvB', ['hg38'])).toEqual([leader])
+  expect(graphViewHighlights(views, 'lgvB', ['mm39'])).toEqual([])
+})
+
+test('pinned leaders reach every view of their assembly, each keyed and named, beside the hover band', () => {
+  const PIN1 = {
+    ...HIGHLIGHT,
+    start: 32_500_100,
+    end: 32_500_153,
+    label: 'DEL 53 bp',
+  }
+  const PIN2 = { ...HIGHLIGHT, start: 32_500_700, end: 32_500_700 }
+  const viewA = {
+    ...linearView('lgvA'),
+    tracks: [
+      {
+        displays: [
+          {
+            id: 'display1',
+            type: 'LinearGraphDisplay',
+            hoverHighlight: HIGHLIGHT,
+            pinnedHighlights: [PIN1, PIN2],
+          },
+        ],
+      },
+    ],
+  }
+  const views = [viewA, linearView('lgvB')]
+  const { label, ...region1 } = PIN1
+  const pinned = [
+    { key: 'display1-pinned-0', region: region1, kind: 'pinned', label },
+    { key: 'display1-pinned-1', region: PIN2, kind: 'pinned' },
+  ]
+  // the hover band stays: only a hover or selection leader replaces it; and
+  // the graph's own view has the line to the span, not the outlines
+  expect(graphViewHighlights(views, 'lgvA', ['hg38'])).toEqual([
+    { key: 'display1', region: HIGHLIGHT },
+  ])
+  expect(graphViewHighlights(views, 'lgvB', ['hg38'])).toEqual(pinned)
+  expect(graphViewHighlights(views, 'lgvB', ['mm39'])).toEqual([])
+})
+
+test("a graph view opened from a track, carrying the track's pins, draws them once", () => {
+  const PIN = { ...HIGHLIGHT, label: 'DEL 53 bp' }
+  const viewA = {
+    ...linearView('lgvA'),
+    tracks: [
+      {
+        displays: [
+          {
+            id: 'display1',
+            type: 'LinearGraphDisplay',
+            pinnedHighlights: [PIN],
+          },
+        ],
+      },
+    ],
+  }
+  const opened = graphView({ connectedViewId: 'lgvA', pinnedHighlights: [PIN] })
+  const viewB = {
+    ...linearView('lgvB'),
+    tracks: [
+      {
+        displays: [
+          {
+            id: 'display2',
+            type: 'LinearGraphDisplay',
+            pinnedHighlights: [PIN],
+          },
+        ],
+      },
+    ],
+  }
+  const bands = graphViewHighlights([viewA, opened, viewB], 'lgvC', ['hg38'])
+  expect(bands.filter(b => b.kind === 'pinned')).toHaveLength(1)
+})

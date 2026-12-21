@@ -3,6 +3,7 @@ import { ConfigurationSchema } from '@jbrowse/core/configuration'
 import { GRAPH_SUFFIX } from '../locationName.ts'
 import { WALK_BUDGETS } from '../slotDefaults.ts'
 import {
+  besideShorthand,
   fileLocationSlot,
   readsLocations,
   tabixIndexSchema,
@@ -66,19 +67,20 @@ function prefixLocations(snap: Record<string, unknown>) {
   if (typeof uri !== 'string') {
     return snap
   }
-  return format === 1
-    ? {
-        ...snap,
-        segmentsLocation: { uri: `${uri}.segs.bed.gz`, baseUri },
-        segmentsIndex: tbiBeside(`${uri}.segs.bed.gz`, baseUri, csi),
-        linksLocation: { uri: `${uri}.links.bed.gz`, baseUri },
-        linksIndex: tbiBeside(`${uri}.links.bed.gz`, baseUri, csi),
-      }
-    : {
-        ...snap,
-        graphLocation: { uri: `${uri}${GRAPH_SUFFIX}`, baseUri },
-        graphIndex: tbiBeside(`${uri}${GRAPH_SUFFIX}`, baseUri, csi),
-      }
+  return besideShorthand(
+    snap,
+    format === 1
+      ? {
+          segmentsLocation: { uri: `${uri}.segs.bed.gz`, baseUri },
+          segmentsIndex: tbiBeside(`${uri}.segs.bed.gz`, baseUri, csi),
+          linksLocation: { uri: `${uri}.links.bed.gz`, baseUri },
+          linksIndex: tbiBeside(`${uri}.links.bed.gz`, baseUri, csi),
+        }
+      : {
+          graphLocation: { uri: `${uri}${GRAPH_SUFFIX}`, baseUri },
+          graphIndex: tbiBeside(`${uri}${GRAPH_SUFFIX}`, baseUri, csi),
+        },
+  )
 }
 
 function normalizeSnapshot(snap: Record<string, unknown>) {

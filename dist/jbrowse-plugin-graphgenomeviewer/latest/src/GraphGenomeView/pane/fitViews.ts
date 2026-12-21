@@ -37,6 +37,7 @@ import {
 } from '@jbrowse/bandage-core/referenceStrip'
 import {
   buildGeometry,
+  drawnOf,
   straightLayout,
 } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
 import { layoutGeometryInputs } from '@jbrowse/bandage-core/renderer/geometryInputs'
@@ -1073,6 +1074,27 @@ export const withFitViews = withHostViews
             // passed so the shared edge-curve cache can tell a drag from a pan
             version: self.positionsVersion,
           }
+        : undefined
+    },
+  }))
+  .views(self => ({
+    // What a hit test reads of the drawing on the canvas, off the options it
+    // was built from and the batch it gave. The layout's own positions and
+    // the live scale are tested: walk rows' overlay draws the bars of nodes
+    // the batch holds none of, and a point is in the scale on screen, which
+    // the batch's own may trail. Facet panels draw no path's colours
+    get drawn() {
+      const { nodePositions } = self
+      const options = self.drawingOptions(
+        undefined,
+        self.effectiveDrawPaths && !self.facetPanels,
+        self.buildView,
+      )
+      return options && nodePositions
+        ? drawnOf(
+            { ...options, nodePositions, axis: self.axisScale },
+            self.drawnBatch,
+          )
         : undefined
     },
   }))

@@ -82,15 +82,23 @@ function referenceAlone({ start, end }: SubgraphRegion) {
   ].join('\n')
 }
 
+// alleles with a link-less end on the coarse tier, cut whole or hopped
+type CoarseTips = false | 'whole' | 'hopped'
+
 export function syntheticGraph(
   tier: SubgraphTier,
   region: SubgraphRegion,
   paths: Paths = false,
   loopAtStart = false,
   loopInside = false,
+  coarseTips: CoarseTips = false,
 ) {
   const step = tier === 'fine' ? 10_000 : 250_000
-  const lines = ['H\tVN:Z:1.0']
+  const lines = [
+    coarseTips === 'whole' && tier === 'coarse'
+      ? 'H\tVN:Z:1.0\twb:i:1'
+      : 'H\tVN:Z:1.0',
+  ]
   const ref: string[] = []
   const alt: string[] = []
   const first = Math.floor(region.start / step)
@@ -149,6 +157,23 @@ export function syntheticGraph(
       from = allele
     }
     lines.push(`L\t${from}\t+\t${tier[0]}${loopAt + 1}\t+\t0M`)
+  }
+  // two alleles off the coarse tier's middle node with no link back, as a
+  // fold tier's dead ends come: a short one under any coarse fold, and one
+  // longer than every coarse fold. A `whole` cut says in its header, as an
+  // anchored cut does, that it holds its bubbles whole; a `hopped` one, as a
+  // contig layout's, does not
+  if (coarseTips && tier === 'coarse') {
+    const id = `${tier[0]}${Math.floor((first + last) / 2)}`
+    for (const [tip, bp] of [
+      ['short', 300],
+      ['long', 100_000],
+    ] as const) {
+      lines.push(
+        `S\t${id}${tip}\t*\tLN:i:${bp}\tSN:Z:HG1#1#${REF}\tSO:i:0\tSR:i:1`,
+        `L\t${id}\t+\t${id}${tip}\t+\t0M`,
+      )
+    }
   }
   if (paths) {
     const walked =
@@ -298,6 +323,7 @@ export function createEnvironment({
   loopInside = false,
   zigzag = 0,
   display = ANCHORED,
+  coarseTips = undefined as CoarseTips | undefined,
 } = {}) {
   console.warn = vi.fn()
   // reduced motion, so a re-cut lands without a morph's frames
@@ -590,6 +616,7 @@ export function createEnvironment({
         paths,
         loopAtStart,
         loopInside,
+        coarseTips,
       )
       const stated = args.opts?.unabridged
       const asked =

@@ -35,6 +35,11 @@ import {
   siteNameCarriers,
   siteNamesOf,
 } from '../repeatNames/repeatNames'
+import {
+  genesNotNamed,
+  thinGeneNames,
+  unnamedPinnedCount,
+} from './genes/geneNameThinning'
 import { placeHighlightLabels } from './highlightLabels'
 import { withLaunchActions } from './pane/launchActions'
 import { VIEWPORT_DEBOUNCE_MS, sameBounds } from './pane/paneBase'
@@ -53,6 +58,7 @@ import type {
 } from '@jbrowse/bandage-core/graphKey'
 import type { LabelLayout } from '@jbrowse/bandage-core/labelLayout'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
+import type { Graph } from '@jbrowse/bandage-core/types'
 import type { Instance } from '@jbrowse/mobx-state-tree'
 
 export { MAX_GRAPH_REGION_BP, fileName, formatSpanBp } from './pane/paneBase'
@@ -83,6 +89,8 @@ const NO_LABELS: LabelLayout = {
 
 const NO_LEGEND = { width: 0, height: 0 }
 
+const NO_GENES: ReadonlySet<string> = new Set()
+
 const sameEntry = (a: GraphKeyEntry, b: GraphKeyEntry | undefined) =>
   !!b &&
   a.key === b.key &&
@@ -105,6 +113,17 @@ const sameKey = (a: GraphKey, b: GraphKey) =>
       section.entries.every((entry, j) => sameEntry(entry, other.entries[j]))
     )
   })
+
+// Each site a fold hid before the drawing, by its index, as drawnMarks keys
+// those in view, with whether most haplotypes carry it; those in view where
+// the graph has none
+const everyHiddenSite = (
+  graph: Graph | undefined,
+  inView: Map<number, boolean>,
+) =>
+  graph?.hiddenSites?.length
+    ? new Map(graph.hiddenSites.map((site, i) => [i, !!site.common]))
+    : inView
 
 // The pane every graph drawing is: a view of its own, or a display inside a
 // linear view. Built in stages under pane/, each extending the one before,
@@ -173,7 +192,11 @@ export const GraphPane = withLaunchActions
             walkLabel: name => self.walkLabel(name),
             drawsNodes: self.drawsNodes,
             haplotypes: askedPrefixes(self.sourceAdapter, self.graphHaplotypes),
+            // the walk file's own list of haplotypes, which the key counts
+            // the chosen ones of
+            fileHaplotypes: self.haplotypeNames?.length,
             marks,
+            coarseTier: self.coarseTierCut,
             genePins: self.genePins,
             exons: self.exonOutlines,
             halos: self.bubbleHalos,
@@ -217,6 +240,9 @@ export const GraphPane = withLaunchActions
           paleBand: marks.paleBand ?? { ink: 0, px: 2 },
           lengthTicks: true,
           groupTicks: true,
+          // every site a fold hid, wherever it lies, so the line saying what
+          // is hidden holds its column as the view takes sites in and out
+          hiddenSites: everyHiddenSite(self.drawnGraph, marks.hiddenSites),
           // every walk lifted, wherever it is drawn
           lanes: undefined,
         })
@@ -310,22 +336,52 @@ export const GraphPane = withLaunchActions
       return self.fullSpec.labels
     },
   }))
+  // The bp a px of the drawing spans: the linear view's zoom where one hosts
+  // the pane, else the drawing's own where its x is reference bp, else none
+  .views(self => ({
+    get drawnBpPerPx() {
+      return (
+        self.host?.bpPerPx ??
+        (self.xIsReferenceBp ? 1 / Math.abs(self.axisScale.scaleX) : undefined)
+      )
+    },
+  }))
+  // On a wide view, the gene names thinned to one per column of the drawing;
+  // the exons and the hover keep every gene
+  .views(self => ({
+    get geneNameThinning() {
+      return thinGeneNames(self.genePins, {
+        bpPerPx: self.drawnBpPerPx,
+        pxPerUnit: Math.abs(self.axisScale.scaleX),
+        liftedWalks: self.liftedWalks,
+        highlighted: self.highlighted,
+      })
+    },
+  }))
   .views(self => ({
     get labelSource() {
       const band = self.keyBandTop
       const cut = self.showsKeyRule
-      return band === undefined && !cut
+      const { pins, unnamed } = self.geneNameThinning
+      return band === undefined && !cut && unnamed.length === 0
         ? self
         : new Proxy(self, {
             get: (model, key): unknown =>
-              key === 'legendSize'
+              key === 'legendSize' && (band !== undefined || cut)
                 ? NO_LEGEND
                 : key === 'paneWidth' && cut
                   ? model.drawingWidth
                   : key === 'referenceStripZonePx' && band !== undefined
                     ? band - FIT_PADDING
-                    : Reflect.get(model, key),
+                    : key === 'genePins'
+                      ? pins
+                      : Reflect.get(model, key),
           })
+    },
+    // the genes thinning left unnamed that the pane shows at their own pin,
+    // which the key's "N of M genes named" counts in M and a deeper zoom names
+    get genesThinnedAway() {
+      return unnamedPinnedCount(this.labelSource, self.geneNameThinning.unnamed)
     },
   }))
   // The labels, placed once the frame is settled (labelFrameSettled), and the
@@ -333,11 +389,41 @@ export const GraphPane = withLaunchActions
   // outline counts: known before any label is placed, so the key the frame
   // waits on never waits on the labels
   .views(self => ({
-    get overlayLabels() {
-      return self.labelFrameSettled ? layoutLabels(self.labelSource) : NO_LABELS
+    get overlayLabels(): LabelLayout {
+      if (!self.labelFrameSettled) {
+        return NO_LABELS
+      }
+      const labels = layoutLabels(self.labelSource)
+      const thinned = self.genesThinnedAway
+      const named = labels.genesNamed
+      return named && thinned > 0
+        ? {
+            ...labels,
+            genesNamed: {
+              ...named,
+              of: named.of + thinned,
+              deeper: named.deeper + thinned,
+            },
+          }
+        : labels
     },
     get genesForDeeperZoom() {
-      return self.layoutResult ? genesForDeeperZoom(self.labelSource) : 0
+      return self.layoutResult
+        ? genesForDeeperZoom(self.labelSource) + self.genesThinnedAway
+        : 0
+    },
+  }))
+  // The genes the drawing could name that no chip names at this zoom, which a
+  // node's hover counts; none until the labels are placed
+  .views(self => ({
+    get genesNotNamed(): ReadonlySet<string> {
+      return self.labelFrameSettled
+        ? genesNotNamed(
+            self.genePins,
+            self.liftedWalks,
+            self.overlayLabels.genes,
+          )
+        : NO_GENES
     },
   }))
   .views(self => ({

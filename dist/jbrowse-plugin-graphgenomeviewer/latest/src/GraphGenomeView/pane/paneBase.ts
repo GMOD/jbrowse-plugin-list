@@ -16,6 +16,7 @@ import type { SubgraphRegion } from '../../GetSubgraph'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { AbridgedCut } from '../../hollowWalks'
 import type { NamedHaplotype } from '../../repeatNames/sourceNames'
+import type { PinnedLeader } from '../bubbleLeader'
 import type { RepeatArray } from '../repeats/repeatFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { SampleRow } from '../walkRowGroups'
@@ -303,6 +304,25 @@ export const paneBase = types
       nodeLayoutTransform: types.maybe(
         types.frozen<readonly TransformStep[]>(),
       ),
+      /**
+       * #property
+       * genes kept named at every zoom, as the selected feature is: a page
+       * that opens the graph for a gene asked for by name lists it here, so
+       * zooming out never gives its name to a longer gene
+       */
+      keptGeneNames: types.optional(types.frozen<readonly string[]>(), []),
+      /**
+       * #property
+       * bubbles whose leader line and linear-view outline are drawn from the
+       * start, as a hovered bubble's are: a page that opens the graph on a
+       * variant names its reference span here, so a link or a screenshot
+       * shows the line with no pointer on it. `node` picks one bubble where
+       * several lie in the span; `label` is written at both ends
+       */
+      pinnedLeaders: types.optional(
+        types.frozen<readonly PinnedLeader[]>(),
+        [],
+      ),
     }),
   )
   .volatile(() => ({
@@ -368,6 +388,10 @@ export const paneBase = types
     // the size under which the graph on screen has variants folded into the
     // reference, by this cut or by the tier it was cut from
     foldedBelowBp: undefined as number | undefined,
+    // whether the graph on screen was cut from a track's coarse tier, which
+    // gfa-to-tabix folded when it built it and keeps no record of, so the key
+    // counts nothing of what is hidden there
+    coarseTierCut: false,
     // why the graph on screen, which has walks, was not folded to the zoom
     // it was cut at, and what a fold to threads kept, for the hover
     // (core's foldedCut)

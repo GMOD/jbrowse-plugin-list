@@ -13,8 +13,30 @@ vi.mock('@jbrowse/mobx-state-tree', async importOriginal => ({
   isAlive: () => true,
 }))
 
+// what the model's `drawn` reads off a drawing, from the fields a test states
+function fakeDrawn(state: Record<string, unknown>) {
+  const { nodePositions, graph } = state
+  return nodePositions && graph
+    ? {
+        nodePositions,
+        graph,
+        axis: state.axisScale,
+        version: state.positionsVersion,
+        drawPaths: state.effectiveDrawPaths,
+        deletions: undefined,
+        hiddenEdges: undefined,
+        deletionRoutes: undefined,
+        stranded: (state.layoutResult as { stranded?: boolean } | undefined)
+          ?.stranded,
+        collapsed: state.drawnFold,
+        straight: false,
+      }
+    : undefined
+}
+
 function fakeModel(state: Record<string, unknown> = {}) {
   return {
+    drawn: fakeDrawn(state),
     translateX: 0,
     translateY: 0,
     scaleX: 1,
@@ -106,6 +128,7 @@ test('a pointer over a node or link the drawing folded finds neither, so neither
     positionsVersion: 0,
     nodeInk: undefined,
     hoverLightsEverything: true,
+    hoverFindsLinks: true,
     effectiveDrawPaths: false,
     nodePositions: {
       r1: [
@@ -227,19 +250,21 @@ test('a link is hovered where the drawing draws it, joining the ends its strands
   const axis = { scaleX: 1, scaleY: 1 }
   const edgeAt = (x: number, y: number, stranded: boolean) =>
     findHoveredEdge(
-      nodePositions,
-      graph,
+      {
+        nodePositions,
+        graph,
+        axis,
+        drawPaths: false,
+        version: 0,
+        deletions: undefined,
+        hiddenEdges: undefined,
+        deletionRoutes: undefined,
+        stranded,
+        collapsed: undefined,
+        straight: false,
+      },
       x,
       y,
-      axis,
-      false,
-      0,
-      undefined,
-      undefined,
-      undefined,
-      stranded,
-      undefined,
-      false,
     )
   // clear of both nodes, so the pointer is on the link alone
   const points = Array.from({ length: 31 * 5 }, (_, i) => ({
@@ -260,6 +285,7 @@ test('a link is hovered where the drawing draws it, joining the ends its strands
     positionsVersion: 0,
     nodeInk: undefined,
     hoverLightsEverything: true,
+    hoverFindsLinks: true,
     effectiveDrawPaths: false,
     nodePositions,
     graph,

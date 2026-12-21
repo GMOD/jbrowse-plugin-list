@@ -4,9 +4,10 @@ import { deletionHoverText } from '@jbrowse/bandage-core/deletionEdges'
 import {
   foldedNodeLines,
   foldedNodeTitle,
+  linkEventLines,
   linkShareText,
+  nodeEventLines,
 } from '@jbrowse/bandage-core/foldedHover'
-import { genesOverNode } from '@jbrowse/bandage-core/genes/geneNames'
 import {
   edgeHoverText,
   nodeDepthText,
@@ -22,6 +23,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 
 import { hollowHover, hollowHoverAction } from '../../hollowWalks'
 import { nodeOwnLocation } from '../../launchFromGraph/contributors'
+import { geneHoverLine } from '../genes/geneNameThinning'
 import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 
 import type { GraphPaneModel } from '../model'
@@ -56,7 +58,9 @@ function labelled({ label, readout }: Readout) {
 }
 
 // A folded node's hover, and a Bandage graph's node's, in bandage-core's
-// words: its length and where it lies, how many haplotypes walk it and who
+// words: its length and where it lies, the events the fold drew it for, or
+// whose breakpoint it is, in the words the tube maps print beside them, how
+// many haplotypes walk it and who
 function foldedNodeTip(
   model: GraphPaneModel,
   node: GraphNode,
@@ -66,6 +70,7 @@ function foldedNodeTip(
   const [head, ...lines] = graph
     ? [
         foldedNodeTitle(graph, node),
+        ...nodeEventLines(graph, model.threadEvents, node.id),
         ...foldedNodeLines(graph, node),
         ...model.siteNameLines(node.id),
       ]
@@ -121,14 +126,13 @@ function hoverTip(
         node.id,
         referenceLabel(graph, region) ?? undefined,
       )
-    const genes = genesOverNode(model.genePins, node.id)
-    const genesLine =
-      genes.length > 0 ? (
-        <>
-          <br />
-          <em>{genes.join(', ')}</em>
-        </>
-      ) : null
+    const genes = geneHoverLine(model.genePins, node.id, model.genesNotNamed)
+    const genesLine = genes ? (
+      <>
+        <br />
+        <em>{genes}</em>
+      </>
+    ) : null
     return placeholder
       ? {
           body: (
@@ -207,12 +211,20 @@ function hoverTip(
         return end ? nodeEndLabel(graph, end, strand, side) : `${id}${strand}`
       },
     )
-    // a link that skips reference sequence says how much in the key's words
+    // a link that skips reference sequence says how much in the key's words,
+    // under the label the tube maps print for the event a fold drew it for
     const reference = referenceLabel(graph)
     const share = linkShareText(graph, edge)
+    const events = linkEventLines(graph, model.threadEvents, hovered)
     return {
       body: (
         <>
+          {events.map(line => (
+            <span key={line}>
+              <strong>{line}</strong>
+              <br />
+            </span>
+          ))}
           {text.deletion ? (
             <>
               {deletionHoverText(text.deletion.bp, reference)}
@@ -224,7 +236,17 @@ function hoverTip(
               ) : null}
             </>
           ) : (
-            <>Edge: {text.ends}</>
+            <>
+              {/* a link a fold drew across a haplotype's own sequence the
+                  graph leaves out says how much of whose, ahead of its ends */}
+              {text.notInGraph?.map(line => (
+                <span key={line}>
+                  {line}
+                  <br />
+                </span>
+              ))}
+              Edge: {text.ends}
+            </>
           )}
           {share ? (
             <>

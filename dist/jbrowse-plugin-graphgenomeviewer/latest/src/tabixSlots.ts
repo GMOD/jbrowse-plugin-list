@@ -28,6 +28,34 @@ export const tabixIndexSchema = (name: string, defaultUri = '') =>
     location: fileLocationSlot(defaultUri),
   })
 
+// A shorthand's locations, each kept as the snapshot already holds it where
+// that names the same file: the shorthand's `baseUri` is no slot, so a
+// snapshot taken once the config loaded has lost it, and rebuilding from the
+// shorthand alone would resolve a relative url against the page rather than
+// the config, where the snapshot's own location still carries the config's
+export function besideShorthand(
+  snap: Record<string, unknown>,
+  built: Record<string, unknown>,
+) {
+  const uriOf = (value: unknown) => {
+    const v = value as
+      | { uri?: unknown; location?: { uri?: unknown } }
+      | undefined
+    return v?.uri ?? v?.location?.uri
+  }
+  const out: Record<string, unknown> = { ...snap }
+  for (const [key, value] of Object.entries(built)) {
+    const own = snap[key]
+    out[key] =
+      snap.baseUri === undefined &&
+      own !== undefined &&
+      uriOf(own) === uriOf(value)
+        ? own
+        : value
+  }
+  return out
+}
+
 // The index slot's snapshot for a file whose `.tbi`, or `.csi`, sits beside it
 export function tbiBeside(uri: string, baseUri: unknown, csi: unknown) {
   return {
@@ -43,11 +71,10 @@ export function walksLocations(snap: Record<string, unknown>) {
     return snap
   }
   const walks = `${walksUri}${WALKS_SUFFIX}`
-  return {
-    ...snap,
+  return besideShorthand(snap, {
     walksLocation: { uri: walks, baseUri },
     walksIndex: { uri: `${walks}.idx`, baseUri },
-  }
+  })
 }
 
 // The `reads` shorthand: the GAF as `readsLocation`, over any `readsLocation`
@@ -59,11 +86,10 @@ export function readsLocations(snap: Record<string, unknown>) {
     return snap
   }
   const { name, query } = splitUri(reads)
-  return {
-    ...snap,
+  return besideShorthand(snap, {
     readsLocation: { uri: reads, baseUri },
     ...(name.endsWith('.gz')
       ? { readsIndex: { location: { uri: `${name}.tbi${query}`, baseUri } } }
       : {}),
-  }
+  })
 }

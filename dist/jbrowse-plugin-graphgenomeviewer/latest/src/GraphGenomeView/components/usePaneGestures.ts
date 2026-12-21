@@ -220,45 +220,21 @@ export function usePaneGestures(model: GraphPaneModel) {
     if (onStrip) {
       return onStrip
     }
-    const { nodePositions } = model
-    if (!nodePositions) {
+    const { drawn } = model
+    if (!drawn) {
       return null
     }
     const { x, y } = screenToLayout(sx, sy, model, model.axisScale)
-    return findHoveredNode(
-      nodePositions,
-      x,
-      y,
-      model.axisScale,
-      model.positionsVersion,
-      model.nodeInk,
-      model.drawnFold,
-    )
+    return findHoveredNode(drawn, x, y, model.nodeInk)
   }
 
   function edgeAt(sx: number, sy: number) {
-    const { nodePositions, graph } = model
-    if (!nodePositions || !graph) {
+    const { drawn } = model
+    if (!drawn) {
       return null
     }
     const { x, y } = screenToLayout(sx, sy, model, model.axisScale)
-    return findHoveredEdge(
-      nodePositions,
-      graph,
-      x,
-      y,
-      model.axisScale,
-      // resolved, so the hit index bounds the ribbons that are actually
-      // drawn — see effectiveDrawPaths. Facet panels draw none.
-      model.effectiveDrawPaths && !model.facetPanels,
-      model.positionsVersion,
-      model.deletionEdgeIndexes,
-      model.hiddenEdgeIndexes,
-      model.deletionRoutes,
-      model.layoutResult?.stranded,
-      model.drawnFold,
-      model.straightLayout,
-    )
+    return findHoveredEdge(drawn, x, y)
   }
 
   function onMouseDown(e: React.MouseEvent) {
@@ -414,7 +390,7 @@ export function usePaneGestures(model: GraphPaneModel) {
             : null,
         )
         model.setHoveredEdge(
-          node || model.layoutResult?.tubeMap || !model.hoverLightsEverything
+          node || model.layoutResult?.tubeMap || !model.hoverFindsLinks
             ? null
             : edgeAt(sx, sy),
         )
