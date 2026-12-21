@@ -19,8 +19,8 @@ import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
 //   beside it so what names the palette names the colour drawn. A pick alone
 //   in a cut stays flat, rather than turning to a ramp as the others leave
 //   the view.
-// - One haplotype takes its family only, so core still ramps it along a
-//   walk lifted whole and draws its pieces in that one hue.
+// - One haplotype takes its family only, so core ramps it along its contig,
+//   its pieces on that contig's one scale.
 // - The reference keeps core's grey.
 export function pickColors(
   layers: readonly WalkLayer[],

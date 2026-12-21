@@ -248,24 +248,25 @@ test('a link is hovered where the drawing draws it, joining the ends its strands
     edges: [{ from: 'r1', to: 'f', fromStrand: '+', toStrand: '-' }],
   }
   const axis = { scaleX: 1, scaleY: 1 }
-  const edgeAt = (x: number, y: number, stranded: boolean) =>
-    findHoveredEdge(
-      {
-        nodePositions,
-        graph,
-        axis,
-        drawPaths: false,
-        version: 0,
-        deletions: undefined,
-        hiddenEdges: undefined,
-        deletionRoutes: undefined,
-        stranded,
-        collapsed: undefined,
-        straight: false,
-      },
-      x,
-      y,
-    )
+  const edgeAt = (x: number, y: number, stranded: boolean) => {
+    // named before it is passed, so it reads against a bandage-core with
+    // Drawn.widths and one before it
+    const drawn = {
+      nodePositions,
+      graph,
+      axis,
+      drawPaths: false,
+      version: 0,
+      deletions: undefined,
+      hiddenEdges: undefined,
+      deletionRoutes: undefined,
+      stranded,
+      collapsed: undefined,
+      straight: false,
+      widths: undefined,
+    }
+    return findHoveredEdge(drawn, x, y)
+  }
   // clear of both nodes, so the pointer is on the link alone
   const points = Array.from({ length: 31 * 5 }, (_, i) => ({
     x: (i % 31) * 10,

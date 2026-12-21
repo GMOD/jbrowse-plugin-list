@@ -1,4 +1,5 @@
 import { FOLD_PX } from '@jbrowse/bandage-core/foldedCut'
+import { NOT_EVERY_CHANGE } from '@jbrowse/bandage-core/graphKey'
 import { setConf } from '@jbrowse/core/configuration'
 
 import { legendSections } from '../GraphGenomeView/legendSections'
@@ -90,7 +91,7 @@ test("the key counts the variants hidden on the fine tier's cut, and states no n
   const hidden = () =>
     pane.graphKey
       .flatMap(s => s.entries.map(e => e.text))
-      .filter(text => text.includes('hidden'))
+      .filter(text => text.includes('hidden') || text === NOT_EVERY_CHANGE)
   expect(pane.coarseTierCut).toBe(false)
   expect(hidden()).toEqual([
     expect.stringMatching(/^\d[\d,]* variants? under .+ hidden$/),
@@ -99,9 +100,7 @@ test("the key counts the variants hidden on the fine tier's cut, and states no n
   await wait(SETTLE_MS)
   expect(pane.cutTier).toBe('coarse')
   expect(pane.coarseTierCut).toBe(true)
-  expect(hidden()).toEqual([
-    expect.stringMatching(/^Variants under .+ hidden$/),
-  ])
+  expect(hidden()).toEqual([NOT_EVERY_CHANGE])
   view.zoomTo(60_000 / WIDTH_PX)
   await wait(SETTLE_MS)
   expect(pane.cutTier).toBe('fine')

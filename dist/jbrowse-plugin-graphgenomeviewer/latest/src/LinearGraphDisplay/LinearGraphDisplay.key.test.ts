@@ -1,3 +1,4 @@
+import { NOT_EVERY_CHANGE } from '@jbrowse/bandage-core/graphKey'
 import { labelledNodeLengths } from '@jbrowse/bandage-core/graphLabels'
 import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
@@ -566,7 +567,7 @@ const sizerOf = (pane: LinearGraphDisplayModel) =>
 const hiddenLineOf = (pane: LinearGraphDisplayModel) =>
   pane.graphKey
     .flatMap(section => section.entries.map(e => e.text))
-    .find(text => text.includes('hidden'))
+    .find(text => text.includes('hidden') || text === NOT_EVERY_CHANGE)
 
 test("the key's column holds still while a pan within the cut changes how many variants the hidden line counts", async () => {
   // a site every 20 kb, two or three of them in a 50 kb view
@@ -603,9 +604,7 @@ test("panned across chr1:1-50 Mb at a 30 Mb view, on the coarse tier's one cut, 
     sizers.add(sizerOf(pane))
   }
   expect(cuts).toHaveLength(1)
-  expect([...lines]).toEqual([
-    expect.stringMatching(/^Variants under .+ hidden$/),
-  ])
+  expect([...lines]).toEqual([NOT_EVERY_CHANGE])
   expect(sizers.size).toBe(1)
 })
 

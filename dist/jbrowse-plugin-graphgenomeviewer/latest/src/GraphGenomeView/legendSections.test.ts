@@ -1,6 +1,7 @@
 import { COMPRESSED_KEY } from '@jbrowse/bandage-core/bubbleSpreads'
 import { resolvedSpecOf } from '@jbrowse/bandage-core/grammar/resolve'
 import {
+  NOT_EVERY_CHANGE,
   drawnMarks,
   foldedSitesText,
   graphKey,
@@ -214,11 +215,11 @@ test('a tip drawn where a line continues outside the region has its key row amon
   expect(rowsOf(keyModel(DEPTHS), 'graph-line-end-legend')).toBeUndefined()
 })
 
-test('a link drawn as a turn has its key row among the marks, the loop it draws, and none drawn has none', () => {
+test('an inversion drawn as a lane has its key row among the marks, the lane it draws, and none drawn has none', () => {
   const drawn = keyModel(DEPTHS, { marks: { ...MARKS, turnArc: true } })
   expect(rowsOf(drawn, 'graph-turn-legend')).toMatchObject([
     {
-      label: expect.stringMatching(/^turns to read .* backwards$/),
+      label: 'inversion',
       swatch: {
         kind: 'motif',
         motif: expect.objectContaining({
@@ -461,15 +462,10 @@ test("the screen's key writes a walk's length after its name with the stretch in
   ).toBe(
     '393 variants under 340 bp are hidden, 94 of them carried by most haplotypes',
   )
-  // a coarse tier's cut, which keeps no record of what its tier folded
-  expect(
-    screenRow({ key: 'folded', label: 'Variants under 250 kb hidden' }),
-  ).toEqual({
-    key: 'folded',
-    label: 'Variants < 250 kb hidden',
-    title:
-      'Variants under 250 kb are hidden at this zoom. Zoom in to draw them',
-  })
+  // a coarse tier's cut, which keeps no record of what its tier folded, says
+  // only that not every change is drawn, and reads as core words it
+  const coarse = { key: 'folded', label: NOT_EVERY_CHANGE }
+  expect(screenRow(coarse)).toBe(coarse)
   const other = { key: 'folded', label: 'something core words otherwise' }
   expect(screenRow(other)).toBe(other)
 

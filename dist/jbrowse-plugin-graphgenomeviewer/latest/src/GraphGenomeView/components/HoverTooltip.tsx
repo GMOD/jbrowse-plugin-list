@@ -7,6 +7,7 @@ import {
   linkEventLines,
   linkShareText,
   nodeEventLines,
+  pieceGapLines,
 } from '@jbrowse/bandage-core/foldedHover'
 import {
   edgeHoverText,
@@ -61,7 +62,8 @@ function labelled({ label, readout }: Readout) {
 // A folded node's hover, and a Bandage graph's node's, in bandage-core's
 // words: its length and where it lies, the events the fold drew it for, or
 // whose breakpoint it is, in the words the tube maps print beside them, how
-// many haplotypes walk it and who
+// many haplotypes walk it and who, and where a piece of the haplotype picked
+// ends or starts at it, the bp of its contig the graph lacks there
 function foldedNodeTip(
   model: GraphPaneModel,
   node: GraphNode,
@@ -73,6 +75,7 @@ function foldedNodeTip(
         foldedNodeTitle(graph, node),
         ...nodeEventLines(graph, model.threadEvents, node.id),
         ...foldedNodeLines(graph, node),
+        ...pieceGapLines(graph, model.walkLift?.walks ?? [], node.id),
         ...model.siteNameLines(node.id),
       ]
     : []

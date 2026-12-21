@@ -876,9 +876,9 @@ export function drawnLegendSections(model: GraphPaneModel) {
 // stretch
 const RANGE = /^(.+) \(([^()]+)\)$/
 
-// "393 variants under 340 bp hidden, 94 in most haplotypes", or on a coarse
-// tier "Variants under 250 kb hidden", as bandage-core's foldedSitesText
-// writes what a fold hid
+// "393 variants under 340 bp hidden, 94 in most haplotypes", as
+// bandage-core's foldedSitesText writes what a fold hid; a coarse tier's
+// "Not every change is drawn at this zoom" reads as core words it
 const FOLDED = /^(.+) under (.+) hidden(?:, (.+) in most haplotypes)?$/
 
 // A key row as the screen's key writes it, which has a hover for what a

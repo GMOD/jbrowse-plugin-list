@@ -117,7 +117,8 @@ function haloOnFold(model: GraphPaneModel) {
 test('a hit test reads the drawing on the canvas: its fold, the layout as laid out, the scale on screen and what the drawing was told of its links', async () => {
   const model = await drawnGap571()
   expect(model.drawnFold?.sites.length).toBeGreaterThan(0)
-  expect(model.drawn).toEqual({
+  // and what else bandage-core's drawnOf reads off the spec for itself
+  expect(model.drawn).toMatchObject({
     nodePositions: model.nodePositions,
     graph: model.graph,
     axis: model.axisScale,

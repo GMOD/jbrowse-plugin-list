@@ -863,7 +863,8 @@ export const withGraphViews = paneBase
     },
     // `spec` with `layers` as its walks, resolved on the graph on screen:
     // every default filled, each domain measured and each lane's colour
-    // assigned across the list
+    // assigned across the list, a thread's by the picks it holds
+    // (threadLayers), as walkLift reads them
     resolvedOf(
       spec: GraphSpec,
       layers: readonly WalkLayer[],
@@ -890,7 +891,7 @@ export const withGraphViews = paneBase
           : walk
       })
       return graph
-        ? resolveGraphSpec({ ...spec, walks }, graph).spec
+        ? resolveGraphSpec({ ...spec, walks }, graph, threadPicks(layers)).spec
         : undefined
     },
     // the spec every drawing of the graph on screen paints from

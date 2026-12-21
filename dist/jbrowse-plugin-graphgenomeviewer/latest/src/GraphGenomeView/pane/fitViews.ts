@@ -1125,12 +1125,21 @@ export const withFitViews = withHostViews
       return self.facetPanels?.map(panel => this.buildDrawing(panel, false))
     },
     // where the hovered node sits on a lifted walk, while one is hovered and
-    // the walk's data states it
+    // the walk's data states it. The pieces of one walk picked alone share
+    // one key row (contigScale), which reads a node on any of them
     hoveredOn(walk: LiftedWalk) {
       const id = self.hoveredNode
       const node = id ? self.nodeById?.get(id) : undefined
-      const position = node && walkPosition(walk, node.id, node.length)
-      return position && (position.onWalk ? position.at : 'not on this walk')
+      const pieces = walk.contigScale
+        ? (self.walkLift?.walks ?? []).filter(
+            w => w.contigScale === walk.contigScale,
+          )
+        : [walk]
+      const positions = node
+        ? pieces.map(w => walkPosition(w, node.id, node.length))
+        : []
+      const on = positions.find(position => position.onWalk)
+      return node && (on ? on.at : 'not on this walk')
     },
     // Why the drawing cannot be written as SVG, which draws the canvas's
     // nodes, or walk rows' bars
