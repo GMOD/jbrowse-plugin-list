@@ -10,7 +10,7 @@ import {
 } from '@mui/material'
 import { observer } from 'mobx-react'
 
-import { checkResidueQuery } from '../residueQuery'
+import { checkResidueQuery, residueQueryTarget } from '../residueQuery'
 
 import type { JBrowsePluginProteinViewModel } from '../model'
 
@@ -29,12 +29,11 @@ const GoToResidueDialog = observer(function GoToResidueDialog({
     const checked = checkResidueQuery(text, structure?.mappedEntity)
     if ('problem' in checked) {
       setProblem(checked.problem)
-    } else if (structure) {
-      const { start, end } = checked.query
+    } else if (structure?.mappedEntity) {
       structure
-        .focusResidues({
-          residues: { start: start.number, end: end.number },
-        })
+        .focusResidues(
+          residueQueryTarget(checked.query, structure.mappedEntity),
+        )
         .catch((e: unknown) => {
           model.addNotice(e)
         })
@@ -63,7 +62,7 @@ const GoToResidueDialog = observer(function GoToResidueDialog({
             error={problem !== undefined}
             helperText={
               problem ??
-              "A number or a range such as 245-250, in the structure's own numbering. A:248 names the protein by a chain, and every copy of it is lit. A residue the file numbers but has no atoms for lights nothing in 3D."
+              "A number or a range such as 245-250, in the structure's own numbering, with any insertion code (82A). A:248 names the protein by a chain, and every copy of it is lit. A residue the file numbers but has no atoms for lights nothing in 3D."
             }
             onChange={event => {
               setText(event.target.value)

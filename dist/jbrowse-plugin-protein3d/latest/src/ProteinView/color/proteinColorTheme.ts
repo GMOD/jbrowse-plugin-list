@@ -184,7 +184,7 @@ function oneLetterCode(l: StructureElement.Location) {
 // parent's, and its author number, R248
 const citationOf: Reader = l =>
   getElementMoleculeType(l.unit, l.element) === MoleculeType.Protein
-    ? `${oneLetterCode(l)}${StructureProperties.residue.auth_seq_id(l)}`
+    ? `${oneLetterCode(l)}${StructureProperties.residue.auth_seq_id(l)}${StructureProperties.residue.pdbx_PDB_ins_code(l)}`
     : OFF_FIELD
 
 const hydrophobicityOf: Reader = l =>

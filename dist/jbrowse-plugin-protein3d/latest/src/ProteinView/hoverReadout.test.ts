@@ -201,3 +201,31 @@ test("reads a partner residue's author number and chain, with no locus", () => {
     }),
   ).toBe('K4 · chain A')
 })
+
+test('writes an inserted residue with its insertion code, 100A', () => {
+  const heavy: Entity = {
+    entityId: '1',
+    seq: 'GYCDW',
+    seqIds: [1, 2, 3, 4, 5],
+    authSeqIds: [99, 100, 100, 100, 101],
+    authInsCodes: ['', '', 'A', 'B', ''],
+    chains: ['H'],
+  }
+  expect(
+    hoverReadout({
+      hover: { structureSeqPos: 2, chain: 'H' },
+      entity: heavy,
+      structureToTranscript: undefined,
+      transcript: '',
+      locus: undefined,
+    }),
+  ).toBe('C100A · chain H')
+  expect(
+    partnerReadout({
+      entity: heavy,
+      structureSeqPos: 3,
+      chain: 'H',
+      name: undefined,
+    }),
+  ).toBe('D100B · chain H')
+})

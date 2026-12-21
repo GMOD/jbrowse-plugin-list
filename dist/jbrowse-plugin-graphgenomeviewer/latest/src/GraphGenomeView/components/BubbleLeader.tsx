@@ -15,6 +15,9 @@ import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 // dashed.
 
 const LEADER_COLOR = '#c2185b'
+// from a node's centreline to the label's baseline: clear of the node's
+// drawn width and of the leader's end ring
+const LABEL_GAP_PX = 20
 
 export function leaderLine(model: GraphPaneModel, bubble: MinigraphBubble) {
   const frame = model.hostBpFrame
@@ -40,11 +43,17 @@ export function leaderLine(model: GraphPaneModel, bubble: MinigraphBubble) {
   const { scaleX, scaleY, translateX, translateY } = model
   const cx = points.reduce((s, p) => s + p.x, 0) / points.length
   const cy = points.reduce((s, p) => s + p.y, 0) / points.length
+  let bottom = -Infinity
+  for (const p of points) {
+    bottom = Math.max(bottom, translateY + scaleY * p.y)
+  }
   return {
     x1: frame.translateX + (frame.scale * (bubble.start + bubble.end)) / 2,
     y1: REFERENCE_STRIP_PX,
     x2: translateX + scaleX * cx,
     y2: translateY + scaleY * cy,
+    // the lowest of the bubble's drawn nodes, which a label goes under
+    bottom,
   }
 }
 
@@ -57,7 +66,7 @@ const Leader = observer(function Leader({
   pinned: boolean
   label?: string
 }) {
-  const { x1, y1, x2, y2 } = line
+  const { x1, y1, x2, y2, bottom } = line
   return (
     <>
       <line
@@ -79,12 +88,13 @@ const Leader = observer(function Leader({
         strokeWidth={2}
       />
       {label ? (
-        // on the side away from the line's run up to the strip, so the
-        // line and the outline over the span never cross the name
+        // centred under the bubble's lowest node: the line runs up from the
+        // bubble to the strip, so neither it nor the bubble, nor a reference
+        // the bubble sits on, crosses the name
         <text
-          x={x1 > x2 ? x2 - 9 : x2 + 9}
-          y={y2 + 4}
-          textAnchor={x1 > x2 ? 'end' : 'start'}
+          x={x2}
+          y={Math.max(bottom, y2) + LABEL_GAP_PX}
+          textAnchor="middle"
           fontSize={12}
           fontWeight={600}
           fill={LEADER_COLOR}
@@ -116,6 +126,8 @@ const BubbleLeader = observer(function BubbleLeader({
   return (
     <PaneSvgLayer
       model={model}
+      // under the key and the layout buttons (legendStackStyle), so a line
+      // run up past them leaves them readable; over the reference strip
       zIndex={6}
       overflow="visible"
       testId="graph-bubble-leader"

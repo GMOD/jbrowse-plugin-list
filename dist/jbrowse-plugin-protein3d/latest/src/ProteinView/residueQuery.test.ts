@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { checkResidueQuery, parseResidueQuery } from './residueQuery'
+import {
+  checkResidueQuery,
+  parseResidueQuery,
+  queryPositions,
+  residueQueryTarget,
+} from './residueQuery'
 
 import type { Entity } from 'p2s_mapper'
 
@@ -47,7 +52,7 @@ test('reads nothing from text that names no residue', () => {
   expect(parseResidueQuery('')).toBeUndefined()
   expect(parseResidueQuery('Arg248')).toBeUndefined()
   expect(parseResidueQuery('248-')).toBeUndefined()
-  expect(parseResidueQuery('82A')).toBeUndefined()
+  expect(parseResidueQuery('82AB')).toBeUndefined()
 })
 
 test('a residue the mapped entity holds comes back as its query', () => {
@@ -77,14 +82,64 @@ test('names what is wrong with a residue the entity does not hold', () => {
   expect(problemOf('H248')).toBe('Residue 248 is R248, not H248')
 })
 
-// 1A0Q-style numbering puts 82A between 82 and 83
-test('an insertion code is refused by name rather than misread', () => {
-  const unsupported =
-    'Insertion codes such as 82A are not supported; type the number alone'
-  expect(problemOf('82A')).toBe(unsupported)
-  expect(problemOf('1A: 82A')).toBe(unsupported)
-  expect(problemOf('80-82A')).toBe(unsupported)
-  expect(problemOf('1A:248')).toBe(
-    'Chain 1A is not a chain of the mapped entity (A, B)',
+// Kabat numbering: 99, 100, 100A, 100B, 101
+const HEAVY: Entity = {
+  entityId: '1',
+  seq: 'GYCDW',
+  seqIds: [1, 2, 3, 4, 5],
+  authSeqIds: [99, 100, 100, 100, 101],
+  authInsCodes: ['', '', 'A', 'B', ''],
+  chains: ['H'],
+}
+
+function heavyProblem(text: string) {
+  const checked = checkResidueQuery(text, HEAVY)
+  return 'problem' in checked ? checked.problem : undefined
+}
+
+test('reads an insertion code after the number', () => {
+  expect(parseResidueQuery('82a')).toEqual({
+    chain: undefined,
+    start: { letter: undefined, number: 82, insertion: 'A' },
+    end: { letter: undefined, number: 82, insertion: 'A' },
+  })
+  expect(parseResidueQuery('H: Y100A-101')).toEqual({
+    chain: 'H',
+    start: { letter: 'Y', number: 100, insertion: 'A' },
+    end: { letter: undefined, number: 101 },
+  })
+  expect(parseResidueQuery('1A:248')).toMatchObject({ chain: '1A' })
+})
+
+test('a residue with an insertion code selects that residue alone', () => {
+  const target = (text: string) => {
+    const checked = checkResidueQuery(text, HEAVY)
+    return 'problem' in checked
+      ? checked.problem
+      : residueQueryTarget(checked.query, HEAVY)
+  }
+  expect(target('100A')).toEqual({ positions: [{ start: 2, end: 3 }] })
+  expect(target('C100A')).toEqual({ positions: [{ start: 2, end: 3 }] })
+  expect(target('100A-101')).toEqual({ positions: [{ start: 2, end: 5 }] })
+  // a plain number keeps the saved-session form, and means 100 alone
+  expect(target('100')).toEqual({ residues: { start: 100, end: 100 } })
+})
+
+test('a query orders inserted residues after their number', () => {
+  const runs = (text: string) => {
+    const checked = checkResidueQuery(text, HEAVY)
+    return 'problem' in checked ? [] : queryPositions(checked.query, HEAVY)
+  }
+  expect(runs('100')).toEqual([{ start: 1, end: 2 }])
+  expect(runs('100-101')).toEqual([{ start: 1, end: 5 }])
+  expect(runs('99-100A')).toEqual([{ start: 0, end: 3 }])
+})
+
+test('names what is wrong with an insertion-coded residue', () => {
+  expect(heavyProblem('100C')).toBe(
+    'No residue numbered 100C in this structure',
   )
+  expect(heavyProblem('W100A')).toBe('Residue 100A is C100A, not W100A')
+  expect(heavyProblem('100B-100A')).toBe('100B-100A ends before it starts')
+  expect(problemOf('82A')).toBe('No residue numbered 82A in this structure')
 })

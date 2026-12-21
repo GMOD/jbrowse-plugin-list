@@ -10,12 +10,13 @@ import type { CoordinateMapper } from 'p2s_mapper'
 
 /** Which alignment columns get a tick, and which of those a label, in the
  * structure's author residue numbering (see residueNumber), so the ruler reads
- * like the paper and Mol*'s hover label. Pure so it can be tested without the
- * DOM. */
+ * like the paper and Mol*'s hover label. `residueNumber` gives undefined for a
+ * residue that gets no tick, such as 100A beside 100. Pure so it can be tested
+ * without the DOM. */
 export function rulerTicks(
   alignmentToStructure: CoordinateMapper['alignmentToStructure'] | undefined,
   columns: number,
-  residueNumber: (pos: number) => number,
+  residueNumber: (pos: number) => number | undefined,
   labelEvery = 10,
 ) {
   const ticks: { col: number; label?: string }[] = []
@@ -28,6 +29,9 @@ export function rulerTicks(
       continue
     }
     const residue = residueNumber(pos)
+    if (residue === undefined) {
+      continue
+    }
     if (residue % labelEvery === 0) {
       ticks.push({ col, label: `${residue}` })
     } else if (residue % (labelEvery / 2) === 0) {
@@ -60,7 +64,7 @@ const AlignmentRuler = observer(function AlignmentRuler({
   const ticks = rulerTicks(
     model.panelMapper?.alignmentToStructure,
     columns,
-    pos => model.residueNumber(pos),
+    pos => (model.residueInserted(pos) ? undefined : model.residueNumber(pos)),
     labelStep(columnWidth),
   )
   return (

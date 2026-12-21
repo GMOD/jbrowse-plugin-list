@@ -44,7 +44,8 @@ const tooltipStyle = {
   borderRadius: 4,
   fontSize: 12,
   pointerEvents: 'none' as const,
-  zIndex: 6,
+  // over the key (7), which it can open beside
+  zIndex: 8,
 }
 
 type Readout = NonNullable<ReturnType<typeof chipReadoutAt>>

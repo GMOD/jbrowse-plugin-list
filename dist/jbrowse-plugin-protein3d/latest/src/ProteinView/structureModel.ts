@@ -25,6 +25,8 @@ import {
   positionRangeRuns,
   rangeList,
   rangeToLabelSeqIds,
+  residueInsertionCode,
+  residueLabel,
   residueNumber,
   residueRuns,
   resolveStructureUrl,
@@ -1374,6 +1376,22 @@ const Structure = types
      */
     residueNumber(pos: number) {
       return residueNumber(self.mappedEntity, pos)
+    },
+    /**
+     * #method
+     * The residue's number with its insertion code, "100A" where an antibody's
+     * Kabat numbering calls three residues 100; plain "248" for most.
+     */
+    residueLabel(pos: number) {
+      return residueLabel(self.mappedEntity, pos)
+    },
+    /**
+     * #method
+     * Whether the residue at a 0-based position carries an insertion code, as
+     * 100A does, which the ruler leaves unlabelled.
+     */
+    residueInserted(pos: number) {
+      return residueInsertionCode(self.mappedEntity, pos) !== ''
     },
     /**
      * #method

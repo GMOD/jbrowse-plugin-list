@@ -23,7 +23,7 @@ function isLowIdentity(identical: number, shorterLength: number) {
  * How far the selected isoform's protein is from the chain it was ranked
  * against, by the ranking's alignment. Undefined when the two are the same
  * protein, when there was no chain to rank against, and when the pair was too
- * large to align, which the ranking reports as no identical residues.
+ * large to align, which the ranking leaves without an identical count.
  */
 export function isoformMatch({
   ranking,

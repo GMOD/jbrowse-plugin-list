@@ -155,7 +155,8 @@ const legendStackStyle = {
   borderRadius: 3,
   overflowX: 'hidden' as const,
   overflowY: 'auto' as const,
-  zIndex: 4,
+  // over the bubble leaders (6), whose lines run up to the strip past it
+  zIndex: 7,
 }
 
 const nodeLabelStyle = {

@@ -8,7 +8,7 @@ import { HOVERED_BORDER, SELECTED_BORDER } from '../constants'
 import type { JBrowsePluginProteinStructureModel } from '../model'
 
 /** `248` for one residue, `245-250` for several */
-export function rangeText(first: number, last: number) {
+export function rangeText(first: number | string, last: number | string) {
   return first === last ? `${first}` : `${first}-${last}`
 }
 

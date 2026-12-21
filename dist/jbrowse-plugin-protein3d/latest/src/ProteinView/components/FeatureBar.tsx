@@ -37,7 +37,11 @@ const FeatureTooltipContent = observer(function FeatureTooltipContent({
       <div>UniProt position: {rangeText(feature.start, feature.end)}</div>
       {differs ? (
         <div>
-          Structure residue: {rangeText(first, last)}
+          Structure residue:{' '}
+          {rangeText(
+            model.residueLabel(layout.structureStart),
+            model.residueLabel(layout.structureEnd - 1),
+          )}
           {layout.clipped ? ' (the structure lacks the rest)' : ''}
         </div>
       ) : null}

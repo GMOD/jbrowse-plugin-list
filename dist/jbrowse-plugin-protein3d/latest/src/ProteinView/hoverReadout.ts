@@ -1,6 +1,7 @@
 import {
   chooseUniProtMappingForEntity,
   codonGenomeSpan,
+  residueLabel,
   residueNumber,
   structurePos,
 } from 'p2s_mapper'
@@ -74,7 +75,7 @@ export function hoverReadout({
   return [
     residue === undefined
       ? undefined
-      : `${structureLetter ?? ''}${residue}${transcriptResidue}`,
+      : `${structureLetter ?? ''}${residueLabel(entity, pos!)}${transcriptResidue}`,
     hover.chain ? `chain ${hover.chain}` : undefined,
     locus === undefined ? undefined : withSeparators(locus),
     exon,
@@ -123,7 +124,7 @@ export function partnerReadout({
 }) {
   return [
     name,
-    `${entity.seq[pos] ?? ''}${residueNumber(entity, pos)}`,
+    `${entity.seq[pos] ?? ''}${residueLabel(entity, pos)}`,
     `chain ${chain}`,
   ]
     .filter(part => !!part)

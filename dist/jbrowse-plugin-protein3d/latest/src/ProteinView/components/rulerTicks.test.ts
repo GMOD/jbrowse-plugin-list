@@ -57,3 +57,12 @@ test('a wider label step labels its multiples and ticks the halves', () => {
     { col: 200, label: '200' },
   ])
 })
+
+test('rulerTicks skips a residue the numbering gives no tick, such as 100A', () => {
+  // 99, 100, 100A, 100B, 101: only the first 100 is labelled
+  const numbers = [99, 100, undefined, undefined, 101]
+  const map = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 4 }
+  expect(rulerTicks(alignmentToStructure(map), 5, pos => numbers[pos])).toEqual(
+    [{ col: 1, label: '100' }],
+  )
+})

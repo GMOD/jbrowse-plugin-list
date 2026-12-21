@@ -23,8 +23,8 @@ const DomainBar = observer(function DomainBar({
   model: JBrowsePluginProteinStructureModel
 }) {
   const residues = rangeText(
-    model.residueNumber(bar.structureStart),
-    model.residueNumber(bar.structureEnd - 1),
+    model.residueLabel(bar.structureStart),
+    model.residueLabel(bar.structureEnd - 1),
   )
   return (
     <RangeBar

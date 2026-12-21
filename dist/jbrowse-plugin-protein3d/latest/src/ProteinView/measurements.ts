@@ -78,7 +78,7 @@ function atomsOf(molstar: Molstar, structure: Structure, site: Site) {
         unit,
         index,
         name: SP.atom.label_atom_id(location),
-        residue: `${SP.chain.auth_asym_id(location)}:${SP.residue.auth_seq_id(location)}`,
+        residue: `${SP.chain.auth_asym_id(location)}:${SP.residue.auth_seq_id(location)}${SP.residue.pdbx_PDB_ins_code(location)}`,
         position: unit.conformation.position(element, Vec3()),
       })
     })

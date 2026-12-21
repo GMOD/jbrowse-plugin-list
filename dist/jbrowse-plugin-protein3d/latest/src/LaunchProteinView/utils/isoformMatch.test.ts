@@ -62,10 +62,10 @@ describe('isoformMatch', () => {
     ).toBeUndefined()
   })
 
-  it('says nothing for a pair too large to align, which ranks with no identical residues', () => {
+  it('says nothing for a pair too large to align, which ranks without an identical count', () => {
     expect(
       isoformMatch({
-        ...ranked(0, 7000),
+        ...ranked(undefined, 7000),
         structureSequence: 'M'.repeat(6000),
         selectedId: 'other',
       }),
