@@ -12,7 +12,7 @@ import { walkCutFor } from './walkCut.ts'
 
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
 import type { RefNameSource } from '../panSNTabix.ts'
-import type { WalkFile } from '@gmod/gfa-tabix'
+import type { EventsLevel, WalkEvents, WalkFile } from '@gmod/gfa-tabix'
 import type {
   BaseFeatureDataAdapter,
   BaseOptions,
@@ -23,6 +23,18 @@ import type {
 // a cut that reads none is the view's to fold or refuse
 const drawLimit = (nodeLimit: number | undefined) =>
   nodeLimit === undefined ? {} : { unabridgedNodeLimit: nodeLimit }
+
+/**
+ * A reference sequence's events, as @gmod/gfa-tabix's `getEvents` gives
+ * them, under `refName`, the walk file's name for the sequence, with its
+ * holes, the stretches no line of the reference covers, and how many
+ * haplotypes the walk file has: a row's `haps` count among them
+ */
+export interface EventRows extends WalkEvents {
+  refName: string
+  holes: { refName: string; start: number; end: number }[]
+  haplotypeCount: number
+}
 
 // The zoom-in notices name the config slots that set the budgets
 const BUDGET_SLOTS = {
@@ -63,6 +75,33 @@ export class WalkIndex {
   async haplotypeNames(opts: BaseOptions = {}) {
     const { haplotypes } = await this.reader.getHeader(opts)
     return haplotypes.length > 0 ? haplotypes : undefined
+  }
+
+  /**
+   * The events file's rows for `refName`, the walk file's own name for it,
+   * at `level`, with the sequence's holes and the number of haplotypes the
+   * rows' `haps` count among; undefined where the adapter names no events
+   * file, which then reads nothing. Throws EventsPairingError where the
+   * events file was built from another walk file, and what a failed read
+   * throws.
+   */
+  async eventRows(
+    refName: string,
+    level: EventsLevel,
+    opts: BaseOptions = {},
+  ): Promise<EventRows | undefined> {
+    const { signal } = opts
+    const rows = await this.reader.getEvents(refName, { level, signal })
+    if (!rows) {
+      return undefined
+    }
+    const { holes, haplotypes } = await this.reader.getHeader({ signal })
+    return {
+      ...rows,
+      refName,
+      holes: holes.filter(hole => hole.refName === refName),
+      haplotypeCount: haplotypes.length,
+    }
   }
 
   cutOptions() {

@@ -3,6 +3,7 @@ import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { REFERENCE_STRIP_ZONE_PX } from '@jbrowse/bandage-core/referenceStrip'
 import { setConf } from '@jbrowse/core/configuration'
 
+import { KEY_MIN_WIDTH_PX } from '../GraphGenomeView/components/legendStyles'
 import { hostWindow } from '../GraphGenomeView/host'
 import { forceLayouts } from '../GraphGenomeView/pane/paneBase'
 import {
@@ -72,6 +73,58 @@ test('a force track lays out with the stress engine by default, and an engine se
   })
 })
 
+// The key is measured once the display's lazily loaded component mounts,
+// which a load can do before its cut lands or after it. A layout read the
+// pane at the moment it ran, and nothing laid it out again, so
+// chr13:60-70 Mb on the HPRC coarse tier drew its band 3 px lower on one
+// load than the next
+test('a force layout is sized for the pane drawn, whether the cut lands before the key is measured or after, and with the key hidden', async () => {
+  const fitsWhen = async (keyFirst: boolean, legend: { show: boolean }) => {
+    const asked = vi.spyOn(forceLayouts, 'ready')
+    const { view } = createEnvironment()
+    view.zoomTo(60_000 / WIDTH_PX)
+    view.scrollTo(1_000_000 / view.bpPerPx)
+    view.showTrack(
+      'graph',
+      {},
+      { type: 'LinearGraphDisplay', layout: { mode: 'force' }, legend },
+    )
+    const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+    // what the stack measures in the page: a key in a column at its least
+    // width, or the controls alone where the key is hidden
+    const measure = () => {
+      display.setLegendSize(
+        legend.show
+          ? { width: KEY_MIN_WIDTH_PX, height: 159 }
+          : { width: 60, height: 22 },
+      )
+    }
+    if (keyFirst) {
+      measure()
+    }
+    display.startRenderingBackend(fakeRenderer())
+    await wait(SETTLE_MS)
+    if (!keyFirst) {
+      measure()
+    }
+    const widths = asked.mock.calls.map(c => c[2]?.width)
+    asked.mockRestore()
+    return { widths, drawn: display.drawingWidth, pane: display.paneWidth }
+  }
+  const beside = await fitsWhen(true, { show: true })
+  expect(beside.drawn).toBe(
+    beside.pane - (KEY_MIN_WIDTH_PX + 2 * LEGEND_INSET_PX),
+  )
+  expect(beside.widths.length).toBeGreaterThan(0)
+  expect(beside.widths).toEqual(beside.widths.map(() => beside.drawn))
+  expect(await fitsWhen(false, { show: true })).toEqual(beside)
+
+  const hidden = await fitsWhen(true, { show: false })
+  expect(hidden.drawn).toBe(hidden.pane)
+  expect(hidden.widths).toEqual(hidden.widths.map(() => hidden.pane))
+  expect(await fitsWhen(false, { show: false })).toEqual(hidden)
+})
+
 test('a force track lays out for the pane it fits the drawing to: the width to the key column, and the track height less the reference strip', async () => {
   const sized = vi.spyOn(forceLayouts, 'layout')
   const { view } = createEnvironment()
@@ -92,7 +145,7 @@ test('a force track lays out for the pane it fits the drawing to: the width to t
   const fits = () => sized.mock.calls.map(c => c[3])
   expect(fits()).toEqual([
     {
-      width: display.paneWidth,
+      width: display.paneWidth - (KEY_MIN_WIDTH_PX + 2 * LEGEND_INSET_PX),
       height: 520 - REFERENCE_STRIP_ZONE_PX,
     },
   ])

@@ -588,13 +588,19 @@ export const withGraphViews = paneBase
       get hoverLightsEverything() {
         return this.chosenHover === 'everything'
       },
+      // whether a coarse cut drew a change of the walks as a link
+      // (withWalkEvents), which stands for a variant as a node does
+      get drawsWalkEventLinks() {
+        return !!self.graph?.edges.some(edge => edge.walkEvent)
+      },
       // Whether the pointer may hover a link at all: every link on
-      // `everything`, and on `nodes` a fold's deletion skip, which stands for
-      // a variant as a node does
+      // `everything`, and on `nodes` a fold's deletion skip or a change of
+      // the walks drawn as a link, which stand for a variant as a node does
       get hoverFindsLinks() {
         return (
           this.hoverLightsEverything ||
-          (this.chosenHover === 'nodes' && !!self.threadEvents?.length)
+          (this.chosenHover === 'nodes' &&
+            (!!self.threadEvents?.length || this.drawsWalkEventLinks))
         )
       },
       // whether the pointer hovers link `edgeIdx` where it finds one
@@ -604,7 +610,8 @@ export const withGraphViews = paneBase
           this.hoverLightsEverything ||
           (this.chosenHover === 'nodes' &&
             !!graph &&
-            linkEventLines(graph, self.threadEvents, edgeIdx).length > 0)
+            (!!graph.edges[edgeIdx]?.walkEvent ||
+              linkEventLines(graph, self.threadEvents, edgeIdx).length > 0))
         )
       },
       // the hovered node, where hovering is to light it

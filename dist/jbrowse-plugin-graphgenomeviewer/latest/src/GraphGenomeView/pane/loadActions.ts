@@ -16,6 +16,10 @@ import { loadGraph } from '@jbrowse/bandage-core/pipeline'
 import { assemblyWalk } from '@jbrowse/bandage-core/reference'
 import { specTubeMapFold } from '@jbrowse/bandage-core/tubeMap/fold'
 import {
+  walkEventBoundBp,
+  withWalkEvents,
+} from '@jbrowse/bandage-core/walkEvents'
+import {
   getEnv,
   getRpcSessionId,
   getSession,
@@ -26,6 +30,7 @@ import { parseSamplesTsv } from '@jbrowse/core/util/samplesTsv'
 import { flow, isAlive } from '@jbrowse/mobx-state-tree'
 
 import { namesReads } from '../../GetGraphReads'
+import { COARSE_EVENTS_BP, namesEvents } from '../../GetWalkEvents'
 import { adapterTypeName } from '../../adapterNames'
 import { GafFile } from '../../gaf/gafFile'
 import { trackAdapterSnapshot } from '../../graphTrackConfig'
@@ -75,6 +80,7 @@ import type {
   LayoutResult,
   PathOrigin,
 } from '@jbrowse/bandage-core/types'
+import type { WalkEvents } from '@jbrowse/bandage-core/walkEvents'
 import type { Feature } from '@jbrowse/core/util'
 import type { FileLocation } from '@jbrowse/core/util/types'
 
@@ -511,6 +517,17 @@ export const withLoadActions = withEngineSettings.actions(self => {
       } else if (self.missedNote) {
         session.notify(self.missedNote, 'warning')
       }
+    }
+  }
+
+  // A failed read of the events file is said once, as a failed read of
+  // reads is, and the cut is drawn without the changes it would have drawn
+  let lastEventsFailure: string | undefined
+  function eventsFailed(e: unknown) {
+    const message = `Large changes in haplotypes are not drawn: the events file did not load (${String(e)})`
+    if (message !== lastEventsFailure) {
+      lastEventsFailure = message
+      getSession(self).notify(message, 'warning')
     }
   }
 
@@ -1181,6 +1198,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
       opts: SubgraphCutOptions = {},
       foldBelowBp?: number,
       keep?: boolean,
+      // on a cut of the coarse tier, the bp a px of the view the changes
+      // read from the track's events file are drawn for (withWalkEvents)
+      eventsBpPerPx?: number,
     ) {
       wholeGaf = undefined
       return yield* runLoad('cutSubgraph', function* ({ isLive, signal }) {
@@ -1217,11 +1237,38 @@ export const withLoadActions = withEngineSettings.actions(self => {
                 ),
             ...annotationReads(region, isLive, signal),
           ])
+        // A coarse cut draws the walk file's own large changes over the
+        // tier, which folded them away when it was built: the events file's
+        // rows over the window, read beside the cut
+        const eventsOf =
+          opts.tier === 'coarse' &&
+          eventsBpPerPx !== undefined &&
+          namesEvents(adapterConfig)
+            ? () =>
+                getSession(self)
+                  // eslint-disable-next-line local/no-restricted-syntax -- read beside the cut, whose own 'Fetching subgraph' the pane already shows; GetWalkEvents reports no phase
+                  .rpcManager.call(getRpcSessionId(self), 'GetWalkEvents', {
+                    adapterConfig,
+                    region,
+                    level:
+                      walkEventBoundBp(eventsBpPerPx) >= COARSE_EVENTS_BP
+                        ? 'coarse'
+                        : 'all',
+                    signal,
+                  })
+                  .catch((e: unknown) => {
+                    if (!signal.aborted) {
+                      eventsFailed(e)
+                    }
+                    return undefined
+                  })
+            : undefined
         const key = JSON.stringify([
           adapterConfig,
           region,
           opts,
           foldBelowBp,
+          eventsOf ? eventsBpPerPx : undefined,
           self.referencePath,
           self.modeDrawsNodes,
           self.foldsToThreads,
@@ -1263,6 +1310,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
             !opts.walkRows &&
             foldsThreads(foldBelowBp ?? 0, self.foldsToThreads)
           const readCut = function* (cutOpts: SubgraphCutOptions) {
+            const eventsRead = eventsOf?.()
             const fetched = (yield fetchCut(
               asRuns ? { ...cutOpts, foldRuns: true } : cutOpts,
             )) as string | WalkCut | RunsCut
@@ -1298,9 +1346,24 @@ export const withLoadActions = withEngineSettings.actions(self => {
                   cutOpts.haplotypes,
                 )
               : undefined
-            return parsed && cutOpts.tier === 'coarse'
-              ? { ...parsed, coarse: true }
-              : parsed
+            const events = eventsRead
+              ? ((yield eventsRead) as WalkEvents | undefined)
+              : undefined
+            const marked =
+              parsed && events && eventsBpPerPx !== undefined && isLive()
+                ? {
+                    ...parsed,
+                    graph: withWalkEvents(parsed.graph, events, {
+                      boundBp: walkEventBoundBp(eventsBpPerPx),
+                      snapBp: eventsBpPerPx,
+                      start: region.start,
+                      end: region.end,
+                    }),
+                  }
+                : parsed
+            return marked && cutOpts.tier === 'coarse'
+              ? { ...marked, coarse: true }
+              : marked
           }
           cut = yield* readCut(opts)
           if (isLive()) {

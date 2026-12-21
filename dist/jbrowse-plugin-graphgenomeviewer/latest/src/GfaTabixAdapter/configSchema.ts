@@ -220,6 +220,23 @@ function gfaTabixAdapterSchema(name: string) {
       walksIndex: fileLocationSlot(''),
       /**
        * #slot
+       * the events file `gfa-to-tabix events` writes beside the walk file,
+       * `<prefix>.<sample>.walks.gz.events.gz`: per reference sequence, which
+       * haplotypes step it, tile by tile, and each place a haplotype leaves
+       * it and rejoins it by 1,000 bp or more, or on the other strand. A cut
+       * of the `coarse` tier draws its large changes from it, which the tier
+       * folded away when it was built. Unset means the track has none, and no
+       * file beside the walk file is looked for.
+       */
+      eventsLocation: fileLocationSlot(''),
+      /**
+       * #slot
+       * the events file's directory, `<events file>.idx`. Unset reads it
+       * beside the events file.
+       */
+      eventsIndex: fileLocationSlot(''),
+      /**
+       * #slot
        * the most haplotype steps a cut keeps; a window whose walks hold more
        * shows a zoom-in notice instead, as does one whose rows hold eight times
        * as many. Counts only the haplotypes the cut is for, so fewer haplotypes

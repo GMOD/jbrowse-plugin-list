@@ -24,7 +24,9 @@ export const NOTE_MAX_WIDTH_PX = 190
 // over them, 211 px. A layout is sized for the pane beside the column at
 // the first measure, so without it a fresh open, measured at the controls
 // before the key's rows were in at 214 px, laid out other positions than a
-// pan handed over to the same cut (pan-steady at LPA and chr18:20.85 Mb)
+// pan handed over to the same cut (pan-steady at LPA and chr18:20.85 Mb).
+// Before the first measure a layout is sized beside a column this wide
+// (layoutFit)
 export const KEY_MIN_WIDTH_PX = 216
 
 export const legendLabelStyle: CSSProperties = {

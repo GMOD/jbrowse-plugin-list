@@ -55,6 +55,7 @@ import { baseEdgeCurves } from '@jbrowse/bandage-core/util/edgeCurves'
 import { contains, padded } from '@jbrowse/bandage-core/viewport'
 import { walkPosition } from '@jbrowse/bandage-core/walkKey'
 
+import { KEY_MIN_WIDTH_PX } from '../components/legendStyles'
 import { DEFAULT_FRAME } from '../frame'
 import { cutRuleOf, hostBlocks, hostWindow, paneWindow } from '../host'
 import { measureReadout } from '../readoutMeasure'
@@ -332,13 +333,16 @@ export const withFitViews = withHostViews
     // A pane too narrow to hold both lets the key lie over the drawing, as
     // it does without a column
     get keyColumnPx() {
+      return this.keyColumnOf(this.framedLegendSize)
+    },
+    keyColumnOf(legendSize: { width: number; height: number }) {
       const column =
         self.facetPanels ||
         self.tubeMapReads ||
         !self.legendShown ||
         self.legendPlacement !== 'column'
           ? 0
-          : keyColumnPx({ legendSize: this.framedLegendSize })
+          : keyColumnPx({ legendSize })
       return column < self.paneWidth ? column : 0
     },
     get framedLegendSize() {
@@ -439,10 +443,19 @@ export const withFitViews = withHostViews
     // The pane a force layout is sized for, the one the fit maps it into:
     // the width to the key's column, and the height the fit fills less the
     // reference strip a linear view draws over it, which shows only once the
-    // layout lands
+    // layout lands.
+    // Until the key is first measured its column is taken at the least it
+    // measures, KEY_MIN_WIDTH_PX. The key mounts with the display's lazily
+    // loaded component, which a load can do after its cut has landed, and
+    // nothing lays the cut out again, so the layout read whichever came
+    // first: chr13:60-70 Mb on the HPRC coarse tier drew its band 3 px lower
+    // on one load than on the next
     get layoutFit() {
+      const { width, height } = this.framedLegendSize
       return {
-        width: this.drawingWidth,
+        width:
+          self.paneWidth -
+          this.keyColumnOf({ width: width || KEY_MIN_WIDTH_PX, height }),
         height:
           (self.host ? this.scaleRoom : this.paneCeiling) -
           (self.host?.initialized && self.showReferenceStrip

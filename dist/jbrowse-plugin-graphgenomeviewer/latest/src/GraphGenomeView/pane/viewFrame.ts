@@ -129,7 +129,11 @@ const at = (p: ReferencePiece, bp: number) => {
 // fixed for one held layout: the reference's piece ends, each counted node
 // off it, and each link between two counted nodes, placed on the reference
 // by the stretch between the ends it joins. A link's drawn extent is the
-// curve the drawing gives it, which frameLinks adds.
+// curve the drawing gives it, which frameLinks adds. The marks a coarse cut
+// draws from the walk file's events (withWalkEvents) are kept out, so they
+// move no part of the drawing a reader holds against the ruler: at chr15:20-30
+// Mb on the hosted HPRC tier, the 476 kb skip just past the view's right edge
+// widened the frame and moved ENTREP2's name 54 px
 export function frameParts(
   graph: Graph,
   layout: LayoutResult,
@@ -145,7 +149,11 @@ export function frameParts(
   const nodes = graph.nodes.flatMap(node => {
     const line = layout.nodePositions[node.id]
     const span = spans.get(node.id)
-    return counted.has(node.id) && !isBackbone(node) && span && line?.length
+    return counted.has(node.id) &&
+      !isBackbone(node) &&
+      !node.walkEvent &&
+      span &&
+      line?.length
       ? [{ start: span.start, end: span.end, ...boxOf(line) }]
       : []
   })
@@ -161,7 +169,7 @@ export function frameParts(
       to && counted.has(to.id)
         ? joinedAt(to, sides.to, spans.get(to.id))
         : undefined
-    return a && b
+    return a && b && !edge.walkEvent
       ? [
           {
             edge: i,

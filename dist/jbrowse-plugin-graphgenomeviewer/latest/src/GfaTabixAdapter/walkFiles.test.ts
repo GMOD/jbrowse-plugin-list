@@ -73,6 +73,20 @@ const followPrefix = fixture('follow')
 //   W HG003 1 ctg >1>2>3>4>5>6...>20  the reference's own route
 const skipFollowPrefix = fixture('skipfollow')
 
+// A reference with a hole at 4000-6000 between its two lines, in 10 kb
+// tiles, and the events file beside it:
+//   W GRCh38  0 chr1 0    4000   >1>2>3   2 is 2 kb
+//   W GRCh38  0 chr1 6000 128000 >4>5>6   5 is 120 kb
+//   W HG002   1 chr1 0    2000   >1>3     a 2 kb event, in the fine unit
+//   W HG002   2 chr1 0    2000   >4>6     a 120 kb event, in the coarse unit
+//   W HG003   1 chr1 0    4000   >1>2>3
+//   W HG003   1 chr1 4000 126000 >4<5>6   two strand switches, coarse
+// Built by build.sh with gfa-to-tabix 6.3.0: `gfa-to-tabix events.GRCh38.gfa
+// --walks --refs GRCh38 --tile 10000`, then `gfa-to-tabix events
+// events.GRCh38.walks.gz`, which writes `.events.gz` and `.events.gz.idx`
+const eventsPrefix = fixture('events')
+const eventsFile = `${eventsPrefix}.walks.gz.events.gz`
+
 const local = (path: string) => ({
   localPath: path,
   locationType: 'LocalPathLocation',
@@ -827,3 +841,67 @@ test.skipIf(!hostedPresent)(
   },
   120_000,
 )
+
+const chr1Events = { start: 6999, end: 127_001 }
+
+test("an events file beside a walk file gives a sequence's rows at each level, with its holes and the walk file's haplotype count", async () => {
+  const adapter = makeAdapter(eventsPrefix, {
+    eventsLocation: local(eventsFile),
+  })
+  const all = await adapter.getWalkEvents(chr1(0, 128_000), {
+    level: 'all',
+  })
+  expect(all).toEqual({
+    refName: 'GRCh38#0#chr1',
+    length: 128_000,
+    haplotypeCount: 3,
+    holes: [{ refName: 'GRCh38#0#chr1', start: 4000, end: 6000 }],
+    cover: [
+      { start: 0, end: 127_000, haps: [0, 1, 2] },
+      { start: 127_000, end: 128_000, haps: [1, 2] },
+    ],
+    events: [
+      expect.objectContaining({
+        start: 999,
+        end: 3001,
+        leavePos: 1000,
+        leaveStrand: '+',
+        rejoinPos: 3000,
+        rejoinStrand: '+',
+        haps: [0],
+      }),
+      expect.objectContaining({ ...chr1Events, rejoinStrand: '+', haps: [1] }),
+      expect.objectContaining({ ...chr1Events, rejoinStrand: '-', haps: [2] }),
+      expect.objectContaining({ ...chr1Events, leaveStrand: '-', haps: [2] }),
+    ],
+  })
+  const coarse = await adapter.getWalkEvents(chr1(0, 128_000), {
+    level: 'coarse',
+  })
+  expect(coarse?.events.map(e => e.start)).toEqual([6999, 6999, 6999])
+  expect(coarse?.holes).toEqual(all?.holes)
+})
+
+test('an adapter naming no events file reads none, even with one beside its walk file', async () => {
+  const adapter = makeAdapter(eventsPrefix)
+  const read = vi.spyOn(CachedFilehandle.prototype, 'read')
+  const rows = await adapter.getWalkEvents(chr1(0, 128_000), {
+    level: 'all',
+  })
+  const keys = read.mock.contexts.map(handle =>
+    String((handle as { key?: unknown }).key),
+  )
+  read.mockRestore()
+  expect(rows).toBeUndefined()
+  expect(keys.length).toBeGreaterThan(0)
+  expect(keys.filter(key => key.includes('.events.gz'))).toEqual([])
+})
+
+test('an events file built from another walk file is refused', async () => {
+  const adapter = makeAdapter(followPrefix, {
+    eventsLocation: local(eventsFile),
+  })
+  await expect(
+    adapter.getWalkEvents(chr1(0, 6000), { level: 'coarse' }),
+  ).rejects.toMatchObject({ name: 'EventsPairingError' })
+})

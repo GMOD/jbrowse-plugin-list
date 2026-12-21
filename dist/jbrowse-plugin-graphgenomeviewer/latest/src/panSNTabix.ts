@@ -52,35 +52,66 @@ export function openTabixSlot(
   /* eslint-enable @typescript-eslint/no-unsafe-argument */
 }
 
+// A data file and its directory, unset where the slot is
+export interface WalkFileSlots {
+  data: FileLocation
+  index: FileLocation | undefined
+}
+
+const setOrUndefined = (loc: FileLocation) =>
+  locationIsSet(loc) ? loc : undefined
+
 /**
  * The walk file the `walksLocation` slot names, read with its directory from
  * `walksIndex`, or from `<walksLocation>.idx` beside it where that slot is
- * unset
+ * unset. `events` are the slots of the events file beside it, which only
+ * GfaTabixAdapter's schema declares; none is read where they are unset.
  */
-export function openWalkReader(adapter: {
-  pluginManager?: PluginManager
-  getConf(slot: 'walksLocation' | 'walksIndex'): FileLocation
-}) {
-  const index = adapter.getConf('walksIndex')
+export function openWalkReader(
+  adapter: {
+    pluginManager?: PluginManager
+    getConf(slot: 'walksLocation' | 'walksIndex'): FileLocation
+  },
+  events?: { data: FileLocation; index: FileLocation },
+) {
+  const data = events && setOrUndefined(events.data)
   return openWalkFile(
     adapter.getConf('walksLocation'),
-    locationIsSet(index) ? index : undefined,
+    setOrUndefined(adapter.getConf('walksIndex')),
     adapter.pluginManager,
+    data && { data, index: setOrUndefined(events.index) },
   )
 }
 
-// A walk file, with its directory at `index` or at `<data>.idx` beside it
+// A walk file, with its directory at `index` or at `<data>.idx` beside it,
+// and the events file beside it where `events` names one, with its
+// directory at `<events>.idx` where it names none
 export function openWalkFile(
   data: FileLocation,
   index: FileLocation | undefined,
   pluginManager?: PluginManager,
+  events?: WalkFileSlots,
 ) {
-  return new WalkFile({
-    walksFilehandle: openLocation(data, pluginManager),
-    idxFilehandle: openLocation(
-      index ?? renamed(data, name => `${name}.idx`),
+  const open = (file: WalkFileSlots) => ({
+    data: openLocation(file.data, pluginManager),
+    index: openLocation(
+      file.index ?? renamed(file.data, name => `${name}.idx`),
       pluginManager,
     ),
+  })
+  const walks = open({ data, index })
+  const walkFile = {
+    walksFilehandle: walks.data,
+    idxFilehandle: walks.index,
+  }
+  if (!events) {
+    return new WalkFile(walkFile)
+  }
+  const opened = open(events)
+  return new WalkFile({
+    ...walkFile,
+    eventsFilehandle: opened.data,
+    eventsIdxFilehandle: opened.index,
   })
 }
 

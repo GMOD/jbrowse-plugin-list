@@ -19,6 +19,7 @@ import {
   skipAt,
 } from '@jbrowse/bandage-core/hoverText'
 import { referenceLabel } from '@jbrowse/bandage-core/reference'
+import { walkEventLines } from '@jbrowse/bandage-core/walkEvents'
 import { observer } from 'mobx-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 
@@ -30,6 +31,7 @@ import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 import type { GraphPaneModel } from '../model'
 import type { chipReadoutAt } from './LabelLayer'
 import type { GraphNode } from '@jbrowse/bandage-core/types'
+import type { WalkEventMark } from '@jbrowse/bandage-core/walkEvents'
 import type { ReactNode } from 'react'
 
 // Bottom right of the canvas, clear of the row labels on the left edge and of
@@ -93,6 +95,41 @@ function foldedNodeTip(
   ) : null
 }
 
+// The changes of the walks a coarse cut draws from the track's events file
+// (withWalkEvents) at the mark hovered, node or link: for each, how many
+// haplotypes take it, their own sequence there, the reference it stands in
+// place of and where it is read from. Links whose ends the cut draws at one
+// place, a px apart or less, are one stroke, so each says its own
+function walkEventTip(model: GraphPaneModel, marks: readonly WalkEventMark[]) {
+  const graph = model.graph
+  const region = model.graphRegion
+  const reference =
+    (graph && referenceLabel(graph, region)) ??
+    (region ? `${region.assemblyName} ${region.refName}` : 'the reference')
+  return {
+    testId: 'graph-walk-event-tooltip',
+    body: (
+      <>
+        {marks.map((mark, i) => {
+          const [head, ...lines] = walkEventLines(mark, reference)
+          return (
+            <span key={`${mark.leavePos}-${mark.rejoinPos}-${mark.kind}`}>
+              {i > 0 ? <br /> : null}
+              <strong>{head}</strong>
+              {lines.map(line => (
+                <span key={line}>
+                  <br />
+                  {line}
+                </span>
+              ))}
+            </span>
+          )
+        })}
+      </>
+    ),
+  }
+}
+
 // What the pointer is on, the most specific first: a gene chip, a node, an
 // edge, then a walk row or a tube
 function hoverTip(
@@ -105,6 +142,9 @@ function hoverTip(
   const node = model.hoveredNode
     ? model.hoverNodeById?.get(model.hoveredNode)
     : undefined
+  if (node?.walkEvent) {
+    return walkEventTip(model, [node.walkEvent])
+  }
   if (node) {
     const placeholder = hollowHover(node, model.abridged)
     const hollowAction = hollowHoverAction(node, model.abridged)
@@ -210,6 +250,16 @@ function hoverTip(
   const graph = model.graph
   const hovered = model.hoveredEdge
   const edge = hovered === null ? undefined : graph?.edges[hovered]
+  if (edge?.walkEvent) {
+    return walkEventTip(
+      model,
+      (graph?.edges ?? []).flatMap(other =>
+        other.walkEvent && other.from === edge.from && other.to === edge.to
+          ? [other.walkEvent]
+          : [],
+      ),
+    )
+  }
   if (graph && hovered !== null && edge) {
     const text = edgeHoverText(
       edge,

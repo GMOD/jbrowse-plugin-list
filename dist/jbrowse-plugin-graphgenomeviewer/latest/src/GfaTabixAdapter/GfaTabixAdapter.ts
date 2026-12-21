@@ -35,7 +35,7 @@ import type {
 } from '../repeatNames/sourceNames.ts'
 import type { GfaTabixAdapterConfig } from './configSchema.ts'
 import type { WalkCut } from './walkCut.ts'
-import type { RgfaSegment } from '@gmod/gfa-tabix'
+import type { EventsLevel, RgfaSegment } from '@gmod/gfa-tabix'
 import type { TabixIndexedFile } from '@gmod/tabix'
 import type { BaseOptions } from '@jbrowse/core/data_adapters/BaseAdapter'
 import type { Feature } from '@jbrowse/core/util'
@@ -102,7 +102,13 @@ export default class GfaTabixAdapter extends BaseFeatureDataAdapter<GfaTabixAdap
     const walksLocation: FileLocation = this.getConf('walksLocation')
     const walks =
       under.length === 0 && locationIsSet(walksLocation)
-        ? new WalkIndex(openWalkReader(this), this)
+        ? new WalkIndex(
+            openWalkReader(this, {
+              data: this.getConf('eventsLocation'),
+              index: this.getConf('eventsIndex'),
+            }),
+            this,
+          )
         : undefined
     const graphLocation: FileLocation =
       under.length === 0
@@ -329,6 +335,24 @@ export default class GfaTabixAdapter extends BaseFeatureDataAdapter<GfaTabixAdap
       region.end,
       { hops, signal },
     )
+  }
+
+  /**
+   * The events file's rows for the sequence a window is on, at `level`, as
+   * WalkIndex.eventRows gives them: undefined for a graph with no walk
+   * file, or whose adapter names no events file
+   */
+  async getWalkEvents(
+    region: Region,
+    opts: { level: EventsLevel; signal?: AbortSignal },
+  ) {
+    const { walks, refNames } = this.fine
+    if (!walks) {
+      return undefined
+    }
+    const { signal } = opts
+    const refName = await refNames.resolveForCut(region, { signal })
+    return walks.eventRows(refName, opts.level, { signal })
   }
 
   // A walk-indexed graph's walks over a region as runs, for a fold to

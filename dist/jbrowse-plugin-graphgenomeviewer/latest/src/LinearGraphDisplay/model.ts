@@ -153,6 +153,10 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       overLimit: new Set<string>(),
       // the fold cutFoldBp rounds, as the view asked for it
       cutWantBp: unknownWant(),
+      // on a coarse cut, the bp a px of the view the changes of the walks
+      // are drawn for, from the track's events file: the zoom the cut was
+      // made for
+      cutEventsBpPerPx: undefined as number | undefined,
       // the drawing the cut on its rung was made for
       cutDrawing: undefined as GraphDrawing | undefined,
       // the cut options under which a snapped cut left a walk asked for
@@ -597,6 +601,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           { ...self.cutOptions, tier: coarse ? 'coarse' : undefined },
           self.cutFoldBp,
           self.cutSnapped,
+          coarse ? self.cutEventsBpPerPx : undefined,
         )
       },
     }))
@@ -614,6 +619,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         self.cutDrawing = self.chosenDrawing
         self.cutWantBp = self.wantedFoldBp(rung, seen)
         self.cutFoldBp = Math.round(self.cutWantBp)
+        self.cutEventsBpPerPx = seen.bpPerPx
         self.recuts++
         return self.cut()
       },
@@ -755,6 +761,9 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             if (seen && self.cutFoldBp === undefined) {
               self.cutWantBp = self.wantedFoldBp(self.cutRung, seen)
               self.cutFoldBp = Math.round(self.cutWantBp)
+            }
+            if (seen) {
+              self.cutEventsBpPerPx ??= seen.bpPerPx
             }
             this.reload()
           }

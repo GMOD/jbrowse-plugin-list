@@ -324,3 +324,56 @@ test("an allele deeper than the flank search takes its neighbour's stretch, as t
   expect(parts.boxes).toHaveLength(chain.length)
   expect(parts.links).toHaveLength(chain.length + 1)
 })
+
+// chr15:20-30 Mb on the hosted HPRC tier: a 476 kb skip of the walk file's,
+// drawn from 70 kb past the view's right edge, widened the frame and moved
+// ENTREP2's name 54 px
+test("a coarse cut's walk-event marks hold no part of the frame, the tier's own allele and link as before", () => {
+  const reference = (id: string, start: number, length: number) => ({
+    id,
+    name: id,
+    length,
+    depth: 1,
+    stable: { refName: 'chr1', start, rank: 0 },
+  })
+  const mark = {
+    refName: 'chr1',
+    leavePos: 1500,
+    rejoinPos: 1600,
+    kind: 'link' as const,
+    haplotypes: 1,
+    ownBp: { least: 0, most: 0 },
+    rows: [],
+  }
+  const graph: Graph = {
+    name: 'g',
+    nodes: [
+      reference('r1', 0, 1500),
+      reference('r2', 1600, 2400),
+      { id: 'a', name: 'a', length: 300, depth: 1 },
+      {
+        id: 'e',
+        name: 'e',
+        length: 300,
+        depth: 1,
+        walkEvent: { ...mark, kind: 'node' },
+      },
+    ],
+    edges: [
+      { from: 'r1', to: 'a', fromStrand: '+', toStrand: '+' },
+      { from: 'a', to: 'r2', fromStrand: '+', toStrand: '+' },
+      { from: 'r1', to: 'r2', fromStrand: '+', toStrand: '+', walkEvent: mark },
+      { from: 'r1', to: 'e', fromStrand: '+', toStrand: '+', walkEvent: mark },
+      { from: 'e', to: 'r2', fromStrand: '+', toStrand: '+', walkEvent: mark },
+    ],
+  }
+  const line = [straight(1500), straight(1600)]
+  const parts = frameParts(
+    graph,
+    { nodePositions: { a: line, e: line } },
+    { pieces: [], ends: [] },
+    new Set(['r1', 'r2', 'a', 'e']),
+  )
+  expect(parts.links.map(l => l.edge)).toEqual([0, 1])
+  expect(parts.boxes).toHaveLength(1)
+})

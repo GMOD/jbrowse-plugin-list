@@ -861,3 +861,46 @@ test('a folded node and the skip of a deletion the fold kept are headed by the l
   expect(screen.queryByText(/haplotypes?$/)).toBeNull()
   expect(screen.queryAllByText(/haplotypes drawn/)).not.toEqual([])
 })
+
+// chr1:116-126 Mb on the hosted HPRC tier: 136 haplotypes rejoin at
+// 120,930,987 and one at 120,935,572, under a px apart, so the cut draws the
+// two skips as one stroke, and the card says each at its own breakpoints
+test('a walk-event link says every change drawn on its stroke, each at its own breakpoints, and where it is read from', () => {
+  const mark = (rejoinPos: number, haplotypes: number) => ({
+    refName: 'GRCh38#0#chr1',
+    leavePos: 120_456_995,
+    rejoinPos,
+    kind: 'link' as const,
+    haplotypes,
+    ownBp: { least: 151_626, most: 158_356 },
+    rows: [],
+  })
+  const edges = [
+    { from: 'a', to: 'b', walkEvent: mark(120_930_987, 136) },
+    { from: 'a', to: 'b', walkEvent: mark(120_935_572, 1) },
+    { from: 'a', to: 'c' },
+  ]
+  render(
+    <HoverTooltip
+      model={
+        {
+          hoveredNode: null,
+          hoveredEdge: 1,
+          graph: { name: 'g', nodes: [], edges },
+          graphRegion: { ...region, refName: 'chr1' },
+          tooltipRightPx: 8,
+          genePins: [],
+        } as unknown as GraphPaneModel
+      }
+      chip={undefined}
+    />,
+  )
+  const card = screen.getByTestId('graph-walk-event-tooltip').textContent
+  expect(card).toContain(
+    '136 haplotypes with 151,626 to 158,356 bp of their own',
+  )
+  expect(card).toContain('chr1:120,456,996-120,930,987')
+  expect(card).toContain('1 haplotype with 151,626 to 158,356 bp of their own')
+  expect(card).toContain('chr1:120,456,996-120,935,572')
+  expect(card).toContain('from the walk files')
+})
