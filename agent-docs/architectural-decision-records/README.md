@@ -34,6 +34,8 @@ the pipeline, see [DEVELOPERS.md](../../DEVELOPERS.md).
 - [architectural-decision-records/0010-the-manifest-is-edge-cached-until-a-publish-invalidates-it.md](0010-the-manifest-is-edge-cached-until-a-publish-invalidates-it.md)
   — why the edge serves `plugins.json` without asking S3, and why every publish
   invalidates
+- [architectural-decision-records/0011-hashed-chunks-are-immutable-under-latest.md](0011-hashed-chunks-are-immutable-under-latest.md)
+  — which files under `latest/` a browser keeps, and what that delays
 
 ## Incidents
 

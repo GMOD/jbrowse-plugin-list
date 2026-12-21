@@ -40,8 +40,10 @@ the last measurement is
 ## After uploading: invalidate, then wait
 
 `upload` writes `latest/` with `no-cache`, which CloudFront still holds and
-revalidates, and `plugins.json` with `s-maxage=86400`, which the edge serves
-without asking S3 until the next invalidation
+revalidates, apart from hashed chunks and the GraphGenomeView entry
+([ADR 0011](../architectural-decision-records/0011-hashed-chunks-are-immutable-under-latest.md)),
+and `plugins.json` with `s-maxage=86400`, which the edge serves without asking
+S3 until the next invalidation
 ([ADR 0010](../architectural-decision-records/0010-the-manifest-is-edge-cached-until-a-publish-invalidates-it.md)).
 `pnpm dep` invalidates only when the run committed changes; after an upload that
 failed on a rerun with nothing to commit, run `pnpm invalidate` by hand.
