@@ -35,7 +35,7 @@ for why `copy` must never become `sync`.
 ```bash
 pnpm verify      # boot every newly promoted bundle on released hosts and main
 pnpm upload      # copy dist/ artifacts (immutable) + the v2 manifest to S3
-pnpm invalidate  # CloudFront invalidation for the manifest and every latest/
+pnpm invalidate  # CloudFront invalidation for the manifest and every plugin file
 ```
 
 `upload` uploads artifacts before the manifest, so v2 never points at a 404. The

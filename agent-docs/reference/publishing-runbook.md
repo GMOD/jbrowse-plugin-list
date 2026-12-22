@@ -48,6 +48,11 @@ S3 until the next invalidation
 `pnpm dep` invalidates only when the run committed changes; after an upload that
 failed on a rerun with nothing to commit, run `pnpm invalidate` by hand.
 
+`pnpm invalidate` clears all of `/plugins/*`, because CloudFront reads a `*` as a
+wildcard only at the end of a path. `/plugins/*/latest/*` completes and clears
+nothing, and one path per plugin would pass its limit of 15 wildcard paths in
+progress.
+
 While an invalidation is in flight the edge can answer with a partially updated
 object, which a browser reports as `Unexpected token ')'` plus
 `<PluginGlobal> is undefined`, the same as a bundle throwing while it evaluates.
