@@ -53,6 +53,13 @@ test('a gene merges the exons of every transcript under it', () => {
   ])
 })
 
+// ET-86.4's gene over three of TAIR10's: a list for a name threw
+// `trim is not a function` and the Arabidopsis demo's graph track drew an error
+test('a gene a GFF3 names with a list is named by all of it', () => {
+  const [g] = geneModelsFrom([{ ...gene, name: ['A1', 'A2', 'A3'] }])
+  expect(g!.name).toBe('A1, A2, A3')
+})
+
 // Every RefSeq GFF3 opens each molecule with one of these, named ANONYMOUS
 const ncbiRegion = {
   type: 'region',

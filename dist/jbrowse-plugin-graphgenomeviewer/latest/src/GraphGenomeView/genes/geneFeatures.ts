@@ -117,6 +117,18 @@ function exonsOf(f: FeatureLike, into: { start: number; end: number }[]) {
   }
 }
 
+// A GFF3 attribute with commas in it arrives as a list: an annotation carried
+// over to an assembly names a gene spanning three of the reference's
+// `Name=AT5G17930,AT5G17950,AT5G17960`
+function nameOf(f: FeatureLike) {
+  const name =
+    ownField(f, 'gene_name') ??
+    ownField(f, 'name') ??
+    ownField(f, 'gene') ??
+    ownField(f, 'gene_id')
+  return Array.isArray(name) ? name.join(', ') : (name as string | undefined)
+}
+
 // Genes from a track's features: every top-level feature but a whole-sequence
 // record, named by the first of gene_name, name, gene and gene_id it carries,
 // with the exons found anywhere under it merged. A feature with no exons is one exon,
@@ -128,11 +140,7 @@ function exonsOf(f: FeatureLike, into: { start: number; end: number }[]) {
 export function geneModelsFrom(features: FeatureLike[]): GeneModel[] {
   const genes: GeneModel[] = []
   for (const f of features) {
-    const name =
-      (ownField(f, 'gene_name') as string | undefined) ??
-      (ownField(f, 'name') as string | undefined) ??
-      (ownField(f, 'gene') as string | undefined) ??
-      (ownField(f, 'gene_id') as string | undefined)
+    const name = nameOf(f)
     const start = ownField(f, 'start') as number
     const end = ownField(f, 'end') as number
     if (
