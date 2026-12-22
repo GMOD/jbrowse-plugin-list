@@ -1,0 +1,2 @@
+var e=JBrowseExports["@jbrowse/core/ui"],t=o=>e!=null&&o in Object(e)?e[o]:Object.assign(function(){throw new Error("This JBrowse does not provide '"+o+"' from '@jbrowse/core/ui' to plugins: TView was built for a different JBrowse version, so update the plugin or JBrowse")},{jbrowseHostMissing:o});var r=t("Dialog");var n=t("ErrorMessage");var s=t("FileSelector");var c=t("LoadingEllipses");var a=e&&e.__esModule?e.default:e;export{r as a,n as b,s as c,c as d};
+//# sourceMappingURL=chunk-75L2JMSP.js.map

@@ -437,7 +437,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     facet: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowFacet | undefined, import("react-msaview").RowFacet | undefined, import("react-msaview").RowFacet | undefined>;
     marks: import("@jbrowse/mobx-state-tree").ISnapshotProcessor<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined>, unknown, import("@jbrowse/mobx-state-tree")._NotCustomized>;
     snapshotInput: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined>;
-}, "type" | "connectedViewId" | "init" | "zoomToBaseLevel" | "markGenomeView"> & {
+}, "type" | "connectedViewId" | "init" | "embeddedMode" | "zoomToBaseLevel" | "markGenomeView"> & {
     type: import("@jbrowse/mobx-state-tree").ILiteralType<"TView">;
     /**
      * #property
@@ -455,6 +455,12 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
      * #property
      */
     zoomToBaseLevel: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
+    /**
+     * #property
+     * draws react-msaview's short toolbar of icons; a session spec sets it
+     * false for the labeled one
+     */
+    embeddedMode: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     /**
      * #property
      * whether the connected genome view marks the insertions and repeats
@@ -1020,21 +1026,21 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly rowIndependentScales: Map<string, import("react-msaview").SharedScale>;
     scaleOf(channel: import("react-msaview").ColorChannel, table: import("react-msaview").ScaleTable): import("react-msaview").SharedScale;
     readonly rowPanelScales: ({
-        axis?: import("react-msaview").PanelAxis | undefined;
         field: string;
         legend: import("react-msaview").LegendItem[];
         header: string;
         mark: "rect";
+        axis?: import("react-msaview").PanelAxis | undefined;
         colors: Map<string, string>;
         legendKey?: string | undefined;
         legendTitle?: string | undefined;
         legendNote?: string | undefined;
     } | {
-        axis?: import("react-msaview").PanelAxis | undefined;
         field?: string | undefined;
         legend: import("react-msaview").LegendItem[];
         header: string;
         mark: "features";
+        axis?: import("react-msaview").PanelAxis | undefined;
         labels?: Map<import("react-msaview").Annotation, string> | undefined;
         colors: Map<import("react-msaview").Annotation, {
             fill: string;
@@ -1047,11 +1053,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     } | (Omit<import("react-msaview").ResolvedValuePanel, "width" | "id" | "axis" | "offsetX"> & {
         valueScale: import("react-msaview").ValueScale;
     }) | {
-        axis?: import("react-msaview").PanelAxis | undefined;
         field: string;
         legend: import("react-msaview").LegendItem[];
         header: string;
         mark: "text";
+        axis?: import("react-msaview").PanelAxis | undefined;
         colors: Map<string, string>;
         legendKey?: string | undefined;
         legendTitle?: string | undefined;
@@ -1135,6 +1141,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
      * unless the reader has changed it since
      */
     autoGappyness: number | undefined;
+    /**
+     * #volatile
+     * the column width the last load fitted, replaced the same way
+     */
+    autoColWidth: number | undefined;
 } & {
     /**
      * #getter
@@ -1650,7 +1661,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     facet: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").RowFacet | undefined, import("react-msaview").RowFacet | undefined, import("react-msaview").RowFacet | undefined>;
     marks: import("@jbrowse/mobx-state-tree").ISnapshotProcessor<import("@jbrowse/mobx-state-tree").IType<import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined, import("react-msaview").AlignmentFeaturesSpec[] | undefined>, unknown, import("@jbrowse/mobx-state-tree")._NotCustomized>;
     snapshotInput: import("@jbrowse/mobx-state-tree").IType<import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined, import("react-msaview").SnapshotInput | undefined>;
-}, "type" | "connectedViewId" | "init" | "zoomToBaseLevel" | "markGenomeView"> & {
+}, "type" | "connectedViewId" | "init" | "embeddedMode" | "zoomToBaseLevel" | "markGenomeView"> & {
     type: import("@jbrowse/mobx-state-tree").ILiteralType<"TView">;
     /**
      * #property
@@ -1668,6 +1679,12 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
      * #property
      */
     zoomToBaseLevel: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
+    /**
+     * #property
+     * draws react-msaview's short toolbar of icons; a session spec sets it
+     * false for the labeled one
+     */
+    embeddedMode: import("@jbrowse/mobx-state-tree").IOptionalIType<import("@jbrowse/mobx-state-tree").ISimpleType<boolean>, [undefined]>;
     /**
      * #property
      * whether the connected genome view marks the insertions and repeats
@@ -1953,6 +1970,3 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
 })>;
 export type JBrowsePluginTViewStateModel = ReturnType<typeof stateModelFactory>;
 export type JBrowsePluginTViewModel = Instance<JBrowsePluginTViewStateModel>;
-export declare function isTView(view: {
-    type: string;
-}): view is JBrowsePluginTViewModel;

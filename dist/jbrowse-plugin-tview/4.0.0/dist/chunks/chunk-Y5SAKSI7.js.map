@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../node_modules/.pnpm/react-msaview@13.5.0_@jbrowse+core@5.0.0-beta.24_@emotion+styled@11.14.1_@emotion+react_487b647d615220b2a79a8b8730cf220c/node_modules/react-msaview/src/version.ts"],
+  "sourcesContent": ["export const version = '13.5.0'\n"],
+  "mappings": "AAAO,IAAMA,EAAU",
+  "names": ["version"]
+}

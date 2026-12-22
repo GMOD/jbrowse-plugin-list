@@ -9,13 +9,13 @@ function isTrackInit(entry) {
 }
 export default function LaunchTViewF(pluginManager) {
     /** #extensionPoint LaunchView-TView | async | Programmatically launch a tview */
-    pluginManager.addToExtensionPoint('LaunchView-TView', (args) => {
+    pluginManager.addToExtensionPoint('LaunchView-TView', async (args) => {
         const { session, assembly, loc, tracks, ...viewProps } = args;
         if (typeof assembly === 'string' &&
             typeof loc === 'string' &&
             Array.isArray(tracks) &&
             tracks.every(isTrackInit)) {
-            launchTView(session, { assembly, loc, tracks }, viewProps);
+            await launchTView(session, { assembly, loc, tracks }, viewProps);
         }
         else {
             throw new Error('A TView spec needs an assembly name, a loc string and a tracks array of trackIds');

@@ -100,11 +100,11 @@ export function regionLaunch(
 }
 
 export function launchTView(
-  session: Pick<AbstractSessionModel, 'addView'>,
+  session: Pick<AbstractSessionModel, 'launchView'>,
   { assembly, loc, tracks, connectedViewId }: TViewLaunch,
   viewProps: Record<string, unknown> = {},
 ) {
-  return session.addView('TView', {
+  return session.launchView('TView', {
     displayName: loc,
     connectedViewId,
     ...viewProps,

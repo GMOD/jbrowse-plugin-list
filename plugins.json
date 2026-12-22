@@ -137,7 +137,7 @@
       "authors": ["Colin Diesh"],
       "description": "Loads BAM/CRAM read pileups into react-msaview for a `samtools tview` style interface inside JBrowse 2",
       "location": "https://github.com/cmdcolin/jbrowse-plugin-tview",
-      "umdPath": "dist/jbrowse-plugin-tview.umd.production.min.js",
+      "esmPath": "dist/jbrowse-plugin-tview.esm.js",
       "license": "MIT",
       "tags": ["bring-your-own-data", "alignment"],
       "jbrowseRange": ">=5.0.0"

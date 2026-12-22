@@ -2,8 +2,6 @@ import { lazy } from 'react'
 
 import ViewType from '@jbrowse/core/pluggableElementTypes/ViewType'
 
-import stateModelFactory from './model'
-
 import type PluginManager from '@jbrowse/core/PluginManager'
 
 // lazies
@@ -13,7 +11,9 @@ export default function TViewF(pluginManager: PluginManager) {
   pluginManager.addViewType(() => {
     return new ViewType({
       name: 'TView',
-      stateModel: stateModelFactory(),
+      // a thunk, so react-msaview loads with the first view rather than with
+      // the plugin; addView refuses the type until then, hence launchView
+      stateModel: () => import('./model').then(m => m.default()),
       ReactComponent: TViewPanel,
     })
   })

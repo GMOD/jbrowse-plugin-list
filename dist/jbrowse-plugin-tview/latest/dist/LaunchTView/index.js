@@ -15,7 +15,10 @@ function launchItem({ label, launch, session, tracks, connectedViewId, }) {
         subLabel: launch.reason,
         onClick: () => {
             if (launch.reason === undefined) {
-                launchTView(session, { ...launch, tracks, connectedViewId });
+                launchTView(session, { ...launch, tracks, connectedViewId }).catch((e) => {
+                    console.error(e);
+                    session.notifyError(`${e}`, e);
+                });
             }
         },
     };

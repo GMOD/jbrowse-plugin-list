@@ -38,7 +38,7 @@ export default function LaunchTViewF(pluginManager: PluginManager) {
   /** #extensionPoint LaunchView-TView | async | Programmatically launch a tview */
   pluginManager.addToExtensionPoint(
     'LaunchView-TView',
-    (args: LaunchTViewArgs) => {
+    async (args: LaunchTViewArgs) => {
       const { session, assembly, loc, tracks, ...viewProps } = args
       if (
         typeof assembly === 'string' &&
@@ -46,7 +46,7 @@ export default function LaunchTViewF(pluginManager: PluginManager) {
         Array.isArray(tracks) &&
         tracks.every(isTrackInit)
       ) {
-        launchTView(session, { assembly, loc, tracks }, viewProps)
+        await launchTView(session, { assembly, loc, tracks }, viewProps)
       } else {
         throw new Error(
           'A TView spec needs an assembly name, a loc string and a tracks array of trackIds',

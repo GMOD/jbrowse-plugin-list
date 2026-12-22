@@ -1,7 +1,7 @@
 import React from 'react';
 import { getSession } from '@jbrowse/core/util';
 import { observer } from 'mobx-react';
-import { isTView } from '../TViewPanel/model';
+import { isTView } from '../TViewPanel/isTView';
 import Highlight from './Highlight';
 const MsaToGenomeHighlight = observer(function MsaToGenomeHighlight2({ model, }) {
     const { views } = getSession(model);

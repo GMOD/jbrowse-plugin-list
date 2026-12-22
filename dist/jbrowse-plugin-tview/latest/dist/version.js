@@ -1,2 +1,2 @@
-export const version = '3.7.1';
+export const version = '4.0.0';
 //# sourceMappingURL=version.js.map

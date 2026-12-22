@@ -48,7 +48,7 @@ export function regionLaunch(session, regions) {
                     : { assembly: region.assemblyName, loc };
 }
 export function launchTView(session, { assembly, loc, tracks, connectedViewId }, viewProps = {}) {
-    return session.addView('TView', {
+    return session.launchView('TView', {
         displayName: loc,
         connectedViewId,
         ...viewProps,

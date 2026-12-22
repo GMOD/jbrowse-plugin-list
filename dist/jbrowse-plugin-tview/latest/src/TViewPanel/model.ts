@@ -153,6 +153,10 @@ function fittedColWidth(columns: number) {
   )
 }
 
+function sameRegion(a: IRegion, b: IRegion) {
+  return a.refName === b.refName && a.start === b.start && a.end === b.end
+}
+
 const highlightKey = (h: Highlight) => JSON.stringify(h)
 
 /**
@@ -202,6 +206,12 @@ export default function stateModelFactory() {
         zoomToBaseLevel: types.optional(types.boolean, false),
         /**
          * #property
+         * draws react-msaview's short toolbar of icons; a session spec sets it
+         * false for the labeled one
+         */
+        embeddedMode: types.stripDefault(types.boolean, true),
+        /**
+         * #property
          * whether the connected genome view marks the insertions and repeats
          * whose brackets are coloured
          */
@@ -226,6 +236,11 @@ export default function stateModelFactory() {
        * unless the reader has changed it since
        */
       autoGappyness: undefined as number | undefined,
+      /**
+       * #volatile
+       * the column width the last load fitted, replaced the same way
+       */
+      autoColWidth: undefined as number | undefined,
     }))
     .views(self => ({
       /**
@@ -432,6 +447,13 @@ export default function stateModelFactory() {
         const { region, highlights, hasClusters } = result
         const bySubject = result.hasSubject
         const rebuilt = new Set(highlights.map(highlightKey))
+        // columns of the alignment this one replaces. A restored view's first
+        // load replaces none, and keeps the selection its snapshot holds
+        self.setMouseClickPos()
+        self.setMousePos()
+        if (self.loadedRegion && !sameRegion(self.loadedRegion, region)) {
+          self.setSelection()
+        }
         self.loadedRegion = region
         self.loadedLandmarks = result.landmarks
         self.setMSA(result.msa)
@@ -468,17 +490,24 @@ export default function stateModelFactory() {
         ) {
           self.drawRelativeTo(REFERENCE)
         }
-        if (self.colWidth === MAX_COL_WIDTH) {
-          self.setColWidth(fittedColWidth(result.columnCount))
-        }
+        // a width or threshold no load chose is the reader's, and stays. A
+        // restored session holds the one this load chooses, since its `init`
+        // loads the same region again
+        const colWidth = fittedColWidth(result.columnCount)
         if (
-          self.allowedGappyness === MSA_DEFAULT_GAPPYNESS ||
-          self.allowedGappyness === self.autoGappyness
+          [MAX_COL_WIDTH, self.autoColWidth, colWidth].includes(self.colWidth)
         ) {
-          self.autoGappyness = oneRowGappyness(
-            Object.keys(result.rowData).length,
+          self.setColWidth(colWidth)
+          self.autoColWidth = colWidth
+        }
+        const gappyness = oneRowGappyness(Object.keys(result.rowData).length)
+        if (
+          [MSA_DEFAULT_GAPPYNESS, self.autoGappyness, gappyness].includes(
+            self.allowedGappyness,
           )
-          self.setAllowedGappyness(self.autoGappyness)
+        ) {
+          self.setAllowedGappyness(gappyness)
+          self.autoGappyness = gappyness
         }
       },
       /**
@@ -559,7 +588,6 @@ export default function stateModelFactory() {
     .actions(self => ({
       afterCreate() {
         self.setImportForm(false)
-        self.setEmbeddedMode(true)
         addDisposer(
           self,
           autorun(() => {
@@ -658,9 +686,3 @@ export default function stateModelFactory() {
 
 export type JBrowsePluginTViewStateModel = ReturnType<typeof stateModelFactory>
 export type JBrowsePluginTViewModel = Instance<JBrowsePluginTViewStateModel>
-
-export function isTView(view: {
-  type: string
-}): view is JBrowsePluginTViewModel {
-  return view.type === 'TView'
-}

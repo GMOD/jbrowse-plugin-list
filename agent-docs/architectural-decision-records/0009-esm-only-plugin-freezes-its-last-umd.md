@@ -77,3 +77,9 @@ depends on invariant 3 for all three plugins, for good: `copy` must never become
 `esmPath` version that carries one (`assertEsmCarriesNoUmd`), leaving the entry
 at its previous version, and Hubs' `pnpm host-compat` refuses a `dist/` that
 holds one.
+
+## Amendment 2026-12-22 — TView is the fourth
+
+TView 4.0.0 trades `umdPath` for `esmPath`; its entry already had
+`jbrowseRange: ">=5.0.0"`. `latest/` keeps 3.7.1's UMD, so the rule that no
+release carries `jbrowse-plugin-<name>.umd.production.min.js` covers it too.

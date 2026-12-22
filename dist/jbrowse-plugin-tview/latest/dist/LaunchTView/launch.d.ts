@@ -56,4 +56,4 @@ export declare function alignmentsTrackIds(tracks: readonly TrackLike[]): string
  * view would then agree to load.
  */
 export declare function regionLaunch(session: AssemblySource, regions: readonly WholeBaseRegion[]): RegionLaunch;
-export declare function launchTView(session: Pick<AbstractSessionModel, 'addView'>, { assembly, loc, tracks, connectedViewId }: TViewLaunch, viewProps?: Record<string, unknown>): import("@jbrowse/core/util").AbstractViewModel;
+export declare function launchTView(session: Pick<AbstractSessionModel, 'launchView'>, { assembly, loc, tracks, connectedViewId }: TViewLaunch, viewProps?: Record<string, unknown>): Promise<import("@jbrowse/core/util").AbstractViewModel>;

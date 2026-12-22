@@ -2,7 +2,7 @@ import React from 'react'
 
 import { getSession } from '@jbrowse/core/util'
 
-import { isTView } from '../TViewPanel/model'
+import { isTView } from '../TViewPanel/isTView'
 import MsaToGenomeHighlight from './MsaToGenomeHighlight'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
