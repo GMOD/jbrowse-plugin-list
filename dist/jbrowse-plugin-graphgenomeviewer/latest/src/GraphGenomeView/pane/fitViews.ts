@@ -61,6 +61,7 @@ import { DEFAULT_FRAME } from '../frame'
 import { cutRuleOf, hostWindow, paneWindow } from '../host'
 import { measureReadout } from '../readoutMeasure'
 import { trackedDpr } from '../trackedDpr'
+import { referenceTubePx } from '../tubeMapPanels'
 import { positionsWithout } from '../viewWindow'
 import { sectionHeadersPx, sectionPlacement } from '../walkRowGroups'
 import { withHostViews } from './hostViews'
@@ -472,7 +473,7 @@ export const withFitViews = withHostViews
     get minFitScale() {
       const bounds = this.layoutBounds
       const layout = self.layoutResult
-      const tubePx = layout?.tubeMap?.layout.tracks[0]?.width
+      const tubePx = layout?.tubeMap && referenceTubePx(layout.tubeMap)
       return bounds && bounds.h > 0 && tubePx && !layout.referenceAxis
         ? Math.min(
             MIN_FIT_TUBE_PX / tubePx,

@@ -6,10 +6,12 @@ import {
   PANEL_GAP,
   boxOf,
   columnKeyOf,
+  drawBundleCounts,
   drawSqueezedLengths,
   graphOfPaths,
   memberAt,
   panelWalksThrough,
+  referenceTubePx,
   NO_VALUE_TUBE,
   tubeMapPanelGroups,
   valueTubePalette,
@@ -53,6 +55,51 @@ test('a panel per sample holds its haplotypes, per walk each walk alone', () => 
   expect(
     tubeMapPanelGroups(g, { by: 'sample', sort: ['B'] }).map(p => p.key),
   ).toEqual(['B', 'A'])
+})
+
+test("the reference's tube is found wherever the layout lists it", () => {
+  const { graph: drawn, layout } = tubeMapReferenceLayout(graph())!.tubeMap!
+  const tracks = layout.tracks.map(t => ({
+    ...t,
+    width: drawn.paths![t.id]!.name === 'ref' ? 3 : 7,
+  }))
+  for (const listed of [tracks, tracks.toReversed()]) {
+    expect(
+      referenceTubePx({ graph: drawn, layout: { ...layout, tracks: listed } }),
+    ).toBe(3)
+  }
+})
+
+test('a bundle has its count on its tube, and a lone haplotype none', () => {
+  const g = graph()
+  const bundled = {
+    ...g,
+    paths: g.paths!.map(p =>
+      p.name === 'A#1#c' ? { ...p, members: ['A#1#c', 'A#2#c'] } : p,
+    ),
+  }
+  const written: string[] = []
+  drawBundleCounts(
+    {
+      fillText: (text: string) => written.push(text),
+    } as unknown as CanvasRenderingContext2D,
+    {
+      layers: [
+        {
+          rects: g.paths!.map((_, id) => ({
+            id,
+            x0: 0,
+            x1: 100,
+            y0: id * 20,
+            y1: id * 20 + 20,
+          })),
+        },
+      ],
+    } as unknown as Parameters<typeof drawBundleCounts>[1],
+    bundled,
+    { x: v => v, y: v => v, yScale: 1, width: 200 },
+  )
+  expect(written).toEqual(['×2'])
 })
 
 // a haplotype's own row wins over its sample's; a sample in no row goes last
