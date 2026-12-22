@@ -35,6 +35,27 @@ test.each([
   },
 )
 
+test.each([true, false])(
+  'a reference path is offered where x can move to it: %s',
+  referenceChoosable => {
+    const model = {
+      maxGraphNodes: 20_000,
+      anchorPaths: [{ name: 'a' }, { name: 'b' }],
+      referenceChoosable,
+      nodeWidth: 'depth',
+      pathCount: 2,
+      geneTrackChoices: [],
+      repeatTrackChoices: [],
+      hasGraph: true,
+      layoutEngine: 'stress',
+    } as unknown as GraphPaneModel
+    render(<GraphSettingsDialog model={model} onClose={() => {}} />)
+    expect(screen.queryByTestId('graph-reference-path-select') !== null).toBe(
+      referenceChoosable,
+    )
+  },
+)
+
 test('a lone repeat track the heuristic skips can still be picked', () => {
   const model = {
     maxGraphNodes: 20_000,

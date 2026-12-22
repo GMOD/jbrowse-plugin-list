@@ -156,7 +156,7 @@ test("the ramp key's bp read the same in every locale", () => {
   )
   const [ramp] = legendSections(model)
   german.mockRestore()
-  expect(ramp!.rows[0]!.under).toBe('1,001-123,457 (122 kb)')
+  expect(ramp!.rows[0]!.under).toBe('1-123 kb (122 kb)')
 })
 
 test("the legend draws bandage-core's key, each section under the plugin's testid", () => {

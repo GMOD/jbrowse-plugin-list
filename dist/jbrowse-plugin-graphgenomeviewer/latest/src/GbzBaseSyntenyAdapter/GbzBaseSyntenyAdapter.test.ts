@@ -334,6 +334,30 @@ test('the header declares every haplotype but the reference as a lane, named the
   expect(lanes.find(l => l.label === 'HG00621#2')?.name).toBe('HG00621#2')
 })
 
+test("an assembly mapped to a diploid's sample names neither of its lanes, and answers a fetch for it by name", async () => {
+  const adapter = makeAdapter({
+    assemblyNames: ['hg38'],
+    assemblyNameToPanSN: { hg38: 'GRCh38#0', hg621: 'HG00621' },
+  })
+  const { lanes } = await adapter.getHeader()
+  expect(lanes.filter(l => l.group === 'HG00621').map(l => l.name)).toEqual([
+    'HG00621#1',
+    'HG00621#2',
+  ])
+  const lanesOf = async (haplotypes: string[]) => [
+    ...new Set(
+      (await feats(adapter, window, { haplotypes })).map(
+        f => mateOf(f).assemblyName,
+      ),
+    ),
+  ]
+  expect(await lanesOf(['hg621'])).toEqual(['hg621'])
+  expect((await lanesOf(['HG00621#1', 'HG00621#2'])).sort()).toEqual([
+    'HG00621#1',
+    'HG00621#2',
+  ])
+})
+
 test('the graph lists its haplotypes with their contigs, and a fetch can be narrowed to some of them', async () => {
   const adapter = makeAdapter()
   const haplotypes = await adapter.getHaplotypes()

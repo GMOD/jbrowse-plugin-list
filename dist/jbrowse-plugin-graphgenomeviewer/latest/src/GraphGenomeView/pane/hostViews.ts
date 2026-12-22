@@ -21,6 +21,7 @@ import {
   hollowByHaplotype,
   hollowLabel,
   missedNote,
+  readsNamed,
   unmatchedNote,
   unreadError,
 } from '../../hollowWalks'
@@ -305,6 +306,11 @@ export const withHostViews = withWalkRowViews
     // whether a cut has said which walks it left hollow
     get hollowKnown() {
       return self.abridged !== undefined
+    },
+    // Whether the spec reads a haplotype in full, by its own name or its
+    // sample's or with every other
+    readsInFull(haplotype: string) {
+      return readsNamed(self.unabridged, haplotype)
     },
     get askedInFullChips() {
       return askedChips(self.unabridged, self.abridged)

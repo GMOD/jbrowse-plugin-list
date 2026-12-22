@@ -13,6 +13,13 @@ export interface PinnedLeader {
   end: number
   node?: string
   label?: string
+  // false draws no line from the strip, only the name under the bubble and
+  // the span's outline on the linear views: where the line would cross lanes
+  // lifted along the reference
+  line?: boolean
+  // false outlines no span on the linear views, so the name under the bubble
+  // is the pin's only mark
+  outline?: boolean
 }
 
 // chr9 and 9 name one contig: a pin is written by hand, and an assembly

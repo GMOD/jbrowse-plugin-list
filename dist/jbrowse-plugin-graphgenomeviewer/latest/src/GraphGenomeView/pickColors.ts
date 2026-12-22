@@ -6,6 +6,12 @@ import {
 } from '@jbrowse/bandage-core/walkEncoding'
 
 import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
+import type { LiftedWalk } from '@jbrowse/bandage-core/walkHighlight'
+
+// The walks picked that a lifted walk draws: a thread's name is its first
+// haplotype's, which need not be one of them
+export const picksOf = (walk: Pick<LiftedWalk, 'name' | 'picked'>) =>
+  walk.picked ?? [walk.name]
 
 // Picked walks, each that states no colour given the colour core's default
 // gives it at its haplotype's place among the picks. Core counts the walks a

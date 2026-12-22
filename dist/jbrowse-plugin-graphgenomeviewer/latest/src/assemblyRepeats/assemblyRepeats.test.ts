@@ -136,7 +136,7 @@ describe('repeat names read from the BED files', () => {
     ])
   })
 
-  test('a host with no BED tabix adapter, a file that refuses, a row that does not read or a map that does not read names nothing and fails', async () => {
+  test('a host with no BED tabix adapter, a file that refuses, or a row that does not read names nothing and fails', async () => {
     const map = () => Promise.resolve(JSON.stringify(MAP))
     for (const source of [
       bedRepeatSource(map, () => Promise.resolve(undefined)),
@@ -158,17 +158,24 @@ describe('repeat names read from the BED files', () => {
         { kind: 'failed' },
       ])
     }
-    for (const readMap of [
+  })
+
+  test('a map that does not read rejects with why, and is read again when next asked', async () => {
+    const answers = [
       () => Promise.reject(new Error('404')),
       () => Promise.resolve('not json'),
-    ]) {
-      expect(
-        await sourceRepeatNames(
-          bedRepeatSource(readMap, () => Promise.resolve(reader([]))),
-          [LEAD],
-          {},
-        ),
-      ).toEqual({ haplotypes: undefined, names: [{ kind: 'failed' }] })
-    }
+      () => Promise.resolve('{}'),
+      () => Promise.resolve(JSON.stringify(MAP)),
+    ]
+    const source = bedRepeatSource(
+      () => answers.shift()!(),
+      () => Promise.resolve(reader([])),
+    )
+    await expect(sourceRepeatNames(source, [], {})).rejects.toThrow('404')
+    await expect(sourceRepeatNames(source, [], {})).rejects.toThrow(/JSON/)
+    await expect(sourceRepeatNames(source, [], {})).rejects.toThrow(/not a map/)
+    expect((await sourceRepeatNames(source, [], {})).haplotypes).toEqual(
+      MAP.haplotypes,
+    )
   })
 })

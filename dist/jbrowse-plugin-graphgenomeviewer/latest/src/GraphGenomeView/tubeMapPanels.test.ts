@@ -222,3 +222,27 @@ test('squeezed boxes of one length in a column share a label at the lowest', () 
     ['6.4 kb', 84],
   ])
 })
+
+// A's first haplotype breaks into two contigs here, one either side of 3
+test('a panel counts a haplotype whose assembly breaks in the window once', () => {
+  const g = anchorGraph(
+    gfaGraph(
+      GFA.replace(
+        'P\tA#1#c\t1+,2+,3+,4+\t*',
+        'P\tA#1#c\t1+,2+,3+\t*\nP\tA#1#d\t4+\t*',
+      ),
+    ),
+    'ref',
+  )
+  const a = tubeMapReferenceLayout(
+    graphOfPaths(g, ['A#1#c', 'A#1#d', 'A#2#c']),
+  )!
+  const through = (id: string) =>
+    panelWalksThrough(
+      g,
+      g.nodes.find(n => n.id === id)!,
+      a.tubeMap!.graph,
+    )
+  expect(through('4+')).toEqual({ here: 2, of: 2 })
+  expect(through('2+')).toEqual({ here: 1, of: 2 })
+})

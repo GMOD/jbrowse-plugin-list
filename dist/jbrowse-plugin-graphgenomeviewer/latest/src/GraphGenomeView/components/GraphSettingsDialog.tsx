@@ -203,7 +203,7 @@ const GraphSettingsDialog = observer(function GraphSettingsDialog(props: {
         </Group>
 
         <Group title="Drawing">
-          {model.anchorPaths.length > 1 ? (
+          {model.referenceChoosable ? (
             <SettingSelect
               label="Reference path"
               value={model.activeReferencePath ?? ''}

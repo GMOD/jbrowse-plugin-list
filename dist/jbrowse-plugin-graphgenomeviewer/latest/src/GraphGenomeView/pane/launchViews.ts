@@ -120,6 +120,8 @@ export const withLaunchViews = withGraphViews
       return graph
         ? contributingAssemblies(graph, {
             maxGap: backbone.length > 0 ? backboneSpan(backbone) : Infinity,
+            walks: self.anchorPaths,
+            reference: self.loadedReferencePath ?? graph.referencePath,
           })
         : []
     },
@@ -183,6 +185,7 @@ export const withLaunchViews = withGraphViews
       return resolveContributors(
         withReferenceRegion(self.contributingAssemblies, self.graphRegion),
         self.assemblyResolver,
+        self.graph,
       )
     },
     // Whether there is a linear view this graph may draw a highlight into —

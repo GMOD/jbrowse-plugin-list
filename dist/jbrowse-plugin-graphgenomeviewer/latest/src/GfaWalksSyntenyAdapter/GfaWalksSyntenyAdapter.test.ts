@@ -144,6 +144,62 @@ test('a lane whose walk the cut left as length only says so in the description o
   expect(found.map(summary)).toEqual((await feats(makeAdapter())).map(summary))
 })
 
+test('a pair of lanes says which of them was read as length only, and states no identity', async () => {
+  const read = WalkFile.prototype.getCutForRange
+  const cut = vi
+    .spyOn(WalkFile.prototype, 'getCutForRange')
+    .mockImplementation(async function (this: WalkFile, ...args) {
+      const result = await read.apply(this, args)
+      return {
+        ...result,
+        abridged: {
+          ...result.abridged,
+          walks: [
+            {
+              name: 'HG002#1#chr1',
+              haplotype: 'HG002#1',
+              bp: 550,
+              fragmentBp: 550,
+              status: 'tooLarge' as const,
+            },
+          ],
+        },
+      }
+    })
+  const said = async (queryAssemblyName: string, targetAssemblyName: string) =>
+    (await feats(makeAdapter(), { queryAssemblyName, targetAssemblyName })).map(
+      f => [f.get('description'), f.get('identity') === undefined],
+    )
+  const [first, second, neither] = await Promise.all([
+    said('HG002#1', 'HG002#2'),
+    said('HG002#2', 'HG002#1'),
+    said('HG002#2', 'HG00097#1'),
+  ])
+  cut.mockRestore()
+  expect(first).toEqual([['HG002#1: 550 bp not read', true]])
+  expect(second).toEqual(first)
+  expect(neither).toEqual([[undefined, false]])
+})
+
+test("an assembly mapped to a diploid's sample names neither of its two lanes, which keep their own, and answers a fetch for it by name", async () => {
+  const adapter = makeAdapter({
+    assemblyNameToPanSN: { hg38: 'GRCh38', hg002: 'HG002', na: 'HG00097' },
+  })
+  const { lanes } = await adapter.getHeader()
+  expect(lanes.map(lane => lane.name)).toEqual(['na', 'HG002#1', 'HG002#2'])
+  const lanesOf = async (opts = {}) =>
+    (await feats(adapter, opts)).map(f => mateOf(f).assemblyName).sort()
+  expect(await lanesOf()).toEqual(['HG002#1', 'HG002#2', 'na'])
+  for (const asked of [
+    { targetAssemblyName: 'hg002' },
+    // as a display showing the lanes its track's assemblyNames lists asks
+    { haplotypes: ['hg002'] },
+  ]) {
+    expect(await lanesOf(asked)).toEqual(['hg002', 'hg002'])
+  }
+  expect(await lanesOf({ haplotypes: ['HG002#2'] })).toEqual(['HG002#2'])
+})
+
 test('an anchor the walk file names under no prefix says to map it, rather than drawing no lanes', async () => {
   await expect(feats(makeAdapter({ assemblyNameToPanSN: {} }))).rejects.toThrow(
     /hg38 chr1 is not in this graph's index/,

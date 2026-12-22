@@ -584,7 +584,13 @@ export const GraphPane = withLaunchActions
             { adapterConfig, reads, signal },
           ),
         )
-      } catch {
+      } catch (e) {
+        if (!signal.aborted && reads.length === 0) {
+          getSession(self).notify(
+            `Repeat names are not drawn: the list of named haplotypes did not load (${String(e)})`,
+            'warning',
+          )
+        }
         return signal.aborted
           ? undefined
           : {
@@ -739,6 +745,7 @@ export const GraphPane = withLaunchActions
         ...(self.statedCutFoldBp === undefined
           ? {}
           : { fold: self.statedCutFoldBp }),
+        ...(self.stripReadsFoldedWalks ? { strip: true } : {}),
       })
     },
   }))

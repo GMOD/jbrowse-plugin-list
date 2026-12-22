@@ -5,6 +5,7 @@ import {
   drawnLengthFor,
   layoutScaling,
 } from '@jbrowse/bandage-core/layout/drawnScale'
+import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { abgrAlpha } from '@jbrowse/bandage-core/renderer/colorBits'
 import { applyPatch, destroy, getSnapshot } from '@jbrowse/mobx-state-tree'
 
@@ -31,6 +32,7 @@ import stateModelFactory from './viewModel'
 
 import type { MenuItem } from './modelTestSupport'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
+import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { Graph } from '@jbrowse/bandage-core/types'
 
 vi.mock('@jbrowse/core/util', async () =>
@@ -1203,5 +1205,84 @@ describe('a morph cut short', () => {
     expect(model.layoutResult).toBe(b)
     runFrames(1000)
     expect(b.nodePositions).toEqual(bEnds)
+  })
+})
+
+test.each(['force', 'ordered', 'anchored'] as const)(
+  'a merge step on a %s layout draws the merged graph',
+  async mode => {
+    mockRpcCall.mockImplementation(
+      (_session: unknown, method: string, request: EngineRequest) =>
+        method === 'GraphComputeLayout'
+          ? layoutEngine(request)
+          : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+    )
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode }, transform: [{ type: 'merge' }] },
+    })
+    // 1 and 2 are passed as one by both walks
+    await model.loadGFA(
+      [
+        'S\t1\tACGT',
+        'S\t2\tGGCC',
+        'S\t3\tTTTT',
+        'S\t4\tACAC',
+        'L\t1\t+\t2\t+\t0M',
+        'L\t2\t+\t3\t+\t0M',
+        'L\t2\t+\t4\t+\t0M',
+        'L\t3\t+\t4\t+\t0M',
+        'W\tGRCh38\t0\tchr1\t0\t16\t>1>2>3>4',
+        'W\tA\t1\tctg\t0\t12\t>1>2>4',
+        '',
+      ].join('\n'),
+      'merge',
+    )
+    expect(model.error).toBeUndefined()
+    expect(model.layoutResult).toBeDefined()
+    expect(model.graph!.nodes.length).toBeLessThan(4)
+    // the same cut shown again is the same graph, which its layout is kept by
+    const cut = { nodes: [], edges: [], name: 'cut' } as unknown as Graph
+    expect(model.stepped(cut)).toBe(model.stepped(cut))
+    const placed = Object.keys(model.layoutResult!.nodePositions)
+    expect(model.graph!.nodes.every(node => placed.includes(node.id))).toBe(
+      true,
+    )
+  },
+)
+
+test('a tube map folding to its px unfolds once its pane is widened', async () => {
+  mockRpcCall.mockReset()
+  // a reference of 40 nodes, every other one a SNP the second walk swaps
+  const nodes = Array.from({ length: 40 }, (_, i) => i + 1)
+  const alt = (i: number) => (i % 2 === 0 ? `${i}a` : `${i}`)
+  const steps = (name: (i: number) => string) =>
+    nodes.map(i => `>${name(i)}`).join('')
+  const gfa = [
+    ...nodes.map(i => `S\t${i}\t${i % 2 === 0 ? 'A' : 'ACGTACGT'}`),
+    ...nodes.filter(i => i % 2 === 0).map(i => `S\t${i}a\tC`),
+    ...nodes
+      .slice(1)
+      .flatMap(i => [
+        `L\t${i - 1}\t+\t${i}\t+\t0M`,
+        `L\t${alt(i - 1)}\t+\t${alt(i)}\t+\t0M`,
+      ]),
+    `W\tGRCh38\t0\tchr1\t0\t180\t${steps(String)}`,
+    `W\tA\t1\tctg\t0\t180\t${steps(alt)}`,
+    '',
+  ].join('\n')
+  const model = attachedModel({
+    spec: {
+      layout: { mode: 'tubemap' },
+      transform: [{ type: 'fold', threshold: 'auto' }, { type: 'merge' }],
+    },
+  })
+  model.setWidth(200)
+  await model.loadGFA(gfa, 'snps')
+  const boxes = () => model.drawnGraph!.nodes.length
+  const narrow = boxes()
+  model.setWidth(1900)
+  await vi.waitFor(() => {
+    expect(boxes()).toBeGreaterThan(narrow)
   })
 })

@@ -19,7 +19,7 @@ import { PanSNRefNames, openWalkReader } from '../panSNTabix.ts'
 import { ComparativeAdapterBase } from '../synteny/ComparativeAdapterBase.ts'
 import SyntenyFeature from '../synteny/SyntenyFeature.ts'
 import {
-  laneAssemblyName,
+  laneNamer,
   lanePairsStatus,
   requestedPairs,
 } from '../synteny/lanePairs.ts'
@@ -48,15 +48,19 @@ import type { Region } from '@jbrowse/core/util/types'
 
 const haplotypeOf = ({ name }: { name: string }) => panSNHaplotype(name) ?? name
 
-// A record of a lane whose haplotype was read as length only says so, and
-// states no identity: part of the sequence it would be measured over was
-// never read
-function describedBy(feature: SyntenyFeature, notes: Map<string, string>) {
-  const description = notes.get(mateAssemblyOf(feature))
+// A record of a lane, or of a pair of lanes, where a haplotype was read as
+// length only says so, and states no identity: part of the sequence it would
+// be measured over was never read
+function describedBy(
+  feature: SyntenyFeature,
+  notes: Map<string, string>,
+  lanes = [mateAssemblyOf(feature)],
+) {
+  const said = [...new Set(lanes)].flatMap(lane => notes.get(lane) ?? [])
   const { identity, numMatches, blockLen, ...record } = feature.toJSON()
-  return description === undefined
+  return said.length === 0
     ? feature
-    : new SyntenyFeature({ ...record, description })
+    : new SyntenyFeature({ ...record, description: said.join('; ') })
 }
 
 function mateAssemblyOf(feature: Feature) {
@@ -210,7 +214,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
     ])
     const { anchor } = this
     const anchorPrefix = resolvePanSNPrefix(this, anchor)
-    const asmByPrefix = assemblyByPanSNPrefix(this)
+    const nameOf = laneNamer(assemblyByPanSNPrefix(this), haplotypes)
     const isAnchor = (prefix: string) =>
       prefix === anchorPrefix || panSNSample(prefix) === anchorPrefix
     const anchorColor = colorOf?.(haplotypes.find(isAnchor) ?? anchorPrefix)
@@ -226,7 +230,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
         .map(prefix => {
           const color = colorOf?.(prefix)
           return {
-            name: laneAssemblyName(asmByPrefix, prefix),
+            name: nameOf(prefix),
             label: prefix,
             group: panSNSample(prefix),
             ...(color === undefined ? {} : { color }),
@@ -368,9 +372,13 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
         : prefixes.findIndex(prefix => panSNMatchesPrefix(name, prefix)),
     )
     const rank = ({ name }: { name: string }) => rankOf(name)
-    const asmByPrefix = assemblyByPanSNPrefix(this)
-    const laneOf = (walk: { name: string }) =>
-      laneAssemblyName(asmByPrefix, haplotypeOf(walk))
+    const { haplotypes } = await this.walks.reader.getHeader(opts)
+    const nameOf = laneNamer(
+      assemblyByPanSNPrefix(this),
+      haplotypes.length > 0 ? haplotypes : fragments.map(haplotypeOf),
+      [opts.targetAssemblyName, ...(opts.haplotypes ?? [])],
+    )
+    const laneOf = (walk: { name: string }) => nameOf(haplotypeOf(walk))
     // NA19036#1 skips the IGL locus on one contig and walks it on another
     const walking = new Set(
       fragments
@@ -441,7 +449,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       featurePrefix: resolvePanSNPrefix(this, pair.queryAssemblyName),
       matePrefix: resolvePanSNPrefix(this, pair.targetAssemblyName),
     }))
-    const { graph, fragments } = await this.laneWalks(
+    const { graph, fragments, abridged } = await this.laneWalks(
       refName,
       region,
       sides.flatMap(side => [side.featurePrefix, side.matePrefix]),
@@ -450,6 +458,9 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
     )
     const walksOf = (prefix: string) =>
       fragments.filter(f => panSNMatchesPrefix(f.name, prefix))
+    const notes = new Map(
+      lengthOnlyNotes(abridged).map(({ haplotype, note }) => [haplotype, note]),
+    )
     return sides.flatMap(({ pair, featurePrefix, matePrefix }) => {
       const queries = walksOf(matePrefix)
       const targets = walksOf(featurePrefix)
@@ -462,14 +473,18 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       const [firstQuery] = queries
       return records
         .map(({ chain, query, target }) =>
-          chainFeature({
-            chain,
-            target,
-            query,
-            assemblyName: pair.queryAssemblyName,
-            refName: panSNContig(target.name),
-            mateAssemblyName: pair.targetAssemblyName,
-          }),
+          describedBy(
+            chainFeature({
+              chain,
+              target,
+              query,
+              assemblyName: pair.queryAssemblyName,
+              refName: panSNContig(target.name),
+              mateAssemblyName: pair.targetAssemblyName,
+            }),
+            notes,
+            [haplotypeOf(target), haplotypeOf(query)],
+          ),
         )
         .concat(
           firstTarget && firstQuery && queryBp + targetBp > 0

@@ -20,7 +20,7 @@ function contributor(sample: string, rank: number, start = 1000): Contributor {
     start,
     end: start + 5000,
     rank,
-    nodeCount: 3,
+    weight: 3,
   }
 }
 

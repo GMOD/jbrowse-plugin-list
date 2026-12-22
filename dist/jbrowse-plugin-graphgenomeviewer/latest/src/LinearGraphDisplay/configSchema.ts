@@ -555,8 +555,8 @@ export function configSchemaFactory() {
        * reference segments at their bp, over a drawing in its own
        * coordinates; `collapsed: true` draws them in one band, where
        * touching ones alternate between two tiers by default, and
-       * `walks.show: false` draws no line per lifted walk under the band
-       * under threads.mark line
+       * `walks.show: false` draws the band alone, with no row per lifted
+       * walk, or under threads.mark line no line under it
        */
       strip: ConfigurationSchema(
         'GraphStrip',
@@ -577,7 +577,7 @@ export function configSchemaFactory() {
           },
           walks: shownSchema(
             'GraphStripWalks',
-            'under threads.mark line, draws a line per lifted walk under the strip’s band, broken where the walk skips a segment',
+            'draws a row per lifted walk on the strip, or under threads.mark line a line under its band, broken where the walk skips a segment',
             SHOWN.stripWalks,
           ),
         },

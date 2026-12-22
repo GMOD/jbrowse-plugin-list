@@ -27,8 +27,8 @@ const useStyles = makeStyles()({
 // What a click on a hollow stretch opens: why only its length was read, where
 // the stretch sits, and Load for a haplotype a Load can read, or in its place
 // what would read it, the sentence above having said why not. Once the
-// haplotype is
-// read in full it says so, once the drawing that reads it has landed.
+// haplotype asked for is read in full it says so, once the drawing that reads
+// it has landed. A pan away from every hollow stretch of it is no such read.
 const HollowWalkWidget = observer(function HollowWalkWidget({
   model,
 }: {
@@ -48,7 +48,11 @@ const HollowWalkWidget = observer(function HollowWalkWidget({
     <Paper className={classes.paper} data-testid="graph-hollow-details">
       {pane?.hollowKnown && !held ? (
         <Typography>
-          {loading ? loadingText(haplotype) : loadedInFullText(haplotype)}
+          {loading
+            ? loadingText(haplotype)
+            : pane.readsInFull(haplotype)
+              ? loadedInFullText(haplotype)
+              : `${haplotype} has no length-only stretch in this view`}
         </Typography>
       ) : (
         <>

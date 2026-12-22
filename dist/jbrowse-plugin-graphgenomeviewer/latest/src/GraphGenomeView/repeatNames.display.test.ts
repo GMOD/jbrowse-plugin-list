@@ -211,6 +211,30 @@ describe('Repeat names', () => {
     expect(model.repeatNamesSettled).toBe(true)
   })
 
+  test('a list of named haplotypes that does not load is said once, and is asked again once the names are switched on again', async () => {
+    const answer = mockRpcCall.getMockImplementation()!
+    mockRpcCall.mockImplementation((sid: unknown, method: string, args) =>
+      method === 'GetRepeatNames'
+        ? Promise.reject(new Error('map 404'))
+        : answer(sid, method, args),
+    )
+    const model = await drawn(NAMED)
+    await model.loadRepeatNames()
+    await model.loadRepeatNames()
+    const said = () =>
+      mockSession.notify.mock.calls.filter(([m]) =>
+        String(m).includes('map 404'),
+      )
+    expect(said()).toHaveLength(1)
+    expect(model.nodeNames).toBeUndefined()
+
+    mockRpcCall.mockImplementation(answer)
+    model.setRepeatNames(false)
+    model.setRepeatNames(true)
+    await model.loadRepeatNames()
+    expect(model.nodeNames?.get(siteNode(model)?.id ?? '')).toBe(CHIP)
+  })
+
   test('a name answered after a cut to another locus draws nothing there, and draws again with no request once the cut comes back', async () => {
     let answer: (value: unknown) => void = () => {}
     answerRead = () =>

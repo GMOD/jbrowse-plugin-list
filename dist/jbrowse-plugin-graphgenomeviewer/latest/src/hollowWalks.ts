@@ -32,7 +32,7 @@ import {
   placeholderHoverText,
   placeholderWalk,
 } from '@jbrowse/bandage-core/hoverText'
-import { panSNHaplotype } from '@jbrowse/bandage-core/pansn'
+import { panSNHaplotype, panSNMatchesPrefix } from '@jbrowse/bandage-core/pansn'
 
 import type {
   AbridgedCut,
@@ -213,6 +213,15 @@ export const askedNames = (
       ? unabridged.only
       : unabridged
     : []
+
+// whether a spec asks for a haplotype to be read in full, by its name or its
+// sample's or with every other
+export const readsNamed = (
+  unabridged: Unabridged | undefined,
+  haplotype: string,
+) =>
+  readsEvery(unabridged) ||
+  askedNames(unabridged).some(name => panSNMatchesPrefix(haplotype, name))
 
 // The spec's list with one haplotype more, or as it is where it holds it.
 // One the others left no room for goes first, since a name after those that

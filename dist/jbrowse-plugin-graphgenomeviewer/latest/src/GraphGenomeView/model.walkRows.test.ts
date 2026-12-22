@@ -783,6 +783,22 @@ describe('walk rows', () => {
     expect(svg).not.toContain('not on B#1')
   })
 
+  test('the SVG export draws lifted walks in the colours on screen, a pick the cut lacks among them', async () => {
+    rpcRespond()
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'anchored' } },
+    })
+    await model.loadGFA(WALKS_GFA, 'walks')
+    model.liftWalks(['Z#1#ctg', 'B#1#ctg', 'A#1#ctg'])
+    const drawn = model.walkLift!.walks.map(walk => walk.encoding.value!)
+    expect(new Set(drawn).size).toBe(2)
+    const svg = model.figure()!
+    for (const color of drawn) {
+      expect(svg).toContain(color)
+    }
+  })
+
   test('the SVG export draws the strip of walk rows the pane shows, as the pane keeps them', async () => {
     rpcRespond()
     const model = stateModelFactory().create({
@@ -831,6 +847,14 @@ describe('walk rows', () => {
     expect(model.pathLegend).toEqual([])
     model.setHoveredTube({ track: 1 })
     expect(model.hoveredTubeText?.label).toBe('2 haplotypes')
+    // a lane row's walk lights the tube that bundles it, first of it or not
+    for (const walk of ['B#1#ctg', 'A#1#ctg']) {
+      model.setHoveredRowWalks([walk])
+      expect(
+        model.tubeMapTubeColors!.map(color => color !== LIFT_BACKDROP_CSS),
+      ).toEqual([false, true, false])
+    }
+    model.setHoveredRowWalks([])
 
     model.setTubeRoutes({ sort: 'route' })
     await model.recomputeLayout()
@@ -1005,6 +1029,31 @@ describe('walk rows', () => {
     expect(() => restoredView({ highlightedPath: 'A#1#ctg' })).toThrow(
       'highlightedPath',
     )
+  })
+
+  test('the strip under a node layout offers its samples', async () => {
+    rpcRespond()
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: { layout: { mode: 'ordered' }, rows: { show: true } },
+    })
+    await model.loadGFA(WALKS_GFA, 'walks')
+    expect(model.walkStripRows!.rows).toHaveLength(3)
+    expect(model.walkRowSampleChoices.samples).toEqual(['A', 'B'])
+  })
+
+  test('path colours are keyed only where ribbons are drawn', async () => {
+    rpcRespond()
+    const keyed = async (mode: 'ordered' | 'walkrows') => {
+      const model = stateModelFactory().create({
+        type: 'GraphGenomeView',
+        spec: { layout: { mode }, paths: { show: true } },
+      })
+      await model.loadGFA(WALKS_GFA, 'walks')
+      return model.pathLegend.length
+    }
+    expect(await keyed('ordered')).toBe(4)
+    expect(await keyed('walkrows')).toBe(0)
   })
 
   // walk rows draw no nodes to lift a walk over, and the colour lock would

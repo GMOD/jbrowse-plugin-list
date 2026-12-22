@@ -196,6 +196,10 @@ function walkRowsFromCut(
   return runs ? walkRowsOf(runs, unit) : undefined
 }
 
+// Each cut's graph through the last steps run on it: a cut shown again is the
+// same object, which the force layouts are cached by
+const steppedGraphs = new WeakMap<Graph, { key: string; graph: Graph }>()
+
 const NO_PINS: GenePin[] = []
 
 // the rows' `kept` entry that follows the lifted walks
@@ -411,9 +415,17 @@ export const withGraphViews = paneBase
       // `graph` through graphSteps
       stepped(graph: Graph) {
         const steps = this.graphSteps
-        return steps.length > 0
-          ? transformedGraph(graph, { transform: steps })
-          : graph
+        if (steps.length === 0) {
+          return graph
+        }
+        const key = JSON.stringify(steps)
+        const held = steppedGraphs.get(graph)
+        if (held?.key === key) {
+          return held.graph
+        }
+        const made = transformedGraph(graph, { transform: steps })
+        steppedGraphs.set(graph, { key, graph: made })
+        return made
       },
       // the fold's sites drawn open, a node for each run of similar lengths
       get sitesOpen() {
@@ -742,6 +754,14 @@ export const withGraphViews = paneBase
           : (self.cutWalks ?? self.graph?.anchorPaths)) ?? []
       )
     },
+    // Whether x can be put along another path: a graph whose nodes state
+    // their own coordinates, as an rGFA's and a walk file's do, keeps those
+    get referenceChoosable() {
+      return (
+        this.anchorPaths.length > 1 &&
+        (self.unfoldedGraph ?? self.graph)?.anchoredBy === 'paths'
+      )
+    },
     // Every walk the graph carries, named for a picker, whatever the count,
     // and for a graph folded to threads every walk of the cut it was folded
     // from that steps a node here, a pick lighting the threads that hold it
@@ -841,6 +861,15 @@ export const withGraphViews = paneBase
           ? layer
           : { ...layer, color: { ...layer.color, value: sheet } }
       })
+    },
+    // The walks picked, in the colours the screen draws them, and none for a
+    // lane row hovered
+    get pickedWalkLayers(): WalkLayer[] {
+      return self.walkLayers.length === 0
+        ? []
+        : this.facetsWalks
+          ? this.sheetedWalkLayers
+          : this.coloredWalkLayers
     },
     // Panels lay their walks out without the reads
     get tubeMapReads() {
@@ -1346,8 +1375,10 @@ export const withGraphViews = paneBase
       return self.graph ? graphBackbone(self.graph) : undefined
     },
     // Each walk sliced to the window, for walk rows and the strip; a repeat
-    // pick slices again by its own array
+    // pick slices again by its own array. A graph folded to threads holds a
+    // path per thread, so its rows are those of the cut it was folded from
     get cutWalkRows() {
+      const whole = self.unfoldedGraph ?? self.graph
       const cut = self.walkCut
       const runs = cut?.walkRowRuns
       const visits = this.rowVisitsNeeded
@@ -1355,8 +1386,8 @@ export const withGraphViews = paneBase
         ? walkRowsFromCut(cut, self.graphRegion, undefined, true)
         : runs
           ? walkRowsOf(runs)
-          : self.graph
-            ? walkRows(self.graph, self.graphRegion, undefined, { visits })
+          : whole
+            ? walkRows(whole, self.graphRegion, undefined, { visits })
             : undefined
     },
     // Ribbons, shared blocks and the shared order compare the rows node by
@@ -1539,12 +1570,13 @@ export const withGraphViews = paneBase
       )
       return { ...bars, reference: reference!, rows }
     },
-    // The samples walk rows can show, by name, and those with a walk its
+    // The samples walk rows or the strip can show, by name, and those with a walk its
     // call disagrees with, longest walk first
     get walkRowSampleChoices() {
       const rows = this.cohortWalkRows?.rows ?? []
+      const shown = this.cohortWalkRows ?? self.cutWalkRows
       return {
-        samples: [...new Set(rows.map(r => r.sample))].sort(),
+        samples: [...new Set(shown?.rows.map(r => r.sample))].sort(),
         disagreeing: [
           ...new Set(
             rows.filter(r => r.call?.agrees === false).map(r => r.sample),
@@ -1998,17 +2030,19 @@ export const withGraphViews = paneBase
     },
     // While a lane row is hovered, every tube but its walks' and `kept`'s
     // fades. A panel keeps its reference to compare against; the unsplit map
-    // fades it with the rest.
+    // fades it with the rest. A tube of a route is each walk it bundles.
     fadeUnhovered(
       colors: readonly string[],
-      paths: readonly { name: string }[],
+      paths: readonly { name: string; members?: readonly string[] }[],
       kept?: string,
     ) {
       const hovered = new Set(self.hoveredRowWalks)
+      const walks = new Set(self.hoveredRowWalks.map(w => pathOrigin(w).name))
       return hovered.size > 0
         ? colors.map((color, i) => {
             const name = paths[i]?.name ?? ''
             return hovered.has(name) ||
+              paths[i]?.members?.some(m => walks.has(pathOrigin(m).name)) ||
               (kept !== undefined && pathOrigin(name).name === kept)
               ? color
               : LIFT_BACKDROP_CSS
@@ -2074,7 +2108,7 @@ export const withGraphViews = paneBase
       const paths = self.drawnGraph?.paths
       const keyed = self.layoutResult?.tubeMap
         ? self.tubeColorKind === 'path'
-        : self.drawPaths
+        : self.drawPaths && self.drawsNodes
       return keyed &&
         paths &&
         pathColorsLegible(paths.length) &&
@@ -2131,7 +2165,7 @@ export const withGraphViews = paneBase
       const region = self.graphRegion
       return region
         ? this.pinnedLeaderBubbles.flatMap(({ pin, bubble }) =>
-            bubble
+            bubble && pin.outline !== false
               ? [
                   {
                     refName: region.refName,

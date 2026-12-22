@@ -132,7 +132,10 @@ const GbzBaseSyntenyAdapter = ConfigurationSchema(
      * haplotype level (`{ hg38: 'GRCh38#0', 'HG002.1': 'HG002#1' }`). Each
      * session assembly with a `sample#haplotype` alias (`HG002#1`) is mapped to
      * it already, so this is the override: an entry takes its prefix from any
-     * assembly aliased to it. An assembly in neither maps to itself.
+     * assembly aliased to it. An assembly in neither maps to itself. Where
+     * one is mapped to a sample the graph holds two haplotypes of, each
+     * haplotype has a lane under its own prefix, and asking for the assembly by
+     * name draws both in one lane.
      */
     assemblyNameToPanSN: {
       type: 'frozen',

@@ -1,3 +1,4 @@
+import { foldsThreads } from '@jbrowse/bandage-core/foldedCut'
 import { liftedRowInks } from '@jbrowse/bandage-core/layout/rowInks'
 import {
   placeRowGenes,
@@ -14,7 +15,10 @@ import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
 import { passBars } from '@jbrowse/bandage-core/passBar'
 import { nodeAnchor } from '@jbrowse/bandage-core/referenceStrip'
 
-import { resolveLocationAssembly } from '../../launchFromGraph/contributors'
+import {
+  contigsSharedIn,
+  resolveLocationAssembly,
+} from '../../launchFromGraph/contributors'
 import { measureReadout } from '../readoutMeasure'
 import { withLaunchViews } from './launchViews'
 import { WALK_GENE_ROWS } from './paneBase'
@@ -72,6 +76,16 @@ export const withWalkRowViews = withLaunchViews
         })
       )
     },
+    // Whether a cut folded to threads keeps the walks it was folded from: the
+    // strip draws a row for each, where the fold has a path per thread
+    get stripReadsFoldedWalks() {
+      return (
+        !self.host &&
+        self.modeDrawsNodes &&
+        !!self.fullSpec.rows?.show &&
+        foldsThreads(self.statedCutFoldBp ?? 0, self.foldsToThreads)
+      )
+    },
     // Where each walk passes the hovered node, or the selected one
     get walkStripMarks() {
       const bars = this.walkStripRows
@@ -93,7 +107,11 @@ export const withWalkRowViews = withLaunchViews
       }
       return {
         ...named,
-        assembly: resolveLocationAssembly(self.assemblyResolver, named),
+        assembly: resolveLocationAssembly(
+          self.assemblyResolver,
+          { ...named, refName: axis.contig },
+          self.graph && contigsSharedIn(self.graph),
+        ),
         span: { refName: axis.contig, ...rowSpan(axis, row.bp) },
       }
     },

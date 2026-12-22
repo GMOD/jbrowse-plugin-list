@@ -78,7 +78,7 @@ test('contributors are the assemblies named on the segments, reference first', (
     start: 1000,
     end: 2500,
     rank: 0,
-    nodeCount: 2,
+    weight: 2,
   })
 })
 
@@ -101,7 +101,7 @@ test('a distant second locus does not widen a contributor to cover both', () => 
     start: 50000,
     end: 51000,
     rank: 1,
-    nodeCount: 3,
+    weight: 3,
   })
 })
 
@@ -173,6 +173,119 @@ test('two haplotypes on one contig name do not share a bare-sample assembly', ()
   ])
 })
 
+test('where a cut has walks, each opens on the whole stretch it covers, whether or not a node is named for it, and the reference once', () => {
+  const g = {
+    ...graph([
+      node('s1', 'GRCh38#0#chr6', 31000, 5000, 0),
+      node('s2', 'HG002#1#CM1', 700, 300, 1),
+      node('s3', 'CHM13#0#chr6', 40, 10, 2),
+    ]),
+    referencePath: 'GRCh38#0#chr6',
+  }
+  const contributors = contributingAssemblies(g, {
+    walks: [
+      { name: 'GRCh38#0#chr6', sample: 'GRCh38', start: 31000, length: 5000 },
+      { name: 'HG002#1#CM1', sample: 'HG002', start: 100, length: 5300 },
+      { name: 'HG002#2#CM2', sample: 'HG002', start: 900, length: 5000 },
+      {
+        name: 'NA1#1#c',
+        sample: 'NA1',
+        start: 0,
+        length: 5000,
+        startUnstated: true,
+      },
+    ],
+  })
+  expect(
+    contributors.map(c => [c.haplotype, c.refName, c.start, c.end, c.rank]),
+  ).toEqual([
+    ['GRCh38#0', 'chr6', 31000, 36000, 0],
+    ['CHM13#0', 'chr6', 40, 50, 2],
+    ['HG002#1', 'CM1', 100, 5400, 1],
+    ['HG002#2', 'CM2', 900, 5900, 1],
+  ])
+})
+
+test('a haplotype opens on no bare-sample assembly where the other passes a contig of the same name, though it opens on another', () => {
+  const g = {
+    ...graph([node('s1', 'GRCh38#0#chr6', 31000, 5000, 0)]),
+    referencePath: 'GRCh38#0#chr6',
+    paths: ['HG002#1#chr6', 'HG002#2#chr6', 'HG002#2#chr6_alt'].map(name => ({
+      name,
+      nodeIds: ['s1'],
+    })),
+  }
+  const walk = (name: string, length: number) => ({
+    name,
+    sample: 'HG002',
+    start: 100,
+    length,
+  })
+  const contributors = contributingAssemblies(g, {
+    walks: [
+      walk('HG002#1#chr6', 5000),
+      walk('HG002#2#chr6', 200),
+      walk('HG002#2#chr6_alt', 4800),
+    ],
+  })
+  const resolve = (sample: string) =>
+    ({ HG002: 'hg002', GRCh38: 'hg38' })[sample]
+  expect(
+    resolveContributors(contributors, resolve, g).map(c => [
+      c.sample,
+      c.refName,
+    ]),
+  ).toEqual([
+    ['hg38', 'chr6'],
+    ['hg002', 'chr6_alt'],
+  ])
+})
+
+test("a haplotype x is drawn along is offered beside the cut's own reference", () => {
+  const g = {
+    ...graph([node('s1', 'HG002#1#CM1', 100, 5000, 0)]),
+    referencePath: 'HG002#1#CM1',
+  }
+  const ranks = contributingAssemblies(g, {
+    walks: [
+      { name: 'GRCh38#0#chr6', sample: 'GRCh38', start: 31000, length: 5000 },
+      { name: 'HG002#1#CM1', sample: 'HG002', start: 100, length: 5000 },
+    ],
+    reference: 'GRCh38#0#chr6',
+  }).map(c => [c.haplotype, c.rank])
+  expect(ranks).toEqual([
+    ['GRCh38#0', 0],
+    ['HG002#1', 1],
+  ])
+})
+
+test('a node on both haplotypes of a contig name is placed on neither by the bare sample, and on the one an assembly is named for', () => {
+  const shared = node('s7', 'B#1#chr1', 104, 6, 1)
+  const g = {
+    ...graph([shared]),
+    pathVisits: PathVisits.from([
+      [
+        's7',
+        [
+          { path: 'B#1#chr1', sample: 'B', start: 104, strand: '+' },
+          { path: 'B#2#chr1', sample: 'B', start: 9004, strand: '+' },
+        ],
+      ],
+    ]),
+    paths: [
+      { name: 'B#1#chr1', nodeIds: ['s7'], start: 104, end: 110 },
+      { name: 'B#2#chr1', nodeIds: ['s7'], start: 9004, end: 9010 },
+    ],
+  }
+  const placed = (names: Record<string, string>) =>
+    nodeAssemblySpans(g, shared, sample => names[sample]).map(
+      ({ assemblyName, start }) => [assemblyName, start],
+    )
+  expect(placed({ B: 'B' })).toEqual([])
+  expect(placed({ B: 'B', 'B#2': 'B.2' })).toEqual([['B.2', 9004]])
+  expect(offReferenceContigs(g, sample => ({ B: 'B' })[sample])).toEqual([])
+})
+
 test('a locstring is 1-based inclusive', () => {
   expect(
     locString({
@@ -221,16 +334,22 @@ test('a haplotype-named graph contributes per haplotype, resolved at that depth 
     resolveLocationAssembly(byHaplotype, {
       sample: 'NA20809',
       haplotype: 'NA20809#2',
+      refName: 'c',
     }),
   ).toBe('NA20809.2')
   expect(
     resolveLocationAssembly(bySample, {
       sample: 'NA20809',
       haplotype: 'NA20809#2',
+      refName: 'c',
     }),
   ).toBe('NA20809')
   expect(
-    resolveLocationAssembly(bySample, { sample: 'K12', haplotype: undefined }),
+    resolveLocationAssembly(bySample, {
+      sample: 'K12',
+      haplotype: undefined,
+      refName: 'c',
+    }),
   ).toBeUndefined()
 })
 

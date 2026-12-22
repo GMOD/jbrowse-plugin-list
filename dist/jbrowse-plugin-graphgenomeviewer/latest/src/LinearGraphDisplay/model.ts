@@ -77,18 +77,19 @@ import type { ReactNode } from 'react'
 
 type GraphViewSpec = Omit<LaunchGraphGenomeViewArgs, 'session'>
 
-// the pane's viewport, which a new graph view fits to its drawing
-const VIEWPORT_PROPS = new Set(['scale', 'translateX', 'translateY'])
+// What a new graph view has of its own: an id, and a viewport, which it fits
+// to its drawing
+const OWN_PROPS = new Set(['id', 'scale', 'translateX', 'translateY'])
 
 type PaneSettings = Omit<
   SnapshotOut<typeof paneBase>,
-  'scale' | 'translateX' | 'translateY'
+  'id' | 'scale' | 'translateX' | 'translateY'
 >
 
 function paneSettings(pane: Instance<typeof paneBase>) {
   return Object.fromEntries(
     Object.keys(paneBase.properties)
-      .filter(key => !VIEWPORT_PROPS.has(key))
+      .filter(key => !OWN_PROPS.has(key))
       .map(key => [key, pane[key as keyof typeof pane]]),
   ) as PaneSettings
 }
@@ -150,6 +151,12 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       settledWindow: undefined as HostWindow | undefined,
       // where a cut came back over its node limit (denseCovers)
       dense: undefined as SubgraphRegion | undefined,
+      // what that cut was refused with, shown again where the view returns
+      // to a window it covers
+      denseError: undefined as unknown,
+      // and the tier it was cut from: a window the other tier answers is its
+      // to cut
+      denseTier: undefined as SubgraphTier | undefined,
       overLimit: new Set<string>(),
       // the fold cutFoldBp rounds, as the view asked for it
       cutWantBp: unknownWant(),
@@ -434,6 +441,13 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
     }))
     .views(self => ({
+      // Whether a cut refused at its size stands for this window too
+      refusedAt(seen: HostWindow) {
+        return (
+          self.denseTier === self.tierAt(seen.bpPerPx) &&
+          denseCovers(self.dense, seen)
+        )
+      },
       get settledCapBp() {
         const seen = self.settledWindow
         return seen ? self.capFor(self.tierAt(seen.bpPerPx)) : Infinity
@@ -578,6 +592,8 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
       setDense(window: SubgraphRegion | undefined) {
         self.dense = window
+        self.denseError = window && self.error
+        self.denseTier = window && self.cutTier
       },
       // Cut `cutRegion` again with the current options. A coarse cut hops as
       // a fine one does, since a tier is the same graph folded.
@@ -641,8 +657,22 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
                 } else {
                   this.refuseDenseCut(seen)
                 }
-              } else if (self.narrowsMissedCut()) {
-                this.narrowForAsked(seen)
+              } else {
+                // drawn where one was refused, as under a layout with no
+                // node limit, so the refusal stands no more
+                const { dense } = self
+                if (
+                  dense &&
+                  region?.refName === dense.refName &&
+                  region.start <= dense.start &&
+                  region.end >= dense.end &&
+                  self.error === undefined
+                ) {
+                  self.setDense(undefined)
+                }
+                if (self.narrowsMissedCut()) {
+                  this.narrowForAsked(seen)
+                }
               }
             }
           })
@@ -662,17 +692,34 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         // without asking again. Returns whether it re-cut.
         settleOn(seen: HostWindow): boolean {
           self.settledWindow = seen
-          if (
-            self.regionTooLarge ||
-            denseCovers(self.dense, seen) ||
-            (!self.loadCanceled &&
-              self.tierAt(seen.bpPerPx) === self.cutTier &&
-              self.cutHoldsAt(seen))
-          ) {
+          if (self.regionTooLarge) {
+            return false
+          }
+          const held =
+            !self.loadCanceled &&
+            self.tierAt(seen.bpPerPx) === self.cutTier &&
+            self.cutHoldsAt(seen)
+          if (self.refusedAt(seen)) {
+            if (!held && self.error === undefined) {
+              this.refuseAgain()
+            }
+            return false
+          }
+          if (held) {
             return false
           }
           this.release(seen)
           return true
+        },
+        // The view is back at a window whose cut was refused, from a narrower
+        // one whose cut was drawn or is still loading: that cut holds too
+        // little of the window to stand for it
+        refuseAgain() {
+          followed++
+          self.stopLoad()
+          self.loadCanceled = false
+          self.cutRegion = undefined
+          self.setError(self.denseError)
         },
         // A cut made anew for the window, whatever the one on screen holds
         release(seen: HostWindow) {
@@ -729,13 +776,17 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
             (self.cutStale ||
               cutRuleOf(from) !== cutRuleOf(self.chosenLayoutMode))
           ) {
+            self.setDense(undefined)
             const cut = self.recutAt(seen)
             this.followCut(cut, seen)
             return cut
           }
           return self.recomputeLayout()
         },
+        // asked for, or under options changed since, which may fit where a
+        // cut was refused
         retryLoad() {
+          self.setDense(undefined)
           this.recut()
         },
         reload() {
@@ -996,7 +1047,7 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
           !self.hasGraph ||
           self.coarseCut ||
           self.regionTooLarge ||
-          denseCovers(self.dense, seen)
+          self.refusedAt(seen)
         ) {
           return undefined
         }

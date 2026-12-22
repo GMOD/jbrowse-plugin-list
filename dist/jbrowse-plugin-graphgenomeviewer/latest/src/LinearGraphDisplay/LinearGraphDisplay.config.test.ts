@@ -764,3 +764,123 @@ test('the track menu offers the layouts, colours and the settings dialog', async
     ]),
   )
 })
+
+test.each(['anchored', 'force'])(
+  'a %s drawing zoomed in from a refused window and back out shows the refusal again, over the narrower cut it drew',
+  async mode => {
+    const env = createEnvironment()
+    env.setDenseAbove(500_000)
+    const { view, cuts } = env
+    view.zoomTo(1_000_000 / WIDTH_PX)
+    view.scrollTo(1_000_000 / view.bpPerPx)
+    view.showTrack(
+      'walks',
+      {},
+      { type: 'LinearGraphDisplay', layout: { mode } },
+    )
+    const display = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+    display.startRenderingBackend(fakeRenderer())
+    await wait(SETTLE_MS)
+    await vi.waitFor(() => {
+      expect(display.error).toMatchObject({ regionTooLarge: true })
+    })
+    view.zoomTo(60_000 / WIDTH_PX)
+    await wait(SETTLE_MS)
+    await vi.waitFor(() => {
+      expect(display.layoutResult).toBeDefined()
+    })
+    expect(display.error).toBeUndefined()
+    const asked = cuts.length
+
+    view.zoomTo(1_000_000 / WIDTH_PX)
+    await wait(SETTLE_MS)
+    expect(cuts).toHaveLength(asked)
+    expect(display.error).toMatchObject({ regionTooLarge: true })
+    expect(display.displayPhase).toMatch(/error/i)
+
+    view.zoomTo(60_000 / WIDTH_PX)
+    await wait(SETTLE_MS)
+    await vi.waitFor(() => {
+      expect(display.error).toBeUndefined()
+      expect(display.isLoading).toBe(false)
+    })
+  },
+)
+
+test('zooming back out to a refused window drops the narrower cut still loading, which does not clear the notice when it lands', async () => {
+  const env = await shownWalks(1_000_000, e => {
+    e.setDenseAbove(500_000)
+  })
+  const { view, display } = env
+  await vi.waitFor(() => {
+    expect(display.dense).toBeDefined()
+  })
+  const refusal = display.error
+  const answers = env.holdCuts()
+  view.zoomTo(60_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(display.isLoading).toBe(true)
+  view.zoomTo(1_000_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(display.isLoading).toBe(false)
+  expect(display.error).toBe(refusal)
+  for (const answer of answers.splice(0)) {
+    answer()
+  }
+  await wait(SETTLE_MS)
+  expect(display.error).toBe(refusal)
+  expect(display.dense!.end - display.dense!.start).toBe(1_000_000)
+})
+
+test('a layout switched to after a refusal, which draws the window, is not covered by the old refusal on a zoom out', async () => {
+  const env = await shownWalks(1_000_000, e => {
+    e.setDenseAbove(500_000)
+  })
+  const { view, display, cuts } = env
+  await vi.waitFor(() => {
+    expect(display.dense).toBeDefined()
+  })
+  env.setDenseAbove(Infinity)
+  await display.switchLayout('walkrows')
+  await wait(SETTLE_MS)
+  expect(display.error).toBeUndefined()
+  expect(display.dense).toBeUndefined()
+  const drawn = cuts.length
+  view.zoomTo(1_600_000 / WIDTH_PX)
+  view.scrollTo(4_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(display.error).toBeUndefined()
+  expect(cuts.length).toBeGreaterThan(drawn)
+})
+
+test('a cut refused on the fine tier does not stand for a window the coarse tier cuts', async () => {
+  const { view, pane, cuts } = await shownGraph()
+  pane.setError(new Error('refused'))
+  pane.refuseDenseCut(pane.settledWindow!)
+  expect(pane.refusedAt(pane.settledWindow!)).toBe(true)
+  const asked = cuts.length
+  view.zoomTo((pane.coarseAboveBpPerPx ?? 0) * 2)
+  await wait(SETTLE_MS)
+  expect(pane.cutTier).toBe('coarse')
+  expect(cuts.length).toBeGreaterThan(asked)
+  await vi.waitFor(() => {
+    expect(pane.error).toBeUndefined()
+  })
+})
+
+test('after a refused cut, haplotypes changed in the config cut the window again', async () => {
+  const env = await shownWalks(1_000_000, e => {
+    e.setDenseAbove(1_500_000)
+  })
+  const { display, cuts } = env
+  await vi.waitFor(() => {
+    expect(display.dense).toBeDefined()
+  })
+  env.setDenseAbove(Infinity)
+  setConf(display, ['data', 'haplotypes'], ['HG1#1'])
+  expect(cuts).toHaveLength(2)
+  await vi.waitFor(() => {
+    expect(display.hasGraph).toBe(true)
+  })
+  expect(display.error).toBeUndefined()
+})

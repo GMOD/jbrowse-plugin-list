@@ -267,6 +267,23 @@ test('configSpec leaves out only the key the reader refuses, keeping the rest of
   ])
 })
 
+test('names that are all digits stay names, and a width range is px numbers', () => {
+  const conf = configSchemaFactory().create({
+    type: 'LinearGraphDisplay',
+    displayId: 'd',
+    data: { haplotypes: ['6909', '9533'] },
+    rows: { kept: ['6909'] },
+    nodes: { encoding: { strokeWidth: { scale: { range: [2, 9] } } } },
+  })
+  const { spec, problems } = configSpec(conf)
+  expect(problems).toEqual([])
+  expect(spec.data?.haplotypes).toEqual(['6909', '9533'])
+  expect(spec.rows?.kept).toEqual(['6909'])
+  expect(spec.nodes?.encoding?.strokeWidth).toMatchObject({
+    scale: { range: [2, 9] },
+  })
+})
+
 test.each([
   [
     { data: { context: -1, haplotypes: ['HG002#1'], limits: { nodes: 500 } } },

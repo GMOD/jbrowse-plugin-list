@@ -1236,7 +1236,7 @@ export const withFitViews = withHostViews
               heightMode: undefined,
               growMaxHeight: undefined,
               frame: framed ? 'view' : 'cut',
-              walks: self.walkLayers.map(walkSpecOf),
+              walks: self.pickedWalkLayers.map(walkSpecOf),
               rows: { ...self.drawnSpec.rows, show: !!self.walkStripRows },
             },
             view: framed

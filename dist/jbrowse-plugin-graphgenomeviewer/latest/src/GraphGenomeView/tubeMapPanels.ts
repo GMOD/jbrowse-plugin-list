@@ -213,29 +213,31 @@ export function memberAt(
   return spans.reduce((a, b) => (distance(b) < distance(a) ? b : a)).id
 }
 
-// How many of a panel's walks pass `node` of the graph the panels were laid
-// out from, the cut or its fold, of how many it holds, a bundle counting each
-// walk it stands for
+// How many of a panel's haplotypes pass `node` of the graph the panels were
+// laid out from, the cut or its fold, of how many it holds, a bundle counting
+// each it stands for, and one whose assembly breaks here counting once
 export function panelWalksThrough(
   laid: Pick<Graph, 'paths'>,
   node: Pick<GraphNode, 'id' | 'departureVisits'>,
   panel: Pick<Graph, 'paths' | 'referencePath'>,
 ) {
-  const all = new Set<string>()
+  const haplotypeOf = (walk: string) => panSNHaplotype(walk) ?? walk
+  const walks = new Set<string>()
   for (const p of panel.paths ?? []) {
     const walk = walkOf(p.name)
     if (walk !== panel.referencePath) {
       for (const member of p.members ?? [walk]) {
-        all.add(walkOf(member))
+        walks.add(walkOf(member))
       }
     }
   }
   const here = new Set(
     walksThrough(laid, node)
       .map(w => walkOf(w.name))
-      .filter(walk => all.has(walk)),
+      .filter(walk => walks.has(walk))
+      .map(haplotypeOf),
   )
-  return { here: here.size, of: all.size }
+  return { here: here.size, of: new Set([...walks].map(haplotypeOf)).size }
 }
 
 const COUNT_FONT = 'bold 11px sans-serif'

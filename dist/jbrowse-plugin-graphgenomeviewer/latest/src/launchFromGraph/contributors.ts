@@ -7,7 +7,7 @@ import {
 } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin, spanStated } from '@jbrowse/bandage-core/pathAnchoring'
 
-import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
+import type { Graph, GraphNode, PathOrigin } from '@jbrowse/bandage-core/types'
 
 export interface GraphLocation {
   // PanSN sample name off the node's own stable sequence. The assembly that
@@ -106,6 +106,60 @@ export function nodeVisitFields(graph: Graph, node: GraphNode) {
     : {}
 }
 
+// The contigs two haplotypes of one sample share the name of, by graph
+const sharedContigs = new WeakMap<Graph, ReadonlySet<string>>()
+
+const contigKey = (loc: Pick<GraphLocation, 'sample' | 'refName'>) =>
+  `${loc.sample}\t${loc.refName}`
+
+// Of these locations' contigs, those two haplotypes of a sample both have,
+// which an assembly named for the bare sample cannot hold both of
+function contigsShared(
+  locations: Iterable<Pick<GraphLocation, 'sample' | 'haplotype' | 'refName'>>,
+) {
+  const holders = new Map<string, Set<string>>()
+  for (const loc of locations) {
+    if (loc.haplotype !== undefined) {
+      const key = contigKey(loc)
+      const held = holders.get(key) ?? new Set()
+      held.add(loc.haplotype)
+      holders.set(key, held)
+    }
+  }
+  return new Set(
+    [...holders].flatMap(([key, held]) => (held.size > 1 ? [key] : [])),
+  )
+}
+
+// the contigs contigsShared gives over every walk and node of a graph
+export function contigsSharedIn(graph: Graph) {
+  let shared = sharedContigs.get(graph)
+  if (shared === undefined) {
+    const names = new Set(
+      (graph.paths ?? []).flatMap(path =>
+        [path.name, ...(path.members ?? [])].map(name => pathOrigin(name).name),
+      ),
+    )
+    for (const node of graph.nodes) {
+      if (node.stable) {
+        names.add(node.stable.refName)
+      }
+      for (const { path } of node.carriers ?? []) {
+        names.add(path)
+      }
+    }
+    shared = contigsShared(
+      [...names].map(name => ({
+        sample: panSNSample(name),
+        haplotype: panSNHaplotype(name),
+        refName: panSNContig(name),
+      })),
+    )
+    sharedContigs.set(graph, shared)
+  }
+  return shared
+}
+
 // Where a node's sequence sits on each loaded assembly: its own rGFA
 // location (a walk-read node's is one walk picked by name, so it is skipped),
 // and each of its nodeVisits. `except` is the assembly the reference band is
@@ -117,8 +171,9 @@ export function nodeAssemblySpans(
   except?: string,
 ) {
   const spans = new Map<string, AssemblySpan>()
+  const shared = contigsSharedIn(graph)
   const add = (loc: GraphLocation) => {
-    const assemblyName = resolveLocationAssembly(resolve, loc)
+    const assemblyName = resolveLocationAssembly(resolve, loc, shared)
     const key = `${assemblyName}\t${loc.refName}\t${loc.start}`
     if (assemblyName !== undefined && assemblyName !== except) {
       spans.set(key, {
@@ -174,7 +229,11 @@ export function offReferenceContigs(
       seen.end = Math.max(seen.end, loc.end)
       continue
     }
-    const assemblyName = resolveLocationAssembly(resolve, loc)
+    const assemblyName = resolveLocationAssembly(
+      resolve,
+      loc,
+      contigsSharedIn(graph),
+    )
     if (assemblyName === undefined || assemblyName === except) {
       unloaded.add(stableRefName)
     } else {
@@ -193,7 +252,9 @@ export function offReferenceContigs(
 export interface Contributor extends GraphLocation {
   // lowest rank this assembly holds here: 0 means it is the reference backbone
   rank: number
-  nodeCount: number
+  // how much of this assembly is here, nodes or a walk's bp, which picks the
+  // contig it opens on
+  weight: number
 }
 
 interface Span {
@@ -227,11 +288,55 @@ interface Group {
   haplotype: string | undefined
   refName: string
   rank: number
+  weight: number
   spans: Span[]
 }
 
 function groupKey(loc: GraphLocation) {
   return `${loc.haplotype ?? loc.sample}\u0000${loc.refName}`
+}
+
+function addSpan(
+  groups: Map<string, Group>,
+  loc: GraphLocation,
+  rank: number,
+  weight: number,
+) {
+  const key = groupKey(loc)
+  const group = groups.get(key)
+  if (group) {
+    group.spans.push({ start: loc.start, end: loc.end })
+    group.rank = Math.min(group.rank, rank)
+    group.weight += weight
+  } else {
+    groups.set(key, {
+      sample: loc.sample,
+      haplotype: loc.haplotype,
+      refName: loc.refName,
+      rank,
+      weight,
+      spans: [{ start: loc.start, end: loc.end }],
+    })
+  }
+}
+
+// The contigs each walk of a cut covers here, whole: a node names one walk
+// that visits it, which leaves out every other. A walk whose record states no
+// start has no place to open.
+function walkGroups(walks: readonly PathOrigin[], reference?: string) {
+  const groups = new Map<string, Group>()
+  for (const { name, start, length, startUnstated } of walks) {
+    if (!startUnstated && length > 0) {
+      const walk = pathOrigin(name).name
+      addSpan(
+        groups,
+        visitAt(walk, start, length),
+        reference !== undefined && walk === pathOrigin(reference).name ? 0 : 1,
+        length,
+      )
+    }
+  }
+  return groups
 }
 
 // Every assembly with a segment in this graph, and the locus each one covers on
@@ -240,32 +345,39 @@ function groupKey(loc: GraphLocation) {
 // This is what makes a launch out of the graph possible at all: the graph names
 // its contributors in the data (rGFA's SN tag), so a node, a row and the graph
 // as a whole can each say which assembly they belong to without consulting an
-// alignment.
+// alignment. Where the cut has `walks`, each states the whole stretch its
+// haplotype covers, and the nodes add only the assemblies no walk names.
 //
 // Ordered reference-first, then by name, so the row order matches
 // sampleRowLayout's and neither reshuffles as the window moves.
 export function contributingAssemblies(
   graph: Graph,
-  { maxGap = Infinity }: { maxGap?: number } = {},
+  {
+    maxGap = Infinity,
+    walks = [],
+    reference = graph.referencePath,
+  }: {
+    maxGap?: number
+    walks?: readonly PathOrigin[]
+    // the walk on the cut's own assembly, where x is drawn along another
+    reference?: string
+  } = {},
 ): Contributor[] {
-  const groups = new Map<string, Group>()
+  const walked = walkGroups(walks, reference)
+  const walkedNames = new Set(
+    [...walked.values()].map(g => g.haplotype ?? g.sample),
+  )
+  const walkedReference = [...walked.values()].some(g => g.rank === 0)
+  const groups = new Map(walked)
   for (const node of graph.nodes) {
     const loc = nodeOwnLocation(node)
-    if (isAnchored(node) && loc) {
-      const key = groupKey(loc)
-      const group = groups.get(key)
-      if (group) {
-        group.spans.push({ start: loc.start, end: loc.end })
-        group.rank = Math.min(group.rank, node.stable.rank)
-      } else {
-        groups.set(key, {
-          sample: loc.sample,
-          haplotype: loc.haplotype,
-          refName: loc.refName,
-          rank: node.stable.rank,
-          spans: [{ start: loc.start, end: loc.end }],
-        })
-      }
+    if (
+      isAnchored(node) &&
+      loc &&
+      !walkedNames.has(loc.haplotype ?? loc.sample) &&
+      !(walkedReference && node.stable.rank === 0)
+    ) {
+      addSpan(groups, loc, node.stable.rank, 1)
     }
   }
 
@@ -283,11 +395,11 @@ export function contributingAssemblies(
         start: span.start,
         end: span.end,
         rank: group.rank,
-        nodeCount: group.spans.length,
+        weight: group.weight,
       }
       const key = group.haplotype ?? group.sample
       const existing = bySample.get(key)
-      if (!existing || candidate.nodeCount > existing.nodeCount) {
+      if (!existing || candidate.weight > existing.weight) {
         bySample.set(key, candidate)
       }
     }
@@ -308,14 +420,21 @@ export function contributingAssemblies(
 // The assembly a location opens on: its haplotype's where the name states one
 // and the session holds it, else its sample's. A session holding both
 // haplotypes of a sample opens the right one; one holding a haplotype under
-// the bare sample name still opens it.
+// the bare sample name still opens it, but on a contig in `shared`, where the
+// sample's other haplotype has one of the same name (contigsShared).
 export function resolveLocationAssembly(
   resolve: (sample: string) => string | undefined,
-  loc: Pick<GraphLocation, 'sample' | 'haplotype'>,
+  loc: Pick<GraphLocation, 'sample' | 'haplotype' | 'refName'>,
+  shared?: ReadonlySet<string>,
 ) {
   const byHaplotype =
     loc.haplotype === undefined ? undefined : resolve(loc.haplotype)
-  return byHaplotype ?? resolve(loc.sample)
+  return (
+    byHaplotype ??
+    (loc.haplotype !== undefined && shared?.has(contigKey(loc))
+      ? undefined
+      : resolve(loc.sample))
+  )
 }
 
 // Contributors that name an assembly this session has loaded, which are the
@@ -343,21 +462,26 @@ export function resolveLocationAssembly(
 export function resolveContributors(
   contributors: Contributor[],
   resolve: (sample: string) => string | undefined,
+  graph?: Graph,
 ) {
-  const haplotypesOn = new Map<string, number>()
-  const contig = (c: Contributor) => `${c.sample}\t${c.refName}`
-  for (const c of contributors) {
-    if (c.haplotype !== undefined) {
-      haplotypesOn.set(contig(c), (haplotypesOn.get(contig(c)) ?? 0) + 1)
-    }
-  }
-  return contributors.flatMap(c => {
-    const sample =
-      (haplotypesOn.get(contig(c)) ?? 0) > 1
-        ? resolve(c.haplotype!)
-        : resolveLocationAssembly(resolve, c)
+  // a contributor names one contig of its haplotype, the graph every one
+  const shared = new Set([
+    ...contigsShared(contributors),
+    ...(graph ? contigsSharedIn(graph) : []),
+  ])
+  const resolved = contributors.flatMap(c => {
+    const sample = resolveLocationAssembly(resolve, c, shared)
     return sample === undefined ? [] : [{ ...c, sample }]
   })
+  // the reference's own walk, where nothing in the graph marks it so, is no
+  // second place to open on it
+  const reference = resolved.find(c => c.rank === 0)
+  return resolved.filter(
+    c =>
+      c.rank === 0 ||
+      c.sample !== reference?.sample ||
+      c.refName !== reference.refName,
+  )
 }
 
 // 1-based inclusive, which is what a locstring means. Unformatted digits: this

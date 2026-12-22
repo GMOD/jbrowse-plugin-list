@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { facetKeyRows, walkKeyRow } from '../legendSections'
 import { FACET_KEY_ROW_PX } from '../pane/fitViews'
 import { PAPER_CSS } from '../pane/paneBase'
+import { picksOf } from '../pickColors'
 import { hoverLayerStyle } from './HoverLayer'
 import { LegendRowView } from './Legend'
 
@@ -142,7 +143,8 @@ const FacetPanel = observer(function FacetPanel({
     }
   }, [canvas, hoverCanvas, model, index])
 
-  const label = model.walkLabel(walk.name)
+  const picks = picksOf(walk)
+  const label = picks.map(name => model.walkLabel(name)).join(', ')
   return (
     <div style={cell}>
       <button
@@ -150,7 +152,7 @@ const FacetPanel = observer(function FacetPanel({
         style={titleStyle}
         data-testid="graph-facet-title"
         onClick={() => {
-          model.liftWalks([walk.name])
+          model.liftWalks([...picks])
           model.setFacet('')
         }}
       >

@@ -15,6 +15,8 @@ import {
 } from '@mui/material'
 import { observer } from 'mobx-react'
 
+import { picksOf } from '../pickColors'
+
 import type { GraphPaneModel } from '../model'
 import type { WalkColorField } from '@jbrowse/bandage-core/grammar/spec'
 import type { WalkScheme } from '@jbrowse/bandage-core/walkEncoding'
@@ -56,20 +58,28 @@ const HighlightColorDialog = observer(function HighlightColorDialog({
         <Typography variant="subtitle2">Haplotype</Typography>
         <Typography variant="subtitle2">Color by</Typography>
         <Typography variant="subtitle2">Palette</Typography>
-        {model.drawnWalks.map(({ name, encoding }) => (
-          <Row
-            key={name}
-            label={model.walkLabel(name)}
-            field={laneFieldOf(encoding.field)}
-            scheme={encoding.scheme}
-            onField={field => {
-              model.setWalkColor(name, { field })
-            }}
-            onScheme={scheme => {
-              model.setWalkColor(name, { scheme })
-            }}
-          />
-        ))}
+        {model.drawnWalks.map(walk => {
+          const picks = picksOf(walk)
+          const set = (color: Parameters<typeof model.setWalkColor>[1]) => {
+            for (const name of picks) {
+              model.setWalkColor(name, color)
+            }
+          }
+          return (
+            <Row
+              key={picks.join()}
+              label={picks.map(name => model.walkLabel(name)).join(', ')}
+              field={laneFieldOf(walk.encoding.field)}
+              scheme={walk.encoding.scheme}
+              onField={field => {
+                set({ field })
+              }}
+              onScheme={scheme => {
+                set({ scheme })
+              }}
+            />
+          )
+        })}
       </DialogContent>
       <DialogActions>
         <Button variant="contained" onClick={onClose}>

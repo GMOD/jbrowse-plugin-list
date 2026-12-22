@@ -633,6 +633,25 @@ export const withRenderingActions = withLoadActions
           },
         ),
       )
+      // a tube map folding to its px lays out again once a resize settles,
+      // where the pane is what sizes it
+      addDisposer(
+        self,
+        reaction(
+          () =>
+            TUBE_MAP_MODES.has(self.chosenLayoutMode) &&
+            self.tubeMapFold === 'auto' &&
+            !(self.host && self.chosenLayoutMode === 'tubemapref')
+              ? Math.round(self.paneWidth)
+              : undefined,
+          (width, was) => {
+            if (width !== undefined && was !== undefined && self.graph) {
+              void self.recomputeLayout()
+            }
+          },
+          { delay: VIEWPORT_DEBOUNCE_MS },
+        ),
+      )
       // a tube map lays out again for its fold, its panels, its routes and
       // the column its routes split by
       addDisposer(

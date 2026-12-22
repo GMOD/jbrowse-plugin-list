@@ -25,7 +25,7 @@ import { locationIsSet } from '../locationName.ts'
 import { ComparativeAdapterBase } from '../synteny/ComparativeAdapterBase.ts'
 import SyntenyFeature from '../synteny/SyntenyFeature.ts'
 import {
-  laneAssemblyName,
+  laneNamer,
   lanePairsStatus,
   requestedPairs,
 } from '../synteny/lanePairs.ts'
@@ -321,12 +321,16 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
    */
   async getHeader(opts: BaseOptions = {}) {
     const { anchor, referenceSample } = await this.graph(opts)
-    const asmByPrefix = assemblyByPanSNPrefix(this)
+    const haplotypes = await this.getHaplotypes(opts)
+    const nameOf = laneNamer(
+      assemblyByPanSNPrefix(this),
+      haplotypes.map(({ prefix }) => prefix),
+    )
     const lanes: GbzHeaderLane[] = []
-    for (const haplotype of await this.getHaplotypes(opts)) {
+    for (const haplotype of haplotypes) {
       if (haplotype.sample !== referenceSample) {
         lanes.push({
-          name: laneAssemblyName(asmByPrefix, haplotype.prefix),
+          name: nameOf(haplotype.prefix),
           label: haplotype.prefix,
           group: haplotype.sample,
         })
@@ -468,7 +472,11 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
     const { db } = await this.graph(opts)
     const { assemblyName, refName, start, end } = region
     const targetPrefix = resolvePanSNPrefix(this, opts.targetAssemblyName)
-    const asmByPrefix = assemblyByPanSNPrefix(this)
+    const nameOf = laneNamer(
+      assemblyByPanSNPrefix(this),
+      (await this.getHaplotypes(opts)).map(({ prefix }) => prefix),
+      [opts.targetAssemblyName, ...(opts.haplotypes ?? [])],
+    )
     const keep = this.keepPredicate(opts.haplotypes, targetPrefix)
     const query = await this.referenceQuery(refName, opts)
     const nodeLimit: number = this.getConf('nodeLimit')
@@ -499,10 +507,7 @@ export default class GbzBaseSyntenyAdapter extends ComparativeAdapterBase<GbzBas
             alignment,
             assemblyName,
             refName,
-            lane: laneAssemblyName(
-              asmByPrefix,
-              haplotypePrefix(alignment.name),
-            ),
+            lane: nameOf(haplotypePrefix(alignment.name)),
           })
         : undefined
       return feature === undefined ? [] : [feature]

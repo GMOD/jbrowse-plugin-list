@@ -43,11 +43,16 @@ const SPEC_SLOTS = [
 const isNumeric = (value: unknown) =>
   typeof value === 'string' && value !== '' && Number.isFinite(Number(value))
 
-// A config snapshot as the spec spells it: a width range's px, which a slot
-// holds as strings, as numbers, and an empty string or object left out
-function specValue(value: unknown): unknown {
+// The lists of a scale, whose numbers a slot holds as strings. Any other list
+// is names, which stay strings where they are all digits, as 1001 Genomes'
+// accessions are
+const SCALE_LISTS = new Set(['range', 'domain'])
+
+// A config snapshot as the spec spells it: a scale's px and cuts as numbers,
+// and an empty string or object left out
+function specValue(value: unknown, key: string): unknown {
   return Array.isArray(value)
-    ? value.length > 0 && value.every(isNumeric)
+    ? SCALE_LISTS.has(key) && value.length > 0 && value.every(isNumeric)
       ? value.map(Number)
       : value
     : isRecord(value)
@@ -59,7 +64,7 @@ function specValue(value: unknown): unknown {
 
 function specObject(value: Record<string, unknown>) {
   const entries = Object.entries(value).flatMap(([key, member]) => {
-    const read = specValue(member)
+    const read = specValue(member, key)
     return read === undefined ? [] : [[key, read] as const]
   })
   return entries.length > 0 ? Object.fromEntries(entries) : undefined
@@ -153,7 +158,9 @@ export function configSpec(conf: AnyConfigurationModel, samples?: string) {
   const snapshot: unknown = getSnapshot(conf)
   const stated = Object.fromEntries(
     SPEC_SLOTS.flatMap(slot => {
-      const value = isRecord(snapshot) ? specValue(snapshot[slot]) : undefined
+      const value = isRecord(snapshot)
+        ? specValue(snapshot[slot], slot)
+        : undefined
       return value === undefined ? [] : [[slot, value] as const]
     }),
   )

@@ -52,19 +52,27 @@ export function bedRepeatSource(
   readMap: () => Promise<string>,
   openBed: (entry: AssemblyRepeats) => Promise<FeatureReader | undefined>,
 ): RepeatNameSource {
-  let map: ReturnType<typeof readOnce> | undefined
-  const readOnce = () =>
-    readMap()
-      .then(text => assemblyRepeatsOf(JSON.parse(text))?.haplotypes)
-      .catch(() => undefined)
+  let map: Promise<Record<string, AssemblyRepeats>> | undefined
+  const readOnce = () => {
+    map ??= readMap()
+      .then(text => {
+        const read = assemblyRepeatsOf(JSON.parse(text))
+        if (!read) {
+          throw new Error('the file is not a map of haplotypes to repeats')
+        }
+        return read.haplotypes
+      })
+      .catch((error: unknown) => {
+        // a failed read is asked again
+        map = undefined
+        throw error
+      })
+    return map
+  }
   return {
-    haplotypes: () => {
-      map ??= readOnce()
-      return map
-    },
+    haplotypes: readOnce,
     alignments: async (haplotype, region, opts) => {
-      map ??= readOnce()
-      const entry = (await map)?.[haplotype]
+      const entry = (await readOnce())[haplotype]
       const reader = entry && (await openBed(entry))
       const alignments = reader
         ? bedAlignments(await rowsOf(reader, region, opts))

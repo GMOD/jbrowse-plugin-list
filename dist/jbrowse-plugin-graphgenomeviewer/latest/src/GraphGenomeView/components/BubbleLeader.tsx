@@ -99,25 +99,31 @@ const Leader = observer(function Leader({
   line,
   pinned,
   label,
+  drawLine = true,
 }: {
   line: NonNullable<ReturnType<typeof leaderLine>>
   pinned: boolean
   label?: string
+  drawLine?: boolean
 }) {
   const { x1, y1, x2, y2, bounds } = line
   return (
     <>
-      <line
-        x1={x1}
-        y1={y1}
-        x2={x2}
-        y2={y2}
-        stroke={LEADER_COLOR}
-        strokeWidth={2}
-        strokeDasharray={pinned ? undefined : '5 3'}
-      />
-      <circle cx={x1} cy={y1} r={4} fill={LEADER_COLOR} />
-      <circle cx={x2} cy={y2} r={END_DOT_PX / 2} fill={LEADER_COLOR} />
+      {drawLine ? (
+        <>
+          <line
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={LEADER_COLOR}
+            strokeWidth={2}
+            strokeDasharray={pinned ? undefined : '5 3'}
+          />
+          <circle cx={x1} cy={y1} r={4} fill={LEADER_COLOR} />
+          <circle cx={x2} cy={y2} r={END_DOT_PX / 2} fill={LEADER_COLOR} />
+        </>
+      ) : null}
       {label ? (
         // centred under the bubble's drawn bounds: the line ends at the
         // bubble's edge nearest the strip, so neither it nor the bubble, nor
@@ -147,7 +153,9 @@ const BubbleLeader = observer(function BubbleLeader({
 }) {
   const pinned = model.pinnedLeaderBubbles.flatMap(({ pin, bubble }, i) => {
     const line = bubble ? leaderLine(model, bubble, pin.label) : undefined
-    return line ? [{ key: `pinned-${i}`, line, label: pin.label }] : []
+    return line
+      ? [{ key: `pinned-${i}`, line, label: pin.label, drawLine: pin.line }]
+      : []
   })
   const hovered = model.leaderBubble
   const hoverLine = hovered ? leaderLine(model, hovered) : undefined
@@ -163,8 +171,14 @@ const BubbleLeader = observer(function BubbleLeader({
       overflow="visible"
       testId="graph-bubble-leader"
     >
-      {pinned.map(({ key, line, label }) => (
-        <Leader key={key} line={line} pinned label={label} />
+      {pinned.map(({ key, line, label, drawLine }) => (
+        <Leader
+          key={key}
+          line={line}
+          pinned
+          label={label}
+          drawLine={drawLine !== false}
+        />
       ))}
       {hoverLine ? <Leader line={hoverLine} pinned={false} /> : null}
     </PaneSvgLayer>

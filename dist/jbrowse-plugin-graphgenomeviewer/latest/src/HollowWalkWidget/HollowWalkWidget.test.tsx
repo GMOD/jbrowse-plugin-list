@@ -23,6 +23,7 @@ const paneWith = (
   hollowKnown: true,
   hollowHaplotype: () => held,
   unreadError: () => '',
+  readsInFull: () => false,
   loadInFull: vi.fn(),
   ...more,
 })
@@ -72,9 +73,18 @@ test('while its haplotype loads the button says so and takes no click, the detai
   const fetched = render(<HollowWalkWidget model={model} />)
   expect(lines()).toEqual(['Loading HG1#1…'])
   fetched.unmount()
-  hollowPanes.set('p', paneWith(undefined))
+  hollowPanes.set(
+    'p',
+    paneWith(undefined, { readsInFull: haplotype => haplotype === 'HG1#1' }),
+  )
   render(<HollowWalkWidget model={model} />)
   expect(lines()).toEqual(['Loaded HG1#1 in full'])
+})
+
+test('a pan to where its haplotype has no hollow stretch does not say it was loaded', () => {
+  hollowPanes.set('p', paneWith(undefined))
+  render(<HollowWalkWidget model={model} />)
+  expect(lines()).toEqual(['HG1#1 has no length-only stretch in this view'])
 })
 
 test.each([

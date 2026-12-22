@@ -913,6 +913,36 @@ describe('annotation reads beside a cut', () => {
     expect(model.layoutResult).toBe(layoutResult)
   })
 
+  test('a gene track that does not load is said once by name, until it loads again', async () => {
+    const model = attachedModel()
+    await cutAndSettle(model)
+    const said = () =>
+      mockSession.notify.mock.calls.filter(([m]) => /did not load/.test(m))
+    mockSession.notify.mockClear()
+    const answer = mockRpcCall.getMockImplementation()!
+    mockRpcCall.mockImplementation((sid: unknown, method: string, args) =>
+      method === 'CoreGetFeatures'
+        ? Promise.reject(new Error('404'))
+        : answer(sid, method, args),
+    )
+    model.setGeneTrackId('genes-b')
+    await vi.waitFor(() => {
+      expect(said()).toHaveLength(1)
+    })
+    expect(said()[0]![0]).toMatch(/Genes B.*404/)
+    model.setGeneTrackId('genes-a')
+    await vi.waitFor(() => {
+      expect(said()).toHaveLength(2)
+    })
+    model.setGeneTrackId('genes-b')
+    await vi.waitFor(() => {
+      expect(
+        mockRpcCall.mock.calls.filter(c => c[1] === 'CoreGetFeatures').length,
+      ).toBeGreaterThan(3)
+    })
+    expect(said()).toHaveLength(2)
+  })
+
   test("a track configured on an alias of the cut's assembly is offered", async () => {
     mockSession.assemblyNames = ['hg38']
     mockSession.assemblyAliases = { GRCh38: 'hg38' }

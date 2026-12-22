@@ -31,6 +31,7 @@ import {
 } from '@jbrowse/core/util'
 import { openLocation } from '@jbrowse/core/util/io'
 import { parseSamplesTsv } from '@jbrowse/core/util/samplesTsv'
+import { getTrackName } from '@jbrowse/core/util/tracks'
 import { flow, isAlive } from '@jbrowse/mobx-state-tree'
 
 import { namesReads } from '../../GetGraphReads'
@@ -735,10 +736,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
     alongside?: () => Promise<unknown>,
   ) {
     const { signal } = loadController
-    const { graph } = cut
     const selected = keepSelection ? self.selectedNode : null
     const before = self.abridged
     resetCut(cut)
+    // the graph on screen, which a merge or unstrand step makes another
+    // object than the cut's, with node ids of its own
+    const graph = self.graph ?? cut.graph
     // a re-cut keeps the bubbles still in it open
     const names = new Set(graph.nodes.map(n => n.name))
     self.openBubbles = self.openBubbles.filter(b =>
@@ -878,13 +881,18 @@ export const withLoadActions = withEngineSettings.actions(self => {
     }
   }
 
-  // Features over the cut. A failed read warns and returns undefined, so an
-  // annotation never fails the load.
+  // The tracks said to have failed, each once until it reads again
+  const failedTracks = new Set<string>()
+
+  // Features over the cut. A failed read returns undefined, so an annotation
+  // never fails the load, and says so by `onFailure`, or to the console alone
+  // where the graph is one that ordinarily has no such file.
   function* readFeatures(
     adapterConfig: Record<string, unknown>,
     region: SubgraphRegion,
     what: string,
     signal?: AbortSignal,
+    onFailure?: (e: unknown) => void,
   ) {
     try {
       return yield* whileReading<Feature[]>(
@@ -899,6 +907,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
       // a cut the next one replaced aborts its reads, which is not a failure
       if (!signal?.aborted) {
         console.warn(`[GraphGenomeView] no ${what} for this graph`, e)
+        onFailure?.(e)
       }
       return undefined
     }
@@ -981,15 +990,29 @@ export const withLoadActions = withEngineSettings.actions(self => {
     signal?: AbortSignal,
   ) {
     const config = trackId ? self.sessionTrack(trackId) : undefined
-    if (!config) {
+    if (!trackId || !config) {
       return undefined
     }
-    return yield* readFeatures(
+    const features = yield* readFeatures(
       trackAdapterSnapshot(config),
       region,
       what,
       signal,
+      e => {
+        if (!failedTracks.has(trackId)) {
+          failedTracks.add(trackId)
+          const session = getSession(self)
+          session.notify(
+            `${getTrackName(config, session)} is not drawn on the graph: it did not load (${String(e)})`,
+            'warning',
+          )
+        }
+      },
     )
+    if (features) {
+      failedTracks.delete(trackId)
+    }
+    return features
   }
 
   // A haplotype assembly's genes over a span of its own contig, named for
@@ -1398,11 +1421,13 @@ export const withLoadActions = withEngineSettings.actions(self => {
           // A fold to threads of the walks on the file's own reference is
           // made in the worker, from their runs, whichever of them it reads in
           // full; where graph-fold refuses the runs, the worker cuts the
-          // window so it is drawn whole with the reason, as a refused cut is
+          // window so it is drawn whole with the reason, as a refused cut is.
+          // The strip draws each walk of the cut, which the runs' fold drops
           const foldOpts =
             !readsOf &&
             !self.referencePath &&
             !opts.walkRows &&
+            !self.stripReadsFoldedWalks &&
             foldsThreads(foldBelowBp ?? 0, self.foldsToThreads)
               ? {
                   foldBelowBp,

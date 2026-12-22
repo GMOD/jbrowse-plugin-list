@@ -7,6 +7,7 @@ export interface HollowPane {
   loadingInFull: string | undefined
   walkApp: WalkApp
   hollowKnown: boolean
+  readsInFull: (haplotype: string) => boolean
   hollowHaplotype: (walk: string) => HollowHaplotype | undefined
   unreadError: (walk: string) => string
   loadInFull: (haplotype: string) => void

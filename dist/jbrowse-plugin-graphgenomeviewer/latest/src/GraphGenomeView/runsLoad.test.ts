@@ -178,6 +178,47 @@ test("on a cut folded to threads, a hovered node on a lifted thread says nothing
   expect(walk && model.hoveredOn(walk)).toBe('not on this walk')
 })
 
+test("a strip under a graph folded to threads draws each of the cut's walks at its own length", async () => {
+  answer()
+  const stripUnder = async (foldBelowBp: number) => {
+    const model = stateModelFactory().create({
+      type: 'GraphGenomeView',
+      spec: ggvSpec({
+        layout: { mode: 'anchored' },
+        transform: [{ type: 'fold', threshold: foldBelowBp }],
+        rows: { show: true },
+      }),
+    })
+    await model.cutSubgraph(TRACK.adapter, region, {}, model.statedCutFoldBp)
+    return {
+      threads: model.graph?.threadFold !== undefined,
+      rows: model.walkStripRows?.rows.map(row => [row.label, row.bp]),
+    }
+  }
+  const rows = [
+    ['HG002#1', 7500],
+    ['HG002#2', 6000],
+    ['HG003#1', 1500],
+  ]
+  expect(await stripUnder(0)).toEqual({ threads: false, rows })
+  expect(await stripUnder(5000)).toEqual({ threads: true, rows })
+})
+
+test('the strip switched on over a cut folded in the worker cuts again, for the walks the fold dropped', () => {
+  const model = stateModelFactory().create({
+    type: 'GraphGenomeView',
+    spec: ggvSpec({
+      layout: { mode: 'anchored' },
+      transform: [{ type: 'fold', threshold: 5000 }],
+    }),
+  })
+  model.markCut()
+  model.setShown(['rows'], true)
+  expect(model.cutStale).toBe(true)
+  model.setShown(['rows'], false)
+  expect(model.cutStale).toBe(false)
+})
+
 test('runs graph-fold refuses are cut instead, and the cut folds as before', async () => {
   answer({ refuse: true })
   const model = createView()
@@ -193,6 +234,9 @@ test('a cut under the size walks fold from, or anchored on a path the user picke
   answer()
   const model = createView()
   await model.cutSubgraph(TRACK.adapter, region, {}, 0)
+  // the file's nodes keep their own reference, so no other is offered
+  expect(model.anchorPaths.length).toBeGreaterThan(1)
+  expect(model.referenceChoosable).toBe(false)
   model.setReferencePath('HG002#2#chr1')
   await model.cutSubgraph(TRACK.adapter, region, {}, 500)
   expect(asked()).toEqual([undefined, undefined])

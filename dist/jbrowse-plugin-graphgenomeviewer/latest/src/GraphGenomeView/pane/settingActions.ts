@@ -293,6 +293,11 @@ export const withSettingActions = withTubeMapViews
       self.writeSpec(['sites', 'encoding'], preset)
     },
     setRepeatNames(on: boolean) {
+      // switched on again, a source that failed to say which it names is
+      // asked again
+      if (on && self.namedHaplotypes && !self.namedHaplotypes.haplotypes) {
+        self.namedHaplotypes = undefined
+      }
       self.writeSpec(['labels', 'repeats', 'show'], on)
     },
     // on by default, so only switching them off is stated
@@ -336,6 +341,7 @@ export const withSettingActions = withTubeMapViews
             region: self.graphRegion,
             threads: self.foldsToThreads,
             sites: self.foldSites,
+            encoding: self.chosenSite,
           },
         )
         if (cut.graph === anchored) {
