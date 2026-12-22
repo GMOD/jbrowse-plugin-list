@@ -591,13 +591,13 @@ export const withRenderingActions = withLoadActions
           },
         ),
       )
-      // A coarse cut's kept sites are laid out as rings and arches sized in
+      // A coarse cut's kept sites are laid out as capsules and arches sized in
       // px for the pane the layout is fitted to and the bp the host's window
-      // takes in (bandage-core's keptRings), so the cut is laid out again
+      // takes in (bandage-core's keptCapsules), so the cut is laid out again
       // wherever the pane's width is not the one its layout was fitted to, as
       // when the key's column first takes its width while the layout runs,
       // or the view has zoomed within the held cut: laid out once, one step
-      // in drew the rings under 50 kb at 19 px beside the key's 12
+      // in drew a 12 px mark at 19 px
       addDisposer(
         self,
         reaction(

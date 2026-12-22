@@ -112,7 +112,7 @@ const atViews = new WeakMap<Graph, Map<number, Graph>>()
 /**
  * The graph as a host draws it with its window taking in `viewBp`: a cut
  * whose fold kept sites, with its fold's `drawn` at that bp, so the layout
- * sizes their rings and arches in px at the scale the track now draws, as a
+ * sizes their capsules and arches in px at the scale the track now draws, as a
  * view zooms within a held cut; one graph a bp, so the force cache holds
  */
 export function atViewBp(graph: Graph, viewBp: number | undefined) {
@@ -640,7 +640,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
           ? {
               pick: columnPick(foldBelowBp),
               // how the track draws the cut, which the layout draws kept
-              // sites' rings and arches to scale for
+              // sites' capsules and arches to scale for
               ...(region && viewBp()
                 ? {
                     drawn: {

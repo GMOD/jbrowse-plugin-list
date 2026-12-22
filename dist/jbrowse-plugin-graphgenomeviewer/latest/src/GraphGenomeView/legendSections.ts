@@ -182,8 +182,7 @@ export function swatchHeight(swatch: LegendSwatch) {
     case 'halo':
       return 10
     case 'motif':
-      // a kept site's ring is as tall as those it keys
-      return swatch.motif.height ?? MOTIF_HEIGHT_PX
+      return MOTIF_HEIGHT_PX
     case 'wedge':
       return Math.max(swatch.fromPx, swatch.toPx)
     case 'outline':
@@ -318,7 +317,6 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
     case 'skip':
     case 'turn':
     case 'lineEnd':
-    case 'ring':
     case 'tube':
       return { kind: 'motif', motif: keyMotif(swatch) }
     case 'outline':

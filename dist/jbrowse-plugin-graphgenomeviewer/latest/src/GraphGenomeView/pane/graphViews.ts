@@ -718,11 +718,7 @@ export const withGraphViews = paneBase
     // a fact about the graph (measured 6.9 ms an allocation on a 30k-node cut).
     get nodeLengths() {
       const graph = self.drawnGraph
-      const lengths = labelledNodeLengths(
-        graph,
-        self.fullSpec.labels,
-        self.layoutResult?.kept?.rings,
-      )
+      const lengths = labelledNodeLengths(graph, self.fullSpec.labels)
       return graph
         ? lengthsInWindow(lengths, graph, self.outsideView, self.viewWindow)
         : lengths
@@ -1912,13 +1908,13 @@ export const withGraphViews = paneBase
           : genePins
         const axis = settledAxis.get()
         const layout = self.layoutResult
-        // a site drawn as a ring or an arch is drawn larger than its scale,
+        // a site drawn as a capsule or an arch is drawn larger than its scale,
         // so its exons are not outlined along it
         const kept = layout?.kept
         const notOutlined = kept
           ? new Set([
               ...self.notDrawn,
-              ...Object.keys(kept.rings),
+              ...Object.keys(kept.capsules),
               ...kept.arches,
             ])
           : self.notDrawn
