@@ -60,33 +60,47 @@ const visitAt = (path: string, start: number, bp: number) => ({
   end: start + bp,
 })
 
+// The walks whose record states no start, by graph: finding them sums every
+// step of every walk, and each node hovered asks
+const unstatedWalks = new WeakMap<Graph, ReadonlySet<string>>()
+
+function unstatedWalksIn(graph: Graph) {
+  let unstated = unstatedWalks.get(graph)
+  if (unstated === undefined) {
+    const lengthOf = new Map(graph.nodes.map(n => [n.id, n.length]))
+    unstated = new Set(
+      (graph.paths ?? []).flatMap(path =>
+        spanStated(
+          path,
+          path.nodeIds.reduce((bp, id) => bp + (lengthOf.get(id) ?? 0), 0),
+        )
+          ? []
+          : [pathOrigin(path.name).name],
+      ),
+    )
+    unstatedWalks.set(graph, unstated)
+  }
+  return unstated
+}
+
 // Where every walk through a node passes it, on that walk's contig, except a
 // walk whose record states no start. A folded node's lengths are not the
 // walks' own, so there each carrier the walk file states for its site gives
 // its own start and length, and no strand.
 function nodeVisits(graph: Graph, node: GraphNode) {
-  const lengthOf = new Map(graph.nodes.map(n => [n.id, n.length]))
-  const unstated = new Set(
-    (graph.paths ?? []).flatMap(path =>
-      spanStated(
-        path,
-        path.nodeIds.reduce((bp, id) => bp + (lengthOf.get(id) ?? 0), 0),
-      )
-        ? []
-        : [pathOrigin(path.name).name],
-    ),
-  )
-  return graph.threadFold
-    ? (node.carriers ?? []).map(c => ({
-        ...visitAt(c.path, c.start, c.bp),
-        strand: undefined,
-      }))
-    : (graph.pathVisits?.get(node.name) ?? [])
-        .filter(visit => !unstated.has(pathOrigin(visit.path).name))
-        .map(visit => ({
-          ...visitAt(visit.path, visit.start, node.length),
-          strand: visit.strand,
-        }))
+  if (graph.threadFold) {
+    return (node.carriers ?? []).map(c => ({
+      ...visitAt(c.path, c.start, c.bp),
+      strand: undefined,
+    }))
+  }
+  const unstated = unstatedWalksIn(graph)
+  return (graph.pathVisits?.get(node.name) ?? [])
+    .filter(visit => !unstated.has(pathOrigin(visit.path).name))
+    .map(visit => ({
+      ...visitAt(visit.path, visit.start, node.length),
+      strand: visit.strand,
+    }))
 }
 
 const LISTED_VISITS = 500

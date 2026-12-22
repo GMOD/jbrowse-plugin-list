@@ -853,6 +853,25 @@ test('a layout switched to after a refusal, which draws the window, is not cover
   expect(cuts.length).toBeGreaterThan(drawn)
 })
 
+test('a coarse cut stopped before it draws leaves the fine refusal it covers standing', async () => {
+  const { view, pane, cuts, holdCuts } = await shownGraph()
+  pane.setError(new Error('refused'))
+  pane.refuseDenseCut(pane.settledWindow!)
+  const refused = pane.dense
+  const asked = cuts.length
+  const answers = holdCuts()
+  view.zoomTo((pane.coarseAboveBpPerPx ?? 0) * 2)
+  await wait(SETTLE_MS)
+  expect(pane.cutTier).toBe('coarse')
+  expect(cuts.length).toBeGreaterThan(asked)
+  pane.cancelFetchByUser()
+  for (const answer of answers.splice(0)) {
+    answer()
+  }
+  await wait(SETTLE_MS)
+  expect(pane.dense).toBe(refused)
+})
+
 test('a cut refused on the fine tier does not stand for a window the coarse tier cuts', async () => {
   const { view, pane, cuts } = await shownGraph()
   pane.setError(new Error('refused'))

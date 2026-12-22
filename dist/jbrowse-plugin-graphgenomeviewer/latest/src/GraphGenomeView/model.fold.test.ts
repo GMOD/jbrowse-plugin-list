@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 
+import { layoutLabels } from '@jbrowse/bandage-core/labelLayout'
 import { layoutEngine } from '@jbrowse/bandage-core/layoutEngines'
 import { nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
@@ -103,6 +104,69 @@ test('the labels are laid out without the nodes the drawing on the canvas folds'
     'node:large+',
   ])
   expect(model.overlayLabels.unlabelled).toBeUndefined()
+})
+
+// A lifted strand runs along a deletion as wide as along sequence, and level over
+// the exons it skips where the deletion ends past the window, so its length is
+// the one label a lift keeps
+test('with a walk lifted, a deletion that runs past the window writes what it skips and no node its length', async () => {
+  const model = await drawnPlaceholders()
+  model.setShown(['labels', 'lengths'], true)
+  model.liftWalks(['B#1#ctg'])
+  draw(model)
+  expect(model.walkLift).toBeDefined()
+  const node = (id: string, start: number) => ({
+    id,
+    name: id,
+    length: 5000,
+    depth: 3,
+    stable: { refName: 'chr1', start, rank: 0 },
+  })
+  const past = {
+    graph: {
+      nodes: [
+        node('r1+', 0),
+        node('r2+', 5000),
+        {
+          id: 'skip+',
+          name: 'skip',
+          length: 0,
+          depth: 1,
+          replaces: { start: 5000, end: 52_000 },
+          continuesPastRead: 'end' as const,
+        },
+      ],
+      edges: [
+        {
+          from: 'r1+',
+          to: 'skip+',
+          fromStrand: '+' as const,
+          toStrand: '+' as const,
+        },
+      ],
+    },
+    axisScale: { scaleX: 1, scaleY: 1 },
+    translateX: 0,
+    translateY: 0,
+    nodePositions: {
+      'r1+': [
+        { x: 100, y: 200 },
+        { x: 300, y: 200 },
+      ],
+      'skip+': [
+        { x: 320, y: 160 },
+        { x: 700, y: 160 },
+      ],
+    },
+    drawnInk: undefined,
+  }
+  const labels = layoutLabels(
+    new Proxy(model.labelSource, {
+      get: (source, key): unknown =>
+        key in past ? past[key as keyof typeof past] : Reflect.get(source, key),
+    }),
+  )
+  expect(labels.sizes.map(size => size.text)).toEqual(['skips 47 kb'])
 })
 
 // a halo along nothing drawn, or along reference the fold draws as one even

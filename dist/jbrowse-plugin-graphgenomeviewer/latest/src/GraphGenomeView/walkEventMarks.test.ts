@@ -139,3 +139,60 @@ test('the events a cut cannot read leave it drawn without them, said once', asyn
     'warning',
   )
 })
+
+// A coarse cut whose events are still being read, and the read's release
+async function cutAwaitingEvents(keep: boolean) {
+  let release = () => {}
+  const events = new Promise(resolve => {
+    release = () => {
+      resolve(EVENTS)
+    }
+  })
+  const newer = TIER.replaceAll('\tr', '\tnewer')
+  let cuts = 0
+  mockRpcCall.mockImplementation((_sid: unknown, method: string) =>
+    method === 'GetSubgraph'
+      ? Promise.resolve(cuts++ === 0 ? TIER : newer)
+      : method === 'GetWalkEvents'
+        ? events
+        : method === 'GraphComputeLayout'
+          ? Promise.resolve({ result: MOCK_LAYOUT, duration: 5 })
+          : Promise.reject(new Error(`Unexpected RPC: ${method}`)),
+  )
+  const model = createModel()
+  const older = model.cutSubgraph(
+    ADAPTER,
+    REGION,
+    { tier: 'coarse' },
+    // folds nothing, so its three nodes are over a limit of one
+    0,
+    keep,
+    50,
+  )
+  // the graph itself is in, and only the events are out
+  await new Promise(resolve => setTimeout(resolve, 0))
+  return {
+    model,
+    land: () => {
+      release()
+      return older
+    },
+  }
+}
+
+test("a newer cut stays drawn when an older one's events land after it", async () => {
+  const { model, land } = await cutAwaitingEvents(false)
+  await model.cutSubgraph(ADAPTER, REGION, {}, 1000, false)
+  const drawn = model.graph
+  expect(drawn?.nodes[0]?.name).toMatch(/^newer/)
+  await land()
+  expect(model.graph).toBe(drawn)
+})
+
+test("a cleared pane stays clear when a cut's events land after it, and the cut asks for no narrower one", async () => {
+  const { model, land } = await cutAwaitingEvents(true)
+  model.clearGraph()
+  model.setMaxGraphNodes(1)
+  expect(await land()).toBe(false)
+  expect(model.graph).toBeUndefined()
+})

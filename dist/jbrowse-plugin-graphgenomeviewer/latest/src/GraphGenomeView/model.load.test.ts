@@ -532,6 +532,45 @@ describe('loadGFAFromLocation', () => {
     expect(model.graph).toBe(redrawn)
   })
 
+  test.each([
+    [
+      'cleared',
+      (model: ReturnType<typeof createModel>) => {
+        model.clearGraph()
+        return Promise.resolve()
+      },
+    ],
+    [
+      'replaced',
+      async (model: ReturnType<typeof createModel>) => {
+        await model.loadGFA(SIMPLE_GFA, 'another graph')
+      },
+    ],
+  ])(
+    'a graph %s while its reads load says nothing of them',
+    async (_how, act) => {
+      rpcRespond()
+      mockSession.notify.mockReset()
+      mockReadFile.mockImplementation(
+        (_opts: unknown, { uri }: { uri: string }) =>
+          uri === reads.uri
+            ? new Promise<string>(() => {})
+            : Promise.resolve(
+                'S\ts1\tACGT\nS\ts2\tGGCC\nL\ts1\t+\ts2\t+\t0M\n',
+              ),
+      )
+      const model = stateModelFactory().create({ type: 'GraphGenomeView' })
+      await model.openGfaLocation(location, reads)
+      const switched = model.switchLayout('tubemap')
+      await vi.waitFor(() => {
+        expect(readsFetched()).toBe(true)
+      })
+      await act(model)
+      await switched
+      expect(mockSession.notify).not.toHaveBeenCalled()
+    },
+  )
+
   test('the GAF is fetched beside the GFA, not after it', async () => {
     rpcRespond()
     let respond = (_text: string) => {}
@@ -842,41 +881,68 @@ describe('annotation reads beside a cut', () => {
     expect(model.error).toBeUndefined()
   })
 
-  // most graphs have no bubble index, and a pan re-cuts many times
-  test('a bubble index that failed to read is not asked for again', async () => {
+  // Re-cuts of one pane, its bubble index failing as `errors` has it and
+  // reading where that has none, and how many reads of the index each cut has
+  // made by then
+  async function bubbleReadsOver(cuts: number, errors: (Error | undefined)[]) {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const bubbleReads = () =>
-      mockRpcCall.mock.calls.filter(
-        c =>
-          (c[2] as { adapterConfig?: { type?: string } }).adapterConfig
-            ?.type === 'MinigraphBubbleAdapter',
-      ).length
     const respond = mockRpcCall.getMockImplementation()!
+    let asked = 0
     mockRpcCall.mockImplementation(
-      (sid: unknown, method: string, args: Record<string, unknown>) =>
-        (args.adapterConfig as { type?: string } | undefined)?.type ===
-        'MinigraphBubbleAdapter'
-          ? Promise.reject(new Error('404'))
-          : respond(sid, method, args),
+      (sid: unknown, method: string, args: Record<string, unknown>) => {
+        if (
+          (args.adapterConfig as { type?: string } | undefined)?.type !==
+          'MinigraphBubbleAdapter'
+        ) {
+          return respond(sid, method, args)
+        }
+        const error = errors[asked++]
+        return error ? Promise.reject(error) : Promise.resolve([])
+      },
     )
     const model = attachedModel()
-    const settleAll = async () => {
+    const counts: number[] = []
+    for (let i = 0; i < cuts; i++) {
+      const loaded = cut(model)
       await vi.waitFor(() => {
         expect(reads.length).toBeGreaterThanOrEqual(2)
       })
       for (const read of reads.splice(0)) {
         read.settle([])
       }
+      await loaded
+      counts.push(asked)
     }
-    let loaded = cut(model)
-    await settleAll()
-    await loaded
-    expect(bubbleReads()).toBe(1)
-    loaded = cut(model)
-    await settleAll()
-    await loaded
-    expect(bubbleReads()).toBe(1)
     warn.mockRestore()
+    return counts
+  }
+
+  // most graphs have no bubble index, and a pan re-cuts many times
+  test('a bubble index that is not there is not asked for again', async () => {
+    const missing = new Error('HTTP 404 fetching graph.bubbles.bed.gz.tbi')
+    expect(await bubbleReadsOver(3, [missing])).toEqual([1, 1, 1])
+  })
+
+  test('a bubble index another error kept from reading is asked for again, three times in a row at most', async () => {
+    const offline = () => new Error('Failed to fetch')
+    expect(await bubbleReadsOver(3, [offline()])).toEqual([1, 2, 3])
+    expect(
+      await bubbleReadsOver(5, Array.from({ length: 5 }, offline)),
+    ).toEqual([1, 2, 3, 3, 3])
+  })
+
+  test('a bubble index that reads starts its count of failures again', async () => {
+    const offline = new Error('Failed to fetch')
+    expect(
+      await bubbleReadsOver(6, [
+        offline,
+        offline,
+        undefined,
+        offline,
+        offline,
+        undefined,
+      ]),
+    ).toEqual([1, 2, 3, 4, 5, 6])
   })
 
   test('a cut too large to draw still reads its genes, for when the limit is raised', async () => {

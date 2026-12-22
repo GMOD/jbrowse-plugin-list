@@ -77,7 +77,7 @@ import {
   statedReferenceSpan,
 } from '@jbrowse/bandage-core/referenceSpan'
 import { LIFT_BACKDROP_CSS } from '@jbrowse/bandage-core/renderer/GeometryBuilder'
-import { nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
+import { batchInk, nodeInk } from '@jbrowse/bandage-core/renderer/graphPaint'
 import { siteEncodingOf } from '@jbrowse/bandage-core/siteEncoding'
 import { threadLayers, threadPicks } from '@jbrowse/bandage-core/threadFold'
 import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
@@ -1546,19 +1546,39 @@ export const withGraphViews = paneBase
       return self.drawnBatch.collapsed
     },
     // how wide each node is drawn, a node inside a run of folded sites as
-    // wide as the run's even stroke
+    // wide as the run's even stroke, and with walks lifted at least as far as
+    // their lanes reach, measured at the zoom the drawing was built for. A
+    // drawing of another layout, or part way through a morph, lies off these
+    // nodes and is not measured
     get nodeInk() {
-      const graph = self.drawnGraph
+      const { drawnGraph: graph, nodeById, drawnWalks, layoutResult } = self
       const spec = self.resolvedSpec
-      return graph && spec
-        ? nodeInk(
+      if (!graph || !spec) {
+        return undefined
+      }
+      const axis =
+        drawnWalks.length > 0 &&
+        !self.morphing &&
+        self.settledLayout === layoutResult
+          ? self.builtViewport?.view.axis
+          : undefined
+      return layoutResult && axis
+        ? batchInk(
             graph,
-            self.nodeById,
+            nodeById,
             spec,
-            graph.threadFold ? self.drawnWalks : 0,
+            { walks: drawnWalks },
+            self.drawnBatch,
+            layoutResult.nodePositions,
+            axis,
+          )
+        : nodeInk(
+            graph,
+            nodeById,
+            spec,
+            graph.threadFold ? drawnWalks : 0,
             this.drawnFold?.through,
           )
-        : undefined
     },
     // Links that skip reference sequence, i.e. the deletions this graph
     // holds. Computed once per graph rather than per geometry rebuild: it is
@@ -1766,6 +1786,12 @@ export const withGraphViews = paneBase
     get labelsNodeSizes() {
       return this.drawsNodes && !self.layoutResult?.tubeMap && !self.walkLift
     },
+    // A lifted strand runs along a deletion as wide as it does along sequence.
+    // One that ends in view is an arc; one that runs past the window is level
+    // over the exons it skips, and its label says it is none
+    get labelsOpenSkips() {
+      return this.drawsNodes && !self.layoutResult?.tubeMap
+    },
     // The bubbles as halos along their drawn nodes, and none for a bubble
     // the drawing folds whole. Reads positionsVersion so a dragged node
     // takes its halo with it.
@@ -1885,6 +1911,25 @@ export const withGraphViews = paneBase
     const settledAxis = computed(() => self.settledBuildView?.view.axis, {
       equals: (a, b) => a === b || (!!a && !!b && sameAxis(a, b)),
     })
+    // how wide each node with an exon is drawn, by value: a pan's rebuild
+    // measures the same widths, and the outlines are not rebuilt for it
+    const exonHalfWidths = computed(
+      () => {
+        const ink = self.nodeInk
+        return new Map(
+          self.genePins.flatMap(pin =>
+            pin.exonsByNode.map(({ nodeId }): [string, number] => [
+              nodeId,
+              ink?.halfWidthPx(nodeId) ?? 0,
+            ]),
+          ),
+        )
+      },
+      {
+        equals: (a, b) =>
+          a.size === b.size && [...a].every(([id, px]) => b.get(id) === px),
+      },
+    )
     return {
       // Each exon's stretch of drawn node, in layout units, so a pan does not
       // rebuild them; at the settled zoom, exons closer than their outline is
@@ -1896,7 +1941,8 @@ export const withGraphViews = paneBase
         return exonOutlineStyle(self.fullSpec.genes)
       },
       get exonOutlines() {
-        const { genePins, walkLift, nodeInk } = self
+        const { genePins, walkLift } = self
+        const halfWidths = exonHalfWidths.get()
         const focus = walkLift ? undefined : self.openBubbleFocus
         const pins = focus
           ? genePins.map(pin => ({
@@ -1928,7 +1974,7 @@ export const withGraphViews = paneBase
         }
         return exonStretches(
           pins,
-          nodeInk?.halfWidthPx ?? (() => 0),
+          id => halfWidths.get(id) ?? 0,
           walkLift,
           undefined,
           notOutlined,

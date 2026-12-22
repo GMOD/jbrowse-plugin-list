@@ -264,6 +264,7 @@ test('a link is hovered where the drawing draws it, joining the ends its strands
       collapsed: undefined,
       straight: false,
       widths: undefined,
+      strokes: undefined,
     }
     return findHoveredEdge(drawn, x, y)
   }

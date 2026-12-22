@@ -581,6 +581,31 @@ test("a node's details list 500 passes of a node visited more often, and count t
   expect(fields.visits).toHaveLength(500)
 })
 
+test('the steps of the walks are summed once a graph, not once a node read', () => {
+  const nodes = [
+    node('s1', 'GRCh38#0#chr6', 0, 100, 0),
+    node('s2', 'GRCh38#0#chr6', 100, 100, 0),
+  ]
+  let summed = 0
+  const g: Graph = {
+    ...graph(nodes),
+    paths: [
+      {
+        name: 'HG002#1#CM1:1-200',
+        get nodeIds() {
+          summed++
+          return ['s1', 's2']
+        },
+      },
+    ],
+  }
+  nodeVisitFields(g, nodes[0]!)
+  const once = summed
+  expect(once).toBeGreaterThan(0)
+  nodeVisitFields(g, nodes[1]!)
+  expect(summed).toBe(once)
+})
+
 test('a node no walk visits adds no visit fields to its details', () => {
   const allele = node('s7', 'HG002#1#CM1', 500, 300, 1)
   expect(nodeVisitFields(graph([allele]), allele)).toEqual({})

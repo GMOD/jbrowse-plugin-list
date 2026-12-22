@@ -7,9 +7,11 @@ import { LEGEND_INSET_PX } from '@jbrowse/bandage-core/keyColumn'
 import { geneLabelText } from '@jbrowse/bandage-core/labelLayout'
 import { NO_FOLD } from '@jbrowse/bandage-core/levelOfDetail'
 import { boxAt, overlaps } from '@jbrowse/bandage-core/overlayLabels'
+import { findHoveredNode } from '@jbrowse/bandage-core/util/hitDetection'
+import { maxOf } from '@jbrowse/bandage-core/util/minMax'
 import { MAX_ZOOM } from '@jbrowse/bandage-core/zoomLimits'
 import { readConfObject } from '@jbrowse/core/configuration'
-import { types } from '@jbrowse/mobx-state-tree'
+import { types, unprotect } from '@jbrowse/mobx-state-tree'
 import { autorun, reaction } from 'mobx'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -569,4 +571,94 @@ test("a frame that moves the nodes, a gene's among them, walks the graph for no 
     lit()
     mockSession.views = []
   }
+})
+
+// what the pane's draw does once a gesture settles
+function settle(model: Awaited<ReturnType<typeof drawn>>) {
+  model.settleBuildView()
+  const { batch, view } = model.buildDrawing(model.drawnHighlight, false)!
+  model.setGeometryMetrics(0, batch, view)
+  return batch
+}
+
+// The eight haplotypes lifted, whose lanes over a reference node reach well
+// past the node's own ink, and how far they reach on r1, in px
+async function lifted() {
+  const model = await drawn()
+  model.setWalkLayers(SAMPLES.map(s => ({ walk: `${s}#1#CM1` })))
+  model.zoomToFit()
+  const { nodeStrokes, nodeStrokeRuns } = settle(model)
+  const [at] = model.nodePositions!['r1+']!
+  const { start, count } = nodeStrokeRuns.get('r1+')!
+  const reach = maxOf(
+    nodeStrokes
+      .slice(start, start + count)
+      .flatMap(({ points, thickness }) =>
+        points.map(
+          ({ y }) => Math.abs(y - at!.y) * model.axisScale.scaleY + thickness,
+        ),
+      ),
+  )
+  return { model, reach }
+}
+
+test('a node is hit, and an exon on it outlined, as far out as the lanes of the walks lifted over it are drawn', async () => {
+  const { model, reach } = await lifted()
+  expect(reach).toBeGreaterThan(model.contigThickness)
+  expect(model.nodeInk!.halfWidthPx('r1+')).toBeCloseTo(reach)
+  const [from, to] = model.nodePositions!['r1+']!
+  const { scaleY } = model.axisScale
+  const over = (px: number) =>
+    findHoveredNode(
+      model.drawn!,
+      (from!.x + to!.x) / 2,
+      from!.y + px / scaleY,
+      model.nodeInk,
+    )
+  expect(over(reach - 1)).toBe('r1+')
+  expect(over(-(reach - 1))).toBe('r1+')
+  const onR1 = model.exonOutlines.filter(s => s.nodeId === 'r1+')
+  expect(onR1.length).toBeGreaterThan(0)
+  for (const { inner } of onR1) {
+    expect(inner).toBeGreaterThanOrEqual(2 * reach)
+  }
+})
+
+test('with walks lifted, a pan that settles rebuilds the drawing and not the exon outlines, and a zoom rebuilds both', async () => {
+  const { model } = await lifted()
+  let outlined = 0
+  const stop = autorun(() => {
+    expect(model.exonOutlines.length).toBeGreaterThan(0)
+    outlined += 1
+  })
+  const { drawnBatch, nodeInk } = model
+  const { scale, translateX, translateY } = model
+  model.setTransform(scale, translateX - 40, translateY)
+  expect(outlined).toBe(1)
+  settle(model)
+  expect(model.drawnBatch).not.toBe(drawnBatch)
+  expect(model.nodeInk).not.toBe(nodeInk)
+  expect(outlined).toBe(1)
+  model.zoom(2, 800, 300)
+  settle(model)
+  expect(outlined).toBeGreaterThan(1)
+  stop()
+})
+
+test('the lanes of a drawing are not measured against the nodes of a layout it was not built for', async () => {
+  const { model, reach } = await lifted()
+  const layout = model.layoutResult!
+  unprotect(model)
+  model.layoutResult = {
+    ...layout,
+    nodePositions: Object.fromEntries(
+      Object.entries(layout.nodePositions).map(([id, points]) => [
+        id,
+        points.map(p => ({ ...p, y: p.y + 100 })),
+      ]),
+    ),
+  }
+  expect(model.nodeInk!.halfWidthPx('r1+')).toBeLessThan(reach)
+  settle(model)
+  expect(model.nodeInk!.halfWidthPx('r1+')).toBeCloseTo(reach)
 })

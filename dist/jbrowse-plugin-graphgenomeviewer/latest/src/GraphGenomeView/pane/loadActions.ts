@@ -45,6 +45,7 @@ import {
   regionTooLargeFor,
 } from '../../hollowWalks'
 import { locationIsSet } from '../../locationName.ts'
+import { isMissingFile } from '../../missingFile.ts'
 import { DrawLimitError } from '../../nodeLimitError'
 import { receivedFold } from '../../sentFold.ts'
 import { geneModelsFrom } from '../genes/geneFeatures'
@@ -531,6 +532,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
   function* wholeReadsOnto(
     graph: Graph,
     readsOf: (graph: Graph) => Promise<GafReads>,
+    // the load's own, since by the time a replaced load's read aborts
+    // loadController is the next one's
+    signal: AbortSignal,
   ) {
     self.setStatusMessage('Reading alignments')
     try {
@@ -545,7 +549,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
       }
       lastReadsFailure = undefined
     } catch (e) {
-      if (!loadController.signal.aborted) {
+      if (!signal.aborted) {
         readsFailed(e)
       }
     }
@@ -800,15 +804,15 @@ export const withLoadActions = withEngineSettings.actions(self => {
     return cut
   }
 
-  // Which load is the live one, for the reason liveRequest orders layouts:
-  // every change in the settings dialog re-cuts, a remote cut takes seconds,
-  // and the last one to finish is not the last one asked for.
-  let liveLoad = 0
-  // the load still fetching, parsing or reading annotations, whose spinner a
-  // layout of the graph already on screen must not clear
-  let loadInFlight: number | undefined
+  // whether the live load is still fetching, parsing or reading annotations,
+  // its spinner one a layout of the graph already on screen must not clear
+  let loadInFlight = false
 
-  // A layout started after a stop is aborted with the next load like any other
+  // A load's signal is the one record of whether it is live: the next load, a
+  // stop, a clear and the pane's end each abort it here. Every change in the
+  // settings dialog re-cuts, a remote cut takes seconds, and the last one to
+  // finish is not the last one asked for. A layout started after a stop is
+  // aborted with the next load like any other
   function replaceLoadController() {
     loadController.abort()
     awaitRun()
@@ -816,14 +820,11 @@ export const withLoadActions = withEngineSettings.actions(self => {
   }
 
   function beginLoad() {
-    const load = ++liveLoad
     replaceLoadController()
-    loadInFlight = load
+    const { signal } = loadController
+    loadInFlight = true
     self.loadCanceled = false
-    return {
-      isLive: () => load === liveLoad,
-      signal: loadController.signal,
-    }
+    return { isLive: () => !signal.aborted, signal }
   }
 
   // The spinner stays up while a load or the layout last asked for is in
@@ -831,13 +832,13 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // asked for is still computing, the common case when a cheap choice
   // follows an expensive one.
   function settle() {
-    if (loadInFlight === undefined && !liveRequestPending) {
+    if (!loadInFlight && !liveRequestPending) {
       self.finishLoading()
     }
   }
 
   function endLoad() {
-    loadInFlight = undefined
+    loadInFlight = false
     settle()
   }
 
@@ -913,9 +914,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
     }
   }
 
-  // Bubble indexes a read failed on, so a graph without one, the ordinary
-  // case, is not asked again on every re-cut of a pan
-  const missingBubbleIndexes = new Set<string>()
+  // Failed reads in a row of each bubble index, so a graph without one, the
+  // ordinary case, is not asked again on every re-cut of a pan. A missing file
+  // spends every try at once; any other error may pass, or may be a server
+  // that answers a missing file without CORS
+  const BUBBLE_INDEX_TRIES = 3
+  const bubbleIndexFailures = new Map<string, number>()
 
   // The bubble index that the hosted HPRC build keeps beside its segments,
   // `<prefix>.bubbles.bed.gz`, read through the bubble adapter over the same
@@ -937,7 +941,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     if (
       adapterTypeName(adapterConfig.type) !== 'GfaTabixAdapter' ||
       prefix === undefined ||
-      missingBubbleIndexes.has(uri)
+      (bubbleIndexFailures.get(uri) ?? 0) >= BUBBLE_INDEX_TRIES
     ) {
       return
     }
@@ -951,9 +955,17 @@ export const withLoadActions = withEngineSettings.actions(self => {
       region,
       'bubble index',
       signal,
+      e => {
+        bubbleIndexFailures.set(
+          uri,
+          isMissingFile(e)
+            ? BUBBLE_INDEX_TRIES
+            : (bubbleIndexFailures.get(uri) ?? 0) + 1,
+        )
+      },
     )
-    if (features === undefined && !signal?.aborted) {
-      missingBubbleIndexes.add(uri)
+    if (features) {
+      bubbleIndexFailures.delete(uri)
     }
     if (features && isLive()) {
       self.indexBubbles = features.flatMap(f => {
@@ -1173,8 +1185,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
 
   function abortLoad() {
     replaceLoadController()
-    loadInFlight = undefined
-    liveLoad++
+    loadInFlight = false
     liveRequest++
     liveRequestPending = false
   }
@@ -1235,6 +1246,11 @@ export const withLoadActions = withEngineSettings.actions(self => {
   }
 
   return {
+    // The signal of the load just begun, aborted once it is replaced, stopped
+    // or cleared, or the pane is gone
+    liveSignal() {
+      return loadController.signal
+    },
     // back to the import form
     stopAwaitingReads() {
       self.labelsAwaitReads = false
@@ -1306,7 +1322,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     }),
     // One cut of a region, laid out with the annotations over it. Whether
     // the region may be cut is the caller's call; overlapping cuts are
-    // ordered by liveLoad, so the latest one lands. A cut the caller `keep`s
+    // ordered by their signals, so the latest one lands. A cut the caller `keep`s
     // is shown again from KEPT_CUTS without a fetch or a layout, and one over
     // the node limit is not shown: the drawing on screen stays, and the cut
     // resolves true for the caller to cut the window alone.
@@ -1464,8 +1480,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
             const events = eventsRead
               ? ((yield eventsRead) as WalkEvents | undefined)
               : undefined
+            // a load begun while the events were read has the pane now
+            if (!isLive()) {
+              return undefined
+            }
             const marked =
-              parsed && events && eventsBpPerPx !== undefined && isLive()
+              parsed && events && eventsBpPerPx !== undefined
                 ? {
                     ...parsed,
                     graph: withWalkEvents(parsed.graph, events, {
@@ -1500,9 +1520,10 @@ export const withLoadActions = withEngineSettings.actions(self => {
     // that follows to draw
     readWholeReads() {
       const graph = self.graph
-      const readsOf = wholeReadsOf(loadController.signal)
+      const { signal } = loadController
+      const readsOf = wholeReadsOf(signal)
       return graph && readsOf && graph.reads === undefined
-        ? flow(wholeReadsOnto)(graph, readsOf)
+        ? flow(wholeReadsOnto)(graph, readsOf, signal)
         : undefined
     },
     // A track change re-reads that annotation alone. The graph, its layout

@@ -521,7 +521,7 @@ test("hovering a lane row for a walk a thread holds, not the thread's first, lig
   expect(pane.walkLift!.walks.map(w => w.name)).toEqual(['HG1'])
 })
 
-test("a never-folded graph's nodes are hit as wide as they are drawn, whatever walks are picked", async () => {
+test("a never-folded graph's nodes are hit as wide as the lanes of the walks picked are drawn", async () => {
   const { pane } = await forceGraph({
     paths: 'twins',
     windowBp: (WIDTH_PX * (THREAD_FOLD_MIN_BP - 10)) / FOLD_PX,
@@ -540,6 +540,8 @@ test("a never-folded graph's nodes are hit as wide as they are drawn, whatever w
   expect(pane.graph!.threadFold).toBeUndefined()
   expect(pane.walkLift!.walks).toHaveLength(3)
   expect(inkWith(3)).toBeGreaterThan(inkWith(0))
+  expect(pane.nodeInk!.halfWidthPx(id)).toBeCloseTo(inkWith(3))
+  pane.liftWalks([])
   expect(pane.nodeInk!.halfWidthPx(id)).toBe(inkWith(0))
 })
 

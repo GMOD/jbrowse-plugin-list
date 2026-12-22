@@ -243,6 +243,43 @@ test('a canceled re-cut keeps the graph under it, and the next move cuts again',
   })
 })
 
+test('a cut stopped over a drawing that left a haplotype hollow for its size starts no narrower one', async () => {
+  const env = createEnvironment({ paths: true })
+  env.setMissedAbove(50_000)
+  const { view, cuts } = env
+  view.zoomTo(60_000 / WIDTH_PX)
+  view.scrollTo(1_000_000 / view.bpPerPx)
+  view.showTrack(
+    'walks',
+    {},
+    {
+      type: 'LinearGraphDisplay',
+      layout: { mode: 'force' },
+      data: { unabridged: ['HG1#1'] },
+    },
+  )
+  const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+  pane.startRenderingBackend(fakeRenderer())
+  await wait(SETTLE_MS)
+  pane.setUnabridged(['HG1#2'])
+  await wait(SETTLE_MS)
+  expect(pane.missedForSize).toBe(true)
+  // a cut it leaves hollow is answered at once, never held
+  env.setMissedAbove(Infinity)
+  const answers = env.holdCuts()
+  view.scrollTo(2_000_000 / view.bpPerPx)
+  await wait(SETTLE_MS)
+  expect(pane.cutSnapped).toBe(true)
+  const asked = cuts.length
+  pane.cancelFetchByUser()
+  for (const answer of answers.splice(0)) {
+    answer()
+  }
+  await wait(SETTLE_MS)
+  expect(cuts).toHaveLength(asked)
+  expect(pane.displayPhase).toBe('canceled')
+})
+
 test('removing the track aborts its cut', async () => {
   const { view, holdCuts, signals } = createEnvironment()
   holdCuts()

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../src/missingFile.ts"],
+  "sourcesContent": ["// 404 is a missing file, and so is 403 from a bucket that does not let a\n// reader list it; anything else leaves the file's presence unknown, such as a\n// network error, or a server that answers a missing file without CORS\nexport function isMissingFile(error: unknown) {\n  return (\n    error instanceof Error &&\n    (/\\bHTTP 40[34]\\b/.test(error.message) ||\n      (error as { code?: unknown }).code === 'ENOENT')\n  )\n}\n"],
+  "mappings": "AAGO,SAASA,EAAcC,EAAgB,CAC5C,OACEA,aAAiB,QAChB,kBAAkB,KAAKA,EAAM,OAAO,GAClCA,EAA6B,OAAS,SAE7C",
+  "names": ["isMissingFile", "error"]
+}

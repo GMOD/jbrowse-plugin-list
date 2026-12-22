@@ -11,7 +11,7 @@ import { computeSvgReady } from '@jbrowse/core/svg/svgReady'
 import { getSession } from '@jbrowse/core/util'
 import HeightModeMixin from '@jbrowse/display-kit/HeightModeMixin'
 import { editPlotMenuItems } from '@jbrowse/display-kit/plotMenu'
-import { addDisposer, isAlive, types } from '@jbrowse/mobx-state-tree'
+import { addDisposer, types } from '@jbrowse/mobx-state-tree'
 import {
   computeActivityPhase,
   computeDisplayPhase,
@@ -641,16 +641,18 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       },
     }))
     .actions(self => {
-      let followed = 0
       return {
         // An outrun cut resolves without touching the error, so the error
-        // is this cut's only while no later one has started
+        // is this cut's only while no later one has started. One the user
+        // stopped drew nothing to answer: it neither lifts a refusal nor
+        // asks for a narrower cut. Called as the cut begins, while the live
+        // signal is its own
         followCut(cut: ReturnType<typeof self.cut>, seen: HostWindow) {
-          const latest = ++followed
+          const signal = self.liveSignal()
           const region = self.cutRegion
           const snapped = self.cutSnapped
           void Promise.resolve(cut).then(overNodeLimit => {
-            if (isAlive(self) && followed === latest) {
+            if (!signal.aborted) {
               if (overNodeLimit === true || isNodeLimitError(self.error)) {
                 if (snapped && region) {
                   this.refuseSnappedCut(region, seen)
@@ -715,7 +717,6 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         // one whose cut was drawn or is still loading: that cut holds too
         // little of the window to stand for it
         refuseAgain() {
-          followed++
           self.stopLoad()
           self.loadCanceled = false
           self.cutRegion = undefined
