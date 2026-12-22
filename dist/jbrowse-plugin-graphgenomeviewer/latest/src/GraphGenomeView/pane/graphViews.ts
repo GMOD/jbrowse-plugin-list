@@ -469,6 +469,10 @@ export const withGraphViews = paneBase
       get tubeMapColorBy() {
         return this.statedSpec.tubes?.encoding?.color?.field ?? ''
       },
+      // The order and colours that column's values are written with
+      get tubeMapColorScale() {
+        return this.statedSpec.tubes?.encoding?.color?.scale
+      },
       // Which track the genes come from; empty picks the assembly's
       // annotation track (pickGeneTrack).
       get geneTrackId() {
@@ -1632,6 +1636,7 @@ export const withGraphViews = paneBase
     // the panels and the key agree
     get tubeMapColoring() {
       const field = self.tubeMapColorBy
+      const scale = self.tubeMapColorScale
       const table = self.walkRowSampleTable
       if (!field || !table || !this.walkRowGroupFields.includes(field)) {
         return undefined
@@ -1643,7 +1648,7 @@ export const withGraphViews = paneBase
       return {
         field,
         valueOf,
-        palette: valueTubePalette(walks.map(valueOf)),
+        palette: valueTubePalette(walks.map(valueOf), scale),
         unvalued: walks.some(w => valueOf(w) === ''),
       }
     },

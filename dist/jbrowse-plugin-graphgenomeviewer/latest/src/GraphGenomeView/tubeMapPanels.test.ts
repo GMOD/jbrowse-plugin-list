@@ -10,7 +10,9 @@ import {
   graphOfPaths,
   memberAt,
   panelWalksThrough,
+  NO_VALUE_TUBE,
   tubeMapPanelGroups,
+  valueTubePalette,
   withTubeMapPanels,
 } from './tubeMapPanels'
 
@@ -245,4 +247,46 @@ test('a panel counts a haplotype whose assembly breaks in the window once', () =
     )
   expect(through('4+')).toEqual({ here: 2, of: 2 })
   expect(through('2+')).toEqual({ here: 1, of: 2 })
+})
+
+describe('valueTubePalette', () => {
+  test('with no scale, deals a hue per value in sorted order and none to a blank', () => {
+    expect([...valueTubePalette(['EUR', '', 'AFR', 'EUR'])]).toEqual([
+      ['AFR', '#4e79a7'],
+      ['EUR', '#f28e2b'],
+    ])
+  })
+
+  test('domain orders the key and range colours it, the rest following', () => {
+    expect([
+      ...valueTubePalette(['breed dog', 'mixed', 'wolf', 'dingo'], {
+        domain: ['wolf', 'dingo', 'breed dog'],
+        range: ['#0072B2', '#F28E2B'],
+      }),
+    ]).toEqual([
+      ['wolf', '#0072B2'],
+      ['dingo', '#F28E2B'],
+      ['breed dog', '#4e79a7'],
+      ['mixed', '#59a14f'],
+    ])
+  })
+
+  test('a listed value no walk has keeps its hue and leaves the key', () => {
+    const scale = { domain: ['wolf', 'dingo'] }
+    expect([...valueTubePalette(['dingo'], scale)]).toEqual([
+      ['dingo', valueTubePalette(['wolf', 'dingo'], scale).get('dingo')],
+    ])
+  })
+
+  test('unknown colours every value domain leaves out, grey where it is empty', () => {
+    const scale = { domain: ['wolf'], range: ['#0072B2'] }
+    expect(
+      valueTubePalette(['wolf', 'x'], { ...scale, unknown: '#111111' }).get(
+        'x',
+      ),
+    ).toBe('#111111')
+    expect(
+      valueTubePalette(['wolf', 'x'], { ...scale, unknown: '' }).get('x'),
+    ).toBe(NO_VALUE_TUBE)
+  })
 })

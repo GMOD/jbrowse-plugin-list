@@ -98,13 +98,43 @@ const VALUE_TUBES = [
 ]
 export const NO_VALUE_TUBE = '#c8c8c8'
 
-// Each of a column's values its hue, in the order a JBrowse Group by sorts
-// them; a value past the palette, or none, is grey
-export function valueTubePalette(values: Iterable<string>) {
-  const sorted = [...new Set(values)]
-    .filter(v => v !== '')
+// What `tubes.encoding.color.scale` says of a column's values
+export interface ValueTubeScale {
+  domain?: readonly (string | number)[]
+  range?: readonly string[]
+  unknown?: string
+}
+
+// Each of a column's values its hue: those `domain` lists first, in its order,
+// each its `range` colour, then the rest in the order a JBrowse Group by sorts
+// them, each `unknown` where that is set, else the next hue no listed value
+// took. A value past the palette, or none, is grey.
+export function valueTubePalette(
+  values: Iterable<string>,
+  { domain = [], range = [], unknown }: ValueTubeScale = {},
+) {
+  const drawn = new Set(values)
+  drawn.delete('')
+  const paired = new Map(domain.map((value, i) => [String(value), range[i]]))
+  const taken = new Set(range.map(color => color.toLowerCase()))
+  const hues = VALUE_TUBES.filter(hue => !taken.has(hue)).values()
+  const nextHue = () => hues.next().value ?? NO_VALUE_TUBE
+  // a listed value no walk here has still spends its hue, so one column
+  // reads in one set of colours from window to window
+  const listed = [...paired].map(
+    ([value, color]) => [value, color ?? nextHue()] as const,
+  )
+  const rest = [...drawn]
+    .filter(value => !paired.has(value))
     .sort(groupKeyComparator())
-  return new Map(sorted.map((v, i) => [v, VALUE_TUBES[i] ?? NO_VALUE_TUBE]))
+    .map(
+      value =>
+        [
+          value,
+          unknown === undefined ? nextHue() : unknown || NO_VALUE_TUBE,
+        ] as const,
+    )
+  return new Map([...listed.filter(([value]) => drawn.has(value)), ...rest])
 }
 
 // The reference charcoal and each walk, or the bundle it stands for, in its
