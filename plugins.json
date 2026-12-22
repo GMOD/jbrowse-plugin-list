@@ -43,7 +43,8 @@
       "umdPath": "dist/jbrowseplugincivic.umd.production.min.js",
       "license": "Apache License 2.0",
       "tags": ["plug-and-play", "cancer", "variants", "remote-api"],
-      "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/civic-screenshot-fs8.png"
+      "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/civic-screenshot-fs8.png",
+      "unlisted": true
     },
     {
       "name": "Reactome",

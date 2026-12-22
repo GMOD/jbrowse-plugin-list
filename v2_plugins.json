@@ -93,6 +93,7 @@
       ],
       "license": "Apache License 2.0",
       "image": "https://raw.githubusercontent.com/GMOD/jbrowse-plugin-list/main/img/civic-screenshot-fs8.png",
+      "unlisted": true,
       "url": "https://jbrowse.org/plugins/jbrowse-plugin-civic/1.0.8/dist/jbrowseplugincivic.umd.production.min.js",
       "integrity": "sha384-BHmUP8mmES4n/QAFQKHhJoDJkXbFY4ku2sBdWgQekLu17m9mgzoCzN/C8+zp7kLW",
       "versions": [
