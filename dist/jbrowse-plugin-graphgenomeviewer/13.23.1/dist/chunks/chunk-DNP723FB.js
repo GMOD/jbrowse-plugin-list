@@ -1,2 +1,0 @@
-import{W as i,bd as a,fd as c,xc as n}from"./chunk-2LCDOY34.js";var dr=r=>r.picked??[r.name];function kr(r,l){let p=[...new Set(r.map(o=>i(o.walk).name))],s=new Map(p.filter(o=>!l(o)).map((o,t)=>[o,t])),f=p.length>1;return r.map(o=>{let t=s.get(i(o.walk).name),{field:d,scheme:k,value:g}=o.color??{};if(t===void 0||(d??k??g)!==void 0)return o;let m=a({walk:o.walk},!1,t,!1),[e]=c(m);return{...o,color:{...o.color,scheme:m.scheme,...f&&e?{value:n(e.abgr)}:{}}}})}export{dr as a,kr as b};
-//# sourceMappingURL=chunk-DNP723FB.js.map

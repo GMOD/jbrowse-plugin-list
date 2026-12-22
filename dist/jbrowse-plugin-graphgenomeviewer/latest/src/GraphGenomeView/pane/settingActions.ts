@@ -16,7 +16,7 @@ import { segmentAt } from '@jbrowse/bandage-core/layout/walkStrip'
 import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
 import { panSNHaplotype, panSNSample } from '@jbrowse/bandage-core/pansn'
 import { anchorFromPaths } from '@jbrowse/bandage-core/pathAnchoring'
-import { clampZoom, fittedTranslateY } from '@jbrowse/bandage-core/pipeline'
+import { clampZoom } from '@jbrowse/bandage-core/pipeline'
 import { zoomAbout } from '@jbrowse/bandage-core/viewport'
 import { getSession, isSessionModelWithWidgets } from '@jbrowse/core/util'
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree'
@@ -786,15 +786,9 @@ export const withSettingActions = withTubeMapViews
     zoomToFit() {
       // A host owns x, so a fit while hosted places the rows only.
       if (self.viewportOwner === 'host') {
-        const bounds = self.layoutBounds
-        const { usableHeight } = self
-        if (bounds && usableHeight > 0) {
-          self.translateY = fittedTranslateY(
-            bounds,
-            usableHeight,
-            self.scaleY,
-            self.fitPads.top,
-          )
+        const y = self.hostTranslateY
+        if (y !== undefined) {
+          self.translateY = y
         }
         return
       }

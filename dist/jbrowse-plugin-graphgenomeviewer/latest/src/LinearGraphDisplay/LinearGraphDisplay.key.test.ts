@@ -238,6 +238,38 @@ test('a key over the drawing sits in a band above what the pane shows where the 
   expect(pane.keyBandTop).toBeUndefined()
 })
 
+// UGT2B17 with three haplotypes lifted: one more row in the key and it lay over
+// the right end of GRCh38's strand
+test("a drawing on the linear view's own bp goes below a key that would cover it where the track holds both, and stays centred under one clear of it or too tall", async () => {
+  const { pane } = await shownGraph()
+  expect(pane.viewportOwner).toBe('host')
+  pane.setHeight(600)
+  await wait(0)
+  const centred = pane.translateY
+  const top = () => pane.toScreen({ x: 0, y: pane.layoutBounds!.minY }).y
+  const { x } = pane.toScreen({ x: 0, y: 0 })
+  // as a layout or a setting measures it, not held as through a pan
+  const measure = async (height: number) => {
+    pane.resetKeyFrame()
+    pane.setLegendSize({ width: 120, height })
+    await wait(0)
+  }
+
+  await measure(40)
+  expect(pane.translateY).toBe(centred)
+
+  const height = Math.ceil(top()) - pane.referenceStripZonePx
+  await measure(height)
+  expect(top()).toBeCloseTo(
+    height + 2 * LEGEND_INSET_PX + pane.referenceStripZonePx + FIT_PADDING,
+    6,
+  )
+  expect(pane.toScreen({ x: 0, y: 0 }).x).toBe(x)
+
+  await measure(560)
+  expect(pane.translateY).toBe(centred)
+})
+
 test('a hidden key takes no column', async () => {
   const { pane } = await forceGraph({ display: { legend: { show: false } } })
   pane.setLegendSize({ width: 120, height: 40 })

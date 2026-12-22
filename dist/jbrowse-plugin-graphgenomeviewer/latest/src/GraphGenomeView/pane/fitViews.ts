@@ -25,6 +25,7 @@ import {
   countedNodes,
   drawingBounds,
   fitTransform,
+  fittedTranslateY,
   followTransform,
   layoutExtent,
   referenceProfile,
@@ -431,8 +432,8 @@ export const withFitViews = withHostViews
     },
     // Room over a tube map for the rows its genes need, one inside the
     // padding and one more for each further gene that overlaps it, and
-    // room for the reference strip. The key has a column of its own beside
-    // the drawing, so it takes no room above.
+    // room for the reference strip. The key takes no room here: it has a
+    // column beside the drawing, or hostTranslateY keeps the drawing under it.
     get fitPadTop() {
       const rows = tubeMapGeneRows(self.tubeMapGenes)
       return (
@@ -597,6 +598,34 @@ export const withFitViews = withHostViews
     get usableHeight() {
       const { top, bottom } = this.fitPads
       return this.viewBox.height - top - bottom
+    },
+    // Where the rows of a drawing whose x the host places go. It runs the
+    // pane's whole width, under the key, so where the key would cover it and
+    // the track holds both, its top row goes a padding below the key. A key in
+    // a corner finds a clear one instead.
+    get hostTranslateY() {
+      const bounds = this.layoutBounds
+      const { usableHeight } = this
+      if (!bounds || usableHeight <= 0) {
+        return undefined
+      }
+      const { top, bottom } = this.fitPads
+      const centred = fittedTranslateY(bounds, usableHeight, self.scaleY, top)
+      const key =
+        self.legendShown &&
+        self.legendPlacement !== 'corner' &&
+        !self.facetPanels
+          ? keyHeightPx({
+              legendSize: this.framedLegendSize,
+              referenceStripZonePx: self.referenceStripZonePx,
+            })
+          : 0
+      const below = key + FIT_PADDING - bounds.minY * self.scaleY
+      return key > 0 &&
+        key + FIT_PADDING + bounds.h * self.scaleY + bottom <=
+          this.viewBox.height
+        ? Math.max(centred, below)
+        : centred
     },
     get snapsHostCut() {
       return !!self.host && cutRuleOf(self.chosenLayoutMode) === 'snapped'
