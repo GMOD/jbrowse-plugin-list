@@ -50,8 +50,7 @@ failed on a rerun with nothing to commit, run `pnpm invalidate` by hand.
 
 `pnpm invalidate` clears all of `/plugins/*`, because CloudFront reads a `*` as a
 wildcard only at the end of a path. `/plugins/*/latest/*` completes and clears
-nothing, and one path per plugin would pass its limit of 15 wildcard paths in
-progress.
+nothing.
 
 While an invalidation is in flight the edge can answer with a partially updated
 object, which a browser reports as `Unexpected token ')'` plus
