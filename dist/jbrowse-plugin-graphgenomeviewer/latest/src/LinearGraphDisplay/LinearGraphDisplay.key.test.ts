@@ -784,3 +784,33 @@ test("the hidden line's hover says a zoom in draws what is hidden only where the
   expect(legend()).not.toContain('Zoom in to draw them')
   expect(legend()).not.toContain('at this zoom')
 })
+
+test('over a whole sequence drawn from the coarse tier the key goes in the corner, so the drawing spans the pane as the ruler does; zoomed in it is a column again, and a stated overlay stays one', async () => {
+  const shown = async (display = {}) => {
+    const { view } = createEnvironment({
+      contig: 60_000_000,
+      coarseTips: 'whole',
+      display,
+    })
+    view.zoomTo(60_000_000 / WIDTH_PX)
+    view.scrollTo(0)
+    view.showTrack('graph')
+    const pane = view.tracks[0]!.displays[0] as LinearGraphDisplayModel
+    pane.startRenderingBackend(fakeRenderer())
+    await wait(SETTLE_MS)
+    pane.setLegendSize({ width: 120, height: 40 })
+    await wait(0)
+    return { view, pane }
+  }
+  const { view, pane } = await shown()
+  expect(pane.cutTier).toBe('coarse')
+  expect(pane.legendPlacement).toBe('corner')
+  expect(pane.drawingWidth).toBe(pane.paneWidth)
+  view.zoomTo(30_000_000 / WIDTH_PX)
+  await wait(SETTLE_MS)
+  expect(pane.cutTier).toBe('coarse')
+  expect(pane.legendPlacement).toBe('column')
+  expect(pane.drawingWidth).toBe(pane.paneWidth - 120 - 2 * LEGEND_INSET_PX)
+  const overlay = await shown({ legend: { placement: 'overlay' } })
+  expect(overlay.pane.legendPlacement).toBe('overlay')
+})

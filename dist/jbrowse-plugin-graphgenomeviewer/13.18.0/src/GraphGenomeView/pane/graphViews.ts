@@ -122,7 +122,7 @@ import {
   laneFilters,
   pickGeneTrack,
 } from '../genes/geneFeatures'
-import { isLinearHost } from '../host'
+import { hostWindow, isLinearHost } from '../host'
 import { pickColors } from '../pickColors'
 import {
   REPEAT_ADAPTER_TYPES,
@@ -529,8 +529,30 @@ export const withGraphViews = paneBase
       get legendShown() {
         return this.fullSpec.legend?.show !== false
       },
+      // Whether a cut of the coarse tier shows its sequence end to end, to
+      // within a px of either end
+      get showsWholeSequence() {
+        const view = self.containingView
+        const seen =
+          self.coarseTierCut &&
+          isLinearHost(view) &&
+          view.displayedRegions.length === 1
+            ? hostWindow(view)
+            : undefined
+        return (
+          !!seen &&
+          seen.start - seen.regionStart <= seen.bpPerPx &&
+          seen.regionEnd - seen.end <= seen.bpPerPx
+        )
+      },
+      // A column narrows the drawing, so its marks stand off the ruler: at
+      // whole HPRC chr1 by a median 155 px, 28 Mb. Over a whole sequence the
+      // key it would hold goes in the corner, and the two line up
       get legendPlacement() {
-        return this.fullSpec.legend?.placement ?? 'column'
+        const stated = this.fullSpec.legend?.placement ?? 'column'
+        return stated === 'column' && this.showsWholeSequence
+          ? 'corner'
+          : stated
       },
       get drawPaths() {
         return !!this.fullSpec.paths?.show

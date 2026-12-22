@@ -1005,7 +1005,8 @@ export function configSchemaFactory() {
       /**
        * #slot
        * the key: `placement` `column`, a column of its own at the track's
-       * right edge, `overlay`, at its top right with no column, or `corner`,
+       * right edge, or, over a whole sequence drawn from the coarse tier, as
+       * `corner`; `overlay`, at its top right with no column, or `corner`,
        * over the drawing scaled as with no key: in a band along the track's
        * foot with the drawing moved up above it where the track holds both,
        * else in the first corner its ink leaves clear; `show: false`
