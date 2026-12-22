@@ -58,7 +58,12 @@ export declare function querySeqPosToVisibleCol(model: QueryRowColumns, seqPos: 
  * the aligned region, not the whole protein.
  */
 export declare function transcriptPosToVisibleCol(model: QueryRowModel, proteinPos: number): number | undefined;
-export declare function hasHoverPosition(hovered: unknown): hovered is {
+/**
+ * Whether `hovered`, the session's one hover, is a position in the genome view
+ * `viewId`. Another view's chr1 may be another assembly's. A hover that names
+ * no view counts as this one.
+ */
+export declare function isHoverInView(hovered: unknown, viewId: string): hovered is {
     hoverPosition: {
         coord: number;
         refName: string;

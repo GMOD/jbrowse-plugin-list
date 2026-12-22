@@ -642,7 +642,6 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         index: number;
     }[];
 } & {
-    readonly hideGapsEffective: boolean;
     readonly alignmentMarks: import("react-msaview").AlignmentMark[];
     readonly markProblems: import("react-msaview").MarkProblem[];
     readonly colorRecords: import("react-msaview").ColorRecord[];
@@ -731,6 +730,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         names: string[];
         depth: number;
     };
+    readonly hiddenTipIds: string[];
     readonly treeHierarchy: import("react-msaview").HierarchyNode<import("react-msaview").NodeWithIds>;
     readonly tipLabelIndex: import("react-msaview").LabelIndex;
     readonly maxTipLabelWidth: number;
@@ -782,8 +782,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly columns: Map<string, string>;
     readonly columns2d: string[];
     readonly fontSize: number;
+    readonly fileColumnCounts: import("react-msaview").ColumnCounts;
     readonly colStats: import("react-msaview").ColumnCounts;
-    readonly rowLetters: Set<string>;
     readonly sequenceType: "dna" | "rna" | "amino";
     readonly colConsensus: {
         letter: string;
@@ -897,7 +897,13 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly liftedSpellings: import("react-msaview").LiftedSpelling[];
     readonly unreadSnapshotKeys: string[];
     readonly unknownTrackWarnings: string[];
+    readonly marksOverPiles: {
+        over: import("react-msaview").AlignmentMark;
+        piled: import("react-msaview").AlignmentMark;
+        rows: number;
+    }[];
     readonly hiddenMarkWarnings: string[];
+    readonly unmatchedAnnotationWarnings: string[];
     readonly dataWarnings: string[];
     readonly rowsWarnings: string[];
     readonly warnings: string[];
@@ -910,6 +916,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     setHoveredTreeNode(nodeId?: string): void;
     calculateNeighborJoiningTreeFromMSA(): void;
     rerootAt(nodeId: string): void;
+    showHiddenRows(): void;
     seedCladeOps(): void;
     replaceTree(newick: string): void;
     resetZoom(): void;

@@ -1,4 +1,4 @@
-export { hasHoverPosition } from '../MsaViewPanel/util';
+export { isHoverInView } from '../MsaViewPanel/util';
 export declare const useStyles: (params: void, muiStyleOverridesParams?: {
     props: Record<string, unknown>;
     ownerState?: Record<string, unknown> | undefined;

@@ -1,0 +1,2 @@
+import{b as l}from"./chunk-JFYPQB5T.js";import"./chunk-OFFDT57R.js";import"./chunk-KSXM5ABH.js";import{a as e}from"./chunk-75L2JMSP.js";import{j as r}from"./chunk-TK3S4V5H.js";import{r as o}from"./chunk-FFJEWL2P.js";import"./chunk-KVMUXFPB.js";function n({model:m,onClose:t}){return o.createElement(e,{open:!0,onClose:t,title:"Go to row or column",maxWidth:"xs",fullWidth:!0},o.createElement(r,null,o.createElement(l,{model:m,onFound:t})))}export{n as default};
+//# sourceMappingURL=GoToDialog-RD76U2R3.js.map

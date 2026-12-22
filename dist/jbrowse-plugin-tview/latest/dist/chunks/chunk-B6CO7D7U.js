@@ -1,2 +1,0 @@
-import{b as a}from"./chunk-F3TDQE4M.js";import{d as u}from"./chunk-TK3S4V5H.js";import{j as r,o as i,p as n,r as c}from"./chunk-FFJEWL2P.js";function m({text:e,label:p="Copy to clipboard"}){let[f,o]=n(!1),t=i(void 0);return r(()=>()=>{clearTimeout(t.current)},[]),c.createElement(u,{variant:"contained",color:"primary",onClick:()=>{a(typeof e=="string"?e:e()),o(!0),clearTimeout(t.current),t.current=setTimeout(()=>{o(!1)},500)}},f?"Copied!":p)}export{m as a};
-//# sourceMappingURL=chunk-B6CO7D7U.js.map

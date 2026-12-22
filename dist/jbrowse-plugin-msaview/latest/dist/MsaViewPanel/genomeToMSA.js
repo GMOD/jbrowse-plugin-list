@@ -1,10 +1,10 @@
 import { getSession } from '@jbrowse/core/util';
-import { hasHoverPosition, hasQueryRow, querySeqPosToVisibleCol, transcriptPosToVisibleCol, } from './util';
+import { hasQueryRow, isHoverInView, querySeqPosToVisibleCol, transcriptPosToVisibleCol, } from './util';
 export function genomeToMSA({ model }) {
     const { assemblyManager, hovered } = getSession(model);
     const { transcriptToMsaMap, connectedView, mafRegion } = model;
     if (!connectedView?.initialized ||
-        !hasHoverPosition(hovered) ||
+        !isHoverInView(hovered, connectedView.id) ||
         !hasQueryRow(model)) {
         return undefined;
     }
@@ -38,10 +38,8 @@ export function genomeToMSA({ model }) {
         }
         return querySeqPosToVisibleCol(model, genomePos - mafRegion.start);
     }
-    // session.hovered is global -- set by whichever LinearGenomeView the cursor
-    // was last over, on any assembly -- so the refName gate is load bearing:
-    // without it the same numeric coordinate on an unrelated chromosome matches a
-    // g2p key and lights up a column for a different locus
+    // the connected view can show any chromosome, and the same coordinate on
+    // another one would match a g2p key and light a column for a different locus
     if (transcriptToMsaMap &&
         hoveredRefName === canonical(transcriptToMsaMap.refName)) {
         const proteinPos = transcriptToMsaMap.g2p[genomePos];

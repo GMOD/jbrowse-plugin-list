@@ -67,11 +67,15 @@ export function querySeqPosToVisibleCol(model, seqPos) {
 export function transcriptPosToVisibleCol(model, proteinPos) {
     return querySeqPosToVisibleCol(model, proteinPos - model.querySeqOffset);
 }
-export function hasHoverPosition(hovered) {
-    return (!!hovered &&
-        typeof hovered === 'object' &&
-        'hoverPosition' in hovered &&
-        !!hovered.hoverPosition);
+/**
+ * Whether `hovered`, the session's one hover, is a position in the genome view
+ * `viewId`. Another view's chr1 may be another assembly's. A hover that names
+ * no view counts as this one.
+ */
+export function isHoverInView(hovered, viewId) {
+    return (isRecord(hovered) &&
+        !!hovered.hoverPosition &&
+        (hovered.viewId === undefined || hovered.viewId === viewId));
 }
 /**
  * Extracts UniProt ID from an AlphaFold URL

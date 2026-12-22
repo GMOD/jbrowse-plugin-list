@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["../../node_modules/.pnpm/react-msaview@13.5.0_21a57aee6dda6e9f56e9cd32f18aa880/node_modules/react-msaview/src/version.ts"],
-  "sourcesContent": ["export const version = '13.5.0'\n"],
-  "mappings": "AAAO,IAAMA,EAAU",
-  "names": ["version"]
-}

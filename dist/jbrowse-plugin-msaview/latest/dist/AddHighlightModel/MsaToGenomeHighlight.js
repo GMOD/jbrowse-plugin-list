@@ -3,10 +3,10 @@ import { getSession } from '@jbrowse/core/util';
 import { observer } from 'mobx-react';
 import { displayedRefName } from '../MsaViewPanel/displayedRefName';
 import { connectedHighlights } from './connectedHighlights';
-import { hasHoverPosition, useStyles } from './util';
+import { isHoverInView, useStyles } from './util';
 const MsaToGenomeHighlight = observer(function MsaToGenomeHighlight2({ model, }) {
     const { views, hovered } = getSession(model);
-    const highlights = connectedHighlights(views, model.id, hasHoverPosition(hovered));
+    const highlights = connectedHighlights(views, model.id, isHoverInView(hovered, model.id));
     return highlights.length ? (React.createElement(MsaToGenomeHighlightRenderer, { model: model, highlights: highlights })) : null;
 });
 const MsaToGenomeHighlightRenderer = observer(function ({ model, highlights, }) {
