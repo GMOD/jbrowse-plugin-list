@@ -541,9 +541,10 @@ describe('zoomToFit on a tube map', () => {
     expect(model.tubeMapPicture!.nodes.every(n => colors.has(n.name))).toBe(
       true,
     )
-    // red to magenta along the backbone, the alleles off it charcoal
-    expect(colors.get('b0+')).toBe('rgba(217,38,38,1)')
-    expect(colors.get('b2+')).toBe('rgba(217,38,217,1)')
+    // each backbone box in the ramp's colour at its middle, a sixth of the way
+    // in from either end of the reference, the alleles off it charcoal
+    expect(colors.get('b0+')).toBe('rgba(217,187,38,1)')
+    expect(colors.get('b2+')).toBe('rgba(68,38,217,1)')
     expect(colors.get('a1+')).toBe('rgba(60,65,72,1)')
     // greys by role, keyed reference and haplotype rather than walk by walk
     expect(model.tubeMapTubeColors).toEqual(['#4d4d4d', '#8c8c8c'])
