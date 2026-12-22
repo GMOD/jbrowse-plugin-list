@@ -32,7 +32,9 @@ export function getTrackId(track: string | Record<string, unknown>) {
   return typeof trackId === 'string' ? trackId : undefined
 }
 
-// `transcript_id` because Ensembl's GFF3 prefixes the ID (`transcript:ENST…`)
+// `transcript_id` because Ensembl's GFF3 prefixes the ID (`transcript:ENST…`),
+// and the protein's accession because a bacterial or viral gene has no other
+// name for what it codes for
 export function transcriptMatches(transcript: Feature, transcriptId: string) {
   const target = stripTrailingVersion(transcriptId)
   return [
@@ -40,6 +42,8 @@ export function transcriptMatches(transcript: Feature, transcriptId: string) {
     transcript.get('id'),
     transcript.get('transcript_id'),
     transcript.id(),
+    transcript.get('protein_id'),
+    ...(transcript.get('subfeatures') ?? []).map(sub => sub.get('protein_id')),
   ].some(
     candidate =>
       typeof candidate === 'string' &&

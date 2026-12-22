@@ -1,4 +1,4 @@
-import { isGeneLikeType } from '@jbrowse/core/util'
+import { SimpleFeature, isGeneLikeType } from '@jbrowse/core/util'
 import { stripStopCodon } from 'p2s_mapper'
 
 import type { Feature } from '@jbrowse/core/util'
@@ -7,20 +7,99 @@ function isCDS(feature: Feature) {
   return feature.get('type')?.toLowerCase() === 'cds'
 }
 
-function hasDirectCDS(feature: Feature) {
-  return !!feature.get('subfeatures')?.some(isCDS)
+function cdsRows(feature: Feature) {
+  return feature.get('subfeatures')?.filter(isCDS) ?? []
 }
 
-// The transcripts the translator can read: the feature itself when its CDS
-// records hang directly off it, else each gene-like child that carries them.
-// One definition serves the menu gate, the isoform picker and the translator,
-// so the menu never promises a protein the dialog cannot compute.
+/** Rows of one protein as the transcript they are, for a file that writes none:
+ * the first row's attributes, among them its accession, over all their bases */
+function transcriptOfRows(rows: readonly Feature[]) {
+  const [first] = rows
+  return first
+    ? [
+        new SimpleFeature({
+          ...first.toJSON(),
+          start: Math.min(...rows.map(r => r.get('start'))),
+          end: Math.max(...rows.map(r => r.get('end'))),
+          subfeatures: rows.map((r, i) => ({
+            ...r.toJSON(),
+            uniqueId: `${r.id()}-${i}`,
+          })),
+        }),
+      ]
+    : []
+}
+
+function overlap(a: Feature, b: Feature) {
+  return a.get('start') < b.get('end') && b.get('start') < a.get('end')
+}
+
+/**
+ * CDS rows by the protein they code for. A `protein_id` says which; without
+ * one an ID does, but only where rows of two IDs overlap, as no protein's own
+ * exons do: some files give every exon's row an ID of its own.
+ */
+function rowsByProtein(rows: readonly Feature[]) {
+  const by = (attribute: string) =>
+    Map.groupBy<unknown, Feature>(rows, r => r.get(attribute))
+  if (rows.every(r => r.get('protein_id') !== undefined)) {
+    return [...by('protein_id').values()]
+  }
+  const groups = [...by('id').values()]
+  const apart = groups.every((a, i) =>
+    groups.slice(i + 1).every(b => !a.some(x => b.some(y => overlap(x, y)))),
+  )
+  return apart ? [[...rows]] : groups
+}
+
+/**
+ * The transcript of each protein the CDS rows directly under `feature` code
+ * for: itself when they code for one, as an mRNA's or a bacterial gene's do.
+ * NCBI hangs several proteins off one viral or bacterial gene, and a CDS it
+ * lists cleavage products for arrives with its segments nested under it when
+ * the ribosome slips between them, as in HIV's gag-pol.
+ */
+function transcriptsUnder(feature: Feature) {
+  const rows = cdsRows(feature)
+  const nested = rows.filter(r => cdsRows(r).length > 0)
+  const groups = rowsByProtein(rows.filter(r => !nested.includes(r)))
+  return nested.length === 0 && groups.length <= 1
+    ? rows.length > 0
+      ? [feature]
+      : []
+    : [...nested, ...groups.flatMap(transcriptOfRows)]
+}
+
+function findCodingTranscripts(feature: Feature) {
+  const own = transcriptsUnder(feature)
+  return own.length > 0
+    ? own
+    : isCDS(feature)
+      ? transcriptOfRows([feature])
+      : (feature.get('subfeatures') ?? [])
+          .filter(f => isGeneLikeType(f.get('type')))
+          .flatMap(transcriptsUnder)
+}
+
+const found = new WeakMap<Feature, Feature[]>()
+
+/**
+ * The transcripts the translator can read, each holding the CDS rows of one
+ * protein directly: the feature's own (see transcriptsUnder), else its
+ * gene-like children's. A CDS with no gene above it, as Prokka and Prodigal
+ * write, is its own. One definition serves the menu gate, the isoform picker,
+ * the translator and the codon mapping, so the menu never promises a protein
+ * the dialog cannot compute. The same feature answers with the same objects.
+ */
 export function codingTranscripts(feature: Feature) {
-  return hasDirectCDS(feature)
-    ? [feature]
-    : (feature.get('subfeatures') ?? []).filter(
-        f => isGeneLikeType(f.get('type')) && hasDirectCDS(f),
-      )
+  const transcripts = found.get(feature) ?? findCodingTranscripts(feature)
+  found.set(feature, transcripts)
+  return transcripts
+}
+
+/** Whether the type can lead to a protein, all a click on the canvas says */
+export function mayCode(type: string | undefined) {
+  return isGeneLikeType(type) || type?.toLowerCase() === 'cds'
 }
 
 export function isCodingFeature(feature: Feature) {
@@ -32,7 +111,9 @@ export function isCodingFeature(feature: Feature) {
 export function uncodedTranscript(feature: Feature, transcriptId?: string) {
   return transcriptId &&
     !codingTranscripts(feature).some(t => t.id() === transcriptId)
-    ? feature.get('subfeatures')?.find(f => f.id() === transcriptId)
+    ? feature
+        .get('subfeatures')
+        ?.find(f => f.id() === transcriptId && !isCDS(f))
     : undefined
 }
 

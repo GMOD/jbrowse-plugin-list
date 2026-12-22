@@ -10,6 +10,7 @@ import { removeWithGhosts } from './removeStructure'
 import { drawnTests, tablePredicates } from './residueFilter'
 import { serialPerPlugin } from './serialPerPlugin'
 import { structureRootCell } from './structureCells'
+import { errorMessage } from './util'
 
 import type { StructureFilter } from './residueFilter'
 import type { ResidueTable } from './residueSelection'
@@ -18,8 +19,8 @@ import type { BuiltInTrajectoryFormat } from 'molstar/lib/mol-plugin-state/forma
 import type { RootStructureDefinition } from 'molstar/lib/mol-plugin-state/helpers/root-structure'
 import type { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
+import type { Expression } from 'molstar/lib/mol-script/language/expression'
 import type {
-  StateBuilder,
   StateObjectCell,
   StateObjectSelector,
 } from 'molstar/lib/mol-state'
@@ -40,46 +41,56 @@ function parseTrajectory(
   return plugin.builders.structure.parseTrajectory(raw, format)
 }
 
-// Typed as always resolving to a selector, but a commit that reverts resolves
-// with nothing
-function commitDownload(
-  built: StateBuilder.To<
-    PluginStateObject.Data.String | PluginStateObject.Data.Binary
-  >,
-): Promise<RawStructure | undefined> {
-  return built.commit({ revertOnError: true })
+/**
+ * The file at a url, held by the plugin's asset manager, which Mol*'s own
+ * download then reads in place of asking again. Fetched here rather than by
+ * the state transform: Mol* runs one state update at a time, so a stalled
+ * server held up every other edit of the plugin, and a failed update left in
+ * the tree rolls back any data transaction open beside it.
+ */
+async function fetchFile(plugin: PluginContext, url: string) {
+  const { Asset } = await loadMolstar()
+  const { asset: manager } = plugin.managers
+  try {
+    return await manager
+      .resolve(
+        Asset.getUrlAsset(manager, url),
+        isBinaryStructureUrl(url) ? 'binary' : 'string',
+      )
+      .run()
+  } catch (e) {
+    throw new Error(`Could not download ${url}: ${errorMessage(e)}`, {
+      cause: e,
+    })
+  }
 }
 
-/** Mol*'s download reverts a failed request, as it must: a failed update left
- * in the tree flags any data transaction open beside it, which then rolls
- * back. The revert takes the cell's error with it, so the parse after it said
- * only "Invalid data cell"; the error is read off the cell as it fails. */
-async function download(plugin: PluginContext, url: string) {
-  const molstar = await loadMolstar()
-  const state = plugin.state.data
-  const built = state
-    .build()
-    .toRoot()
-    .apply(
-      molstar.StateTransforms.Data.Download,
-      { url, isBinary: isBinaryStructureUrl(url) },
-      { state: { isGhost: true } },
-    )
-  const failures: string[] = []
-  const watch = state.events.cell.stateUpdated.subscribe(({ ref, cell }) => {
-    if (ref === built.ref && cell.status === 'error') {
-      failures.push(cell.errorText?.replace(/^Error: /, '') ?? 'no data')
+// Typed as always resolving to a selector, but a commit that reverts resolves
+// with nothing
+function readFetched(
+  plugin: PluginContext,
+  url: string,
+): Promise<RawStructure | undefined> {
+  return plugin.builders.data.download(
+    { url, isBinary: isBinaryStructureUrl(url) },
+    { state: { isGhost: true } },
+  )
+}
+
+async function download(
+  plugin: PluginContext,
+  url: string,
+): Promise<RawStructure> {
+  const file = await fetchFile(plugin, url)
+  try {
+    const raw = await readFetched(plugin, url)
+    if (!raw?.isOk) {
+      throw new Error(`Could not read ${url}`)
     }
-  })
-  const raw = await commitDownload(built).finally(() => {
-    watch.unsubscribe()
-  })
-  if (!raw?.isOk) {
-    throw new Error(
-      `Could not download ${url}: ${failures.at(-1) ?? 'no data'}`,
-    )
+    return raw
+  } finally {
+    file.dispose()
   }
-  return raw
 }
 
 /** Download or ingest a structure and parse it into a trajectory, with the
@@ -137,23 +148,33 @@ export interface DrawnResidues {
   residueKeys?: ReadonlySet<number>
 }
 
-const DRAWN_KIND_TAGS = {
-  polymer: 'jbrowse-drawn-polymer',
-  all: 'jbrowse-drawn-all',
-  ligand: 'jbrowse-drawn-ligand',
-} as const
+// the static types of the components Mol*'s presets draw, less `water`, which
+// is removed
+const DRAWN_KINDS = [
+  'polymer',
+  'all',
+  'ligand',
+  'branched',
+  'non-standard',
+  'ion',
+  'lipid',
+  'coarse',
+] as const
 
+type DrawnKind = (typeof DRAWN_KINDS)[number]
+
+function drawnTag(kind: DrawnKind) {
+  return `jbrowse-drawn-${kind}`
+}
+
+// a narrowed component has lost its static type, so its tag keeps it
 function drawnKind(cell: StateObjectCell) {
   const { type } = cell.transform.params ?? {}
-  return type?.name === 'static'
-    ? type.params === 'polymer'
-      ? 'polymer'
-      : type.params === 'all'
-        ? 'all'
-        : 'ligand'
-    : (['polymer', 'all', 'ligand'] as const).find(kind =>
-        cell.transform.tags?.includes(DRAWN_KIND_TAGS[kind]),
-      )
+  return DRAWN_KINDS.find(kind =>
+    type?.name === 'static'
+      ? type.params === kind
+      : cell.transform.tags?.includes(drawnTag(kind)),
+  )
 }
 
 function drawsPart({ filter }: DrawnResidues) {
@@ -257,13 +278,18 @@ async function applyStructurePreset(
 }
 
 /**
- * Narrow the preset's polymer and ligand components to the residues the spec
- * draws. The structure itself stays whole, so mapping, highlights and colors
- * address it as before; only what is drawn shrinks.
+ * Narrow each of the preset's components to the residues the spec draws. The
+ * structure itself stays whole, so mapping, highlights and colors address it as
+ * before; only what is drawn shrinks.
  *
- * A `filter` narrows the ligand component too: a bound ligand is numbered in
- * the same author series as the polymer, well above its last residue, so a
- * residue bound leaves the ligand out as well.
+ * Each component keeps the residues of its own kind, drawn its own way: a
+ * ligand, an ion and a sugar once each. The residues bonded to a ligand or a
+ * sugar, a heme's histidines, are found after the narrowing, so one that is
+ * left out takes its bonded residues' sticks with it.
+ *
+ * A `filter` narrows the ligands too: a bound ligand is numbered in the same
+ * author series as the polymer, well above its last residue, so a residue bound
+ * leaves the ligand out as well.
  *
  * Mol*'s atomic-detail preset, which it picks for a peptide, a fibril or a
  * chain with a gap for every three residues or fewer, draws one `all`
@@ -275,28 +301,64 @@ async function drawOnlyPart(
   drawn: DrawnResidues,
 ) {
   const {
+    BondType,
     MolScriptBuilder: MS,
     StateSelection,
     StateTransforms,
+    StructureSelectionQueries: Queries,
   } = await loadMolstar()
   const { chainTest, residueTest } = drawnTests(MS, drawn)
   const polymerTest = MS.core.rel.eq([MS.ammp('entityType'), 'polymer'])
+  const additiveTest = MS.core.set.has([
+    MS.set(...CRYSTALLIZATION_ADDITIVES),
+    MS.ammp('label_comp_id'),
+  ])
   const ligandTest = MS.core.logic.and([
     MS.core.rel.neq([MS.ammp('entityType'), 'polymer']),
     MS.core.rel.neq([MS.ammp('entityType'), 'water']),
-    MS.core.logic.not([
-      MS.core.set.has([
-        MS.set(...CRYSTALLIZATION_ADDITIVES),
-        MS.ammp('label_comp_id'),
-      ]),
-    ]),
+    MS.core.logic.not([additiveTest]),
   ])
-  const entityTest = (kind: keyof typeof DRAWN_KIND_TAGS) =>
-    kind === 'polymer'
-      ? polymerTest
-      : kind === 'all'
-        ? MS.core.logic.or([polymerTest, ligandTest])
-        : ligandTest
+  const drawnAtoms = (entityTest?: Expression) =>
+    MS.struct.generator.atomGroups({
+      ...(chainTest ? { 'chain-test': chainTest } : {}),
+      ...(residueTest ? { 'residue-test': residueTest } : {}),
+      ...(entityTest ? { 'entity-test': entityTest } : {}),
+    })
+  const within = (atoms: Expression, entityTest?: Expression) =>
+    MS.struct.modifier.intersectBy({ 0: atoms, by: drawnAtoms(entityTest) })
+  const withBonded = (atoms: Expression, bondTest?: Expression) =>
+    within(
+      MS.struct.modifier.includeConnected({
+        0: MS.struct.modifier.union([atoms]),
+        'layer-count': 1,
+        'as-whole-residues': true,
+        ...(bondTest ? { 'bond-test': bondTest } : {}),
+      }),
+    )
+  const notAdditive = MS.core.logic.not([additiveTest])
+  // each as Mol*'s own component of the kind is, over the drawn residues
+  const narrowed: Record<DrawnKind, () => Expression> = {
+    polymer: () => drawnAtoms(polymerTest),
+    all: () => drawnAtoms(MS.core.logic.or([polymerTest, ligandTest])),
+    ligand: () =>
+      MS.struct.modifier.exceptBy({
+        0: withBonded(
+          within(Queries.ligand.expression, notAdditive),
+          MS.core.flags.hasAny([
+            MS.struct.bondProperty.flags(),
+            MS.core.type.bitflags([
+              BondType.Flag.Covalent | BondType.Flag.MetallicCoordination,
+            ]),
+          ]),
+        ),
+        by: Queries.branched.expression,
+      }),
+    branched: () => withBonded(within(Queries.branched.expression)),
+    'non-standard': () => within(Queries.nonStandardPolymer.expression),
+    ion: () => within(Queries.ion.expression, notAdditive),
+    lipid: () => within(Queries.lipid.expression),
+    coarse: () => within(Queries.coarse.expression),
+  }
   const update = plugin.state.data.build()
   for (const { ref } of structures) {
     for (const cell of plugin.state.data.select(
@@ -306,18 +368,11 @@ async function drawOnlyPart(
     )) {
       const kind = drawnKind(cell)
       if (kind) {
-        update.to(cell).tag(DRAWN_KIND_TAGS[kind])
+        update.to(cell).tag(drawnTag(kind))
         update.to(cell).update(prev => ({
           ...prev,
           ...(kind === 'polymer' ? { label: DRAWN_CHAINS_POLYMER } : {}),
-          type: {
-            name: 'expression',
-            params: MS.struct.generator.atomGroups({
-              ...(chainTest ? { 'chain-test': chainTest } : {}),
-              ...(residueTest ? { 'residue-test': residueTest } : {}),
-              'entity-test': entityTest(kind),
-            }),
-          },
+          type: { name: 'expression', params: narrowed[kind]() },
         }))
       }
     }
@@ -428,7 +483,7 @@ async function collectPreset(
  * that fails after parsing takes its trajectory back out, or Mol* would draw a
  * structure no model of the view owns and none can remove.
  */
-export function loadStructure({
+export async function loadStructure({
   plugin,
   data,
   url,
@@ -440,20 +495,36 @@ export function loadStructure({
   url?: string
   assembly?: string
 } & DrawnResidues) {
-  return serialPerPlugin(plugin, async () => {
-    const trajectory = await parseStructureTrajectory({ plugin, data, url })
-    const source = url ?? 'the structure data'
-    try {
-      return await applyStructurePreset(plugin, trajectory, source, assembly, {
-        filter,
-      })
-    } catch (e) {
-      // a plugin disposed mid-load fails the removal too, and the load's
-      // own error is the one to report
-      await removeWithGhosts(plugin, await loadMolstar(), trajectory.ref).catch(
-        () => {},
-      )
-      throw e
-    }
-  })
+  // before the plugin's lane is taken, so a slow server delays this structure
+  // alone and several download at once
+  const file =
+    data === undefined && url !== undefined
+      ? await fetchFile(plugin, url)
+      : undefined
+  try {
+    return await serialPerPlugin(plugin, async () => {
+      const trajectory = await parseStructureTrajectory({ plugin, data, url })
+      const source = url ?? 'the structure data'
+      try {
+        return await applyStructurePreset(
+          plugin,
+          trajectory,
+          source,
+          assembly,
+          { filter },
+        )
+      } catch (e) {
+        // a plugin disposed mid-load fails the removal too, and the load's
+        // own error is the one to report
+        await removeWithGhosts(
+          plugin,
+          await loadMolstar(),
+          trajectory.ref,
+        ).catch(() => {})
+        throw e
+      }
+    })
+  } finally {
+    file?.dispose()
+  }
 }

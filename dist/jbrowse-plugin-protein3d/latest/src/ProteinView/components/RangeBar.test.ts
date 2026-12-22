@@ -109,9 +109,9 @@ test('reaching a bar by keyboard lights its columns as a hover does', () => {
   act(() => {
     bar('Helix 3-7').focus()
   })
-  expect(model.alignmentHoverRange).toEqual({ start: 3, end: 7 })
+  expect(model.alignmentHoverRanges).toEqual([{ start: 3, end: 7 }])
   act(() => {
     bar('Helix 3-7').blur()
   })
-  expect(model.alignmentHoverRange).toBeUndefined()
+  expect(model.alignmentHoverRanges).toEqual([])
 })

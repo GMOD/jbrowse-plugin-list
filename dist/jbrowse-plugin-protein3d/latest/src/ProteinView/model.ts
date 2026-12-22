@@ -57,7 +57,6 @@ import {
 import { measurementNotices, syncMeasurements } from './measurements'
 import { watchMolstarActivity } from './molstarActivity'
 import { defaultDisplayName } from './proteinViewSpec'
-import { removeMolstarStructure } from './removeStructure'
 import {
   noFigureNotices,
   reportFigureNotices,
@@ -759,14 +758,13 @@ function stateModelFactory() {
     .actions(self => ({
       /**
        * #action
-       * Takes a structure out of the view and out of Mol*. The superposed
+       * Takes a structure out of the view, and the loader takes what it drew
+       * out of Mol*. The superposed
        * keys reset so the remaining structures are re-aligned against a
        * pivot that still exists, and every derived highlight follows the
        * structures array, so nothing is left pointing at a removed model.
        */
       removeStructure(structure: JBrowsePluginProteinStructureModel) {
-        const plugin = self.molstarPluginContext
-        const molstarStructure = structure.molstarStructure
         const removed = self.structures.indexOf(structure)
         const open = self.alignmentStructureIndex
         if (open !== undefined) {
@@ -781,11 +779,6 @@ function stateModelFactory() {
           self.paintedColor = undefined
         }
         self.setSuperposedKeys([])
-        if (plugin) {
-          removeMolstarStructure({ plugin, molstarStructure }).catch(
-            reportPluginFailure(self, plugin),
-          )
-        }
       },
       /**
        * #action

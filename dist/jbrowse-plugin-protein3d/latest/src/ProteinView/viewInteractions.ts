@@ -53,7 +53,7 @@ function onClick(
     structure.setHoveredPosition(hit)
     clickProteinToGenome({
       model: structure,
-      structureSeqPos: hit.structureSeqPos,
+      ranges: [{ start: hit.structureSeqPos, end: hit.structureSeqPos + 1 }],
     }).catch((e: unknown) => {
       console.error(e)
       view.addNotice(e)

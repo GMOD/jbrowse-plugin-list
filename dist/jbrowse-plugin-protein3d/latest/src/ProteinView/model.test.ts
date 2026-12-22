@@ -12,7 +12,6 @@ import { SOURCE_COLORS } from './color/sources'
 import { COMPACT_TRACK_HEIGHT, NORMAL_TRACK_HEIGHT } from './constants'
 import stateModelFactory from './model'
 import { proteinViewSnapshot } from './proteinViewSpec'
-import { removeMolstarStructure } from './removeStructure'
 import { PERSISTED_SETTINGS } from './storedSettings'
 
 import type { SourceLookup, ValuesMapLookup } from './color/setting'
@@ -20,10 +19,6 @@ import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
 import type { FilterMark, FilterTextMark } from './residueMarks'
 import type { PersistedSetting, PersistedSettings } from './storedSettings'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
-import type { PluginContext } from 'molstar/lib/mol-plugin/context'
-
-vi.mock('./removeStructure', () => ({ removeMolstarStructure: vi.fn() }))
-const mockRemove = vi.mocked(removeMolstarStructure)
 
 const notifyError = vi.hoisted(() => vi.fn())
 
@@ -53,10 +48,6 @@ function loaded(snapshot: Parameters<typeof ProteinView.create>[0]) {
   }
   return view
 }
-
-// One cast, where a stand-in stands in for the whole Mol* plugin: the view only
-// hands it to removeMolstarStructure, which is mocked.
-const plugin = {} as unknown as PluginContext
 
 function makeView(settings: PersistedSettings = {}) {
   return loaded({
@@ -121,32 +112,6 @@ test('a structure loads and adds with show, and a snapshot writes show only when
   ])
   expect(getSnapshot(loaded(snapshot))).toEqual(snapshot)
   expect(view.report.structures.map(s => s.show)).toEqual([false, true, false])
-})
-
-// The removal settles after the action has returned, so reporting its failure
-// by writing to `self` throws inside MST where nothing catches it.
-test('a removal that fails reports through the notice action', async () => {
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const view = makeView()
-  mockRemove.mockRejectedValueOnce(new Error('plugin disposed'))
-  view.setMolstarPluginContext(plugin)
-  view.removeStructure(view.structures[0]!)
-  await new Promise(resolve => setTimeout(resolve, 0))
-  expect(view.notices).toEqual([new Error('plugin disposed')])
-  logged.mockRestore()
-})
-
-test('a removal failing after the view unmounts leaves no notice', async () => {
-  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const view = makeView()
-  mockRemove.mockRejectedValueOnce(new Error('plugin disposed'))
-  view.setMolstarPluginContext(plugin)
-  view.removeStructure(view.structures[0]!)
-  view.setMolstarPluginContext(undefined)
-  await new Promise(resolve => setTimeout(resolve, 0))
-  expect(view.notices).toEqual([])
-  expect(logged).toHaveBeenCalledWith(new Error('plugin disposed'))
-  logged.mockRestore()
 })
 
 // A recomputed alignment or a failed recolor once went to the one error slot,
@@ -394,7 +359,7 @@ test('a selection made in one alignment panel puts the other structures down', (
   const [first, second] = view.structures
   second!.setClickedStructureRanges([{ start: 1, end: 2 }])
 
-  first!.selectResidues(3, 7)
+  first!.selectResidues([{ start: 3, end: 7 }])
   expect(first!.clickedStructureRanges).toEqual([{ start: 3, end: 7 }])
   expect(second!.clickedStructureRanges).toEqual([])
 })

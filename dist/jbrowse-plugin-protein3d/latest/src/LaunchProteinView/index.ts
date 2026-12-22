@@ -5,11 +5,10 @@ import {
   getContainingTrack,
   getContainingView,
   getSession,
-  isGeneLikeType,
 } from '@jbrowse/core/util'
 import AddIcon from '@mui/icons-material/Add'
 
-import { isCodingFeature } from './codingFeature'
+import { isCodingFeature, mayCode } from './codingFeature'
 import { isLaunchingGenomeView } from './utils/genomeView'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
@@ -118,7 +117,7 @@ function launchProteinView(self: DisplayModel, target: MenuTarget) {
 
 function proteinMenuItems(self: DisplayModel): MenuItem[] {
   const target = resolveTarget(self)
-  return target && isGeneLikeType(target.type)
+  return target && mayCode(target.type)
     ? [
         {
           label: 'Protein view...',

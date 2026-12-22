@@ -343,20 +343,20 @@ test('hoverAlignmentPosition updates hoverPosition when no feature is hovered', 
 test('a feature range hover replaces the residue hover and blocks the next', () => {
   const model = makeModel()
   model.setHoveredPosition({ structureSeqPos: 42 })
-  model.setAlignmentHoverRange({ start: 5, end: 15 })
+  model.setAlignmentHoverRanges([{ start: 5, end: 15 }])
   expect(model.hoverPosition).toBeUndefined()
   expect(model.alignmentHoverPos).toBeUndefined()
   model.hoverAlignmentPosition(0)
   expect(model.hoverPosition).toBeUndefined()
 })
 
-test('hoverAlignmentPosition resumes after alignmentHoverRange is cleared', () => {
+test('hoverAlignmentPosition resumes after alignmentHoverRanges is cleared', () => {
   const model = makeModel()
-  model.setAlignmentHoverRange({ start: 5, end: 15 })
+  model.setAlignmentHoverRanges([{ start: 5, end: 15 }])
   model.hoverAlignmentPosition(2)
   expect(model.hoverPosition).toBeUndefined()
 
-  model.setAlignmentHoverRange(undefined)
+  model.setAlignmentHoverRanges([])
   model.hoverAlignmentPosition(1)
   expect(model.hoverPosition?.structureSeqPos).toBe(1)
 })
@@ -439,15 +439,15 @@ test('a genome hover moving within one codon writes the residue once', () => {
   }
 })
 
-test('setAlignmentHoverRange manages state', () => {
+test('setAlignmentHoverRanges manages state', () => {
   const model = makeModel()
-  expect(model.alignmentHoverRange).toBeUndefined()
+  expect(model.alignmentHoverRanges).toEqual([])
 
-  model.setAlignmentHoverRange({ start: 3, end: 8 })
-  expect(model.alignmentHoverRange).toEqual({ start: 3, end: 8 })
+  model.setAlignmentHoverRanges([{ start: 3, end: 8 }])
+  expect(model.alignmentHoverRanges).toEqual([{ start: 3, end: 8 }])
 
-  model.setAlignmentHoverRange(undefined)
-  expect(model.alignmentHoverRange).toBeUndefined()
+  model.setAlignmentHoverRanges([])
+  expect(model.alignmentHoverRanges).toEqual([])
 })
 
 test('alignmentHoverPos reflects hoverPosition via structurePositionToAlignmentMap', () => {
@@ -1826,9 +1826,9 @@ test('a hover and a click in a transcript-less panel light the residue in Mol*, 
   expect(s.hoverGenomeHighlights).toEqual([])
 
   s.setHoveredPosition(undefined)
-  s.setAlignmentHoverRange({ start: 2, end: 4 })
+  s.setAlignmentHoverRanges([{ start: 2, end: 4 }])
   expect(s.hoverLabelSeqIds).toEqual([3, 4, 5])
-  s.setAlignmentHoverRange(undefined)
+  s.setAlignmentHoverRanges([])
 
   s.clickAlignmentPosition(10)
   expect(s.clickedStructureRanges).toEqual([{ start: 10, end: 11 }])

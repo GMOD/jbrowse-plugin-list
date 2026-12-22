@@ -1,7 +1,10 @@
-import { isGeneLikeType } from '@jbrowse/core/util'
 import { isRecognizedDatabaseId, matchDbIdPattern } from 'p2s_mapper'
 
-import { codingTranscripts, flaggedTranscriptId } from '../codingFeature'
+import {
+  codingTranscripts,
+  flaggedTranscriptId,
+  mayCode,
+} from '../codingFeature'
 import { isRecord } from './isRecord'
 
 import type { Feature } from '@jbrowse/core/util'
@@ -164,7 +167,7 @@ export function extractFeatureIdentifiers(
 
   let featureToProcess = f // Default to the parent feature
 
-  if (isGeneLikeType(f.get('type'))) {
+  if (mayCode(f.get('type'))) {
     const transcripts = codingTranscripts(f)
     const flagged = flaggedTranscriptId(transcripts)
     featureToProcess =

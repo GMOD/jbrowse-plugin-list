@@ -16,6 +16,7 @@ import {
   labelAnchors,
   pickHitsCopy,
   sessionHighlightResidues,
+  shownLabelAnchors,
   structureLabel,
   syncSessionHighlightMarks,
   withoutLabelledResidues,
@@ -189,7 +190,7 @@ test('a labelled mark draws spheres and an anchor, an unlabelled one sticks, and
     await sync([codon(104, 'G12'), codon(101)])
     const first = tagged(plugin)
     expect(first.types).toEqual(['spacefill', 'ball-and-stick'])
-    expect([...labelAnchors(plugin).values()]).toEqual([
+    expect([...labelAnchors(plugin).values()]).toMatchObject([
       { label: 'G12', color: DEFAULT_HIGHLIGHT_COLOR, labelSeqIds: [5] },
     ])
 
@@ -385,6 +386,32 @@ test('a highlight drawn on a hidden structure is hidden too', async () => {
     expect(drawn).toHaveLength(2)
     expect(drawn.map(c => c.state.isHidden)).toEqual([true, true])
   })
+})
+
+test('a structure hidden after its highlight was drawn shows no label', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    const molstarStructure = await helix(plugin)
+    await syncSessionHighlightMarks({
+      plugin,
+      structures: [{ molstarStructure, marks: residues([codon(104, 'G12')]) }],
+    })
+    const hide = (hidden: boolean) =>
+      setStructuresHidden({ plugin, structures: [molstarStructure], hidden })
+    expect(shownLabelAnchors(plugin)).toHaveLength(1)
+    await hide(true)
+    expect(shownLabelAnchors(plugin)).toEqual([])
+    expect(highlightCameraSnapshot(plugin, await loadMolstar())).toBeUndefined()
+    await hide(false)
+    expect(shownLabelAnchors(plugin)).toHaveLength(1)
+  })
+})
+
+// a base at a time, a highlight of all of chr1 took 13 s of every redraw
+test('a highlight of a whole chromosome costs what the transcript does', () => {
+  const started = performance.now()
+  const marks = residues([{ ...codon(0), end: 248_956_422 }])
+  expect(marks.map(m => m.labelSeqIds)).toEqual([[5, 6]])
+  expect(performance.now() - started).toBeLessThan(500)
 })
 
 test("a seeded selection skips a labelled mark's residues and keeps an unlabelled mark's", () => {

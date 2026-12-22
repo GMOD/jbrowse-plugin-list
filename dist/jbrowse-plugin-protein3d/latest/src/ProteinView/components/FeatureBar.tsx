@@ -4,6 +4,7 @@ import { observer } from 'mobx-react'
 
 import { cssPainterOf, ordinalPaint } from '../color/paint'
 import { UNIPROT_FEATURE_COLOR } from '../uniprotFeatureTypes'
+import { ENDPOINT_PAIR_TYPES } from '../uniprotFeatures'
 import RangeBar, { rangeText } from './RangeBar'
 
 import type { FeatureLayout } from '../hooks/useProteinFeatureTrackData'
@@ -68,7 +69,8 @@ const FeatureBar = observer(function FeatureBar({
   tabStop: boolean
   model: JBrowsePluginProteinStructureModel
 }) {
-  const { feature } = layout
+  const { feature, structureStart: start, structureEnd: end } = layout
+  const endsOnly = ENDPOINT_PAIR_TYPES.has(feature.type)
   return (
     <RangeBar
       alignmentStart={layout.alignmentStart}
@@ -78,6 +80,7 @@ const FeatureBar = observer(function FeatureBar({
       color={featureTypeColor(feature.type)}
       selected={selected}
       tabStop={tabStop}
+      endsOnly={endsOnly}
       tooltip={
         <FeatureTooltipContent
           feature={feature}
@@ -97,7 +100,14 @@ const FeatureBar = observer(function FeatureBar({
           model.setSelectedFeatureId(undefined)
           model.setClickedStructureRanges([])
         } else {
-          model.selectResidues(layout.structureStart, layout.structureEnd)
+          model.selectResidues(
+            endsOnly && end - start > 1
+              ? [
+                  { start, end: start + 1 },
+                  { start: end - 1, end },
+                ]
+              : [{ start, end }],
+          )
           model.setSelectedFeatureId(feature.uniqueId)
         }
       }}

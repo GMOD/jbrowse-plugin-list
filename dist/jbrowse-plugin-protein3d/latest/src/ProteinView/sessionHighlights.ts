@@ -125,6 +125,9 @@ export function sessionHighlightResidues({
   labels: boolean
 }): ResidueMark[] {
   const refName = naming.canonicalRefName(mapping.refName)
+  // walked in place of a highlight's own bases, which can be a chromosome's
+  const codingBases =
+    highlights.length > 0 ? Object.keys(mapping.g2p).map(Number) : []
   return highlights.flatMap(h => {
     if (
       !naming.isAssembly(h.assemblyName) ||
@@ -136,7 +139,7 @@ export function sessionHighlightResidues({
     // the N-terminal residue names the change, whichever strand the bases
     // run on
     let firstPos: number | undefined
-    for (let base = h.start; base < h.end; base++) {
+    for (const base of codingBases.filter(b => b >= h.start && b < h.end)) {
       const residue = mapping.g2p[base]
       const structurePos =
         residue === undefined
@@ -180,11 +183,16 @@ export function withoutLabelledResidues(
   return labelSeqIds.filter(id => !labelled.has(id))
 }
 
+interface LabelAnchor {
+  label: string
+  color: string
+  labelSeqIds: number[]
+  /** the root cell of the structure it labels, by state ref */
+  root: string
+}
+
 /** The label and color of each labelled residue's anchor cell, by state ref */
-const anchorsByPlugin = new WeakMap<
-  PluginContext,
-  Map<string, { label: string; color: string; labelSeqIds: number[] }>
->()
+const anchorsByPlugin = new WeakMap<PluginContext, Map<string, LabelAnchor>>()
 
 export function labelAnchors(plugin: PluginContext) {
   let anchors = anchorsByPlugin.get(plugin)
@@ -193,6 +201,15 @@ export function labelAnchors(plugin: PluginContext) {
     anchorsByPlugin.set(plugin, anchors)
   }
   return anchors
+}
+
+/** The anchors of the structures that are not hidden: an anchor hangs off the
+ * state's root, so hiding its structure leaves it as it was */
+export function shownLabelAnchors(plugin: PluginContext) {
+  const { cells } = plugin.state.data
+  return [...labelAnchors(plugin)].filter(
+    ([, { root }]) => !cells.get(root)?.state.isHidden,
+  )
 }
 
 /**
@@ -345,7 +362,12 @@ async function drawHighlights({
             tags: [SESSION_HIGHLIGHTS_TAG],
           },
         )
-        anchors.set(anchor.ref, { label, color, labelSeqIds })
+        anchors.set(anchor.ref, {
+          label,
+          color,
+          labelSeqIds,
+          root: root.transform.ref,
+        })
       }
     }
     if (labelled.length > 0) {
@@ -410,20 +432,12 @@ export function highlightCameraSnapshot(
   plugin: PluginContext,
   molstar: Molstar,
 ) {
-  const { StateSelection, StateTransforms, Vec3 } = molstar
-  const anchors = plugin.state.data.select(
-    StateSelection.Generators.root
-      .subtree()
-      .withTag(SESSION_HIGHLIGHTS_TAG)
-      .withTransformer(
-        StateTransforms.Model.MultiStructureSelectionFromExpression,
-      ),
-  )
+  const { Vec3 } = molstar
   const mean = Vec3()
   let n = 0
   let sphere: { center: Vec3; radius: number } | undefined
-  for (const cell of anchors) {
-    const loci = anchorLoci(molstar, cell.obj)
+  for (const [ref] of shownLabelAnchors(plugin)) {
+    const loci = anchorLoci(molstar, plugin.state.data.cells.get(ref)?.obj)
     const first = loci ? copyCenters(molstar, loci)[0] : undefined
     if (loci && first) {
       Vec3.add(mean, mean, first.center)

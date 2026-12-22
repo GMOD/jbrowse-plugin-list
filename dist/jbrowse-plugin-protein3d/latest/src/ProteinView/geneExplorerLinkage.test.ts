@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 
 import { colorParentOf } from '../test_data/colorSetting'
 import {
-  navigateToProteinPosition,
+  navigateToResidues,
   structureRangesToGenomeRegions,
 } from './proteinToGenomeMapping'
 import Structure from './structureModel'
@@ -196,13 +196,13 @@ test('zoomToBaseLevel navigation emits a 1-based locString for the codon', async
     },
   }
 
-  await navigateToProteinPosition({
+  await navigateToResidues({
     model: {
       ...mappingModel(model),
       connectedView,
-    } as unknown as Parameters<typeof navigateToProteinPosition>[0]['model'],
-    structureSeqPos: mid,
-    zoomToBaseLevel: true,
+      zoomToBaseLevel: true,
+    } as unknown as Parameters<typeof navigateToResidues>[0]['model'],
+    ranges: [{ start: mid, end: mid + 1 }],
   })
 
   // getCodonRanges yields 0-based half-open [start, end); the locString start
@@ -231,11 +231,9 @@ test('navigation without base-level zoom centers on the middle of the range', as
     },
   }
 
-  await navigateToProteinPosition({
-    model: { ...mappingModel(model), connectedView },
-    structureSeqPos: 100,
-    structureSeqEndPos: 110,
-    zoomToBaseLevel: false,
+  await navigateToResidues({
+    model: { ...mappingModel(model), connectedView, zoomToBaseLevel: false },
+    ranges: [{ start: 100, end: 110 }],
   })
 
   expect(end - start).toBe(30)

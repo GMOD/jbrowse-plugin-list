@@ -59,3 +59,29 @@ test('warns when the host has workspaces but not the placement action', () => {
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('setPendingMove'))
   warn.mockRestore()
 })
+
+// The dialog opens from the genome view, whose cell is then the active one, so
+// a second split halved it: genome | second | first at 0.25/0.25/0.5
+test.each([
+  ['3D', { structures: [{}, { connectedViewId: 'genome' }] }],
+  ['1D', { proteinLinkage: { connectedViewId: 'genome' } }],
+])(
+  'a view joins the cell of an earlier %s view of the same genome view',
+  (_kind, earlier) => {
+    const calls: unknown[] = []
+    const session = makeSession({
+      views: [{ id: 'genome' }, { id: 'first', ...earlier }, { id: 'second' }],
+      moveViewToSplit: (viewId: string) => calls.push({ split: viewId }),
+      moveViewToTab: (viewId: string, tabId: string) =>
+        calls.push({ viewId, tabId }),
+      tabContainingView: (viewId: string) => ({ tab: { id: `${viewId}-tab` } }),
+      panelContainingView: (viewId: string) => ({ id: `${viewId}-cell` }),
+    })
+    launchViewSideBySide(session, 'second', 'genome')
+    launchViewSideBySide(session, 'second', 'another genome view')
+    expect(calls).toEqual([
+      { viewId: 'second', tabId: 'first-tab' },
+      { split: 'second' },
+    ])
+  },
+)

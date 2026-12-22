@@ -71,7 +71,7 @@ import {
 } from './hoverReadout'
 import {
   clickProteinToGenome,
-  navigateToProteinPosition,
+  navigateToResidues,
   structureRangesToGenomeRegions,
 } from './proteinToGenomeMapping'
 import {
@@ -153,6 +153,12 @@ function isGenomeView(view: { id: string }): view is LGV {
   return 'assemblyNames' in view
 }
 type MaybePairwiseAlignment = PairwiseAlignment | undefined
+
+/** Alignment columns, both ends inclusive */
+interface ColumnRange {
+  start: number
+  end: number
+}
 
 interface PartnerResidue {
   entity: Entity
@@ -517,11 +523,10 @@ const Structure = types
     superposition: undefined as SuperpositionOutcome | undefined,
     /**
      * #volatile
-     * Range of alignment positions to highlight (e.g., when hovering a protein feature)
+     * The alignment columns a hovered feature bar covers, inclusive runs: one
+     * for most, and a bond's two ends
      */
-    alignmentHoverRange: undefined as
-      | { start: number; end: number }
-      | undefined,
+    alignmentHoverRanges: [] as readonly ColumnRange[],
     /**
      * #volatile
      * The uniqueId of the currently selected protein feature (for persistent highlight)
@@ -749,9 +754,9 @@ const Structure = types
     /**
      * #action
      */
-    setAlignmentHoverRange(range?: { start: number; end: number }) {
-      self.alignmentHoverRange = range
-      if (range) {
+    setAlignmentHoverRanges(ranges: readonly ColumnRange[]) {
+      self.alignmentHoverRanges = ranges
+      if (ranges.length > 0) {
         self.hoverPosition = undefined
       }
     },
@@ -1084,40 +1089,25 @@ const Structure = types
 
     /**
      * #getter
-     * Structure-residue range from a feature-bar hover, derived by mapping
-     * alignmentHoverRange through the coordinate mapper.
-     * End is exclusive, matching clickedStructureRanges.
+     * The current hover as 0-based half-open structure ranges: the columns of
+     * a feature bar (alignmentHoverRanges), else the single residue under the
+     * pointer (structureSeqHoverPos). Drives both the molstar 3D highlight and
+     * the genome highlight.
      */
-    get hoverStructureRange() {
-      const { alignmentHoverRange } = self
-      const mapper = this.panelMapper
-      if (!alignmentHoverRange || !mapper) {
-        return undefined
-      }
-      const start = mapper.alignmentToStructure(
-        alignmentCol(alignmentHoverRange.start),
-      )
-      const end = mapper.alignmentToStructure(
-        alignmentCol(alignmentHoverRange.end),
-      )
-      return start === undefined || end === undefined
-        ? undefined
-        : { start, end: end + 1 }
-    },
-
-    /**
-     * #getter
-     * The current hover as a 0-based half-open structure range. A feature-range
-     * hover (hoverStructureRange) takes priority over a single-residue hover
-     * (structureSeqHoverPos). Drives both the molstar 3D highlight and the
-     * genome highlight.
-     */
-    get hoverHighlightRange() {
+    get hoverHighlightRanges(): ResidueRange[] {
       const pos = this.structureSeqHoverPos
-      return (
-        this.hoverStructureRange ??
-        (pos === undefined ? undefined : { start: pos, end: pos + 1 })
-      )
+      const mapper = this.panelMapper
+      return self.alignmentHoverRanges.length > 0 && mapper
+        ? self.alignmentHoverRanges.flatMap(range => {
+            const start = mapper.alignmentToStructure(alignmentCol(range.start))
+            const last = mapper.alignmentToStructure(alignmentCol(range.end))
+            return start === undefined || last === undefined
+              ? []
+              : [{ start, end: last + 1 }]
+          })
+        : pos === undefined
+          ? []
+          : [{ start: pos, end: pos + 1 }]
     },
 
     /**
@@ -1157,7 +1147,10 @@ const Structure = types
      * The residues the molstar 'highlight' (hover) channel should light.
      */
     get hoverLabelSeqIds() {
-      return rangeToLabelSeqIds(this.mappedEntity, this.hoverHighlightRange)
+      const entity = this.mappedEntity
+      return this.hoverHighlightRanges.flatMap(range =>
+        rangeToLabelSeqIds(entity, range),
+      )
     },
 
     /**
@@ -1454,9 +1447,7 @@ const Structure = types
       const source = self.hoverPosition?.source
       return source === 'genome' || source === 'msa'
         ? NO_REGIONS
-        : self.structureRangesToGenomeHighlight(
-            rangeList(self.hoverHighlightRange),
-          )
+        : self.structureRangesToGenomeHighlight(self.hoverHighlightRanges)
     },
     /**
      * #getter
@@ -2139,7 +2130,9 @@ const Structure = types
       if (residues && !entityChosen) {
         return undefined
       }
-      if (transcriptResidues && self.loading) {
+      // a failed structure is not loading, and a Retry or a chain pick may
+      // still give it the alignment
+      if (transcriptResidues && (self.loading || self.error !== undefined)) {
         return undefined
       }
       return positionRangeRuns([
@@ -2275,7 +2268,7 @@ const Structure = types
     switchEntity(entityId: string) {
       self.setMappedEntityId(entityId)
       self.setClickedStructureRanges([])
-      self.setAlignmentHoverRange(undefined)
+      self.setAlignmentHoverRanges([])
       self.setSelectedFeatureId(undefined)
       self.setHoveredPosition(undefined)
       self.partnerHover = undefined
@@ -2325,7 +2318,7 @@ const Structure = types
      * #action
      */
     hoverAlignmentPosition(alignmentPos: number) {
-      if (!self.alignmentHoverRange) {
+      if (self.alignmentHoverRanges.length === 0) {
         const structureSeqPos = self.panelMapper?.alignmentToStructure(
           alignmentCol(alignmentPos),
         )
@@ -2339,13 +2332,9 @@ const Structure = types
      * A click in the alignment panel: one selection for the whole view, as a
      * click in Mol* is, so every other structure's selection goes down.
      */
-    selectResidues(structureSeqPos: number, structureSeqEndPos?: number) {
+    selectResidues(ranges: readonly ResidueRange[]) {
       self.parentView.clearSelection()
-      clickProteinToGenome({
-        model: self,
-        structureSeqPos,
-        structureSeqEndPos,
-      }).catch((e: unknown) => {
+      clickProteinToGenome({ model: self, ranges }).catch((e: unknown) => {
         console.error(e)
         self.parentView.addNotice(e)
       })
@@ -2363,7 +2352,9 @@ const Structure = types
       if (structureSeqPos === undefined) {
         self.parentView.clearSelection()
       } else {
-        self.selectResidues(structureSeqPos)
+        self.selectResidues([
+          { start: structureSeqPos, end: structureSeqPos + 1 },
+        ])
       }
     },
     /**
@@ -2426,8 +2417,6 @@ const Structure = types
       self.parentView.clearSelection()
       self.setClickedStructureRanges(runs)
       self.setShow(true)
-      const first = runs[0]
-      const last = runs.at(-1)
       const plugin = self.molstarPluginContext
       const structure = self.molstarStructure
       const labelSeqIds = self.clickedLabelSeqIds
@@ -2440,17 +2429,10 @@ const Structure = types
           console.error(e)
         })
       }
-      if (first && last) {
-        navigateToProteinPosition({
-          model: self,
-          structureSeqPos: first.start,
-          structureSeqEndPos: last.end,
-          zoomToBaseLevel: self.zoomToBaseLevel,
-        }).catch((e: unknown) => {
-          console.error(e)
-          self.parentView.addNotice(e)
-        })
-      }
+      navigateToResidues({ model: self, ranges: runs }).catch((e: unknown) => {
+        console.error(e)
+        self.parentView.addNotice(e)
+      })
       return runs
     },
   }))

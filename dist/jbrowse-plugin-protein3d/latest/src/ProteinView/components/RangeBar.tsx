@@ -64,6 +64,7 @@ const RangeBar = observer(function RangeBar({
   color,
   selected,
   tabStop,
+  endsOnly = false,
   tooltip,
   ariaLabel,
   dataAttributes,
@@ -77,6 +78,8 @@ const RangeBar = observer(function RangeBar({
   color: string | undefined
   selected: boolean
   tabStop: boolean
+  /** the bar names its two ends and not what lies between, as a bond's does */
+  endsOnly?: boolean
   tooltip: React.ReactNode
   ariaLabel: string
   dataAttributes: Record<`data-${string}`, string | number | undefined>
@@ -87,11 +90,15 @@ const RangeBar = observer(function RangeBar({
   const { columnWidth } = model
   const enter = (by: 'pointer' | 'keyboard') => {
     setLit(by)
-    model.setAlignmentHoverRange({ start: alignmentStart, end: alignmentEnd })
+    model.setAlignmentHoverRanges(
+      endsOnly && alignmentStart !== alignmentEnd
+        ? [alignmentStart, alignmentEnd].map(col => ({ start: col, end: col }))
+        : [{ start: alignmentStart, end: alignmentEnd }],
+    )
   }
   const leave = () => {
     setLit(undefined)
-    model.setAlignmentHoverRange(undefined)
+    model.setAlignmentHoverRanges([])
   }
   return (
     <Tooltip title={tooltip} followCursor disableFocusListener>

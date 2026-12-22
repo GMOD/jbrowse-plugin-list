@@ -7,8 +7,8 @@ import loadMolstar from '../loadMolstar'
 import {
   anchorLoci,
   copyCenters,
-  labelAnchors,
   pickHitsCopy,
+  shownLabelAnchors,
 } from '../sessionHighlights'
 
 import type { JBrowsePluginProteinViewModel } from '../model'
@@ -72,7 +72,7 @@ const HighlightLabels = observer(function HighlightLabels({
       const pixelRatio = canvas3d.webgl.pixelRatio
       const height = camera.viewport.height / pixelRatio
       const at = projected
-      return [...labelAnchors(plugin)].map(([ref, anchor]) => {
+      return shownLabelAnchors(plugin).map(([ref, anchor]) => {
         const loci = molstar
           ? anchorLoci(molstar, plugin.state.data.cells.get(ref)?.obj)
           : undefined

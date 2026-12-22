@@ -8,6 +8,7 @@ import {
 
 import { loadStructureData } from './loadStructureData'
 import { removeMolstarStructure } from './removeStructure'
+import { reportPluginFailure } from './reportPluginFailure'
 
 import type StructureModel from './structureModel'
 import type { IAnyStateTreeNode, Instance } from '@jbrowse/mobx-state-tree'
@@ -27,7 +28,10 @@ export type AlphaFoldComplexFetcher = (
 export type StructureLoaderHost = IAnyStateTreeNode & {
   readonly molstarPluginContext: PluginContext | undefined
   readonly structures: StructureInstance[]
+  addNotice: (notice: unknown) => void
 }
+
+type DrawnStructure = Parameters<typeof removeMolstarStructure>[0]
 
 /**
  * Builds the body of the autorun that loads structures into Molstar.
@@ -49,7 +53,8 @@ export type StructureLoaderHost = IAnyStateTreeNode & {
  *     reloaded into the current plugin so it isn't left stranded unloaded;
  *   - a loaded structure whose `assembly` no longer matches the one it was
  *     built with leaves Mol* and loads again, so every reaction keyed on its
- *     Mol* structures reaches the new chains.
+ *     Mol* structures reaches the new chains;
+ *   - what a structure loaded leaves Mol* when the structure leaves the view.
  */
 export function makeStructureLoader(
   host: StructureLoaderHost,
@@ -57,10 +62,18 @@ export function makeStructureLoader(
   fetchComplex: AlphaFoldComplexFetcher = fetchAlphaFoldComplexModel,
 ) {
   const loadingIn = new Map<StructureInstance, PluginContext>()
+  // what each structure put in Mol*, taken out once the view no longer holds
+  // it: removed by hand, or replaced by an undo, which rebuilds the node of
+  // every structure of the view it changes
+  const drawnIn = new Map<StructureInstance, DrawnStructure>()
   const failedIn = new WeakMap<
     StructureInstance,
     { plugin: PluginContext; attempt: number }
   >()
+
+  function takeOut(drawn: DrawnStructure) {
+    removeMolstarStructure(drawn).catch(reportPluginFailure(host, drawn.plugin))
+  }
 
   /** A failure stands until the plugin changes or the structure asks to
    * retry, which bumps its `loadAttempt`. That is read first, whatever the
@@ -199,19 +212,20 @@ export function makeStructureLoader(
           // canvas and join the next superposition as a structure the view
           // does not know it has.
           settle(structure, plugin)
-          removeMolstarStructure({
-            plugin,
-            molstarStructure: data.molstarStructures?.[0],
-          }).catch((e: unknown) => {
-            console.error(e)
-          })
+          takeOut({ plugin, molstarStructure: data.molstarStructures?.[0] })
           return
         }
         const current = host.molstarPluginContext
+        // before the data lands, which reruns the loader at once: it must not
+        // find this load in flight if the assembly has changed since
+        settle(structure, plugin)
         if (current === plugin) {
+          drawnIn.set(structure, {
+            plugin,
+            molstarStructure: data.molstarStructures?.[0],
+          })
           structure.setStructureData(data)
         }
-        settle(structure, plugin)
         if (current && current !== plugin && !structure.loadedToMolstar) {
           retryIn(structure, current)
         }
@@ -242,13 +256,20 @@ export function makeStructureLoader(
   ) {
     const { molstarStructure } = structure
     structure.clearMolstarStructures()
-    removeMolstarStructure({ plugin, molstarStructure }).catch((e: unknown) => {
-      console.error(e)
-    })
+    takeOut({ plugin, molstarStructure })
   }
 
   return function loadPendingStructures() {
     const { structures, molstarPluginContext } = host
+    const held = new Set(structures)
+    for (const [structure, drawn] of drawnIn) {
+      if (!held.has(structure)) {
+        drawnIn.delete(structure)
+        if (drawn.plugin === molstarPluginContext) {
+          takeOut(drawn)
+        }
+      }
+    }
     if (molstarPluginContext) {
       for (const structure of structures) {
         if (

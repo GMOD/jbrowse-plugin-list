@@ -81,7 +81,7 @@ export async function launch3DProteinView({
     })),
   })
   const proteinView = await addProteinView(session, snap)
-  maybeLaunchSideBySide(session, proteinView.id, sideBySide)
+  maybeLaunchSideBySide(session, proteinView.id, sideBySide, view.id)
   return proteinView
 }
 

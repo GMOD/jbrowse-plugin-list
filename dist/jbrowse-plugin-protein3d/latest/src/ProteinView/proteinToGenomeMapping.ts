@@ -25,13 +25,13 @@ type GenomeNavigator = Pick<
   'assemblyNames' | 'navToLocString' | 'centerAt'
 >
 
-type NavigateToProteinPositionModel = IAnyStateTreeNode &
+type NavigateToResiduesModel = IAnyStateTreeNode &
   ProteinGenomeMappingModel & {
     connectedView: GenomeNavigator | undefined
+    zoomToBaseLevel: boolean
   }
 
-export type ClickProteinToGenomeModel = NavigateToProteinPositionModel & {
-  zoomToBaseLevel: boolean
+export type ClickProteinToGenomeModel = NavigateToResiduesModel & {
   setClickedStructureRanges: (ranges: readonly ResidueRange[]) => void
 }
 
@@ -75,16 +75,14 @@ export function structureRangesToGenomeRegions({
     : []
 }
 
-export async function navigateToProteinPosition({
+/** Moves the connected genome view to the codons of `ranges`, introns and any
+ * residues between them included. */
+export async function navigateToResidues({
   model,
-  structureSeqPos,
-  structureSeqEndPos,
-  zoomToBaseLevel,
+  ranges,
 }: {
-  structureSeqPos: number
-  structureSeqEndPos?: number
-  model: NavigateToProteinPositionModel
-  zoomToBaseLevel: boolean
+  model: NavigateToResiduesModel
+  ranges: readonly ResidueRange[]
 }) {
   const session = getSession(model)
   const { connectedView, genomeToTranscriptSeqMapping } = model
@@ -97,16 +95,14 @@ export async function navigateToProteinPosition({
     return
   }
 
-  const spans = structureRangeSpans(model, [
-    { start: structureSeqPos, end: structureSeqEndPos ?? structureSeqPos + 1 },
-  ])
-  const start = spans[0]?.[0]
-  const end = spans.at(-1)?.[1]
-  if (start === undefined || end === undefined) {
+  const spans = structureRangeSpans(model, ranges)
+  if (spans.length === 0) {
     return
   }
+  const start = Math.min(...spans.map(span => span[0]))
+  const end = Math.max(...spans.map(span => span[1]))
 
-  if (zoomToBaseLevel) {
+  if (model.zoomToBaseLevel) {
     // start/end are 0-based half-open (from getCodonRanges). navToLocString
     // parses a 1-based locString (parseLocString does start -= 1), so the start
     // must be shifted to 1-based; the half-open end already equals the 1-based
@@ -126,20 +122,11 @@ export async function navigateToProteinPosition({
 
 export async function clickProteinToGenome({
   model,
-  structureSeqPos,
-  structureSeqEndPos,
+  ranges,
 }: {
-  structureSeqPos: number
-  structureSeqEndPos?: number
   model: ClickProteinToGenomeModel
+  ranges: readonly ResidueRange[]
 }) {
-  model.setClickedStructureRanges([
-    { start: structureSeqPos, end: structureSeqEndPos ?? structureSeqPos + 1 },
-  ])
-  await navigateToProteinPosition({
-    model,
-    structureSeqPos,
-    structureSeqEndPos,
-    zoomToBaseLevel: model.zoomToBaseLevel,
-  })
+  model.setClickedStructureRanges(ranges)
+  await navigateToResidues({ model, ranges })
 }

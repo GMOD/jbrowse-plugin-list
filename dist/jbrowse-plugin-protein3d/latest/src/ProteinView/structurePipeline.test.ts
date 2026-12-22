@@ -13,10 +13,14 @@ import { expect, test, vi } from 'vitest'
 import { loadCaOnly } from '../test_data/molstarPlugin'
 import { caOnlyMmcif, residuesOf } from '../test_data/molstarStructure'
 import { loadStructureData } from './loadStructureData'
-import { DEPOSITED_MODEL, parseStructureTrajectory } from './structurePipeline'
+import {
+  DEPOSITED_MODEL,
+  loadStructure,
+  parseStructureTrajectory,
+} from './structurePipeline'
 import { withTemporaryMolstarPlugin } from './withTemporaryMolstarPlugin'
 
-import type { FilterPredicate } from './residueFilter'
+import type { FilterPredicate, StructureFilter } from './residueFilter'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 
@@ -123,6 +127,44 @@ test('a failed download leaves a data transaction beside it standing', async () 
       expect(tree.children.get(tree.root.ref).size).toBe(1)
     })
   })
+})
+
+// The download ran in the plugin's lane, so one stalled server froze every
+// recolor, highlight and removal of the structures already open
+test('a stalled download holds up neither another load nor the plugin', async () => {
+  let release = () => {}
+  const stalled = new Promise<void>(resolve => {
+    release = resolve
+  })
+  const server = createServer((req, res) => {
+    void (async () => {
+      if (req.url === '/slow.cif') {
+        await stalled
+      }
+      res.writeHead(200, { 'access-control-allow-origin': '*' })
+      res.end(caOnlyMmcif([chain]))
+    })()
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  const port = typeof address === 'object' ? address?.port : undefined
+  try {
+    await withTemporaryMolstarPlugin(async plugin => {
+      const load = (file: string) =>
+        loadStructure({ plugin, url: `http://127.0.0.1:${port}/${file}` })
+      const slow = load('slow.cif')
+      const { structures } = await load('fast.cif')
+      expect(structures).toHaveLength(1)
+      await plugin.builders.data.rawData({ data: 'an edit beside it' })
+      release()
+      expect((await slow).structures).toHaveLength(1)
+      // the state tree holds what is drawn; the fetches let go of theirs
+      expect(plugin.managers.asset.assets).toHaveLength(2)
+    })
+  } finally {
+    release()
+    server.close()
+  }
 })
 
 // A plugin disposed mid-load fails the clean-up too, which used to replace
@@ -321,6 +363,144 @@ test('a filter narrows the chains chains names', async () => {
       filter: [{ field: 'residue', lte: 2 }],
     })
     expect(drawnResidues(plugin)).toEqual(['B:1', 'B:2'])
+  })
+})
+
+// A chain with a selenomethionine, and beside it a ligand bonded to residue 3,
+// a sugar bonded to residue 8 and a zinc, each its own component in Mol*'s
+// preset. The hetero groups sit on author chain `het`.
+function heteroMmcif(het: string) {
+  const place = (turns: number, radius: number) => {
+    const angle = (turns * 100 * Math.PI) / 180
+    return [radius * Math.cos(angle), radius * Math.sin(angle), 1.5 * turns]
+      .map(v => v.toFixed(3))
+      .join(' ')
+  }
+  // a backbone, since Mol* finds no bonds in a trace of CA alone
+  const polymer = Array.from({ length: 12 }, (_, i) => i + 1).flatMap(seq =>
+    [
+      ['N', 'N', place(seq - 0.35, 1.55)],
+      ['C', 'CA', place(seq, 2.3)],
+      ['C', 'C', place(seq + 0.3, 1.65)],
+      ['O', 'O', place(seq + 0.45, 2.1)],
+    ].map(
+      ([element, atom, xyz]) =>
+        `${seq === 6 ? 'HETATM' : 'ATOM'} ${element} ${atom} ${seq === 6 ? 'MSE' : 'ALA'} A 1 ${seq} ${xyz} ${seq} A 1`,
+    ),
+  )
+  const rows = [
+    ...polymer,
+    `HETATM C C1 LIG B 2 . ${place(3, 3.7)} 101 ${het} 1`,
+    `HETATM ZN ZN ZN C 3 . 30 30 30 102 ${het} 1`,
+    `HETATM C C1 NAG D 4 . ${place(8, 3.7)} 103 ${het} 1`,
+  ].map((row, i) => row.replace(' ', ` ${i + 1} `))
+  return `data_HET
+loop_
+_entity.id
+_entity.type
+_entity.pdbx_description
+1 polymer protein
+2 non-polymer ligand
+3 non-polymer 'ZINC ION'
+4 branched sugar
+loop_
+_chem_comp.id
+_chem_comp.type
+_chem_comp.name
+_chem_comp.mon_nstd_flag
+ALA 'L-peptide linking' ALANINE y
+MSE 'L-peptide linking' SELENOMETHIONINE n
+LIG non-polymer LIGAND .
+ZN non-polymer 'ZINC ION' .
+NAG 'D-saccharide, beta linking' NAG .
+loop_
+_struct_conn.id
+_struct_conn.conn_type_id
+_struct_conn.ptnr1_label_asym_id
+_struct_conn.ptnr1_label_comp_id
+_struct_conn.ptnr1_label_seq_id
+_struct_conn.ptnr1_label_atom_id
+_struct_conn.ptnr1_auth_asym_id
+_struct_conn.ptnr1_auth_comp_id
+_struct_conn.ptnr1_auth_seq_id
+_struct_conn.ptnr2_label_asym_id
+_struct_conn.ptnr2_label_comp_id
+_struct_conn.ptnr2_label_seq_id
+_struct_conn.ptnr2_label_atom_id
+_struct_conn.ptnr2_auth_asym_id
+_struct_conn.ptnr2_auth_comp_id
+_struct_conn.ptnr2_auth_seq_id
+_struct_conn.ptnr1_symmetry
+_struct_conn.ptnr2_symmetry
+_struct_conn.pdbx_dist_value
+_struct_conn.pdbx_value_order
+covale1 covale A ALA 3 CA A ALA 3 B LIG . C1 ${het} LIG 101 1_555 1_555 1.4 sing
+covale2 covale A ALA 8 CA A ALA 8 D NAG . C1 ${het} NAG 103 1_555 1_555 1.4 sing
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_entity_id
+_atom_site.label_seq_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.auth_seq_id
+_atom_site.auth_asym_id
+_atom_site.pdbx_PDB_model_num
+${rows.join('\n')}
+`
+}
+
+/** What each of the preset's components draws, by its static type */
+async function componentsOf(het: string, filter?: StructureFilter) {
+  return withTemporaryMolstarPlugin(async plugin => {
+    await loadStructure({ plugin, data: heteroMmcif(het), filter })
+    return Object.fromEntries(
+      plugin.state.data
+        .select(
+          StateSelection.Generators.ofTransformer(
+            StateTransforms.Model.StructureComponent,
+          ),
+        )
+        .map(cell => [
+          cell.transform.tags
+            ?.find(t => t.startsWith('structure-component-static-'))
+            ?.replace('structure-component-static-', ''),
+          residuesOf([cell.obj?.data as Structure | undefined]),
+        ]),
+    )
+  })
+}
+
+// Each was widened to every ligand, ion and sugar at once, which drew them all
+// three times over and dropped the sticks of modified and bonded residues
+test('a filter leaves each component the residues of its own kind', async () => {
+  const whole = await componentsOf('A')
+  expect(whole).toMatchObject({
+    ligand: ['A:3', 'A:101'],
+    'non-standard': ['A:6'],
+    branched: ['A:8', 'A:103'],
+    ion: ['A:102'],
+  })
+  expect(await componentsOf('A', [{ field: 'chain', equal: 'A' }])).toEqual(
+    whole,
+  )
+})
+
+test('a ligand or sugar left out takes its bonded residues with it', async () => {
+  const { polymer, ...rest } = await componentsOf('H', [
+    { field: 'chain', equal: 'A' },
+  ])
+  expect(polymer).toHaveLength(12)
+  expect(rest).toEqual({
+    ligand: [],
+    'non-standard': ['A:6'],
+    branched: [],
+    ion: [],
   })
 })
 

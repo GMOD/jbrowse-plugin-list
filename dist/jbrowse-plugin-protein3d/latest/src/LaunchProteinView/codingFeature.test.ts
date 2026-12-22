@@ -1,6 +1,8 @@
 import { SimpleFeature } from '@jbrowse/core/util'
+import { getGeneticCode } from '@jbrowse/core/util/geneticCodes'
 import { describe, expect, it } from 'vitest'
 
+import { genomeToTranscriptSeqMapping } from '../mappings'
 import {
   codingTranscripts,
   hasInternalStop,
@@ -8,6 +10,9 @@ import {
   translationCautions,
   uncodedTranscript,
 } from './codingFeature'
+import { translateTranscripts } from './utils/translateTranscripts'
+
+import type { SimpleFeatureSerialized } from '@jbrowse/core/util'
 
 function feature(type: string, subfeatures: SimpleFeature[] = []) {
   return new SimpleFeature({
@@ -68,8 +73,8 @@ describe('isCodingFeature', () => {
     expect(isCodingFeature(lnc)).toBe(false)
   })
 
-  it('is false for a bare CDS with nothing to translate under it', () => {
-    expect(isCodingFeature(feature('CDS'))).toBe(false)
+  it('is true for a CDS with no gene above it, as Prokka writes', () => {
+    expect(isCodingFeature(feature('CDS'))).toBe(true)
   })
 })
 
@@ -104,5 +109,137 @@ describe('uncodedTranscript', () => {
   it('is nothing for a coding transcript, or with none right-clicked', () => {
     expect(uncodedTranscript(gene, coding.id())).toBeUndefined()
     expect(uncodedTranscript(gene)).toBeUndefined()
+  })
+
+  it("is nothing for a bacterial gene's own CDS", () => {
+    const cds = feature('CDS')
+    expect(uncodedTranscript(feature('gene', [cds]), cds.id())).toBeUndefined()
+  })
+})
+
+// Features as @gmod/gff-nostream hands them over, on a contig of 60 bases
+const CONTIG = 'ATGAAACGTTTAGCTTCTGGTCATGAAACTTGGTAACCGTTACATAGCATGTTTCATTAA'
+const COMPLEMENT: Record<string, string> = { A: 'T', C: 'G', G: 'C', T: 'A' }
+
+let made = 0
+function row(
+  type: string,
+  start: number,
+  end: number,
+  attributes: Record<string, unknown> = {},
+  subfeatures: SimpleFeatureSerialized[] = [],
+): SimpleFeatureSerialized {
+  return {
+    uniqueId: `row-${made++}`,
+    refName: 'NC_1',
+    strand: 1,
+    phase: type === 'CDS' ? 0 : undefined,
+    type,
+    start,
+    end,
+    ...attributes,
+    subfeatures,
+  }
+}
+
+/** Each protein of a gene, checked codon by codon: the bases the mapping gives
+ * a residue spell the letter the translation has there */
+async function proteinsOf(gene: SimpleFeatureSerialized) {
+  const translated = await translateTranscripts({
+    transcripts: codingTranscripts(new SimpleFeature(gene)),
+    fetchSpan: ({ start, end }) =>
+      Promise.resolve({ seq: CONTIG.slice(start, end) }),
+  })
+  const { codonTable } = getGeneticCode()
+  return translated.map(({ feature: transcript, seq = '' }) => {
+    const { p2gCodon, strand } = genomeToTranscriptSeqMapping(transcript)
+    const read = Object.values(p2gCodon).map(
+      bases =>
+        codonTable[
+          bases
+            .map(b => (strand === 1 ? CONTIG[b]! : COMPLEMENT[CONTIG[b]!]!))
+            .join('')
+        ],
+    )
+    expect(read.join('')).toBe(seq)
+    return { name: transcript.get('name'), seq }
+  })
+}
+
+describe('the proteins of a viral or bacterial gene', () => {
+  // HIV gag-pol: the ribosome slips back a base, which both segments then hold,
+  // and the CDS's cleavage products nest its segments under a CDS of its own
+  it('reads a slipping polyprotein in frame on both sides of the slip', async () => {
+    const protein = { name: 'gag-pol', protein_id: 'NP_1' }
+    const gene = row('gene', 0, 26, { name: 'gag-pol gene' }, [
+      row('CDS', 0, 26, protein, [
+        row('CDS', 0, 12, protein),
+        row('CDS', 11, 26, protein),
+        row('mature_protein_region_of_CDS', 14, 26),
+      ]),
+    ])
+    expect(await proteinsOf(gene)).toEqual([
+      { name: 'gag-pol', seq: 'MKRLSFWS*' },
+    ])
+  })
+
+  // E. coli's mrcB: a second protein from a start codon inside the first
+  it('lists each protein of one gene, not their rows run together', async () => {
+    const gene = row('gene', 0, 36, { name: 'mrcB' }, [
+      row('CDS', 0, 36, { name: 'long', protein_id: 'NP_1' }),
+      row('CDS', 3, 36, { name: 'short', protein_id: 'NP_2' }),
+    ])
+    expect(await proteinsOf(gene)).toEqual([
+      { name: 'long', seq: 'MKRLASGHETW*' },
+      { name: 'short', seq: 'KRLASGHETW*' },
+    ])
+  })
+
+  // E. coli's copA: on the reverse strand, and one of the two slips
+  it('keeps two overlapping proteins of the reverse strand apart', async () => {
+    const minus = { strand: -1 }
+    const gene = row('gene', 36, 60, { ...minus, name: 'copA' }, [
+      row('CDS', 36, 60, { ...minus, name: 'whole', protein_id: 'NP_1' }),
+      row('CDS', 51, 60, { ...minus, name: 'slip', protein_id: 'NP_2' }),
+      row('CDS', 43, 52, { ...minus, name: 'slip', protein_id: 'NP_2' }),
+    ])
+    expect((await proteinsOf(gene)).map(p => p.name)).toEqual(['whole', 'slip'])
+  })
+
+  it('tells proteins apart by ID where the file names no protein', async () => {
+    const gene = row('gene', 0, 36, {}, [
+      row('CDS', 0, 36, { id: 'cds-1', name: 'long' }),
+      row('CDS', 3, 36, { id: 'cds-2', name: 'short' }),
+    ])
+    expect((await proteinsOf(gene)).map(p => p.name)).toEqual(['long', 'short'])
+  })
+
+  it("joins one protein's exons though each row has an ID of its own", async () => {
+    const gene = row('gene', 0, 36, { name: 'spliced' }, [
+      row('CDS', 0, 6, { id: 'cds-1.1' }),
+      row('CDS', 9, 36, { id: 'cds-1.2' }),
+    ])
+    expect(await proteinsOf(gene)).toEqual([
+      { name: 'spliced', seq: 'MKLASGHETW*' },
+    ])
+  })
+
+  it('maps a CDS with no gene above it, and one with no strand', async () => {
+    expect(await proteinsOf(row('CDS', 0, 36, { name: 'dnaA' }))).toEqual([
+      { name: 'dnaA', seq: 'MKRLASGHETW*' },
+    ])
+    expect(
+      await proteinsOf(row('cds', 0, 36, { name: 'orf', strand: undefined })),
+    ).toEqual([{ name: 'orf', seq: 'MKRLASGHETW*' }])
+  })
+
+  it('answers with the same transcripts each time it is asked', () => {
+    const gene = new SimpleFeature(
+      row('gene', 0, 36, {}, [
+        row('CDS', 0, 36, { protein_id: 'NP_1' }),
+        row('CDS', 3, 36, { protein_id: 'NP_2' }),
+      ]),
+    )
+    expect(codingTranscripts(gene)[1]).toBe(codingTranscripts(gene)[1])
   })
 })

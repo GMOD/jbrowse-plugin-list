@@ -98,10 +98,18 @@ const TestHost = types
   .model('TestHost', { structures: types.array(TestStructure) })
   .volatile(() => ({
     molstarPluginContext: undefined as object | undefined,
+    notices: new Array<unknown>(),
   }))
   .actions(self => ({
-    setPlugin(p: object) {
+    setPlugin(p: object | undefined) {
       self.molstarPluginContext = p
+    },
+    addNotice(notice: unknown) {
+      self.notices = [...self.notices, notice]
+    },
+    /** as an undo does, which removes nothing by hand */
+    replaceStructures() {
+      self.structures.replace([TestStructure.create({ url: 'a.cif' })])
     },
     removeFirstStructure() {
       self.structures.remove(self.structures[0]!)
@@ -596,6 +604,55 @@ test('a structure removed mid-load takes its trajectory out of Mol* when it land
     plugin,
     molstarStructure: structureHandle,
   })
+})
+
+test.each([
+  [
+    'removed',
+    (host: TestHostInstance) => {
+      host.removeFirstStructure()
+    },
+  ],
+  [
+    'replaced',
+    (host: TestHostInstance) => {
+      host.replaceStructures()
+    },
+  ],
+])('a structure %s leaves Mol*, once', async (_how, leave) => {
+  mockLoad.mockResolvedValue(LOADED)
+  const plugin = {}
+  const { host, load, structure } = setup(plugin)
+  load()
+  await tick()
+  const { molstarStructure } = structure
+  leave(host)
+  load()
+  load()
+  expect(mockRemove.mock.calls).toEqual([[{ plugin, molstarStructure }]])
+})
+
+test("a removal that fails is a notice while its plugin is the view's", async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const failure = new Error('plugin disposed')
+  mockLoad.mockResolvedValue(LOADED)
+  mockRemove.mockRejectedValue(failure)
+  const { host, load } = setup({}, 2)
+  load()
+  await tick()
+  host.removeFirstStructure()
+  load()
+  await tick()
+  expect(host.notices).toEqual([failure])
+
+  host.removeFirstStructure()
+  load()
+  host.setPlugin(undefined)
+  await tick()
+  expect(host.notices).toEqual([failure])
+  expect(logged).toHaveBeenCalledTimes(2)
+  mockRemove.mockResolvedValue()
+  logged.mockRestore()
 })
 
 // A remount retries the load from the start, so the last attempt's failure is

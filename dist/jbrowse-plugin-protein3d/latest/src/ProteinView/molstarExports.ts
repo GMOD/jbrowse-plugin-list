@@ -30,11 +30,13 @@ export {
   createStructureRepresentationParams,
 } from 'molstar/lib/mol-plugin-state/helpers/structure-representation-params'
 export { StructureSelectionQueries } from 'molstar/lib/mol-plugin-state/helpers/structure-selection-query'
+export { BondType } from 'molstar/lib/mol-model/structure/model/types'
 export { PluginStateObject } from 'molstar/lib/mol-plugin-state/objects'
 export { StateTransforms } from 'molstar/lib/mol-plugin-state/transforms'
 export { StateObjectRef, StateSelection } from 'molstar/lib/mol-state'
 export { MolScriptBuilder } from 'molstar/lib/mol-script/language/builder'
 export { Script } from 'molstar/lib/mol-script/script'
+export { Asset } from 'molstar/lib/mol-util/assets'
 export { Color } from 'molstar/lib/mol-util/color'
 export { registerColorThemes } from './colorThemes'
 export {

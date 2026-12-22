@@ -120,7 +120,7 @@ const ColumnOverlays = observer(function ColumnOverlays({
 }) {
   const {
     clickAlignmentRanges,
-    alignmentHoverRange,
+    alignmentHoverRanges,
     alignmentHoverPos,
     columnWidth,
   } = model
@@ -136,14 +136,15 @@ const ColumnOverlays = observer(function ColumnOverlays({
           border={SELECTION_OUTLINE}
         />
       ))}
-      {alignmentHoverRange ? (
+      {alignmentHoverRanges.map(range => (
         <Band
-          start={alignmentHoverRange.start}
-          end={alignmentHoverRange.end}
+          key={range.start}
+          start={range.start}
+          end={range.end}
           columnWidth={columnWidth}
           background={HOVER_RANGE_COLOR}
         />
-      ) : null}
+      ))}
       {alignmentHoverPos === undefined ? null : (
         <Band
           start={alignmentHoverPos}

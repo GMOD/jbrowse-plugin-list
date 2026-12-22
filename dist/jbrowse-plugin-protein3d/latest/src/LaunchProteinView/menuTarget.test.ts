@@ -65,6 +65,25 @@ test('a click on the gene itself names no isoform', () => {
 
 const hostItems = [{ label: 'Host row', onClick: () => {} }]
 
+test.each([
+  ['CDS', true],
+  ['mRNA', true],
+  ['repeat_region', false],
+])('a click on a %s offers a protein view: %s', (type, offered) => {
+  const items = withProteinMenuItems(
+    {
+      contextMenuItems: () => [],
+      contextMenuInfo: {
+        item: { featureId: 'f', type },
+        displayedRegionIndex: 0,
+      },
+      fetchFullFeature: () => Promise.resolve(gene),
+    },
+    hostItems,
+  )
+  expect(items).toHaveLength(offered ? 2 : 1)
+})
+
 const geneDisplay = {
   contextMenuItems: () => [],
   contextMenuInfo: {

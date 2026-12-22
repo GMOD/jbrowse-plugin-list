@@ -1,4 +1,5 @@
 import { readStorage, writeStorage } from '../../storage'
+import { isRecord } from './isRecord'
 
 // Self-contained launch preference (NOT the global/core preferences system):
 // whether a protein view launched from a genome feature opens side-by-side with
@@ -89,13 +90,18 @@ function isSessionWithCells(session: object): session is SessionWithCells {
   )
 }
 
+function connects(link: unknown, connectedViewId: string) {
+  return isRecord(link) && link.connectedViewId === connectedViewId
+}
+
+// a 1D view holds its link itself, a 3D view on each structure
 function linkedTo(view: object, connectedViewId: string) {
   return (
-    'proteinLinkage' in view &&
-    typeof view.proteinLinkage === 'object' &&
-    view.proteinLinkage !== null &&
-    'connectedViewId' in view.proteinLinkage &&
-    view.proteinLinkage.connectedViewId === connectedViewId
+    ('proteinLinkage' in view &&
+      connects(view.proteinLinkage, connectedViewId)) ||
+    ('structures' in view &&
+      Array.isArray(view.structures) &&
+      view.structures.some(s => connects(s, connectedViewId)))
   )
 }
 

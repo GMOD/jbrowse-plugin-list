@@ -2,7 +2,7 @@ import { ConfigurationSchema } from '@jbrowse/core/configuration'
 import { SimpleFeature } from '@jbrowse/core/util'
 import { expect, test, vi } from 'vitest'
 
-import { resolveShortLaunch } from './resolveShortLaunch'
+import { resolveShortLaunch, transcriptMatches } from './resolveShortLaunch'
 
 import type { AbstractSessionModel } from '@jbrowse/core/util'
 
@@ -156,4 +156,27 @@ test('a transcriptId on no named assembly says how to name one', async () => {
       connectedView: { loc: '17:1-1000', tracks: ['ensembl'] },
     }),
   ).rejects.toThrow(/`connectedView.assembly` or a `connectedViewId`/)
+})
+
+// a bacterial gene has no transcript record, only its protein's accession
+test("finds a bacterial gene's protein by accession, version or not", async () => {
+  const row = {
+    refName: '17',
+    start: 100,
+    end: 220,
+    strand: 1,
+    phase: 0,
+  }
+  const gene = new SimpleFeature({
+    ...row,
+    uniqueId: 'gene-b2699',
+    type: 'gene',
+    name: 'recA',
+    subfeatures: [
+      { ...row, uniqueId: 'cds', type: 'CDS', protein_id: 'NP_417179.1' },
+    ],
+  })
+  expect(transcriptMatches(gene, 'NP_417179')).toBe(true)
+  expect(transcriptMatches(gene, 'NP_417179.1')).toBe(true)
+  expect(transcriptMatches(gene, 'NP_417180')).toBe(false)
 })
