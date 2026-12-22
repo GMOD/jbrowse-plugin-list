@@ -107,17 +107,26 @@ export interface ValueTubeScale {
 
 // Each of a column's values its hue: those `domain` lists first, in its order,
 // each its `range` colour, then the rest in the order a JBrowse Group by sorts
-// them, each `unknown` where that is set, else the next hue no listed value
-// took. A value past the palette, or none, is grey.
+// them, each `unknown` where that is set, else the next `range` colour past
+// `domain`, then the next hue `range` lacks. A value past the palette, or none,
+// is grey.
 export function valueTubePalette(
   values: Iterable<string>,
   { domain = [], range = [], unknown }: ValueTubeScale = {},
 ) {
   const drawn = new Set(values)
   drawn.delete('')
-  const paired = new Map(domain.map((value, i) => [String(value), range[i]]))
+  const paired = new Map<string, string | undefined>()
+  domain.forEach((value, i) => {
+    // listed twice, a value takes the last colour given it, as JBrowse's row
+    // colours do
+    paired.set(String(value), range[i] ?? paired.get(String(value)))
+  })
   const taken = new Set(range.map(color => color.toLowerCase()))
-  const hues = VALUE_TUBES.filter(hue => !taken.has(hue)).values()
+  const hues = [
+    ...range.slice(domain.length),
+    ...VALUE_TUBES.filter(hue => !taken.has(hue)),
+  ].values()
   const nextHue = () => hues.next().value ?? NO_VALUE_TUBE
   // a listed value no walk here has still spends its hue, so one column
   // reads in one set of colours from window to window

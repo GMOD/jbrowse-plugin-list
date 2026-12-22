@@ -1,6 +1,9 @@
 import { againstHoverText } from '@jbrowse/bandage-core/againstReference'
 import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
-import { deletionHoverText } from '@jbrowse/bandage-core/deletionEdges'
+import {
+  deletionHoverText,
+  inversionHoverText,
+} from '@jbrowse/bandage-core/deletionEdges'
 import {
   foldedNodeLines,
   foldedNodeTitle,
@@ -17,6 +20,7 @@ import {
   regionLabel,
   replacedStretchText,
   skipAt,
+  turnedStretch,
 } from '@jbrowse/bandage-core/hoverText'
 import { referenceLabel } from '@jbrowse/bandage-core/reference'
 import { walkEventLines } from '@jbrowse/bandage-core/walkEvents'
@@ -269,6 +273,7 @@ function hoverTip(
         const end = model.nodeById?.get(id)
         return end ? nodeEndLabel(graph, end, strand, side) : `${id}${strand}`
       },
+      turnedStretch(edge, id => model.nodeById?.get(id)),
     )
     // a link that skips reference sequence says how much in the key's words,
     // under the label the tube maps print for the event a fold drew it for.
@@ -307,7 +312,19 @@ function hoverTip(
                   <br />
                 </span>
               ))}
-              Edge: {text.ends}
+              {text.inversion ? (
+                <>
+                  {inversionHoverText(text.inversion.bp, reference)}
+                  {text.inversion.where ? (
+                    <>
+                      <br />
+                      {text.inversion.where}
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <>Edge: {text.ends}</>
+              )}
             </>
           )}
           {share ? (

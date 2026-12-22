@@ -271,6 +271,38 @@ describe('valueTubePalette', () => {
     ])
   })
 
+  test('range past domain colours the values domain leaves out', () => {
+    expect([
+      ...valueTubePalette(['a', 'b', 'c'], { range: ['#111111', '#222222'] }),
+    ]).toEqual([
+      ['a', '#111111'],
+      ['b', '#222222'],
+      ['c', '#4e79a7'],
+    ])
+    expect([
+      ...valueTubePalette(['a', 'b', 'c'], {
+        domain: ['b'],
+        range: ['#111111', '#222222'],
+      }),
+    ]).toEqual([
+      ['b', '#111111'],
+      ['a', '#222222'],
+      ['c', '#4e79a7'],
+    ])
+  })
+
+  test('a value listed twice keeps the colour range gives it', () => {
+    expect([
+      ...valueTubePalette(['a', 'b'], {
+        domain: ['a', 'b', 'a'],
+        range: ['#111111', '#222222'],
+      }),
+    ]).toEqual([
+      ['a', '#111111'],
+      ['b', '#222222'],
+    ])
+  })
+
   test('a listed value no walk has keeps its hue and leaves the key', () => {
     const scale = { domain: ['wolf', 'dingo'] }
     expect([...valueTubePalette(['dingo'], scale)]).toEqual([

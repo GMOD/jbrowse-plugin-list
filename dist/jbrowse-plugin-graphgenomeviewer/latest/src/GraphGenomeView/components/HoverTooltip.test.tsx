@@ -336,6 +336,36 @@ test("a padded foot a force layout routed says what its walk's run skips", () =>
   )
 })
 
+// a coarse tier's inversion of 8p23.1 hovered as "Edge: s3069+ → s3726-"
+test('a link that turns strand on the reference says it is an inversion, how long and where', () => {
+  const graph = loadGraph(
+    [
+      'S\ta\t*\tLN:i:2000\tSN:Z:GRCh38#0#chr8\tSO:i:0\tSR:i:0',
+      'S\tb\t*\tLN:i:5000\tSN:Z:GRCh38#0#chr8\tSO:i:2000\tSR:i:0',
+      'S\tc\t*\tLN:i:2000\tSN:Z:GRCh38#0#chr8\tSO:i:7000\tSR:i:0',
+      'L\ta\t+\tb\t+\t0M',
+      'L\tb\t+\tc\t+\t0M',
+      'L\ta\t+\tb\t-\t0M',
+      'L\tb\t-\tc\t+\t0M',
+    ].join('\n'),
+    'inversion',
+  )
+  const nodeById = new Map(graph.nodes.map(node => [node.id, node]))
+  const hover = (hoveredEdge: number) => {
+    shown({ graph, nodeById, hoveredEdge, deletions: deletionEdges(graph) })
+    return screen.queryByText(/^(inversion|Edge)/)?.textContent
+  }
+  expect(hover(2)).toBe(
+    'inversion, 5,000 bp of GRCh38 chr8GRCh38#0#chr8:2,001-7,000',
+  )
+  cleanup()
+  expect(hover(3)).toBe(
+    'inversion, 5,000 bp of GRCh38 chr8GRCh38#0#chr8:2,001-7,000',
+  )
+  cleanup()
+  expect(hover(0)).toMatch(/^Edge: /)
+})
+
 // walks >r1>x>r3 and >r1>x>y>r4 share r1→x but skip different stretches
 test('a padded foot whose walks skip different stretches says only that it skips part of the reference', () => {
   const graph = loadGraph(
