@@ -733,9 +733,10 @@ describe('genes on a backbone of another assembly', () => {
   )
 
   test('a force layout pins a gene at the end of its node the reference reads it from, where the reference steps the node against its id', async () => {
+    // an id is the strand the file's first walk reads its node on
     gfa = gfaOf(
+      'W\tCHM13\t0\tchr6\t1005\t1035\t>1>3>4',
       'W\tGRCh38\t0\tchr6\t1000\t1030\t<4<2<1',
-      'W\tCHM13\t0\tchr6\t1005\t1035\t<4<3<1',
     )
     geneAt = { refName: 'chr6', start: 1000, end: 1003 }
     const respond = mockRpcCall.getMockImplementation()!

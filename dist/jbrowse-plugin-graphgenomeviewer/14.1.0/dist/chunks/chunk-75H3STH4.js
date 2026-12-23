@@ -1,0 +1,2 @@
+import{Sc as n,_ as i,od as a,sd as c}from"./chunk-B4PX3IPF.js";var ur=r=>r.picked??[r.name];function br(r,l){let p=[...new Set(r.map(o=>i(o.walk).name))],s=new Map(p.filter(o=>!l(o)).map((o,t)=>[o,t])),f=p.length>1;return r.map(o=>{let t=s.get(i(o.walk).name),{field:d,scheme:k,value:g}=o.color??{};if(t===void 0||(d??k??g)!==void 0)return o;let m=a({walk:o.walk},!1,t,!1),[e]=c(m);return{...o,color:{...o.color,scheme:m.scheme,...f&&e?{value:n(e.abgr)}:{}}}})}export{ur as a,br as b};
+//# sourceMappingURL=chunk-75H3STH4.js.map

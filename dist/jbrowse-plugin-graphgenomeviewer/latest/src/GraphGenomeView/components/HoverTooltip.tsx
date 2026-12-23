@@ -21,9 +21,9 @@ import {
   regionLabel,
   replacedStretchText,
   skipAt,
-  turnedStretch,
 } from '@jbrowse/bandage-core/hoverText'
 import { referenceLabel } from '@jbrowse/bandage-core/reference'
+import { turnedStretch } from '@jbrowse/bandage-core/turnedStretches'
 import { walkEventLines } from '@jbrowse/bandage-core/walkEvents'
 import { observer } from 'mobx-react'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -274,7 +274,7 @@ function hoverTip(
         const end = model.nodeById?.get(id)
         return end ? nodeEndLabel(graph, end, strand, side) : `${id}${strand}`
       },
-      turnedStretch(edge, id => model.nodeById?.get(id)),
+      turnedStretch(graph, edge),
     )
     // a link that skips reference sequence says how much in the key's words,
     // under the label the tube maps print for the event a fold drew it for.

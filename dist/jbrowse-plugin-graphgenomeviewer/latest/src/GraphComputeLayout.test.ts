@@ -30,7 +30,7 @@ test('a layout aborted just after it is called never reaches the engine', async 
   const superseded = new AbortController()
   const run = method.execute({
     graph: { nodes: [], edges: [] },
-    options: {},
+    options: {} as never,
     sessionId: 'test',
     signal: superseded.signal,
   })
