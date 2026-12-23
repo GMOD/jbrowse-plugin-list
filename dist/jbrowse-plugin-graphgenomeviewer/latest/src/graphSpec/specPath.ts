@@ -1,5 +1,5 @@
 import { graphSpecOf } from '@jbrowse/bandage-core/grammar/read'
-import { ROW_FIELDS, TUBE_FIELDS } from '@jbrowse/bandage-core/grammar/spec'
+import { FACET_BY, TUBE_FIELDS } from '@jbrowse/bandage-core/grammar/spec'
 
 import { isRecord } from '../isRecord'
 
@@ -49,7 +49,7 @@ const namesColumn = (spec: unknown) => {
   const facet = specAt(spec, ['facet', 'field'])
   const tubes = specAt(spec, ['tubes', 'encoding', 'color', 'field'])
   return (
-    (typeof facet === 'string' && !ROW_FIELDS.some(f => f === facet)) ||
+    (typeof facet === 'string' && !FACET_BY.some(f => f === facet)) ||
     (typeof tubes === 'string' && !TUBE_FIELDS.some(f => f === tubes))
   )
 }
@@ -75,13 +75,18 @@ export function specWith(
   return graphSpecOf(withSamples(withValueAt(spec, path, value), samples) ?? {})
 }
 
+// Whether `over` is laid down whole: a channel stating a field or a value, or a
+// scale over a channel of one value, which has no field for the scale to map
+const isWhole = (under: object, over: object) =>
+  'field' in over || 'value' in over || ('scale' in over && 'value' in under)
+
 // Each member `over` states laid over `under`, a channel or a list whole
 export function overlaid(under: unknown, over: unknown): unknown {
   return isRecord(under) &&
     isRecord(over) &&
     !Array.isArray(under) &&
     !Array.isArray(over) &&
-    !('field' in over || 'value' in over)
+    !isWhole(under, over)
     ? Object.fromEntries(
         [...new Set([...Object.keys(under), ...Object.keys(over)])].map(key => [
           key,

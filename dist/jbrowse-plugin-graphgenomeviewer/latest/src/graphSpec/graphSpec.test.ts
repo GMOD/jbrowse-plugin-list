@@ -1,3 +1,4 @@
+import { withDefaults } from '@jbrowse/bandage-core/grammar/defaults'
 import { THREAD_CONTIG_THICKNESS } from '@jbrowse/bandage-core/nodeWidths'
 import { refusingUndeclaredKeys, setConf } from '@jbrowse/core/configuration'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
@@ -346,6 +347,24 @@ test('ggvSpec states GGV defaults where a spec states none: threads folded, Band
   expect(ggvSpec({ layout: { mode: 'tubemapref' } }).frame).toBe('view')
 })
 
+test("a width stating only its scale maps core's default field through it, where the one width Bandage draws unfolded was laid under the scale and won", () => {
+  const { nodes, links } = withDefaults(
+    ggvSpec({
+      transform: [],
+      nodes: { encoding: { strokeWidth: { scale: { range: [1, 10] } } } },
+      links: { encoding: { strokeWidth: { scale: { range: [1, 3] } } } },
+    }),
+  )
+  expect(nodes?.encoding?.strokeWidth).toEqual({
+    field: 'depth',
+    scale: { type: 'linear', range: [1, 10] },
+  })
+  expect(links?.encoding?.strokeWidth).toEqual({
+    field: 'depth',
+    scale: { type: 'linear', range: [1, 3] },
+  })
+})
+
 test('ggvSpec leaves what a spec states', () => {
   const stated = ggvSpec({
     frame: 'cut',
@@ -529,7 +548,12 @@ test('a display config passes the slots that state core spec keys into the spec 
     nodes: { encoding: { width: { scale: { type: 'identity' } } } },
     axis: { show: true },
     genes: { data: { names: ['HLA-A', 'HLA-B'] } },
-    threads: { minWidth: 3, reversed: 'step' },
+    threads: {
+      reversed: 'step',
+      encoding: {
+        strokeWidth: { field: 'count', scale: { type: 'linear', rangeMin: 3 } },
+      },
+    },
     tubes: {
       encoding: { strokeWidth: { field: 'count', scale: { type: 'log' } } },
     },
@@ -562,6 +586,35 @@ test.each([
   [{ threads: { reversed: 'heads' } }],
   [{ tubes: { encoding: { strokeWidth: { value: 4 } } } }],
   [{ nodes: { encoding: { width: { scale: { type: 'linear' } } } } }],
+  [{ nodes: { encoding: { width: { value: 84 } } } }],
+  [
+    {
+      nodes: {
+        encoding: {
+          width: { scale: { type: 'linear', domain: [0, 50], range: [0, 1] } },
+        },
+      },
+    },
+  ],
+  [
+    {
+      tubes: {
+        encoding: {
+          strokeWidth: {
+            field: 'count',
+            scale: { type: 'linear', domain: [0, 2], range: [0, 9] },
+          },
+        },
+      },
+    },
+  ],
+  [
+    {
+      tubes: {
+        encoding: { strokeWidth: { scale: { type: 'log', invalid: 9 } } },
+      },
+    },
+  ],
   [{ axis: { ticks: { show: true } } }],
   [{ axis: { ticks: { show: true, interval: 10_000 } } }],
   [
@@ -608,7 +661,9 @@ test('a display config leaves the new spec keys out of the spec while it states 
 test.each([
   ['layout.spacing', 0],
   ['layout.separation', -1],
-  ['threads.minWidth', -1],
+  ['threads.encoding.strokeWidth.scale.rangeMin', -1],
+  ['tubes.encoding.strokeWidth.scale.range', [1, 5]],
+  ['nodes.encoding.width.scale.domain', [0, 0]],
   ['labels.loops.max', 0],
   ['axis.ticks.interval', 0.5],
   ['genes.data.names', ['']],

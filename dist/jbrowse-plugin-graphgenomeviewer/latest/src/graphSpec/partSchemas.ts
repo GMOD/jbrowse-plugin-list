@@ -123,6 +123,13 @@ const isNames = (value: unknown) =>
 const isOnly = (value: unknown) =>
   isRecord(value) && Object.keys(value).join() === 'only' && isNames(value.only)
 
+// The ends of a linear scale through zero, which a slot holds as strings
+const isZeroTo = (value: unknown): value is readonly unknown[] =>
+  isArray(value) &&
+  value.length === 2 &&
+  value.every(end => end !== '' && Number.isFinite(Number(end))) &&
+  Number(value[0]) === 0
+
 // Core's bound on a value: the test, and what it takes
 interface Bound {
   holds: (value: unknown) => boolean
@@ -147,6 +154,14 @@ export const BOUNDS = {
     holds: (value: unknown) =>
       finite(value) && Number.isInteger(value) && value >= 1,
     wants: 'a whole number of 1 or more',
+  },
+  domainEnds: {
+    holds: (value: unknown) => isZeroTo(value) && Number(value[1]) > 0,
+    wants: '0 then a number above 0',
+  },
+  rangeEnds: {
+    holds: (value: unknown) => isZeroTo(value) && Number(value[1]) >= 0,
+    wants: '0 then a number of 0 or more',
   },
   positive: {
     holds: (value: unknown) => finite(value) && value > 0,
@@ -218,7 +233,13 @@ export function numberChannelSchema<const F extends string>(
   {
     scales = SCALE_TYPES,
     amount = 'width',
-  }: { scales?: readonly string[]; amount?: 'width' | 'unit' } = {},
+    rangeMin = false,
+  }: {
+    scales?: readonly string[]
+    amount?: 'width' | 'unit'
+    // whether the scale takes its range's thin end alone, as a thread's does
+    rangeMin?: boolean
+  } = {},
 ) {
   const bound = BOUNDS[amount]
   const amountSlot = (description: string) =>
@@ -259,6 +280,13 @@ export function numberChannelSchema<const F extends string>(
             defaultValue: [],
             description: 'the px the domain maps to, thinnest first',
           },
+          ...(rangeMin
+            ? {
+                rangeMin: amountSlot(
+                  'the px of the range’s thin end alone, its wide end as unset',
+                ),
+              }
+            : {}),
           unknown: amountSlot('the px of a value outside the domain'),
           invalid: amountSlot('the px of a mark the field has no value for'),
           clamp: {
@@ -277,6 +305,7 @@ export function numberChannelSchema<const F extends string>(
           preProcessSnapshot: (snap: Record<string, unknown>) =>
             withoutRefused(`${name}Scale`, {
               range,
+              rangeMin: bound,
               unknown: bound,
               invalid: bound,
             })(
@@ -292,6 +321,71 @@ export function numberChannelSchema<const F extends string>(
       writes: 'whole',
       plot: true,
       preProcessSnapshot: withoutRefused(name, { value: bound }),
+      closed: true,
+    },
+  )
+}
+
+const numbersAsStrings = (value: unknown) =>
+  isArray(value) ? value.map(String) : value
+
+// A tube map's width, tubemap-core's: a px constant, or its field on a scale
+// whose linear ends run from 0
+export function tubeMapWidthSchema<const F extends string>(
+  name: string,
+  fields: readonly F[],
+  description: string,
+  scales: readonly string[],
+  { invalid = false }: { invalid?: boolean } = {},
+) {
+  const px = (description: string) =>
+    boundedSlot(`${name}Amount`, BOUNDS.width, description)
+  const ends = (description: string) =>
+    ({ type: 'stringArray', defaultValue: [], description }) as const
+  const { domainEnds, rangeEnds, width } = BOUNDS
+  return ConfigurationSchema(
+    name,
+    {
+      value: px('the px every mark takes while no field is written'),
+      field: enumSlot(`${name}Field`, fields, description),
+      scale: ConfigurationSchema(
+        `${name}Scale`,
+        {
+          ...scaleTypeSlot(`${name}Scale`, scales),
+          domain: ends('a linear scale’s `[0, amount]`, which maps to `range`'),
+          range: ends('a linear scale’s `[0, px]`'),
+          ...(invalid
+            ? { invalid: px('a log scale’s px for a mark with no value') }
+            : {}),
+        },
+        {
+          closed: true,
+          preProcessSnapshot: (snap: Record<string, unknown>) =>
+            withoutRefused(`${name}Scale`, {
+              domain: domainEnds,
+              range: rangeEnds,
+              invalid: width,
+            })(
+              isRecord(snap)
+                ? {
+                    ...snap,
+                    ...('domain' in snap
+                      ? { domain: numbersAsStrings(snap.domain) }
+                      : {}),
+                    ...('range' in snap
+                      ? { range: numbersAsStrings(snap.range) }
+                      : {}),
+                  }
+                : snap,
+            ),
+        },
+      ),
+    },
+    {
+      shorthand: ['field', 'value'],
+      writes: 'whole',
+      plot: true,
+      preProcessSnapshot: withoutRefused(name, { value: width }),
       closed: true,
     },
   )

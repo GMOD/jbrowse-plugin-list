@@ -80,14 +80,18 @@ function tabixIndex(loc: FileLocation, indexLoc: FileLocation | undefined) {
     : { location: sibling(loc, '.tbi'), indexType: 'TBI' }
 }
 
+function tabixSibling(loc: FileLocation, csi: boolean) {
+  return csi
+    ? { location: sibling(loc, '.csi'), indexType: 'CSI' }
+    : { location: sibling(loc, '.tbi'), indexType: 'TBI' }
+}
+
 // The links file's index is assumed beside it, of the kind the segments' is.
 function siblingIndex(loc: FileLocation, indexLoc: FileLocation | undefined) {
   const csi =
     indexLoc !== undefined &&
     makeIndexType(locationName(indexLoc), 'CSI', 'TBI') === 'CSI'
-  return csi
-    ? { location: sibling(loc, '.csi'), indexType: 'CSI' }
-    : { location: sibling(loc, '.tbi'), indexType: 'TBI' }
+  return tabixSibling(loc, csi)
 }
 
 // none for a guessed config, which knows no assembly yet; see withWalkReference
@@ -110,7 +114,10 @@ function coarseTier(
       coarse: {
         foldBelowBp: tier.foldBelowBp,
         graphLocation: graph,
-        graphIndex: siblingIndex(graph, indexLoc),
+        graphIndex:
+          tier.csi === undefined
+            ? siblingIndex(graph, indexLoc)
+            : tabixSibling(graph, tier.csi),
       },
     }
   }
@@ -208,6 +215,20 @@ export function buildAdapterConfig({
       bubblesLocation: loc,
       index: tabixIndex(loc, indexLoc),
       ...panSN(assembly, sample),
+    }
+  }
+  // as in the config `gfa-to-tabix build` writes: the walk file up close, and
+  // the tier past where that is drawn. A walk file has one reference sample, so a
+  // track on another reads the index
+  const named = sample.trim().split('#')[0]
+  if (manifest?.walks && (!named || named === manifest.reference)) {
+    const walks = besideSegments(loc, manifest.walks)
+    return {
+      type: 'GfaTabixAdapter',
+      walksLocation: walks,
+      walksIndex: sibling(walks, '.idx'),
+      ...referencePanSN(assembly, sample, manifest.reference),
+      ...coarseTier(loc, indexLoc, manifest.tier),
     }
   }
   if (locationName(loc).endsWith(GRAPH_SUFFIX)) {

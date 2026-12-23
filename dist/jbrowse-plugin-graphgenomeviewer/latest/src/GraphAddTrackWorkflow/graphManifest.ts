@@ -16,15 +16,21 @@ import type { FileLocation } from '@jbrowse/core/util'
 export interface GraphManifest {
   reference?: string
   // `format: 2` when the tier is one `<prefix>.graph.bed.gz`, as gfa-to-tabix
-  // 2 writes it, rather than a segments and links pair
-  tier?: { prefix: string; foldBelowBp: number; format?: 2 }
+  // 2 writes it, rather than a segments and links pair. `csi` is the kind of the
+  // tier's own index, where the manifest states it
+  tier?: { prefix: string; foldBelowBp: number; format?: 2; csi?: boolean }
+  // the walk file of a graph with haplotype paths, which its tier is folded to
+  // take over from
+  walks?: string
 }
 
 export const FETCH_TIMEOUT_MS = 5000
 
-// A bare file name beside the manifest: no directory, scheme or leading dot
+// A bare file name beside the manifest: no directory, query or leading dot. A
+// walk file is named for its reference, which a cut locus's range can be part of:
+// `out.chr6:101-115.walks.gz`
 function isSiblingName(name: unknown): name is string {
-  return typeof name === 'string' && /^[\w+-][\w.+-]*$/.test(name)
+  return typeof name === 'string' && /^[^\s./\\?#%][^\s/\\?#%]*$/.test(name)
 }
 
 function isAbsent(value: unknown) {
@@ -55,12 +61,12 @@ export function parseGraphManifest(text: string): GraphManifest | undefined {
   if (!isPlainRecord(json) || json.schema !== 1) {
     return undefined
   }
-  const { reference, tier, index, contig, bubbles, alleles } = json
+  const { reference, tier, index, contig, bubbles, alleles, walks } = json
   const valid =
     (isAbsent(reference) ||
       (typeof reference === 'string' && reference.trim() !== '')) &&
     (isAbsent(tier) || isTier(tier)) &&
-    [index, contig, bubbles, alleles].every(
+    [index, contig, bubbles, alleles, walks].every(
       f => isAbsent(f) || isSiblingName(f),
     )
   if (!valid) {
@@ -74,15 +80,21 @@ export function parseGraphManifest(text: string): GraphManifest | undefined {
             prefix: tier.prefix,
             foldBelowBp: tier.foldBelowBp,
             ...(tier.format === 2 ? { format: 2 as const } : {}),
+            ...(typeof tier.csi === 'boolean' ? { csi: tier.csi } : {}),
           },
         }
       : {}),
+    ...(isSiblingName(walks) ? { walks } : {}),
   }
 }
 
 // A file the manifest names, in the directory of the segments file opened
 export function besideSegments(segs: FileLocation, fileName: string) {
-  return renamed(segs, name => name.replace(/[^/\\]*$/, fileName))
+  return renamed(segs, name => {
+    const directory = name.replace(/[^/\\]*$/, '')
+    // with no directory before it, a `:` would end a scheme
+    return `${directory === '' && fileName.includes(':') ? './' : directory}${fileName}`
+  })
 }
 
 // The suffix of a gfa-to-tabix index file: format 1's segments BED or format

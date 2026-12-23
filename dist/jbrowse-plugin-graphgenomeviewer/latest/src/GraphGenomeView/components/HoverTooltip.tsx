@@ -3,6 +3,7 @@ import { isBackbone } from '@jbrowse/bandage-core/anchoredNodes'
 import {
   deletionHoverText,
   inversionHoverText,
+  swapHoverText,
 } from '@jbrowse/bandage-core/deletionEdges'
 import {
   foldedNodeLines,
@@ -292,7 +293,18 @@ function hoverTip(
               <br />
             </span>
           ))}
-          {text.deletion ? (
+          {text.swap ? (
+            <>
+              {swapHoverText(
+                text.swap.bp,
+                text.swap.other,
+                text.swap.first,
+                reference,
+              )}
+              <br />
+              {text.swap.where}
+            </>
+          ) : text.deletion ? (
             <>
               {deletionHoverText(text.deletion.bp, reference)}
               {text.deletion.where ? (

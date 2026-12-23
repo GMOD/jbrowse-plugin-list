@@ -1,7 +1,7 @@
 import { LINK_PX, nodeThickness } from '@jbrowse/bandage-core/grammar/channels'
 import { graphSpecOf } from '@jbrowse/bandage-core/grammar/read'
 import { UNIFORM_COLOR } from '@jbrowse/bandage-core/grammar/scale'
-import { BOX_MODES } from '@jbrowse/bandage-core/grammar/spec'
+import { BOX_MODES, TRANSFORM_STEPS } from '@jbrowse/bandage-core/grammar/spec'
 
 import { overlaid } from './specPath'
 
@@ -34,16 +34,10 @@ export function transformWith(
   return fold ? [fold, ...rest] : rest
 }
 
-const STEP_ORDER: readonly TransformStep['type'][] = [
-  'fold',
-  'merge',
-  'unstrand',
-]
-
 // the steps in the order the grammar runs them
 export const stepsInOrder = (steps: readonly TransformStep[]) =>
   steps.toSorted(
-    (a, b) => STEP_ORDER.indexOf(a.type) - STEP_ORDER.indexOf(b.type),
+    (a, b) => TRANSFORM_STEPS.indexOf(a.type) - TRANSFORM_STEPS.indexOf(b.type),
   )
 
 // Bandage's thick nodes, every one as wide, and its thin links

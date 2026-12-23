@@ -2,6 +2,7 @@ import { BUBBLE_SPREAD_VALUES } from '@jbrowse/bandage-core/bubbleSpreads'
 import { GRAPH_DEFAULTS } from '@jbrowse/bandage-core/grammar/defaults'
 import { readGraphSpec } from '@jbrowse/bandage-core/grammar/read'
 import {
+  BOX_WIDTH_FIELDS,
   BOX_WIDTH_SCALES,
   DATA_LINKS,
   DELETION_WIDTH_FIELDS,
@@ -48,6 +49,7 @@ import {
   colorChannelSchema,
   enumSlot,
   numberChannelSchema,
+  tubeMapWidthSchema,
   partOptions,
   shownSchema,
   withoutRefused,
@@ -389,22 +391,11 @@ export function configSchemaFactory() {
                 'the node field the opacity maps',
                 { amount: 'unit' },
               ),
-              width: ConfigurationSchema(
+              width: tubeMapWidthSchema(
                 'GraphNodeWidth',
-                {
-                  scale: ConfigurationSchema(
-                    'GraphNodeWidthScale',
-                    {
-                      type: enumSlot(
-                        'GraphNodeWidthScaleType',
-                        BOX_WIDTH_SCALES,
-                        'log, linear (100 bp a character) or identity (a base a character)',
-                      ),
-                    },
-                    partOptions,
-                  ),
-                },
-                partOptions,
+                BOX_WIDTH_FIELDS,
+                'length',
+                BOX_WIDTH_SCALES,
               ),
             },
             encodingOptions,
@@ -747,9 +738,8 @@ export function configSchemaFactory() {
       /**
        * #slot
        * a haplotype thread's width, by the `count` of haplotypes that take
-       * it, on a `log` or `linear` scale; `minWidth` the least px a lit
-       * thread of counted haplotypes is drawn at, and `reversed` how a lit
-       * thread shows a run of reference nodes it reads the other way, `step`
+       * it, on a `log` or `linear` scale whose `rangeMin` is the px of its
+       * thin end alone, and `reversed` how a lit thread shows a run of reference nodes it reads the other way, `step`
        * or `heads`; `mark` how a lifted walk is drawn, `lane` in place of the
        * nodes it visits or `line`, a thin line over nodes that keep their own
        * colours
@@ -764,19 +754,11 @@ export function configSchemaFactory() {
                 'GraphThreadStrokeWidth',
                 THREAD_FIELDS,
                 'count',
-                { scales: THREAD_WIDTH_SCALES },
+                { scales: THREAD_WIDTH_SCALES, rangeMin: true },
               ),
             },
             encodingOptions,
           ),
-          minWidth: {
-            ...boundedSlot(
-              'GraphThreadsMinWidth',
-              BOUNDS.width,
-              'the least px a lit thread of counted haplotypes is drawn at, a number of 0 or more; unset is as wide as its count says',
-            ),
-            plot: true,
-          },
           reversed: enumSlot(
             'GraphThreadsReversed',
             THREAD_REVERSED,
@@ -788,12 +770,7 @@ export function configSchemaFactory() {
             'lane, the default, draws a lifted walk in its colour in place of the nodes it visits; line draws it as a thin line over them, the nodes and links keeping their own colours and widths',
           ),
         },
-        {
-          ...partOptions,
-          preProcessSnapshot: withoutRefused('GraphThreads', {
-            minWidth: BOUNDS.width,
-          }),
-        },
+        partOptions,
       ),
       /**
        * #slot
@@ -823,11 +800,12 @@ export function configSchemaFactory() {
                 undefined,
                 'a sample table column whose values colour the tubes',
               ),
-              strokeWidth: numberChannelSchema(
+              strokeWidth: tubeMapWidthSchema(
                 'GraphTubeStrokeWidth',
                 TUBE_WIDTH_FIELDS,
                 'count',
-                { scales: TUBE_WIDTH_SCALES },
+                TUBE_WIDTH_SCALES,
+                { invalid: true },
               ),
             },
             encodingOptions,

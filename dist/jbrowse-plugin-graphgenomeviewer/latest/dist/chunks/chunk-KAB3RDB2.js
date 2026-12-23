@@ -1,2 +1,0 @@
-import{Ic as n,W as i,ed as a,id as c}from"./chunk-EX7EZJPO.js";var kr=r=>r.picked??[r.name];function gr(r,l){let p=[...new Set(r.map(o=>i(o.walk).name))],s=new Map(p.filter(o=>!l(o)).map((o,t)=>[o,t])),f=p.length>1;return r.map(o=>{let t=s.get(i(o.walk).name),{field:d,scheme:k,value:g}=o.color??{};if(t===void 0||(d??k??g)!==void 0)return o;let m=a({walk:o.walk},!1,t,!1),[e]=c(m);return{...o,color:{...o.color,scheme:m.scheme,...f&&e?{value:n(e.abgr)}:{}}}})}export{kr as a,gr as b};
-//# sourceMappingURL=chunk-KAB3RDB2.js.map

@@ -1,5 +1,6 @@
 import { deletionEdges } from '@jbrowse/bandage-core/deletionEdges'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
+import { withWalkedSwaps } from '@jbrowse/bandage-core/rearrangements'
 import { foldThreads } from '@jbrowse/bandage-core/threadFold'
 import { cleanup, render, screen } from '@testing-library/react'
 
@@ -253,6 +254,54 @@ test("a link skipping reference sequence says how many bp of the named reference
   expect(screen.getByText(/^skips /).textContent).toBe(
     'skips 50 bp of GRCh38 chr1GRCh38#0#chr1:101-15050% of the 2 haplotypes drawn',
   )
+})
+
+// HG002 reads the second and third segments in the other order
+const SWAP_GFA = [
+  'S\t1\t*\tLN:i:20000',
+  'S\t2\t*\tLN:i:30000',
+  'S\t3\t*\tLN:i:50000',
+  'S\t4\t*\tLN:i:20000',
+  'L\t1\t+\t2\t+\t0M',
+  'L\t2\t+\t3\t+\t0M',
+  'L\t3\t+\t4\t+\t0M',
+  'L\t1\t+\t3\t+\t0M',
+  'L\t3\t+\t2\t+\t0M',
+  'L\t2\t+\t4\t+\t0M',
+  'W\tGRCh38\t0\tchr1\t0\t120000\t>1>2>3>4',
+  'W\tHG002\t1\tchr1\t0\t120000\t>1>3>2>4',
+].join('\n')
+
+test('a link over a block some haplotypes read in swapped order says so, and not that it skips it', () => {
+  const graph = withWalkedSwaps(
+    loadGraph(SWAP_GFA, 'swap', { referencePath: 'GRCh38#0#chr1' }),
+  )
+  const deletions = deletionEdges(graph)
+  const said = deletions.map(({ edgeIndex }) => {
+    const { container, unmount } = render(
+      <HoverTooltip
+        model={
+          {
+            hoveredNode: null,
+            hoveredEdge: edgeIndex,
+            hoveredWalkRowText: undefined,
+            hoveredTubeText: undefined,
+            tooltipRightPx: 8,
+            graph,
+            deletions,
+          } as unknown as GraphPaneModel
+        }
+        chip={undefined}
+      />,
+    )
+    const text = container.ownerDocument.body.textContent
+    unmount()
+    return text
+  })
+  expect(said).toEqual([
+    '30,000 bp of GRCh38 chr1, swapped with the 50,000 bp after itGRCh38#0#chr1:20,001-50,00050% of the 2 haplotypes drawn',
+    '50,000 bp of GRCh38 chr1, swapped with the 30,000 bp before itGRCh38#0#chr1:50,001-100,00050% of the 2 haplotypes drawn',
+  ])
 })
 
 test("a link a fold drew across a haplotype's own sequence the graph leaves out says how much of whose, ahead of its ends", () => {
