@@ -194,7 +194,7 @@ export function SvgSwatch({
           width={SWATCH_PX - swatch.stroke}
           height={swatch.height - swatch.stroke}
           rx={Math.max(0, swatch.radius - inset)}
-          fill="none"
+          fill={swatch.fill ?? 'none'}
           stroke={swatch.color}
           strokeWidth={swatch.stroke}
         />

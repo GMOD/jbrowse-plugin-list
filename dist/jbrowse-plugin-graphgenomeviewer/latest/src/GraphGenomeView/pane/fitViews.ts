@@ -1268,12 +1268,13 @@ export const withFitViews = withHostViews
               frame: framed ? 'view' : 'cut',
               walks: self.pickedWalkLayers.map(walkSpecOf),
               rows: { ...self.drawnSpec.rows, show: !!self.walkStripRows },
+              genes: self.genesSpec,
             },
             view: framed
               ? { ...shown, translateY: shown.translateY - top }
               : undefined,
             genes: self.showGenes
-              ? [...(self.backboneGenes ?? []), ...(self.ownGeneFeatures ?? [])]
+              ? [...(self.backboneGenes ?? []), ...self.ownGenes]
               : undefined,
             walkRows: self.walkRowBars,
             walkRowPitch: self.walkRowPitch,

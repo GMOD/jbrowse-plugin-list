@@ -2,7 +2,7 @@ import { readGraphSpec, specPaths } from '@jbrowse/bandage-core/grammar/read'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
 import { isArray, isRecord } from '../isRecord'
-import { withSamples } from './specPath'
+import { geneColorIn, withGeneColor, withSamples } from './specPath'
 
 import type { Problem } from '@jbrowse/bandage-core/grammar/read'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
@@ -164,5 +164,6 @@ export function configSpec(conf: AnyConfigurationModel, samples?: string) {
       return value === undefined ? [] : [[slot, value] as const]
     }),
   )
-  return readKept(stated, samples)
+  const read = readKept(withGeneColor(stated, undefined), samples)
+  return { ...read, spec: withGeneColor(read.spec, geneColorIn(snapshot)) }
 }

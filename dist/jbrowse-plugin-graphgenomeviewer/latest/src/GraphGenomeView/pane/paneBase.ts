@@ -17,6 +17,7 @@ import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { AbridgedCut } from '../../hollowWalks'
 import type { NamedHaplotype } from '../../repeatNames/sourceNames'
 import type { PinnedLeader } from '../bubbleLeader'
+import type { TrackGene } from '../genes/geneFeatures'
 import type { RepeatArray } from '../repeats/repeatFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { SampleRow } from '../walkRowGroups'
@@ -415,7 +416,7 @@ export const paneBase = types
     walkGeneFeatures: undefined as Map<string, GeneModel[]> | undefined,
     // each loaded haplotype's genes on its own nodes off the reference, under
     // those nodes' stable names (ownGeneReads)
-    ownGeneFeatures: undefined as GeneModel[] | undefined,
+    ownGeneFeatures: undefined as TrackGene[] | undefined,
     // the source track's samples TSV, which walk rows group by
     walkRowSampleTable: undefined as SampleRow[] | undefined,
     // the tandem repeat arrays over the cut window, from the repeat track

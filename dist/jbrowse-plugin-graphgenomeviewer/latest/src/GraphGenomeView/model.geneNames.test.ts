@@ -217,7 +217,7 @@ test('the key counts a gene a deeper zoom names, and keeps no line under the gen
   })
   expect(model.genesForDeeperZoom).toBe(1)
   expect(exonRow()).toHaveProperty('under')
-  model.zoom(2, 800, 300)
+  model.zoom(3, 800, 300)
   expect(model.overlayLabels.genes.map(chip => chip.text)).toContain('NBPF26')
   expect(model.overlayLabels.genesNamed?.deeper).toBe(0)
   expect(model.genesForDeeperZoom).toBe(0)

@@ -201,7 +201,11 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       // what the config states that the grammar refuses, drawn without it,
       // in DisplayChrome's corner
       get notices() {
-        return this.specProblems.map(p => `${p.path} ${p.message}`)
+        const gene = self.geneColorSource?.problem
+        return [
+          ...this.specProblems.map(p => `${p.path} ${p.message}`),
+          ...(gene ? [gene] : []),
+        ]
       },
       // the window last settled on, so a pan redraws what it leaves out only
       // once it ends

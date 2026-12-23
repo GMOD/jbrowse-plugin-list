@@ -2,14 +2,34 @@ import { exonOutlineTree } from '@jbrowse/bandage-core/genes/exonOutline'
 import { observer } from 'mobx-react'
 
 import ElTree, { PANE_TRANSFORM, useSvgId } from './ElTree'
-import { PaneSvgLayer } from './PaneLayer'
+import { PaneSvgLayer, PaneTransformGroup } from './PaneLayer'
 
 import type { GraphPaneModel } from '../model'
 
-// The session's genes drawn onto the graph: each exon outlined round its
-// stretch of node, as core's exonOutlineTree draws it for every host, moved by
-// the same transform the halos use, and cut along the walks' lines under
-// threads.mark 'line' so the lines run on over them. Their names are LabelLayer's.
+const LitGenes = observer(function LitGenes({
+  model,
+}: {
+  model: GraphPaneModel
+}) {
+  return model.litGenes.length > 0 ? (
+    <PaneSvgLayer model={model} zIndex={2} testId="graph-lit-genes">
+      <PaneTransformGroup model={model}>
+        {model.litGenes.map(({ id, d, width, opacity }) => (
+          <path
+            key={id}
+            d={d}
+            fill="none"
+            stroke="#fff"
+            strokeOpacity={opacity}
+            strokeWidth={width}
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </PaneTransformGroup>
+    </PaneSvgLayer>
+  ) : null
+})
 
 const GenePins = observer(function GenePins({
   model,
@@ -23,12 +43,16 @@ const GenePins = observer(function GenePins({
     height: model.canvasHeight,
     transform: PANE_TRANSFORM,
     ...model.exonOutlineStyle,
+    colors: model.geneColors,
     cuts: model.exonCuts,
   })
   return tree ? (
-    <PaneSvgLayer model={model} zIndex={2} testId="graph-gene-pins">
-      <ElTree el={tree} pane={model} />
-    </PaneSvgLayer>
+    <>
+      <PaneSvgLayer model={model} zIndex={2} testId="graph-gene-pins">
+        <ElTree el={tree} pane={model} />
+      </PaneSvgLayer>
+      <LitGenes model={model} />
+    </>
   ) : null
 })
 

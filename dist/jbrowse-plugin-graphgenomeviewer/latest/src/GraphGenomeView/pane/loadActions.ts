@@ -74,10 +74,10 @@ import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GafReads } from '../../gaf/gafFile'
 import type { AbridgedCut } from '../../hollowWalks'
 import type { FoldCut } from '../../sentFold.ts'
+import type { TrackGene } from '../genes/geneFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
-import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
 import type { FitSize } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import type {
   EngineRequest,
@@ -364,7 +364,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // the error the last failed layout raised, which the next one to land clears
   let layoutError: unknown
   // a haplotype's genes by track and contig span
-  const walkGeneCache = new Map<string, GeneModel[]>()
+  const walkGeneCache = new Map<string, TrackGene[]>()
   // the reads of other tracks in flight, each aborted when the next of its
   // kind replaces it
   const trackReads = {
@@ -1579,7 +1579,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
       const key = JSON.stringify(reads)
       const graph = self.graph
       const signal = restartTrackRead('walk')
-      const fetched = new Map<string, GeneModel[]>()
+      const fetched = new Map<string, TrackGene[]>()
       if (reads.length > 0) {
         yield* whileReading(
           Promise.all(
@@ -1613,7 +1613,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
       const fetched =
         reads.length === 0
           ? []
-          : yield* whileReading<GeneModel[][]>(
+          : yield* whileReading<TrackGene[][]>(
               Promise.all(
                 reads.map(({ stableRefName, trackId, region }) =>
                   flow(function* () {

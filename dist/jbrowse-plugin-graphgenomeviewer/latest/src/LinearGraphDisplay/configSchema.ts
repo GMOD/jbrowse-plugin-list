@@ -36,7 +36,10 @@ import { LAYOUT_ENGINE_VALUES } from '@jbrowse/bandage-core/layoutEngines'
 import { LAYOUT_MODE_VALUES } from '@jbrowse/bandage-core/layoutModes'
 import { DEFAULT_TRACK_FIT } from '@jbrowse/bandage-core/trackFit'
 import { ConfigurationSchema, refuseOnWrite } from '@jbrowse/core/configuration'
-import { encodingOptions } from '@jbrowse/display-kit/colorConfigSchema'
+import {
+  colorConfigSchema,
+  encodingOptions,
+} from '@jbrowse/display-kit/colorConfigSchema'
 import { heightModeConfigSchemaFields } from '@jbrowse/display-kit/heightModeConfigSchemaFields'
 import { trackHeightConfigSchemaFields } from '@jbrowse/display-kit/trackHeightConfigSchemaFields'
 import { types } from '@jbrowse/mobx-state-tree'
@@ -379,6 +382,7 @@ export function configSchemaFactory() {
                 'nodes.encoding.color',
                 NODE_COLOR_FIELDS,
                 'the node field the colour maps',
+                { namesInvalid: true },
               ),
               strokeWidth: numberChannelSchema(
                 'GraphNodeStrokeWidth',
@@ -580,7 +584,8 @@ export function configSchemaFactory() {
        * from `data.track`, or the assembly's annotation track where unset;
        * `data.names` draws only the genes it lists, `copies: 'reference'`
        * outlines only the reference's copies, so an insertion's loop is not
-       * outlined, and `encoding.strokeWidth.value` and
+       * outlined, `encoding.color` gives each gene a colour, the gene track's
+       * own `encoding.color` where unset, and `encoding.strokeWidth.value` and
        * `encoding.opacity.value` set the outlines' px line and opacity
        */
       genes: ConfigurationSchema(
@@ -629,6 +634,7 @@ export function configSchemaFactory() {
           encoding: ConfigurationSchema(
             'GraphGenesEncoding',
             {
+              color: colorConfigSchema,
               strokeWidth: ConfigurationSchema(
                 'GraphGenesStrokeWidth',
                 {

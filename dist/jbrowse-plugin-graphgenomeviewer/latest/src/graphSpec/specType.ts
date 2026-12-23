@@ -1,5 +1,6 @@
-import { graphSpecOf } from '@jbrowse/bandage-core/grammar/read'
 import { types } from '@jbrowse/mobx-state-tree'
+
+import { graphSpecOf } from './specPath'
 
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 

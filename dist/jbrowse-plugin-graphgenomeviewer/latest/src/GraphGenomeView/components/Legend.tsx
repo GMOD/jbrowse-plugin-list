@@ -144,6 +144,7 @@ export const LegendRowView = observer(function LegendRowView({
   ) : (
     <div style={legendNoteStyle} title={row.title}>
       {row.label}
+      {row.under === undefined ? null : <div>{row.under || '\u00a0'}</div>}
     </div>
   )
 })

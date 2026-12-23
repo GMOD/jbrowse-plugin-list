@@ -2,14 +2,26 @@ import {
   mergeOverlappingByName,
   mergedIntervals,
 } from '@jbrowse/bandage-core/genes/geneFiles'
-import { readConfObject } from '@jbrowse/core/configuration'
+import { hydrateTrackConfig, readConfObject } from '@jbrowse/core/configuration'
+import {
+  colorConfigSchema,
+  colorSnapshotOf,
+} from '@jbrowse/display-kit/colorConfigSchema'
+import { getType, isStateTreeNode } from '@jbrowse/mobx-state-tree'
 
 import { REPEAT_TRACK_HINT } from '../repeats/repeatFeatures'
 import { namedTrack, ownField, trackLabel } from '../trackFeatures'
 
 import type { FeatureLike, TrackChoice } from '../trackFeatures'
 import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
-import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
+import type PluginManager from '@jbrowse/core/PluginManager'
+import type {
+  AnyConfigurationModel,
+  AnyTrackConfig,
+} from '@jbrowse/core/configuration'
+import type { Feature } from '@jbrowse/core/util'
+import type { ColorSetting } from '@jbrowse/display-kit/colorConfigSchema'
+import type { Instance } from '@jbrowse/mobx-state-tree'
 
 // The adapters whose tracks hold gene models, in the order the session's
 // tracks are searched when no track is named.
@@ -62,6 +74,8 @@ export function annotationNoun(track: TrackChoice | undefined) {
   return track && TE_TRACK_HINT.test(trackLabel(track)) ? 'TE' : 'gene'
 }
 
+type FeatureColor = Instance<typeof colorConfigSchema>
+
 interface LaneView {
   tracks?: readonly {
     configuration: AnyConfigurationModel
@@ -69,17 +83,43 @@ interface LaneView {
   }[]
 }
 
-// The `filter` of the gene track's lane in the view the graph is drawn in, so
-// the chips name what the lane draws. None where the view shows no such lane,
-// or has no tracks, as a graph genome view of its own.
-export function laneFilters(view: object, trackId: string | undefined) {
-  const lane = (view as LaneView).tracks?.find(
+// The config of the gene track's lane in the view the graph is drawn in. None
+// where the view shows no such lane, or has no tracks, as a graph genome view
+// of its own.
+const laneConfig = (view: object, trackId: string | undefined) =>
+  (view as LaneView).tracks?.find(
     t => readConfObject(t.configuration, 'trackId') === trackId,
-  )?.displays[0]
+  )?.displays[0]?.configuration
+
+// The lane's `filter`, so the chips name what the lane draws
+export function laneFilters(view: object, trackId: string | undefined) {
+  const lane = laneConfig(view, trackId)
   return lane
-    ? ((readConfObject(lane.configuration, 'filter') as string[] | undefined) ??
-        [])
+    ? ((readConfObject(lane, 'filter') as string[] | undefined) ?? [])
     : []
+}
+
+const isFeatureColor = (color: unknown): color is FeatureColor =>
+  isStateTreeNode(color) && getType(color).name === colorConfigSchema.name
+
+// The gene track's `encoding.color`, off its lane in `view`, which may show a
+// display other than the one its config opens on. A display with a colour
+// object of another kind paints by rules of its own, so it gives none
+export function trackColorSetting(
+  view: object | undefined,
+  track: AnyTrackConfig,
+  pluginManager: PluginManager,
+): ColorSetting | undefined {
+  const config = isStateTreeNode(track)
+    ? track
+    : hydrateTrackConfig(pluginManager, track)
+  const { displays } = (config ?? {}) as {
+    displays?: readonly AnyConfigurationModel[]
+  }
+  const display = (view && laneConfig(view, track.trackId)) ?? displays?.[0]
+  const color = (display as { encoding?: { color?: unknown } } | undefined)
+    ?.encoding?.color
+  return isFeatureColor(color) ? colorSnapshotOf(color) : undefined
 }
 
 // Records spanning a whole sequence, the types the GFF3 adapter declines to
@@ -103,6 +143,9 @@ const EXON_PARTS = new Set([
   'UTR',
 ])
 
+const childrenOf = (f: FeatureLike) =>
+  (ownField(f, 'subfeatures') as FeatureLike[] | undefined) ?? []
+
 function exonsOf(f: FeatureLike, into: { start: number; end: number }[]) {
   const type = ownField(f, 'type')
   if (typeof type === 'string' && EXON_PARTS.has(type)) {
@@ -111,10 +154,14 @@ function exonsOf(f: FeatureLike, into: { start: number; end: number }[]) {
       end: ownField(f, 'end') as number,
     })
   }
-  const children = ownField(f, 'subfeatures') as FeatureLike[] | undefined
-  for (const child of children ?? []) {
+  for (const child of childrenOf(f)) {
     exonsOf(child, into)
   }
+}
+
+// A gene and the track's features it was made of, a BED track's transcripts
+export interface TrackGene extends GeneModel {
+  features: readonly Feature[]
 }
 
 // A GFF3 attribute with commas in it arrives as a list: an annotation carried
@@ -129,17 +176,36 @@ function nameOf(f: FeatureLike) {
   return Array.isArray(name) ? name.join(', ') : (name as string | undefined)
 }
 
+const isGene = (f: FeatureLike) =>
+  /gene(_segment)?$/i.test((ownField(f, 'type') as string | undefined) ?? '')
+
+const isOrHoldsGene = (f: FeatureLike): boolean =>
+  isGene(f) || childrenOf(f).some(isOrHoldsGene)
+
+// The genes of a row that is none and holds some, as a GFF3 operon does, as
+// JBrowse draws them (groupedGenes.ts in plugins/features); else the row
+function rowsOf(f: FeatureLike): FeatureLike[] {
+  const genes = isGene(f) ? [] : childrenOf(f).filter(isOrHoldsGene)
+  return genes.length > 0 ? genes.flatMap(rowsOf) : [f]
+}
+
 // Genes from a track's features: every top-level feature but a whole-sequence
-// record, named by the first of gene_name, name, gene and gene_id it carries,
-// with the exons found anywhere under it merged. A feature with no exons is one exon,
-// its whole span. A BED track gives one feature per transcript, so a name's
-// overlapping features merge, while its copies down the contig stay apart.
-// UCSC's ncbiRefSeq.gff gene records carry their symbol only as gene_id. A
-// feature with none of those names is left out: its raw ID, RefSeq's
+// record, an operon's genes each as their own, that `admits` passes. A gene is
+// named by the first of gene_name, name, gene and gene_id it carries, and the
+// exons found anywhere under it are merged. A feature with no exons is one
+// exon, its whole span. A BED track gives one feature per transcript, so a
+// name's overlapping features merge, while its copies down the contig stay
+// apart. UCSC's ncbiRefSeq.gff gene records carry their symbol only as gene_id.
+// A feature with none of those names is left out: its raw ID, RefSeq's
 // `id-NC_000913.3:1978503..1979270`, only restates where it is.
-export function geneModelsFrom(features: FeatureLike[]): GeneModel[] {
-  const genes: GeneModel[] = []
-  for (const f of features) {
+export function geneModelsFrom(
+  features: FeatureLike[],
+  admits: (f: Feature) => boolean = () => true,
+): TrackGene[] {
+  const genes: TrackGene[] = []
+  for (const f of features
+    .flatMap(rowsOf)
+    .filter(row => admits(row as Feature))) {
     const name = nameOf(f)
     const start = ownField(f, 'start') as number
     const end = ownField(f, 'end') as number
@@ -159,7 +225,20 @@ export function geneModelsFrom(features: FeatureLike[]): GeneModel[] {
       end,
       strand: (ownField(f, 'strand') as number | undefined) ?? 0,
       exons: exons.length ? mergedIntervals(exons) : [{ start, end }],
+      features: [f as Feature],
     })
   }
-  return mergeOverlappingByName(genes)
+  const byName = Map.groupBy(genes, g => g.name)
+  return mergeOverlappingByName(genes).map(gene => ({
+    ...gene,
+    features: (byName.get(gene.name) ?? [])
+      .filter(
+        g =>
+          g.refName === gene.refName &&
+          g.strand === gene.strand &&
+          g.start < gene.end &&
+          g.end > gene.start,
+      )
+      .flatMap(g => g.features),
+  }))
 }

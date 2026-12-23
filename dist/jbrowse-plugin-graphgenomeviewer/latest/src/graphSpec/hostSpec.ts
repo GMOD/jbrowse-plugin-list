@@ -1,9 +1,8 @@
 import { LINK_PX, nodeThickness } from '@jbrowse/bandage-core/grammar/channels'
-import { graphSpecOf } from '@jbrowse/bandage-core/grammar/read'
 import { UNIFORM_COLOR } from '@jbrowse/bandage-core/grammar/scale'
 import { BOX_MODES, TRANSFORM_STEPS } from '@jbrowse/bandage-core/grammar/spec'
 
-import { overlaid } from './specPath'
+import { graphSpecOf, overlaid } from './specPath'
 
 import type {
   ColorChannel,

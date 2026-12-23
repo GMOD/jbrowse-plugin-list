@@ -1,3 +1,4 @@
+import { exonInnerPx } from '@jbrowse/bandage-core/genes/exonOutline'
 import { formatBp } from '@jbrowse/bandage-core/graphLabels'
 import { stripInk } from '@jbrowse/bandage-core/referenceStrip'
 import { hexAbgr, packAbgr } from '@jbrowse/bandage-core/renderer/colorBits'
@@ -294,6 +295,43 @@ export const withTubeMapViews = withFitViews
     // hovered one the selection does not already light
     get hoverLayerLit() {
       return self.referenceStripNode ?? self.hoverLayerNode
+    },
+  }))
+  .views(self => ({
+    // The filled genes over the selected node and the lit one, which cover the
+    // canvas's brightening: their stretches, washed as much toward white
+    get litGenes() {
+      const { selectedNode, hoverLayerLit, geneColors, nodeInk } = self
+      const innerPx = exonInnerPx(
+        id => nodeInk?.halfWidthPx(id) ?? 0,
+        self.walkLift,
+      )
+      return (
+        [
+          [selectedNode, SELECT_BRIGHTEN],
+          [
+            hoverLayerLit === selectedNode ? null : hoverLayerLit,
+            HOVER_BRIGHTEN,
+          ],
+        ] as const
+      ).flatMap(([id, brighten]) => {
+        const d = self.genePins
+          .filter(pin => geneColors?.fills(pin.gene, pin.onReference))
+          .flatMap(pin => pin.exonsByNode)
+          .filter(({ nodeId }) => nodeId === id)
+          .map(stretch => stretch.d)
+          .join('')
+        return id !== null && d !== ''
+          ? [
+              {
+                id,
+                d,
+                width: innerPx(id) + 2 * self.exonOutlineStyle.linePx,
+                opacity: 1 - 1 / brighten,
+              },
+            ]
+          : []
+      })
     },
   }))
   .views(self => ({

@@ -104,6 +104,7 @@ export type LegendSwatch =
   | {
       kind: 'outline'
       color: string
+      fill?: string
       stroke: number
       radius: number
       height: number
@@ -323,6 +324,7 @@ function legendSwatch(swatch: GraphKeySwatch): LegendSwatch {
       return {
         kind: 'outline',
         color: css(swatch.ink),
+        ...(swatch.fill === undefined ? {} : { fill: css(swatch.fill) }),
         stroke: 2,
         radius: 0,
         height: 8,
@@ -367,7 +369,7 @@ function widestUnlabelledCount(model: GraphPaneModel) {
 // and sized by the widest it can come to, so the line under is the count of
 // haplotypes alone. The line under the gene outline is kept, blank until the
 // labels fill it, only where a deeper zoom names genes the pane leaves
-// unnamed
+// unnamed. Over the genes' colours that row is their heading, with no swatch
 function keyRowsOf(
   model: GraphPaneModel,
   id: GraphKeySectionId,
@@ -380,9 +382,11 @@ function keyRowsOf(
         !reserved
           ? keyRow(entry)
           : entry.key === 'exon'
-            ? model.genesForDeeperZoom > 0
-              ? { ...keyRow(entry), under: '' }
-              : keyRow(entry)
+            ? {
+                ...keyRow({ ...entry, text: entry.strong ?? entry.text }),
+                strong: undefined,
+                ...(model.genesForDeeperZoom > 0 ? { under: '' } : {}),
+              }
             : {
                 ...keyRow(entry),
                 count: '',
@@ -503,6 +507,10 @@ function missedRows(model: GraphPaneModel): LegendRow[] {
   return [
     { key: 'unmatched', label: model.unmatchedNote },
     { key: 'missed', label: model.missedNote },
+    {
+      key: 'gene-color-problem',
+      label: model.host ? undefined : model.geneColorSource?.problem,
+    },
   ].flatMap(({ key, label }) => (label ? [{ key, label }] : []))
 }
 

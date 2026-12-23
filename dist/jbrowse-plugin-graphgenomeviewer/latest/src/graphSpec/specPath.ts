@@ -1,5 +1,10 @@
-import { graphSpecOf } from '@jbrowse/bandage-core/grammar/read'
+import { graphSpecOf as coreSpecOf } from '@jbrowse/bandage-core/grammar/read'
 import { FACET_BY, TUBE_FIELDS } from '@jbrowse/bandage-core/grammar/spec'
+import {
+  colorConfigSchema,
+  colorSnapshotOf,
+} from '@jbrowse/display-kit/colorConfigSchema'
+import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
 import { isRecord } from '../isRecord'
 
@@ -41,6 +46,35 @@ function withValueAt(
       ? others
       : { ...others, [head]: next }
   return isEmpty(out) ? undefined : out
+}
+
+// The genes' colour is a gene track's own `encoding.color`, read by that
+// track's schema: core's reader refuses its colour names, schemes and callbacks
+const GENE_COLOR = ['genes', 'encoding', 'color'] as const
+
+export const geneColorIn = (spec: unknown) => specAt(spec, GENE_COLOR)
+
+export const withGeneColor = (spec: unknown, color: unknown) =>
+  (withValueAt(spec, GENE_COLOR, color) ?? {}) as GraphSpec
+
+function geneColorNode(spec: unknown) {
+  const color = geneColorIn(spec)
+  return color === undefined
+    ? undefined
+    : colorConfigSchema.create(color as Record<string, unknown>)
+}
+
+export function graphSpecOf(stated: unknown) {
+  const color = geneColorNode(stated)
+  return withGeneColor(
+    coreSpecOf(withGeneColor(stated, undefined)),
+    color && getSnapshot(color),
+  )
+}
+
+export function geneColorSetting(spec: GraphSpec) {
+  const color = geneColorNode(spec)
+  return color && colorSnapshotOf(color)
 }
 
 // A field that names a sample table's column, which the reader takes only
