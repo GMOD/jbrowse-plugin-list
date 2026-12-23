@@ -10,7 +10,7 @@
  */
 export declare function resolveTaxId(query: string, signal?: AbortSignal): Promise<number | undefined>;
 /**
- * A JBrowse assembly name -> the species it is an assembly of.
+ * A JBrowse assembly name -> the taxon NCBI files its genes under.
  *
  * The dialog's query species used to open on `human` whoever was browsing, and
  * that is the same silent wrong answer the 23-species list gave: `resolveGeneId`
@@ -19,10 +19,14 @@ export declare function resolveTaxId(query: string, signal?: AbortSignal): Promi
  * — once as the query row and once as an ortholog, because the excluded taxon
  * was the wrong one. A symbol with no human counterpart failed outright.
  *
- * db=assembly indexes the names JBrowse configs actually carry: hg38, GRCh38,
- * mm39, danRer11, dm6 and sacCer3 all resolve, and so do RefSeq/GenBank
- * accessions. An assembly NCBI has never heard of resolves to nothing and the
- * caller keeps its own default, so this can only improve on guessing.
+ * db=assembly is a text search over isolate names too, newest first: `mm39`
+ * answers a Salmonella ahead of the mouse, and `dm6` a Klebsiella ahead of the
+ * fly. So only a record that carries the name asked for counts, and an assembly
+ * NCBI has none for resolves to nothing, where the caller keeps its own default.
+ *
+ * The taxon is the assembly's own where genes are filed under it, as dog's are
+ * under Canis lupus familiaris and yeast's under S288C, and otherwise the
+ * species', as for a Mus musculus castaneus assembly.
  */
 export declare function resolveAssemblySpecies(assemblyName: string, signal?: AbortSignal): Promise<{
     taxId: number;
