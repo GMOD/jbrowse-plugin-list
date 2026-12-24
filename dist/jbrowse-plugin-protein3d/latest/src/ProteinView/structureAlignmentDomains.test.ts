@@ -3,6 +3,7 @@ import { autorun, observable, runInAction } from 'mobx'
 import { expect, test, vi } from 'vitest'
 
 import { colorParentOf } from '../test_data/colorSetting'
+import { entityValues } from '../test_data/entityValues'
 import { parseStructure } from '../test_data/molstarStructure'
 import { ALIGNMENT_SITES_MARK } from './color/expandedColor'
 import { SOURCE_COLORS } from './color/sources'
@@ -11,7 +12,7 @@ import Structure from './structureModel'
 import type { ConnectedDomain } from './alignmentDomains'
 import type { StructureFilter } from './residueFilter'
 import type { FilterMark } from './residueMarks'
-import type { PlacedValues } from './variantEffects'
+import type { ColumnValues } from './variantEffects'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
 
 const testSession = vi.hoisted(() => ({ views: [] as unknown[] }))
@@ -163,8 +164,8 @@ function setup(filter?: StructureFilter) {
 
 test("a structure takes the connected alignment's domains and sites, one column each, and follows them as they change", () => {
   const { structure, msa } = setup()
-  const seen: (PlacedValues<number | string> | undefined)[] = []
-  const seenSites: (PlacedValues<number | string> | undefined)[] = []
+  const seen: (ColumnValues<number | string> | undefined)[] = []
+  const seenSites: (ColumnValues<number | string> | undefined)[] = []
   const dispose = autorun(() => {
     seen.push(structure.placedValues)
     seenSites.push(structure.variantEffectStatuses.alignmentSite?.placed)
@@ -189,7 +190,7 @@ test("a structure takes the connected alignment's domains and sites, one column 
   runInAction(() => {
     msa.connectedDomains = { features: [outer], colors }
   })
-  expect(seen.at(-1)?.byLabelSeqId.get(4)).toBe('cd08925')
+  expect(entityValues(seen.at(-1))?.byLabelSeqId.get(4)).toBe('cd08925')
   expect(seenSites.at(-1)).toBeUndefined()
   expect(structure.variantEffectStatuses.alignmentSite?.message).toBe(
     'The connected alignment shows no feature where kind = site',

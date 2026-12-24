@@ -28,12 +28,13 @@ import {
   placedValuesOf,
   structureIdOf,
 } from '../placedValueRegistry'
+import { residueSiteKey } from '../residueSpec'
 import { kyteDoolittle } from '../residueTracks'
 import { atomicLocationReader } from '../themeLocation'
 import { NO_VALUE_CSS, constantPaint, cssPainterOf } from './paint'
 import { PROTEIN_COLOR_THEME } from './themeNames'
 
-import type { PlacedValues } from '../variantEffects'
+import type { ColumnValues, SiteValues } from '../variantEffects'
 import type { ScalePaint } from './paint'
 import type { Model, Structure } from 'molstar/lib/mol-model/structure'
 import type { ColorTheme } from 'molstar/lib/mol-theme/color'
@@ -52,7 +53,7 @@ export type Reader = (l: StructureElement.Location) => unknown
 export interface ReaderContext {
   entityId: string
   confident: (model: Model) => boolean
-  placed: (model: Model) => PlacedValues<number | string> | undefined
+  placed: (model: Model) => ColumnValues<number | string> | undefined
   /** the id the `structure` field reads a model by */
   structureOf: (model: Model) => string | undefined
 }
@@ -204,12 +205,36 @@ function mappedChainReader(entityId: string): Reader {
         : 'other'
 }
 
+function siteKeyAt(l: StructureElement.Location) {
+  return residueSiteKey(
+    StructureProperties.chain.auth_asym_id(l),
+    StructureProperties.residue.auth_seq_id(l),
+    StructureProperties.residue.pdbx_PDB_ins_code(l),
+  )
+}
+
+function siteValueAt(
+  l: StructureElement.Location,
+  { bySite, filled }: SiteValues<number | string>,
+) {
+  const site = siteKeyAt(l)
+  return StructureProperties.entity.type(l) === 'polymer'
+    ? bySite.get(site)
+    : bySite.has(site) && !filled?.has(site)
+      ? bySite.get(site)
+      : OFF_FIELD
+}
+
 function placedReader(placedOf: ReaderContext['placed']): Reader {
   return l => {
     const placed = placedOf(l.unit.model)
-    return placed?.entityId === StructureProperties.chain.label_entity_id(l)
-      ? placed.byLabelSeqId.get(StructureProperties.residue.label_seq_id(l))
-      : OFF_FIELD
+    return placed === undefined
+      ? OFF_FIELD
+      : 'bySite' in placed
+        ? siteValueAt(l, placed)
+        : placed.entityId === StructureProperties.chain.label_entity_id(l)
+          ? placed.byLabelSeqId.get(StructureProperties.residue.label_seq_id(l))
+          : OFF_FIELD
   }
 }
 
@@ -434,10 +459,12 @@ export function drawsNoValue(
   field: string,
   paint: ScalePaint,
   drawn: readonly Structure[],
+  placed?: ColumnValues<number | string>,
 ) {
   const css = cssPainterOf(paint)
   return (
-    CAN_LACK_VALUE.includes(field) &&
+    (CAN_LACK_VALUE.includes(field) ||
+      (placed !== undefined && 'bySite' in placed)) &&
     drawn.some(structure => {
       const read = readerOf(field, structure, PD.getDefaultValues(Params))
       const l = StructureElement.Location.create(structure)

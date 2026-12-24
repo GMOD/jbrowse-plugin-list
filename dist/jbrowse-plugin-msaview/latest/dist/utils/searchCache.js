@@ -6,8 +6,17 @@ export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const getDB = createDbOpener(DB_NAME, 1, db => {
     db.createObjectStore(STORE_NAME, { keyPath: 'id' });
 });
+// v2: each row's metadata names the region of its protein it holds
+const KEY_VERSION = 'v2';
 export function searchKey({ searchProgram, database, maxHits, querySeqName, query, }) {
-    return [searchProgram, database, maxHits ?? '', querySeqName, query].join(':');
+    return [
+        KEY_VERSION,
+        searchProgram,
+        database,
+        maxHits ?? '',
+        querySeqName,
+        query,
+    ].join(':');
 }
 export function getCachedSearch(id) {
     return bestEffort('search cache read', async () => {

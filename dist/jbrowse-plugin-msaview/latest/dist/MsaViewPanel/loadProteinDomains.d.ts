@@ -1,6 +1,7 @@
 import type { Annotation } from 'react-msaview';
 interface DomainModel {
     rowData: Record<string, Record<string, string> | undefined>;
+    rowSequence: (rowName: string) => string | undefined;
     setAnnotations: (annotations: Annotation[]) => void;
 }
 /**
@@ -12,6 +13,10 @@ interface DomainModel {
  * Throws when NCBI answered for none of the rows. When it answered for some,
  * their domains are drawn and the returned notice names what is missing. A
  * set of proteins with no CDD annotation leaves the overlay as it was.
+ *
+ * NCBI numbers a domain on the whole protein, and a search hit's row holds the
+ * matched region alone, so each location is moved to the row's own residues and
+ * cut to them.
  */
 export declare function loadProteinDomains(self: DomainModel, signal?: AbortSignal): Promise<string | undefined>;
 export {};

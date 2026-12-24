@@ -3,12 +3,17 @@ import type { InterProScanResults } from 'react-msaview';
 export type DomainMatch = InterProScanResults['matches'][number] & {
     featureType: 'Region' | 'Site';
 };
+export interface ProteinDomains {
+    matches: DomainMatch[];
+    /** the protein the matches are numbered on */
+    sequence?: string;
+}
 /**
  * Parse a GenPept (efetch db=protein&rettype=gp&retmode=xml) document into CDD
  * domain and site annotations, keyed by both the versioned and primary
  * accession so callers can look up by whichever NCBI returned.
  */
-export declare function parseCddDomains(xml: string): Map<string, DomainMatch[]>;
+export declare function parseCddDomains(xml: string): Map<string, ProteinDomains>;
 /**
  * An efetch of 100 GenPept records answered in 1.5-2 s (measured 2026-11-04).
  * Fifteen times that leaves a slow NCBI room, and bounds how long one stalled
@@ -26,6 +31,6 @@ export declare const DOMAIN_REQUEST_TIMEOUT_MS = 30000;
  * can say which part is missing.
  */
 export declare function fetchProteinDomains(accessions: string[], signal?: AbortSignal): Promise<{
-    byAccession: Map<string, DomainMatch[]>;
+    byAccession: Map<string, ProteinDomains>;
     failure: unknown;
 }>;

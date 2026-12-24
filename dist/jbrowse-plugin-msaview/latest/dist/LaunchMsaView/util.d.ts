@@ -1,6 +1,11 @@
 import type { AbstractTrackModel, Feature } from '@jbrowse/core/util';
 import type { LinearGenomeViewModel } from '@jbrowse/plugin-linear-genome-view';
 export declare function getLinearGenomeView(model: AbstractTrackModel): LinearGenomeViewModel;
+/**
+ * The transcripts to choose from, each holding the CDS rows of one protein: the
+ * feature's children that code, else one per protein its own CDS rows code for,
+ * else the feature itself. The same feature answers with the same objects.
+ */
 export declare function getTranscriptFeatures(feature: Feature): Feature[];
 export declare function getTranscriptLength(feature: Feature): {
     len: number;

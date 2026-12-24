@@ -579,3 +579,29 @@ describe("a written scheme wins over the field preset's colors", () => {
     ).toEqual(['#000000'])
   })
 })
+
+it('keys chains one color and one name share as that name once', () => {
+  const s = checkedColorSetting({
+    encoding: {
+      color: {
+        field: 'chain',
+        scale: {
+          type: 'ordinal',
+          domain: ['A', 'B', 'E', 'F', 'G'],
+          range: ['#ff0000', '#00ff00', '#0000ff', '#0000ff', '#0000ff'],
+          names: ['p53', 'p53', 'DNA', 'DNA', 'zinc'],
+        },
+      },
+    },
+  })
+  const r = resolvedColor(s, viewPresets(s), {
+    observed: ['A', 'B', 'E', 'F', 'G'],
+  })
+  expect(r?.kind === 'field' && colorKeyOf(r)).toMatchObject({
+    entries: [
+      { label: 'p53', color: '#ff0000' },
+      { label: 'p53', color: '#00ff00' },
+      { label: 'DNA, zinc', color: '#0000ff' },
+    ],
+  })
+})

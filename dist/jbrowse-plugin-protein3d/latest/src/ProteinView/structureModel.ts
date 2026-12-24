@@ -46,7 +46,14 @@ import {
   msaColumnStatus,
   domainRows,
 } from './alignmentDomains'
-import { colorColumn, lookupColumns, valuesByPosition } from './color/setting'
+import {
+  colorColumn,
+  givenValues,
+  isKeyedBySite,
+  lookupColumns,
+  valuesByPosition,
+  valuesBySite,
+} from './color/setting'
 import { connectedHoverTranscriptPos } from './connectedHover'
 import {
   CHAR_WIDTH,
@@ -81,9 +88,11 @@ import {
   tablePredicates,
 } from './residueFilter'
 import { colorFieldOf, markColumns, textFieldOf } from './residueMarks'
+import { residueSites } from './residueSites'
 import { confidenceCells, hydrophobicityCells, rowScale } from './residueTracks'
 import {
   residueValuesStatus,
+  siteValuesStatus,
   transcriptPositionStatus,
 } from './residueValuesStatus'
 import {
@@ -104,12 +113,14 @@ import {
   uniProtSourceAsk,
 } from './variantEffectSource'
 import { variantEffectStatus } from './variantEffectStatus'
+import { givesValue, saysNoValue } from './variantEffects'
 
 import type { FieldPresets } from '../vendor/jbrowse-color/colorScale'
 import type { ConnectedDomains, DomainRow } from './alignmentDomains'
 import type { ColorSetting } from './color/setting'
 import type { ResidueIdsByEntity } from './drawnResidueIds'
 import type { ExonStatus, ResidueExon, TranscriptExons } from './exons'
+import type { FieldPredicate } from './fieldPredicates'
 import type {
   EntityConfidence,
   StructureAssembly,
@@ -120,6 +131,7 @@ import type { StructureFilter } from './residueFilter'
 import type { FilterMark, MarkTable } from './residueMarks'
 import type { SelectionTarget } from './residueRanges'
 import type { ResidueTable } from './residueSelection'
+import type { ResidueSites } from './residueSites'
 import type { ResidueMark } from './sessionHighlights'
 import type { SuperpositionOutcome } from './superpositionOutcome'
 import type {
@@ -127,7 +139,7 @@ import type {
   VariantEffectState,
 } from './variantEffectLoader'
 import type { StatusSeverity, VariantEffectStatus } from './variantEffectStatus'
-import type { PlacedValues } from './variantEffects'
+import type { ColumnValues } from './variantEffects'
 import type { SimpleFeatureSerialized } from '@jbrowse/core/util'
 import type { Region as IRegion } from '@jbrowse/core/util/types'
 import type { LinearGenomeViewModel } from '@jbrowse/plugin-linear-genome-view'
@@ -185,7 +197,7 @@ function note(
 
 interface ColumnStatus {
   pending: boolean
-  placed?: PlacedValues<number | string>
+  placed?: ColumnValues<number | string>
   message?: string
   severity?: StatusSeverity
   /** why a placed field cannot be read, for a line that names it otherwise */
@@ -209,7 +221,7 @@ function filterColumnStatus(
 ): ColumnStatus {
   const waiting =
     read.pending || (!read.placed && !read.message && !entityMapped)
-  return waiting || (read.placed && read.placed.byLabelSeqId.size > 0)
+  return waiting || givesValue(read.placed)
     ? { ...read, pending: waiting }
     : { ...read, ...failed(name, read.message ?? 'no residue has a value') }
 }
@@ -232,6 +244,7 @@ export interface ParentProteinView {
   resizeTracks: (distance: number) => void
   clearSelection: () => void
   filterMarksOn: (structure: unknown) => readonly FilterMark[]
+  indexOfStructure: (structure: unknown) => number
 }
 
 // one instance, so a residue change under a genome or MSA hover leaves
@@ -723,6 +736,16 @@ const Structure = types
      */
     get molstarStructure(): MolstarStructure | undefined {
       return self.molstarStructures[0]
+    },
+    /**
+     * #getter
+     * The residues of every model the load produced, which values keyed by
+     * site are placed on; undefined until it lands
+     */
+    get residueSites(): ResidueSites | undefined {
+      return self.molstarStructures.length > 0
+        ? residueSites(self.molstarStructures)
+        : undefined
     },
     /**
      * #getter
@@ -1856,10 +1879,11 @@ const Structure = types
   .views(self => ({
     /**
      * #method
-     * Where a field placed on the mapped entity through the alignment stands,
-     * whatever reads it: an exon, a transcript position or a lookup column,
-     * each waiting for its values and then holding them or saying why it has
-     * none. Undefined for any other field.
+     * Where a field placed on the residues stands, whatever reads it: an exon,
+     * a transcript position or a lookup column, each waiting for its values
+     * and then holding them or saying why it has none. All are placed on the
+     * mapped entity through the alignment but the values a session keys by
+     * site, which name residues of any chain. Undefined for any other field.
      */
     fieldPlacement(name: string): ColumnStatus | undefined {
       const column = lookupColumns(self.parentView.colorSetting.transform).find(
@@ -1869,16 +1893,27 @@ const Structure = types
       const placement =
         name === 'position'
           ? self.transcriptPositions
-          : column?.kind === 'values'
-            ? residueValuesStatus({
-                values: valuesByPosition(column.step, name),
-                fallback: column.step.default,
-                alignmentFailure: self.alignmentFailure,
-                entity: self.mappedEntity,
-                transcriptToStructure:
-                  self.coordinateMapper?.transcriptToStructure,
-              })
-            : undefined
+          : column?.kind !== 'values'
+            ? undefined
+            : isKeyedBySite(column.step)
+              ? siteValuesStatus({
+                  values: valuesBySite(
+                    column.step,
+                    name,
+                    self.parentView.indexOfStructure(self),
+                  ),
+                  fallback: column.step.default,
+                  given: givenValues(column.step, name).length > 0,
+                  sites: self.residueSites,
+                })
+              : residueValuesStatus({
+                  values: valuesByPosition(column.step, name),
+                  fallback: column.step.default,
+                  alignmentFailure: self.alignmentFailure,
+                  entity: self.mappedEntity,
+                  transcriptToStructure:
+                    self.coordinateMapper?.transcriptToStructure,
+                })
       return exon
         ? {
             pending: !exon.placed && !exon.message && !self.alignmentFailure,
@@ -1890,6 +1925,9 @@ const Structure = types
               pending: !placement.placed && !placement.message,
               placed: placement.placed,
               message: placement.message,
+              ...('quiet' in placement && placement.quiet
+                ? { quiet: true }
+                : {}),
             }
           : column
             ? (self.variantEffectStatuses[name] ?? { pending: false })
@@ -1935,6 +1973,24 @@ const Structure = types
     },
     /**
      * #method
+     * tableFieldStatus of the field a filter's predicate tests. `valid: false`
+     * passes the residues of a column that says each has no value
+     * (saysNoValue), so there it is no failure.
+     */
+    predicateStatus({
+      field,
+      valid,
+    }: Pick<FieldPredicate, 'field' | 'valid'>): [string, ColumnStatus] {
+      const status = this.tableFieldStatus(field)
+      return [
+        field,
+        valid === false && saysNoValue(status.placed)
+          ? { pending: false, placed: status.placed }
+          : status,
+      ]
+    },
+    /**
+     * #method
      * The residue table over fields whose statuses are known
      */
     tableOf(statuses: readonly (readonly [string, ColumnStatus])[]) {
@@ -1951,10 +2007,9 @@ const Structure = types
   .views(self => ({
     /**
      * #getter
-     * What the view's placed-value field colors this structure's mapped
-     * entity by, by label_seq_id
+     * What the view's placed-value field colors this structure's residues by
      */
-    get placedValues(): PlacedValues<number | string> | undefined {
+    get placedValues(): ColumnValues<number | string> | undefined {
       return self.colorPlacement?.placed
     },
     /**
@@ -1964,9 +2019,7 @@ const Structure = types
      */
     get filterFieldStatuses(): Record<string, ColumnStatus> {
       return Object.fromEntries(
-        [...new Set(tablePredicates(self.filter).map(p => p.field))].map(
-          name => [name, self.tableFieldStatus(name)],
-        ),
+        tablePredicates(self.filter).map(p => self.predicateStatus(p)),
       )
     },
   }))
@@ -1996,21 +2049,22 @@ const Structure = types
       // a text mark's field is the text it writes, so one that cannot be
       // read fails the mark as a field its filter tests does
       const written = textFieldOf(mark)
+      const predicates = tablePredicates(mark.filter)
       const tested = [
-        ...tablePredicates(mark.filter).map(p => p.field),
+        ...predicates.map(p => p.field),
         ...(written === undefined ? [] : [written]),
       ]
       const color = colorFieldOf(mark)
       const statuses = [
-        ...new Set([
-          ...tablePredicates(self.filter).map(p => p.field),
-          ...tested,
-          ...(color === undefined ? [] : [color]),
+        ...new Map([
+          ...[written, color].flatMap(field =>
+            field === undefined ? [] : [self.predicateStatus({ field })],
+          ),
+          ...[...tablePredicates(self.filter), ...predicates].map(p =>
+            self.predicateStatus(p),
+          ),
         ]),
-      ].map((name): [string, ColumnStatus] => [
-        name,
-        self.tableFieldStatus(name),
-      ])
+      ]
       const quietFields = statuses
         .filter(([name, status]) => tested.includes(name) && status.quiet)
         .map(([name]) => name)

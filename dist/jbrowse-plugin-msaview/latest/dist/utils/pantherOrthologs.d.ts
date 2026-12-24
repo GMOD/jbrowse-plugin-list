@@ -60,7 +60,9 @@ export interface MatchResponse {
 }
 /**
  * `matchortho` -> the query gene (PANTHER names it in every row) and one hit
- * per target gene. An unknown gene comes back under `unmapped_ids`; a gene with
+ * per target gene. A name two genes answer to, as IMP3 is IGF2BP3's synonym,
+ * brings back both genes' orthologs, the gene of that symbol first, and only
+ * the first gene's are kept. An unknown gene comes back under `unmapped_ids`; a gene with
  * no ortholog in the target set comes back as a bare `{ id }`.
  */
 export declare function parseMatches(json: MatchResponse): {

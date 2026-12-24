@@ -30,8 +30,10 @@ import {
   colorNotices,
   columnNamesOf,
   keptBesideColor,
-  valuedColumnsOf,
   lookupColumns,
+  missingStructureNotices,
+  transformWithoutStructure,
+  valuedColumnsOf,
 } from './color/setting'
 import {
   MAX_TRACK_HEIGHT,
@@ -774,6 +776,7 @@ function stateModelFactory() {
         self.marks = self.marks && withoutStructure(self.marks, removed)
         self.distances =
           self.distances && withoutStructure(self.distances, removed)
+        self.transform = transformWithoutStructure(self.transform, removed)
         self.structures.remove(structure)
         if (self.structures.length === 0) {
           self.paintedColor = undefined
@@ -863,6 +866,13 @@ function stateModelFactory() {
         return (self.marks ?? [])
           .filter(isFilterMark)
           .filter(mark => drawsOn(mark, j))
+      },
+      /**
+       * #method
+       * The index a mark, a distance or a row of values names `structure` by
+       */
+      indexOfStructure(structure: unknown) {
+        return self.structures.findIndex(s => s === structure)
       },
       /**
        * #getter
@@ -1402,6 +1412,7 @@ function stateModelFactory() {
           ...self.notices,
           ...[
             ...colorNotices(self.colorSetting, self.colorPresets),
+            ...missingStructureNotices(self.transform, self.structures.length),
             ...self.loadNotices,
             ...thicknessNotices(self.marks, self.distances),
             ...pairNotices({

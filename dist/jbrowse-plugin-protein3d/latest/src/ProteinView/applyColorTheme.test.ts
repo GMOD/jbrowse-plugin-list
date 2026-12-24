@@ -10,7 +10,7 @@ import { expect, test } from 'vitest'
 
 import { colorSettingOf } from '../test_data/colorSetting'
 import { hostDeal } from '../test_data/hostDeal'
-import { loadCaOnly } from '../test_data/molstarPlugin'
+import { loadCaOnly, loadPocket } from '../test_data/molstarPlugin'
 import { parseStructure } from '../test_data/molstarStructure'
 import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
 import { cssPainterOf } from './color/paint'
@@ -22,6 +22,7 @@ import {
   registerPlacedValues,
   registerStructureId,
 } from './placedValueRegistry'
+import { residueSites } from './residueSites'
 import { withTemporaryMolstarPlugin } from './withTemporaryMolstarPlugin'
 
 import type { ResolvedColor } from './color/resolve'
@@ -474,4 +475,83 @@ test('pLDDT reads nothing on a structure whose B-factors are no confidence', asy
   expect(new Set(Object.values(colorByResidue(structure, resolved)))).toEqual(
     new Set(['#000000']),
   )
+})
+
+test('values keyed by site paint each copy of a protein and the DNA beside it their own, and a residue they leave out the invalid color', async () => {
+  const structure = await parseStructure([
+    { asym: 'A', entity: '1', residues: ['MET', 'LYS'], authFrom: 94 },
+    { asym: 'B', entity: '1', residues: ['MET', 'LYS'], authFrom: 94 },
+    { asym: 'E', entity: '2', residues: ['DA', 'DT'] },
+  ])
+  const resolved = resolvedOf(
+    {
+      encoding: {
+        color: {
+          field: 'part',
+          scale: {
+            domain: ['one', 'two', 'dna'],
+            range: ['#ff0000', '#00ff00', '#0000ff'],
+            invalid: '#123456',
+          },
+        },
+      },
+      transform: [
+        {
+          type: 'lookup',
+          from: { key: 'site', values: { 'A:94': 'one' } },
+          as: 'part',
+        },
+      ],
+    },
+    { observed: ['one', 'two', 'dna'] },
+  )!
+  registerPlacedValues('color', structure, {
+    bySite: new Map([
+      ['A:94', 'one'],
+      ['B:94', 'two'],
+      ['E:2', 'dna'],
+    ]),
+  })
+  expect(colorByResidue(structure, resolved)).toEqual({
+    A1: '#ff0000',
+    A2: '#123456',
+    B1: '#00ff00',
+    B2: '#123456',
+    E1: '#123456',
+    E2: '#0000ff',
+  })
+})
+
+test('values keyed by site leave a ligand they do not name out of the key, and key the grey of a polymer residue they do not', async () => {
+  await withTemporaryMolstarPlugin(async plugin => {
+    registerColorThemes(plugin)
+    const { structure } = await loadPocket(plugin)
+    const sites = residueSites([structure])
+    const polymer = [...sites].filter(([, isPolymer]) => isPolymer)
+    expect(polymer.length).toBeLessThan(sites.size)
+    const paint = (named: typeof polymer) =>
+      recolor(
+        plugin,
+        {
+          encoding: { color: { field: 'n' } },
+          transform: [
+            {
+              type: 'lookup',
+              from: { key: 'site', values: { 'A:9': 1 } },
+              as: 'n',
+            },
+          ],
+        },
+        [
+          {
+            molstarStructure: structure,
+            placedValues: {
+              bySite: new Map(named.map(([site], i) => [site, i])),
+            },
+          },
+        ],
+      )
+    expect((await paint(polymer))?.unvalued?.size).toBe(0)
+    expect((await paint(polymer.slice(1)))?.unvalued?.size).toBe(1)
+  })
 })

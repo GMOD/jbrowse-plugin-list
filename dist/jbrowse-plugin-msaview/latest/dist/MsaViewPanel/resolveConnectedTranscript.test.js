@@ -1,3 +1,4 @@
+import { SimpleFeature } from '@jbrowse/core/util';
 import { destroy } from '@jbrowse/mobx-state-tree';
 import { observable } from 'mobx';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -62,14 +63,14 @@ function transcript(id, extra = {}) {
     };
 }
 const settle = () => new Promise(res => setTimeout(res, 0));
-function connectedView({ connectedViewId } = {
+function connectedView({ connectedViewId, connectedTranscript = 'NM_000546.6', } = {
     connectedViewId: 'lgv1',
 }) {
     return stateModelFactory().create({
         type: 'MsaView',
         id: 'msa1',
         connectedViewId,
-        connectedTranscript: 'NM_000546.6',
+        connectedTranscript,
         blastParams: {
             searchProgram: 'blastp',
             blastDatabase: 'uniprotkb_swissprot',
@@ -282,6 +283,112 @@ describe('where a lookup searches', () => {
             ],
             ['genes', lgv.displayedRegions],
         ]);
+    });
+});
+describe('which transcript a lookup takes', () => {
+    test('the version asked for, though an earlier track has another', async () => {
+        lgv.tracks = [
+            { type: 'FeatureTrack', adapter: 'superseded' },
+            { type: 'FeatureTrack', adapter: 'curated' },
+        ];
+        rpcCall.mockImplementation(async (_session, _method, { adapterConfig }) => [
+            transcript(adapterConfig === 'superseded' ? 'NM_000546.5' : 'NM_000546.6'),
+        ]);
+        const model = connectedView();
+        await settle();
+        expect(model.connectedFeature).toMatchObject({ id: 'NM_000546.6' });
+    });
+    test('another version where no track has the one asked for', async () => {
+        rpcCall.mockResolvedValue([transcript('NM_000546.5')]);
+        const model = connectedView();
+        await settle();
+        expect(model.connectedFeature).toMatchObject({ id: 'NM_000546.5' });
+    });
+    const coding = (name) => new SimpleFeature({
+        uniqueId: name,
+        type: 'mRNA',
+        name,
+        refName: 'c',
+        start: 0,
+        end: 9,
+        subfeatures: [
+            { uniqueId: 'c', type: 'CDS', refName: 'c', start: 0, end: 9 },
+        ],
+    });
+    test.each([
+        ['without a version', 'NM_000546', 'NM_000546.6', 1],
+        ['of a transcript listed without one', 'NM_000546.6', 'NM_000546', 1],
+        ['of another version', 'NM_000546.5', 'NM_000546.6', 2],
+    ])('an id %s, whatever a later track holds or fails with', async (_, connectedTranscript, listed, reads) => {
+        lgv.tracks = ['genes', 'later'].map(adapter => ({
+            type: 'FeatureTrack',
+            adapter,
+        }));
+        for (const later of [
+            async () => [transcript(connectedTranscript)],
+            async () => {
+                throw new Error('HTTP 404 fetching clinvar.bb');
+            },
+        ]) {
+            rpcCall.mockClear();
+            rpcCall.mockImplementation(async (_session, _method, args) => args.adapterConfig === 'genes' ? [coding(listed)] : later());
+            const model = connectedView({
+                connectedViewId: 'lgv1',
+                connectedTranscript,
+            });
+            await settle();
+            expect(model.error).toBeUndefined();
+            expect(model.connectedFeature).toMatchObject({ name: listed });
+            expect(rpcCall).toHaveBeenCalledTimes(reads);
+        }
+    });
+    test('a track that failed is the reason where no other has the transcript', async () => {
+        lgv.tracks = ['broken', 'genes'].map(adapter => ({
+            type: 'FeatureTrack',
+            adapter,
+        }));
+        rpcCall.mockImplementation(async (_session, _method, args) => {
+            if (args.adapterConfig === 'broken') {
+                throw new Error('HTTP 404 fetching clinvar.bb');
+            }
+            return [coding('NM_9999999.1')];
+        });
+        const model = connectedView();
+        await settle();
+        expect(String(model.error)).toMatch(/HTTP 404 fetching clinvar.bb/);
+    });
+    test('the longest protein of a gene that holds the CDS rows of several', async () => {
+        const cds = (protein, start, end) => ({
+            uniqueId: `${protein}-${start}`,
+            type: 'CDS',
+            refName: 'c',
+            name: protein,
+            protein_id: protein,
+            start,
+            end,
+            phase: 0,
+        });
+        rpcCall.mockResolvedValue([
+            new SimpleFeature({
+                uniqueId: 'gene1',
+                type: 'gene',
+                name: 'ORF1ab',
+                refName: 'c',
+                start: 265,
+                end: 21555,
+                subfeatures: [
+                    cds('pp1a', 265, 13483),
+                    cds('pp1ab', 265, 13468),
+                    cds('pp1ab', 13467, 21555),
+                ],
+            }),
+        ]);
+        const model = connectedView({
+            connectedViewId: 'lgv1',
+            connectedTranscript: 'ORF1ab',
+        });
+        await settle();
+        expect(model.connectedFeature).toMatchObject({ name: 'pp1ab' });
     });
 });
 describe('two lookups in flight', () => {

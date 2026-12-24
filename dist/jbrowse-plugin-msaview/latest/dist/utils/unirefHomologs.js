@@ -29,7 +29,7 @@ const UNIPROT = 'https://rest.uniprot.org';
 const REFERENCE_PROTEOME = 'keyword:KW-1185';
 // UniProt's own accession grammar, isoform suffix allowed
 export const UNIPROT_ACCESSION = /^(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?:-\d+)?$/;
-const ENTRY_FIELDS = 'accession,id,reviewed,organism_name,organism_id,protein_name,sequence';
+const ENTRY_FIELDS = 'accession,id,reviewed,gene_names,organism_name,organism_id,protein_name,sequence';
 export function parseEntry(entry) {
     const { primaryAccession, uniProtkbId, organism, sequence } = entry;
     if (!primaryAccession || !organism?.taxonId || !sequence?.value) {
@@ -44,6 +44,7 @@ export function parseEntry(entry) {
         commonName: organism.commonName,
         title: entry.proteinDescription?.recommendedName?.fullName?.value ??
             entry.proteinDescription?.submissionNames?.[0]?.fullName?.value,
+        geneNames: (entry.genes ?? []).flatMap(({ geneName, orderedLocusNames }) => [geneName, ...(orderedLocusNames ?? [])].flatMap(n => n?.value ?? [])),
         sequence: sequence.value,
     };
 }
@@ -59,9 +60,36 @@ function rank(a, b) {
         b.sequence.length - a.sequence.length);
 }
 /**
+ * Among entries equally reviewed, one of the gene `symbol` names outranks one
+ * that lists it as a synonym, which `gene_exact` matches alike: `ACAT1` in human
+ * is also SOAT1's, whose protein is the longer. Case decides before a case-blind
+ * match, as in pickBySymbol.
+ */
+function geneNameRank(symbol, { geneNames }) {
+    const lower = symbol.toLowerCase();
+    return geneNames.includes(symbol)
+        ? 0
+        : geneNames.some(n => n.toLowerCase() === lower)
+            ? 1
+            : 2;
+}
+/**
+ * Whether two taxa are one species. UniProt files a reference proteome's
+ * entries under its strain, E. coli's under 83333 and S. pombe's under 284812,
+ * where NCBI's assembly is of 511145 or of the species.
+ */
+async function sameSpecies(a, b, signal) {
+    const { results = [] } = await jsonfetch(`${UNIPROT}/taxonomy/taxonIds/${a},${b}?fields=id,rank,lineage`, { signal });
+    const [first, second] = results.map(taxon => [taxon, ...(taxon.lineage ?? [])].find(t => t.rank === 'species')
+        ?.taxonId);
+    return first !== undefined && first === second;
+}
+/**
  * The query as UniProt knows it. A candidate that already is a UniProt
  * accession is fetched directly; a gene symbol is searched in the query
- * organism, reviewed entries first.
+ * organism, reviewed entries first, then those of the gene itself. An old symbol
+ * is a synonym on the reviewed entry and the name of unreviewed fragments, as
+ * `p53` is. `taxId` 0 is a caller with an accession and no organism.
  */
 export async function resolveUniProtEntry(candidates, taxId, signal) {
     for (const raw of candidates) {
@@ -70,11 +98,15 @@ export async function resolveUniProtEntry(candidates, taxId, signal) {
             continue;
         }
         // gene symbols fit the accession grammar too -- P2RY12, B3GAT1 -- and
-        // UniProt answers those with an error, so a miss goes on to the gene search
+        // UniProt answers those with an error or, for human B4GAT1, with a fruit
+        // fly's protein, so a miss or another species' goes on to the gene search
         if (UNIPROT_ACCESSION.test(candidate)) {
             try {
                 const entry = parseEntry(await jsonfetch(`${UNIPROT}/uniprotkb/${candidate}?fields=${ENTRY_FIELDS}`, { signal }));
-                if (entry) {
+                if (entry &&
+                    (taxId === 0 ||
+                        entry.taxId === taxId ||
+                        (await sameSpecies(entry.taxId, taxId, signal)))) {
                     return entry;
                 }
             }
@@ -87,7 +119,9 @@ export async function resolveUniProtEntry(candidates, taxId, signal) {
         }
         const query = `gene_exact:"${candidate.replaceAll('"', '')}" AND organism_id:${taxId}`;
         const json = await jsonfetch(`${UNIPROT}/uniprotkb/search?query=${encodeURIComponent(query)}&fields=${ENTRY_FIELDS}&size=25`, { signal });
-        const [best] = parseEntries(json).sort(rank);
+        const [best] = parseEntries(json).sort((a, b) => Number(b.reviewed) - Number(a.reviewed) ||
+            geneNameRank(candidate, a) - geneNameRank(candidate, b) ||
+            rank(a, b));
         if (best) {
             return best;
         }

@@ -2,6 +2,9 @@ interface Resolver {
     initialized?: boolean;
     getCanonicalRefName: (refName: string) => string | undefined;
 }
+/** Whether two spellings, `chr1` and `1`, name one chromosome. Only the names
+ * themselves are compared until the assembly's aliases load. */
+export declare function sameChromosome(assembly: Resolver | undefined, a: string, b: string): boolean;
 /**
  * The name a view's displayed regions use for `refName`'s chromosome. core's
  * bpToPx, and so centerAt, matches region names exactly and does nothing when

@@ -10,6 +10,14 @@ interface UniProtEntry {
         commonName?: string;
         taxonId?: number;
     };
+    genes?: {
+        geneName?: {
+            value?: string;
+        };
+        orderedLocusNames?: {
+            value?: string;
+        }[];
+    }[];
     proteinDescription?: {
         recommendedName?: {
             fullName?: {
@@ -35,13 +43,17 @@ export interface UnirefMember {
     scientificName: string;
     commonName?: string;
     title?: string;
+    /** the gene's own names, not the synonyms a search also matches */
+    geneNames: string[];
     sequence: string;
 }
 export declare function parseEntry(entry: UniProtEntry): UnirefMember | undefined;
 /**
  * The query as UniProt knows it. A candidate that already is a UniProt
  * accession is fetched directly; a gene symbol is searched in the query
- * organism, reviewed entries first.
+ * organism, reviewed entries first, then those of the gene itself. An old symbol
+ * is a synonym on the reviewed entry and the name of unreviewed fragments, as
+ * `p53` is. `taxId` 0 is a caller with an accession and no organism.
  */
 export declare function resolveUniProtEntry(candidates: string[], taxId: number, signal?: AbortSignal): Promise<UnirefMember | undefined>;
 /**

@@ -16,6 +16,7 @@ import { PERSISTED_SETTINGS } from './storedSettings'
 
 import type { SourceLookup, ValuesMapLookup } from './color/setting'
 import type { ProteinFigure, ProteinStructureSpec } from './proteinViewSpec'
+import type { StructureFilter } from './residueFilter'
 import type { FilterMark, FilterTextMark } from './residueMarks'
 import type { PersistedSetting, PersistedSettings } from './storedSettings'
 import type * as JBrowseCoreUtil from '@jbrowse/core/util'
@@ -429,6 +430,93 @@ test("removing a structure drops its marks and distances and keeps the others' o
     { a: 'A:1', b: 'A:2', structure: 0 },
     { a: 'A:3', b: 'A:4', structure: 1 },
   ])
+})
+
+test("removing a structure drops its values by site and keeps the others' on theirs", () => {
+  const view = loaded({
+    type: 'ProteinView',
+    structures: [{ url: 'a.cif' }, { url: 'b.cif' }],
+    encoding: { color: { field: 'part' } },
+    transform: [
+      {
+        type: 'lookup',
+        from: {
+          key: 'site',
+          values: [
+            { site: 'A:1', part: 'x' },
+            { site: 'A:1', part: 'y', structure: 1 },
+          ],
+        },
+        fields: ['part'],
+      },
+    ],
+  })
+  view.removeStructure(view.structures[0]!)
+  expect(view.transform).toMatchObject([
+    { from: { values: [{ site: 'A:1', part: 'y', structure: 0 }] } },
+  ])
+  expect(view.shownNotices).toEqual([])
+})
+
+const BY_SITE: ValuesMapLookup = {
+  type: 'lookup',
+  from: { key: 'site', values: { 'A:1': 'x' } },
+  as: 'part',
+}
+
+async function twoLoaded(filter?: StructureFilter) {
+  const view = loaded({
+    type: 'ProteinView',
+    structures: ['a.cif', 'b.cif'].map(url => ({ url, filter })),
+    encoding: { color: { field: 'part', scale: { invalid: '#00ff00' } } },
+    transform: [BY_SITE],
+  })
+  for (const structure of view.structures) {
+    structure.setStructureData({
+      entities: [{ entityId: '1', seq: 'MK', seqIds: [1, 2], chains: ['A'] }],
+      molstarStructures: [
+        await parseStructure([
+          { asym: 'A', entity: '1', residues: ['MET', 'LYS'] },
+        ]),
+      ],
+    })
+  }
+  return view
+}
+
+test('a structure the values by site are not for keeps the residues `valid: false` asks for, and a test of a value says it draws none', async () => {
+  const [, without] = (await twoLoaded([{ field: 'part', valid: false }]))
+    .structures
+  expect(without!.residueTable?.placed.part).toBeDefined()
+  expect(without!.statusMessage).toBeUndefined()
+  const [, tested] = (await twoLoaded([{ field: 'part', equal: 'x' }]))
+    .structures
+  expect(tested!.statusMessage).toBe(
+    'The filter on part draws nothing: no residue has a value',
+  )
+})
+
+test('a mark reading values by site says nothing of a structure they are not for', async () => {
+  const view = await twoLoaded()
+  const mark = {
+    mark: 'stick' as const,
+    filter: [{ field: 'part', equal: 'x' }],
+    encoding: { color: { field: 'part' } },
+  }
+  const [given, without] = view.structures.map(s => s.markTable(mark))
+  expect(given!.quietFields).toBeUndefined()
+  expect(without!.failure).toBeUndefined()
+  expect(without!.colorFailure).toBeUndefined()
+  expect(without!.quietFields).toEqual(['part'])
+})
+
+test('removing the one structure with values by site leaves the others the invalid color, and drawn', async () => {
+  const view = await twoLoaded([{ field: 'part', valid: false }])
+  view.removeStructure(view.structures[0]!)
+  const [left] = view.structures
+  expect(left!.placedValues).toEqual({ bySite: new Map() })
+  expect(left!.residueTable?.placed.part).toEqual({ bySite: new Map() })
+  expect(left!.statusMessage).toBe('No values to color the residues by')
 })
 
 test('minor feature types are omitted until every track is shown', () => {

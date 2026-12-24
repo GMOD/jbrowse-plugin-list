@@ -5,6 +5,7 @@ import { type Instance, getParent, types } from '@jbrowse/mobx-state-tree'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { colorParentOf } from '../test_data/colorSetting'
+import { entityValues } from '../test_data/entityValues'
 import { parseStructure } from '../test_data/molstarStructure'
 import { tablePredicates } from './residueFilter'
 import { residuesPassing } from './residueSelection'
@@ -222,8 +223,8 @@ test("an AlphaFold model takes the entry's values one to one", async () => {
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  expect(structure.placedValues?.entityId).toBe('1')
-  const placed = [...(structure.placedValues?.byLabelSeqId ?? [])]
+  expect(entityValues(structure.placedValues)?.entityId).toBe('1')
+  const placed = [...(entityValues(structure.placedValues)?.byLabelSeqId ?? [])]
   expect(placed.map(([id]) => id)).toEqual([1, 2, 3, 4])
   expect(placed[0]?.[1]).toBeCloseTo(0.3)
   expect(placed[2]?.[1]).toBeCloseTo(0.9)
@@ -295,7 +296,7 @@ test('a source that fails says so beside the structure, and is asked again once 
   parent.setColor({})
   parent.setColor({ field: 'alphaMissense' })
   await vi.waitFor(() => {
-    expect(structure.placedValues?.byLabelSeqId.get(1)).toBe(0.7)
+    expect(entityValues(structure.placedValues)?.byLabelSeqId.get(1)).toBe(0.7)
   })
   expect(asked()).toHaveLength(2)
   expect(structure.statusMessage).toBeUndefined()
@@ -349,7 +350,7 @@ test("UniProt's natural variants are counted on an AlphaFold model one to one, f
   await vi.waitFor(() => {
     expect(structure.variantEffectsPending).toBe(false)
   })
-  const placed = [...(structure.placedValues?.byLabelSeqId ?? [])]
+  const placed = [...(entityValues(structure.placedValues)?.byLabelSeqId ?? [])]
   expect(placed).toHaveLength(148)
   expect(placed.filter(([, n]) => n !== 0)).toEqual([
     [74, 1],
@@ -474,7 +475,7 @@ test('a saved 2.x clinvarPathogenicCount counts distinct pathogenic substitution
     expect(structure.variantEffectsPending).toBe(false)
   })
   // M1V; none; V3I (three routes), V3A, V3D; A4T, A4P; a conflicting call
-  expect(structure.placedValues?.byLabelSeqId).toEqual(
+  expect(entityValues(structure.placedValues)?.byLabelSeqId).toEqual(
     new Map([
       [1, 1],
       [2, 0],
@@ -503,7 +504,7 @@ test('a ClinVar column a filter tests shares the color’s download, and fails c
   })
   // transcript residues 0 and 3; residue 2 has no place on the crystal
   expect(await passingSeqIds(counted)).toEqual(new Set([2, 4]))
-  expect(counted.placedValues?.byLabelSeqId.get(4)).toBe(2)
+  expect(entityValues(counted.placedValues)?.byLabelSeqId.get(4)).toBe(2)
   // two columns, one download of the transcript's records
   const { fetchClinVarRecords } = await import('./clinVarSource')
   expect(
@@ -710,7 +711,9 @@ test('position is the 1-based transcript position a values lookup keys on, missi
 
 test('the color and a filter mark read position as a filter does', () => {
   const structure = filtered([], { encoding: { color: { field: 'position' } } })
-  expect([...(structure.placedValues?.byLabelSeqId ?? [])]).toEqual([
+  expect([
+    ...(entityValues(structure.placedValues)?.byLabelSeqId ?? []),
+  ]).toEqual([
     [2, 1],
     [3, 2],
     [4, 4],
@@ -722,7 +725,8 @@ test('the color and a filter mark read position as a filter does', () => {
     encoding: { color: { field: 'position' } },
   }
   expect(
-    structure.markTable(mark).table?.placed.position?.byLabelSeqId.size,
+    entityValues(structure.markTable(mark).table?.placed.position)?.byLabelSeqId
+      .size,
   ).toBe(4)
 })
 
@@ -904,7 +908,9 @@ test('a filter mark’s columns are asked for on the structure it draws on, and 
     expect(structure.variantEffectsPending).toBe(false)
   })
   const { table } = structure.markTable(mark)
-  expect(table?.placed.conservation?.byLabelSeqId.size).toBeGreaterThan(0)
+  expect(
+    entityValues(table?.placed.conservation)?.byLabelSeqId.size,
+  ).toBeGreaterThan(0)
   const { residues } = FILTERED_CRYSTAL.model.atomicHierarchy
   const marked = table
     ? await residuesPassing(

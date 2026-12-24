@@ -60,6 +60,21 @@ export function parseSite(text: string): Site | undefined {
   )
 }
 
+/** A residue's site in its one spelling, whose text two sites share exactly
+ * when they name the same residue: what values keyed by site are read by. */
+export function residueSiteKey(chain: string, seq: number, insertion: string) {
+  return `${chain}:${seq}${insertion}`
+}
+
+/** `text` as a residue's site key; undefined for an atom of one, a component,
+ * a whole chain, or no site. */
+export function siteKeyOf(text: string) {
+  const site = parseResidue(text)
+  return site && site.atom === undefined
+    ? residueSiteKey(site.chain, site.seq, site.insertion)
+    : undefined
+}
+
 type Builder = typeof MolScriptBuilder
 
 /** The atoms `site` names, whole residues unless the site names an atom. */

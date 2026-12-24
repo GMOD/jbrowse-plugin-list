@@ -224,6 +224,68 @@ describe('the proteins of a viral or bacterial gene', () => {
     ])
   })
 
+  it('keeps one protein whole across a slip, a row listed twice and a protein_id of two values', () => {
+    for (const rows of [
+      [
+        row('CDS', 0, 12, { id: 'cds-1.1' }),
+        row('CDS', 11, 26, { id: 'cds-1.2' }),
+      ],
+      [
+        row('CDS', 0, 6, { id: 'cds-1.1' }),
+        row('CDS', 0, 6, { id: 'cds-1.1b' }),
+        row('CDS', 9, 36, { id: 'cds-1.2' }),
+      ],
+      [
+        row('CDS', 0, 6, { protein_id: ['NP_1', 'P1'] }),
+        row('CDS', 9, 36, { protein_id: ['NP_1', 'P1'] }),
+      ],
+    ]) {
+      const mrna = new SimpleFeature(row('mRNA', 0, 36, {}, rows))
+      expect(codingTranscripts(mrna)).toEqual([mrna])
+    }
+  })
+
+  // an ID with several rows is a protein's, so an exon two share is not one row
+  // listed twice, nor a shared base a slip
+  it('keeps isoforms apart that share whole exons, or a base', () => {
+    const ids = (rows: SimpleFeatureSerialized[]) =>
+      codingTranscripts(new SimpleFeature(row('gene', 0, 60, {}, rows))).map(
+        t => t.get('id'),
+      )
+    expect(
+      ids([
+        row('CDS', 0, 9, { id: 'a' }),
+        row('CDS', 20, 29, { id: 'a' }),
+        row('CDS', 40, 49, { id: 'a' }),
+        row('CDS', 0, 9, { id: 'b' }),
+        row('CDS', 40, 49, { id: 'b' }),
+      ]),
+    ).toEqual(['a', 'b'])
+    expect(
+      ids([
+        row('CDS', 0, 9, { id: 'a' }),
+        row('CDS', 20, 30, { id: 'a' }),
+        row('CDS', 29, 59, { id: 'b' }),
+      ]),
+    ).toEqual(['a', 'b'])
+  })
+
+  // the GFF3 specification's own example, EDEN.3
+  it('lists both proteins of an mRNA translated from two starts', () => {
+    const mrna = new SimpleFeature(
+      row('mRNA', 1049, 9000, { name: 'EDEN.3' }, [
+        row('CDS', 3300, 3902, { id: 'cds00003' }),
+        row('CDS', 4999, 5500, { id: 'cds00003' }),
+        row('CDS', 3390, 3902, { id: 'cds00004' }),
+        row('CDS', 4999, 5500, { id: 'cds00004' }),
+      ]),
+    )
+    expect(codingTranscripts(mrna).map(t => t.get('id'))).toEqual([
+      'cds00003',
+      'cds00004',
+    ])
+  })
+
   it('maps a CDS with no gene above it, and one with no strand', async () => {
     expect(await proteinsOf(row('CDS', 0, 36, { name: 'dnaA' }))).toEqual([
       { name: 'dnaA', seq: 'MKRLASGHETW*' },

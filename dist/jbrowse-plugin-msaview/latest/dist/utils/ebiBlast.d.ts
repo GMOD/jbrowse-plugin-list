@@ -18,6 +18,9 @@ interface EbiBlastJson {
         hit_uni_ox?: string;
         hit_hsps?: {
             hsp_hseq?: string;
+            /** the matched region of the hit, 1-based inclusive */
+            hsp_hit_from?: number;
+            hsp_hit_to?: number;
         }[];
     }[];
 }

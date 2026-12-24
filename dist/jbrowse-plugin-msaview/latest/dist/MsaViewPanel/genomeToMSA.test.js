@@ -47,7 +47,7 @@ describe('genomeToMSA', () => {
         });
         const model = {
             querySeqName: 'hg38.chr1',
-            rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+            rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
             transcriptToMsaMap: undefined,
             mafRegion: {
                 refName: 'chr1',
@@ -67,7 +67,7 @@ describe('genomeToMSA', () => {
         });
         const model = {
             querySeqName: 'hg38.chr1',
-            rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+            rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
             transcriptToMsaMap: undefined,
             mafRegion: {
                 refName: 'chr1',
@@ -92,7 +92,7 @@ describe('genomeToMSA', () => {
             const mockSeqPosToVisibleCol = vi.fn().mockReturnValue(5);
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -124,7 +124,7 @@ describe('genomeToMSA', () => {
             // does not have, and that column maps back to no residue
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACG']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACG' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -150,7 +150,7 @@ describe('genomeToMSA', () => {
             });
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -177,7 +177,7 @@ describe('genomeToMSA', () => {
             });
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -204,7 +204,7 @@ describe('genomeToMSA', () => {
             });
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -230,7 +230,7 @@ describe('genomeToMSA', () => {
             });
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',
@@ -260,7 +260,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 0,
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: {
                     refName: 'chr1',
                     // g2p is keyed by 0-based genome position, the hover coord is 1-based
@@ -287,7 +287,7 @@ describe('genomeToMSA', () => {
             const mockSeqPosToVisibleCol = vi.fn();
             const model = {
                 querySeqName: 'QUERY',
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: {
                     refName: 'chr1',
                     g2p: { 1004: 10 },
@@ -312,7 +312,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 4,
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -333,7 +333,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 20,
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -355,7 +355,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 0,
-                rowMap: new Map([['QUERY', 'MKV']]),
+                rowSequence: (name) => (name === 'QUERY' ? 'MKV' : undefined),
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -373,7 +373,7 @@ describe('genomeToMSA', () => {
             });
             const model = {
                 querySeqName: 'QUERY',
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: {
                     refName: 'chr1',
                     g2p: { 1000: 0 }, // No entry for 1004
@@ -390,7 +390,7 @@ describe('genomeToMSA', () => {
         const model = {
             querySeqName: 'QUERY',
             querySeqOffset: 0,
-            rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+            rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
             transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 7 } },
             mafRegion: undefined,
             connectedView: { id: 'lgv1', initialized: true, assemblyNames: ['hg38'] },
@@ -413,7 +413,7 @@ describe('genomeToMSA', () => {
         });
         const model = {
             querySeqName: 'QUERY',
-            rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+            rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
             transcriptToMsaMap: undefined,
             mafRegion: undefined,
             connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -432,7 +432,7 @@ describe('genomeToMSA', () => {
         const seqPosToVisibleCol = vi.fn(() => 0);
         const model = {
             querySeqName: 'QUERY',
-            rowMap: new Map([['some_other_row', 'MKVLTAEEK']]),
+            rowSequence: (name) => name === 'some_other_row' ? 'MKVLTAEEK' : undefined,
             transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 3 } },
             mafRegion: undefined,
             connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -452,7 +452,7 @@ describe('genomeToMSA', () => {
             querySeqName: 'QUERY',
             querySeqOffset: 0,
             rows: [['collapsed_clade', 'MKVLTAEEK']],
-            rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+            rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
             transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 3 } },
             mafRegion: undefined,
             connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -479,7 +479,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 0,
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -501,7 +501,7 @@ describe('genomeToMSA', () => {
             const seqPosToVisibleCol = vi.fn();
             const model = {
                 querySeqName: 'QUERY',
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -525,7 +525,7 @@ describe('genomeToMSA', () => {
             const model = {
                 querySeqName: 'QUERY',
                 querySeqOffset: 0,
-                rowMap: new Map([['QUERY', 'MKVLTAEEK']]),
+                rowSequence: (name) => name === 'QUERY' ? 'MKVLTAEEK' : undefined,
                 transcriptToMsaMap: { refName: 'chr1', g2p: { 1004: 10 } },
                 mafRegion: undefined,
                 connectedView: { initialized: true, assemblyNames: ['hg38'] },
@@ -546,7 +546,7 @@ describe('genomeToMSA', () => {
             const seqPosToVisibleCol = vi.fn().mockReturnValue(5);
             const model = {
                 querySeqName: 'hg38.chr1',
-                rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+                rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
                 transcriptToMsaMap: undefined,
                 mafRegion: {
                     refName: 'chr1',

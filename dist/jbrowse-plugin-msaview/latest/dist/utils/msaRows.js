@@ -15,6 +15,12 @@ function makeId(h, taxonomyInfo) {
     return `${h.accession.replace(/[\s()[\]:;,'"]+/g, '_')}-${sanitize(speciesName)}`;
 }
 /**
+ * The row data field naming the region of its protein a row holds, `503-912`,
+ * 1-based inclusive: a search hit's row is the matched region alone, and the
+ * protein's domains are numbered on the whole of it (loadProteinDomains).
+ */
+export const REGION_FIELD = 'Region';
+/**
  * Turning search results into the rows the view is given, kept free of any
  * jbrowse or network import so the whole assembly can be run and checked
  * outside a browser — see test/phmmerLive.test.ts.
@@ -30,6 +36,9 @@ export function buildRowMetadata(desc, taxonomyInfo) {
     }
     if (desc.accession) {
         metadata.Accession = desc.accession;
+    }
+    if (desc.range) {
+        metadata[REGION_FIELD] = desc.range;
     }
     if (desc.id) {
         metadata.ID = desc.id;

@@ -25,8 +25,8 @@ export interface QueryRowMatch {
      * the transcript's first residue would put every navigation off by the
      * trimmed amount. Negative when the row is the longer of the two.
      *
-     * Zero for a `similar` match, which is the one arm this cannot measure: the
-     * row is not the query, so where it starts is a guess.
+     * For a `similar` match, the shift that lines the most of the two up, which
+     * is right up to the first insertion or deletion between them.
      */
     offset: number;
 }
@@ -35,6 +35,8 @@ interface MsaQueryRow {
     names: string[];
     /** the row whose residues are the query's, if one of them is */
     match?: QueryRowMatch;
+    /** how one row, picked by name, matches the query, if it does */
+    matchOf: (name: string) => QueryRowMatch | undefined;
 }
 /**
  * The picker's whole answer for a pasted alignment: its row names, and which of

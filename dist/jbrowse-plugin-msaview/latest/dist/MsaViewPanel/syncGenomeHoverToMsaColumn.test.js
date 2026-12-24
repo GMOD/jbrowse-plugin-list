@@ -21,7 +21,7 @@ function makeModel() {
     const calls = [];
     const model = {
         querySeqName: 'hg38.chr1',
-        rowMap: new Map([['hg38.chr1', 'ACGTACGTAC']]),
+        rowSequence: (name) => name === 'hg38.chr1' ? 'ACGTACGTAC' : undefined,
         transcriptToMsaMap: undefined,
         mafRegion,
         connectedView: { initialized: true, assemblyNames: ['hg38'] },

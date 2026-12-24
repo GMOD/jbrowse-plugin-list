@@ -227,7 +227,16 @@ export default function LaunchMsaViewExtensionPointF(
       const { session, placement, msaIndexedLocation, msaName, ...written } =
         args
       const { spec, notices } = oneSpelling(written)
-      const { msa, querySeqName, blastParams, ...rest } = spec
+      const { msa, blastParams, ...named } = spec
+      // a search names its query's row by these, and a FASTA name ends at the
+      // first space
+      const rowName = (name?: string) =>
+        blastParams ? name?.trim().replaceAll(/\s+/g, '_') : name
+      const { querySeqName, ...rest } = {
+        ...named,
+        ...(named.query ? { query: rowName(named.query) } : {}),
+        querySeqName: rowName(named.querySeqName),
+      }
 
       // `orthologParams` and `blastParams` name no alignment at all: the view
       // builds one at launch, the dialog's Orthologs and BLAST tabs reached
@@ -259,6 +268,12 @@ export default function LaunchMsaViewExtensionPointF(
       if (isMsaView(view)) {
         for (const notice of notices) {
           view.addWarning(notice)
+        }
+        const asked = named.querySeqName ?? named.query
+        if (init.querySeqName !== asked) {
+          view.addWarning(
+            `The query row is named ${init.querySeqName}, since a search's row names have no spaces: write that wherever the launch names ${asked}`,
+          )
         }
         for (const { from, to } of view.liftedSpellings) {
           view.addWarning(

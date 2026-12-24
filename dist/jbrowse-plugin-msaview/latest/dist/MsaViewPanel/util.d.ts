@@ -3,12 +3,13 @@
  * defaults to `QUERY`, which an uploaded alignment has no reason to carry, so
  * the genome and structure hovers ask this before mapping anything.
  *
- * `rowMap`, not `rows`: `rows` is what is on screen, and a query row folded
+ * `rowSequence`, not `rows`: `rows` is what is on screen, and a query row folded
  * into a collapsed clade is still in the alignment, still has its columns, and
- * still maps.
+ * still maps. It also finds `hs:TP53` by `hs_TP53`, as a tree writes it, and so
+ * does each column lookup.
  */
 export declare function hasQueryRow(model: {
-    rowMap: ReadonlyMap<string, string>;
+    rowSequence: (rowName: string) => string | undefined;
     querySeqName: string;
 }): boolean;
 /**
@@ -74,6 +75,8 @@ export declare function isHoverInView(hovered: unknown, viewId: string): hovered
  * Examples:
  * - https://alphafold.ebi.ac.uk/files/AF-P12345-F1-model_v6.cif -> P12345
  * - https://alphafold.ebi.ac.uk/files/msa/AF-P12345-F1-msa_v6.a3m -> P12345
+ * - https://alphafold.ebi.ac.uk/files/msa/AF-P12345-4-F1-msa_v6.a3m, isoform
+ *   4 -> P12345-4
  */
 export declare function getUniprotIdFromAlphaFoldUrl(url: string): string | undefined;
 export {};

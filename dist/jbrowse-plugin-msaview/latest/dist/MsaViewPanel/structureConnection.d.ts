@@ -1,18 +1,17 @@
+interface GenomeHighlight {
+    refName?: string;
+    start: number;
+    end: number;
+}
 export interface ProteinViewStructure {
     url?: string;
     connectedViewId?: string;
     uniprotId?: string;
     structureSequences?: string[];
     /** the residue under the pointer, transient */
-    hoverGenomeHighlights?: {
-        start: number;
-        end: number;
-    }[];
+    hoverGenomeHighlights?: GenomeHighlight[];
     /** the clicked domain, persistent; also what `initialSelection` lights */
-    clickGenomeHighlights?: {
-        start: number;
-        end: number;
-    }[];
+    clickGenomeHighlights?: GenomeHighlight[];
 }
 export interface ProteinView {
     type: 'ProteinView';
@@ -27,3 +26,4 @@ export declare function isProteinView(view: unknown): view is ProteinView;
 export declare function getProteinViews(views: {
     type: string;
 }[]): ProteinView[];
+export {};

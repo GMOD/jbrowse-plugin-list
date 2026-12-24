@@ -181,3 +181,114 @@ test('a C. elegans sequence name is searched whole, since T05G5 is another gene'
     expect((await resolveUniProtEntry(['T05G5.3'], 6239))?.accession).toBe('P34556');
     expect(decodeURIComponent(calls[0])).toContain('gene_exact:"T05G5.3"');
 });
+const swissProt = { entryType: 'UniProtKB reviewed (Swiss-Prot)' };
+// gene_exact matches synonyms too, and SOAT1's 550 residues outranked ACAT1's 427
+test("a gene's own entry outranks a longer one that lists the symbol as a synonym", async () => {
+    const calls = stubFetch([
+        {
+            body: {
+                results: [
+                    entry('P35610', 9606, {
+                        ...swissProt,
+                        genes: [{ geneName: { value: 'SOAT1' } }],
+                        sequence: { value: 'M'.repeat(550) },
+                    }),
+                    entry('P24752', 9606, {
+                        ...swissProt,
+                        genes: [{ geneName: { value: 'ACAT1' } }],
+                        sequence: { value: 'M'.repeat(427) },
+                    }),
+                ],
+            },
+        },
+    ]);
+    expect((await resolveUniProtEntry(['ACAT1'], 9606))?.accession).toBe('P24752');
+    expect(calls[0]).toContain('gene_names');
+});
+test('an alias no entry is named by still resolves', async () => {
+    stubFetch([
+        {
+            body: {
+                results: [
+                    entry('Q1', 9606),
+                    entry('P04637', 9606, {
+                        ...swissProt,
+                        genes: [{ geneName: { value: 'TP53' } }],
+                    }),
+                ],
+            },
+        },
+    ]);
+    expect((await resolveUniProtEntry(['p53'], 9606))?.accession).toBe('P04637');
+});
+// B4GAT1 is a human gene and a Drosophila persimilis accession
+test("a gene symbol that is another organism's accession resolves by gene search", async () => {
+    const stub = () => {
+        vi.stubGlobal('fetch', (url) => Promise.resolve(new Response(JSON.stringify(url.includes('/uniprotkb/search')
+            ? { results: [entry('O43505', 9606)] }
+            : entry('B4GAT1', 7234)))));
+    };
+    stub();
+    expect((await resolveUniProtEntry(['B4GAT1'], 9606))?.accession).toBe('O43505');
+    // a caller with an accession and no organism takes it as it is
+    expect((await resolveUniProtEntry(['B4GAT1'], 0))?.accession).toBe('B4GAT1');
+});
+/** answers each kind of request UniProt gets, from what each is given */
+function stubUniProt({ entries, found = [], taxa = [], }) {
+    const calls = [];
+    vi.stubGlobal('fetch', (url) => {
+        calls.push(url);
+        return Promise.resolve(new Response(JSON.stringify(url.includes('/taxonomy/')
+            ? { results: taxa }
+            : url.includes('/uniprotkb/search')
+                ? { results: found }
+                : entries[/uniprotkb\/([^?]+)/.exec(url)[1]])));
+    });
+    return calls;
+}
+const species = { taxonId: 562, rank: 'species' };
+const K12 = { taxonId: 83333, rank: 'strain', lineage: [species] };
+// jb2hubs sends E. coli's accessions with NCBI's taxon, and UniProt files them
+// under the strain above it
+test('an accession filed under another taxon of the species is the entry', async () => {
+    const taxa = [{ taxonId: 511145, rank: 'no rank', lineage: [species, K12] }];
+    const calls = stubUniProt({
+        entries: { P0A7V8: entry('P0A7V8', 83333, reviewed) },
+        taxa: [...taxa, K12],
+    });
+    expect((await resolveUniProtEntry(['P0A7V8'], 511145))?.accession).toBe('P0A7V8');
+    expect(calls.at(-1)).toContain('/taxonomy/taxonIds/83333,511145');
+    stubUniProt({
+        entries: { P0A7V8: entry('P0A7V8', 83333, reviewed) },
+        taxa: [species, K12],
+    });
+    expect((await resolveUniProtEntry(['P0A7V8'], 562))?.accession).toBe('P0A7V8');
+});
+// B4GAT1 is an accession of a fruit fly's, and human's gene
+test('an accession of another species is searched as a gene symbol', async () => {
+    const stub = {
+        entries: { B4GAT1: entry('B4GAT1', 7234) },
+        taxa: [
+            { taxonId: 7234, rank: 'species' },
+            { taxonId: 9606, rank: 'species' },
+        ],
+    };
+    stubUniProt({ ...stub, found: [entry('O43505', 9606, reviewed)] });
+    expect((await resolveUniProtEntry(['B4GAT1'], 9606))?.accession).toBe('O43505');
+    stubUniProt(stub);
+    expect(await resolveUniProtEntry(['B4GAT1'], 9606)).toBeUndefined();
+});
+// `p53` is the name of unreviewed fragments and a synonym on P04637
+test("an old symbol finds the reviewed entry, not a fragment's own name", async () => {
+    stubUniProt({
+        entries: {},
+        found: [
+            entry('A0A0C4L134', 9606, { genes: [{ geneName: { value: 'p53' } }] }),
+            entry('P04637', 9606, {
+                ...reviewed,
+                genes: [{ geneName: { value: 'TP53' } }],
+            }),
+        ],
+    });
+    expect((await resolveUniProtEntry(['p53'], 9606))?.accession).toBe('P04637');
+});

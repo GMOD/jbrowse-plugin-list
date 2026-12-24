@@ -104,6 +104,20 @@ async function searchGeneName(name, taxId, signal) {
     }), { signal });
     return json.esearchresult?.idlist?.[0];
 }
+/** the taxon of an NCBI gene id, undefined for an id NCBI has no gene of */
+async function fetchGeneTaxon(geneId, signal) {
+    try {
+        const json = await jsonfetch(`${DATASETS}/gene/id/${geneId}`, { signal });
+        const taxId = Number(json.reports?.[0]?.gene?.tax_id);
+        return Number.isNaN(taxId) ? undefined : taxId;
+    }
+    catch (e) {
+        if (e instanceof HttpError && (e.status === 400 || e.status === 404)) {
+            return undefined;
+        }
+        throw e;
+    }
+}
 /**
  * A free-text gene reference -> NCBI gene id. Several candidate identifiers
  * are tried in order, because a JBrowse feature carries whatever its GFF/BigBed
@@ -112,9 +126,9 @@ async function searchGeneName(name, taxId, signal) {
  * candidates `pickBySymbol` ranks, and then of esearch, which also reaches
  * descriptions.
  *
- * A bare number is taken as the id itself only when no name resolves, since
- * nothing checks whose gene it is: a GFF `ID=12345` beside `Name=TP53` would
- * otherwise align some other organism's orthologs.
+ * A bare number is tried as the id itself only when no name resolves, and only
+ * a gene of `taxId` is taken: a GFF's `ID=12345` is a row number, and NCBI's
+ * gene 12345 is some mouse gene.
  */
 export async function resolveGeneId(candidates, taxId, signal) {
     const asked = new Set();
@@ -132,8 +146,12 @@ export async function resolveGeneId(candidates, taxId, signal) {
             return { geneId, matched: cleaned };
         }
     }
-    const id = queries.find(isId);
-    return id ? { geneId: id, matched: id } : undefined;
+    for (const id of new Set(queries.filter(isId))) {
+        if ((await fetchGeneTaxon(id, signal)) === taxId) {
+            return { geneId: id, matched: id };
+        }
+    }
+    return undefined;
 }
 /**
  * One ortholog gene per species, in NCBI's report order, capped at `limit`.
@@ -280,8 +298,11 @@ export async function fetchOrthologRows({ geneId, taxa, exclude, limit, onProgre
         limit,
         signal,
     });
-    if (genes.length < 2) {
-        throw new Error(`Only ${genes.length} ortholog(s) found for this gene — not enough to align`);
+    // one is enough: the query makes the second row
+    if (genes.length === 0) {
+        throw new Error(taxa
+            ? 'NCBI has no ortholog of this gene in the species asked for, so there is nothing to align'
+            : 'No orthologs found for this gene, so there is nothing to align');
     }
     onProgress('Selecting a representative protein per species...');
     const proteinByGene = await fetchRepresentativeProteins(genes.map(g => g.geneId), signal);
@@ -289,7 +310,7 @@ export async function fetchOrthologRows({ geneId, taxa, exclude, limit, onProgre
         const protein = proteinByGene.get(g.geneId);
         return protein ? [{ ...g, protein }] : [];
     });
-    if (withProtein.length < 2) {
+    if (withProtein.length === 0) {
         throw new Error('Could not resolve representative proteins for the orthologs');
     }
     onProgress(`Fetching ${withProtein.length} protein sequences...`);
@@ -304,7 +325,7 @@ export async function fetchOrthologRows({ geneId, taxa, exclude, limit, onProgre
         const sequence = seqByAcc.get(g.protein);
         return sequence ? [{ ...g, sequence }] : [];
     });
-    if (withSequence.length < 2) {
+    if (withSequence.length === 0) {
         throw new Error('Could not fetch protein sequences for the orthologs');
     }
     const labels = dedupeLabels(withSequence.map(g => g.commonName ?? g.scientificName));

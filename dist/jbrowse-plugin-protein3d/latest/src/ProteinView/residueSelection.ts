@@ -12,10 +12,11 @@ import { OFF_FIELD, colorReader, fieldReader } from './color/proteinColorTheme'
 import { passesPredicate } from './featureFields'
 import { valueText } from './markEncoding'
 import { isPlacedField } from './residueFilter'
+import { givesValue, saysNoValue } from './variantEffects'
 
 import type { ReaderContext } from './color/proteinColorTheme'
 import type { FieldPredicate } from './fieldPredicates'
-import type { PlacedValues } from './variantEffects'
+import type { ColumnValues } from './variantEffects'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 
 /**
@@ -28,7 +29,7 @@ export interface ResidueTable {
   confidence: boolean
   /** the id the `structure` color field reads this structure by */
   structureId?: string
-  placed: Readonly<Record<string, PlacedValues<number | string> | undefined>>
+  placed: Readonly<Record<string, ColumnValues<number | string> | undefined>>
 }
 
 // the computed properties the color theme attaches for itself, which a
@@ -133,7 +134,8 @@ export async function residueColorValues(
  * under a lookup column or a ligand under hydrophobicity, passes no
  * predicate; one it gives no value passes only `valid: false`. A placed field
  * that placed no value at all passes no residue, `valid: false` included: the
- * filter fails closed. An assembly's copies of a chain share its residues.
+ * filter fails closed, unless its values by site are for other structures
+ * (saysNoValue). An assembly's copies of a chain share its residues.
  */
 export async function residuesPassing(
   structure: Structure,
@@ -153,7 +155,10 @@ export async function residuesPassing(
     ),
   }))
   const unplaced = predicates.some(
-    p => isPlacedField(p.field) && !table.placed[p.field]?.byLabelSeqId.size,
+    p =>
+      isPlacedField(p.field) &&
+      !givesValue(table.placed[p.field]) &&
+      !saysNoValue(table.placed[p.field]),
   )
   const passing = new Set<number>()
   if (!unplaced) {

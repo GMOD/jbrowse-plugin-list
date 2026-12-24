@@ -14,6 +14,18 @@ import { seqPosToGenomeRegions } from './msaCoordToGenomeCoord';
 export function annotationKind(featureType) {
     return isSiteType(featureType) ? 'site' : 'domain';
 }
+/**
+ * The query row's features. react-msaview keys them by the name the row has on
+ * screen, where a tree writes a colon as an underscore, and `querySeqName` may
+ * have either.
+ */
+function queryAnnotations({ annotationsByRow, querySeqName }) {
+    const underscored = (name) => name.replaceAll(':', '_');
+    const row = querySeqName in annotationsByRow
+        ? querySeqName
+        : Object.keys(annotationsByRow).find(name => underscored(name) === underscored(querySeqName));
+    return row === undefined ? [] : (annotationsByRow[row] ?? []);
+}
 function fieldColorOf(model, mark) {
     const color = mark.encoding?.color ?? model.encoding?.color;
     return color && 'field' in color ? color : undefined;
@@ -23,10 +35,11 @@ function pinnedColor(model, channel, marks) {
     const scale = model.scaleOf(channel, 'features');
     const names = new Map(scale.items.flatMap(({ value, label }) => value === undefined ? [] : [[value, label]]));
     const fills = new Map();
+    const annotations = queryAnnotations(model);
     for (const i of marks) {
         const drawn = new Set(model.markFeatures[i]);
         const colors = model.markStyles[i]?.colors;
-        for (const annotation of model.annotationsByRow[model.querySeqName] ?? []) {
+        for (const annotation of annotations) {
             const value = featureField(annotation, channel.field);
             const fill = colors?.get(annotation)?.fill;
             if (drawn.has(annotation) && value !== undefined && fill) {
@@ -121,7 +134,7 @@ function drawnFills(model) {
         }))
         : [];
     const fills = new Map();
-    for (const annotation of model.annotationsByRow[model.querySeqName] ?? []) {
+    for (const annotation of queryAnnotations(model)) {
         const fill = marks
             .find(m => m.drawn.has(annotation))
             ?.colors?.get(annotation)?.fill;

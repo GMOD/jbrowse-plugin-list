@@ -66,14 +66,30 @@ describe('findQueryRow', () => {
     })
   })
 
-  // the one arm with nothing to measure: a 90%-identical row is not the query,
-  // so QueryRowSelector warns rather than claiming a match
-  test('a merely similar row claims no offset', () => {
+  // a 90%-identical row is not the query, so QueryRowSelector warns rather than
+  // claiming a match
+  test('a merely similar row that starts where the protein does has no offset', () => {
     const similar = protein.slice(0, 30) + 'W' + protein.slice(31)
     expect(findQueryRow(`>near\n${similar}\n`, protein).match).toMatchObject({
       quality: 'similar',
       offset: 0,
     })
+  })
+
+  // such a row neither is in the protein nor lines up with it from residue 1, and
+  // a dataset's own name for it used to launch it thirty codons off
+  test('a trimmed row with a substitution is placed by the residues it shares', () => {
+    const long = `${protein}WQNKRPEYTHLACDMSGVFIWQNKRPEYTHLACDMSGVFI`
+    const mutated = `${long.slice(30, 60)}G${long.slice(61)}`
+    expect(
+      findQueryRow(`>homolog\n${'WC'.repeat(30)}\n>t\n${mutated}\n`, long)
+        .match,
+    ).toMatchObject({ name: 't', quality: 'similar', offset: 30 })
+    // and not lost to a fragment that lines up from residue 1
+    const fragment = `${long.slice(0, 9)}G${long.slice(10, 20)}`
+    expect(
+      findQueryRow(`>fragment\n${fragment}\n>t\n${mutated}\n`, long).match,
+    ).toMatchObject({ name: 't', offset: 30 })
   })
 
   // the failure that matters: silently wiring the view to a homolog would look
@@ -123,4 +139,49 @@ test("an identical paralog loses the tie to the row the dataset names as the pro
 test('a named row that matches worse than another does not win', () => {
   const msa = '>sp_exact\nMSGRGKGG\n>sp_named\nMSGRGKAA\n'
   expect(findQueryRow(msa, 'MSGRGKGG', 'sp_named').match?.name).toBe('sp_exact')
+})
+
+describe('a row that is a small part of the protein, or much more than it', () => {
+  const long = `${protein}WQNKRPEYTHLACDMSGVFIWQNKRPEYTHLACDMSGVFI`
+  const substituted = (s: string) => `${s.slice(0, 20)}G${s.slice(21)}`
+
+  test('matches from the first residue where no row covers more', () => {
+    for (const row of [
+      substituted(long.slice(0, 45)),
+      substituted(long) + 'CWYH'.repeat(30),
+    ]) {
+      expect(findQueryRow(`>t\n${row}\n`, long).match).toMatchObject({
+        name: 't',
+        quality: 'similar',
+        offset: 0,
+      })
+    }
+  })
+
+  test('does not match on a few residues, or while it is still being pasted', () => {
+    for (const row of [substituted(long.slice(0, 25)), long.slice(0, 40)]) {
+      expect(findQueryRow(`>t\n${row}\n`, long).match).toBeUndefined()
+    }
+  })
+
+  test('wins over a trimmed row that is less like the protein', () => {
+    const far = long.slice(30).replaceAll(/(.{14})./g, '$1G')
+    const msa = `>chimp\n${far}\n>human\n${substituted(long.slice(0, 45))}\n`
+    expect(findQueryRow(`>chimp\n${far}\n`, long).match?.offset).toBe(30)
+    expect(findQueryRow(msa, long).match).toMatchObject({
+      name: 'human',
+      offset: 0,
+    })
+  })
+})
+
+test("a trimmed row the dataset names as the protein's own wins over a nearer ortholog", () => {
+  const long = `${protein}WQNKRPEYTHLACDMSGVFIWQNKRPEYTHLACDMSGVFI`
+  const at = (s: string, i: number) => `${s.slice(0, i)}G${s.slice(i + 1)}`
+  const msa = `>chimp\n${at(long, 50)}\n>human\n${at(at(long.slice(30), 40), 45)}\n`
+  expect(findQueryRow(msa, long).match?.name).toBe('chimp')
+  expect(findQueryRow(msa, long, 'human').match).toMatchObject({
+    name: 'human',
+    offset: 30,
+  })
 })

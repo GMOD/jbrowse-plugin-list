@@ -3,17 +3,18 @@ import { getSession, statusProgressLabel } from '@jbrowse/core/util';
 import { translateTranscript } from '@jbrowse/core/util/translateTranscript';
 import { isAlive } from '@jbrowse/mobx-state-tree';
 import { transaction, untracked } from 'mobx';
+import { isCDS } from '../LaunchMsaView/codingFeature';
 import { fetchSeq } from '../LaunchMsaView/components/fetchSeq';
-import { getTranscriptFeatures } from '../LaunchMsaView/util';
-import { transcriptIdMatches } from '../utils/transcriptId';
+import { getTranscriptFeatures, getTranscriptLength, } from '../LaunchMsaView/util';
+import { OTHER_VERSION, findByTranscriptId, idNearness, } from '../utils/transcriptId';
 import { errorMessage } from './util';
-function transcriptMatches(transcript, id) {
-    return transcriptIdMatches([
+function transcriptIds(transcript) {
+    return [
         transcript.get('name'),
         transcript.get('id'),
         transcript.get('transcript_id'),
         transcript.id(),
-    ], id);
+    ];
 }
 function plainRegions(regions) {
     return regions.map(r => ({
@@ -44,26 +45,68 @@ function isTranscriptTrack(track) {
 export function transcriptTracks(tracks) {
     return tracks.filter(t => isTranscriptTrack(t));
 }
+function holdsCDS(feature) {
+    return !!feature.get('subfeatures')?.some(isCDS);
+}
+/**
+ * The longest protein of a gene that holds its CDS rows itself, asked for by the
+ * gene's name: ORF1ab is pp1ab. A gene with transcripts is not one of them.
+ */
+function longestOfGene(features, geneId) {
+    const gene = findByTranscriptId(features.filter(holdsCDS), transcriptIds, geneId);
+    return gene
+        ? getTranscriptFeatures(gene).reduce((a, b) => getTranscriptLength(b).len > getTranscriptLength(a).len ? b : a)
+        : undefined;
+}
+/**
+ * The first coding transcript of that id, tracks taken in order. One of another
+ * version waits for the rest of the tracks, since a track of superseded
+ * transcripts may come first, and so does a feature with no CDS, as an aligned
+ * cDNA of that name is. A track that fails to load matters only when no other
+ * has the transcript.
+ */
 async function findTranscript(self, transcriptId, signal, statusCallback) {
     const view = self.connectedView;
     const session = getSession(self);
     const sessionId = 'msaview-connectedTranscript';
     const tracks = transcriptTracks(view.tracks);
+    const failures = [];
+    const find = (transcripts) => findByTranscriptId(transcripts, transcriptIds, transcriptId);
     for (const regions of searchWindows(view)) {
+        const read = [];
         for (const track of tracks) {
-            const feats = await session.rpcManager.call(sessionId, 'CoreGetFeatures', {
-                adapterConfig: getConf(track, 'adapter'),
-                regions,
-                signal,
-                statusCallback,
-            });
-            for (const feat of feats) {
-                const hit = getTranscriptFeatures(feat).find(t => transcriptMatches(t, transcriptId));
-                if (hit) {
+            try {
+                const feats = await session.rpcManager.call(sessionId, 'CoreGetFeatures', {
+                    adapterConfig: getConf(track, 'adapter'),
+                    regions,
+                    signal,
+                    statusCallback,
+                });
+                const hit = find(feats.flatMap(getTranscriptFeatures).filter(holdsCDS));
+                if (hit &&
+                    idNearness(transcriptIds(hit), transcriptId) !== OTHER_VERSION) {
                     return hit;
                 }
+                read.push(feats);
+            }
+            catch (e) {
+                if (signal.aborted) {
+                    throw e;
+                }
+                failures.push(e);
             }
         }
+        const features = read.flat();
+        const transcripts = features.flatMap(getTranscriptFeatures);
+        const hit = find(transcripts.filter(holdsCDS)) ??
+            longestOfGene(features, transcriptId) ??
+            find(transcripts);
+        if (hit) {
+            return hit;
+        }
+    }
+    if (failures.length > 0) {
+        throw failures[0];
     }
     return undefined;
 }

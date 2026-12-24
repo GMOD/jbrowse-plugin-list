@@ -12,6 +12,7 @@ import {
   isAlignmentSitesMark,
   sameValue,
 } from './color/expandedColor'
+import { transformWithoutStructure } from './color/setting'
 import { defaultDisplayName } from './proteinViewSpec'
 import { PERSISTED_SETTINGS } from './storedSettings'
 
@@ -274,7 +275,7 @@ function changedSettings(view: ReadView) {
  * filters and the marks add on their own are left for the launch to add again.
  */
 function colorMembers(
-  view: ReadView,
+  view: Pick<ReadView, 'encoding' | 'transform'>,
   structures: readonly ProteinStructureSpec[],
   marks: readonly ResidueMark[],
 ) {
@@ -314,7 +315,7 @@ export async function readLaunchSpec(view: ReadView, lookUp: TranscriptLookup) {
     const name = `structures[${i}] (${s.label})`
     if (s.data !== undefined) {
       lost.push(
-        `${name} was opened from inline data, which a launch spec does not carry, so it is left out with the marks and distances on it`,
+        `${name} was opened from inline data, which a launch spec does not carry, so it is left out with the marks, distances and values by site on it`,
       )
     } else if (
       s.connectedView &&
@@ -333,10 +334,12 @@ export async function readLaunchSpec(view: ReadView, lookUp: TranscriptLookup) {
   const kept = view.structures.filter(s => s.data === undefined)
   let marks = view.marks ?? []
   let distances = view.distances ?? []
+  let transform = view.transform
   for (let i = view.structures.length - 1; i >= 0; i--) {
     if (view.structures[i]?.data !== undefined) {
       marks = withoutStructure(marks, i)
       distances = withoutStructure(distances, i)
+      transform = transformWithoutStructure(transform, i)
     }
   }
 
@@ -346,7 +349,11 @@ export async function readLaunchSpec(view: ReadView, lookUp: TranscriptLookup) {
   const transcriptId = await launchTranscriptId(kept, connectedView, lookUp)
   const launchWide = transcriptId === undefined ? undefined : kept[0]
   const structures = kept.map(s => structureEntry(s, launchWide))
-  const color = colorMembers(view, structures, marks)
+  const color = colorMembers(
+    { encoding: view.encoding, transform },
+    structures,
+    marks,
+  )
   const entry: ProteinViewLaunchEntry = {
     type: 'ProteinView',
     displayName:

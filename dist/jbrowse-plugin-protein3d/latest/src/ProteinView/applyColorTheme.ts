@@ -4,12 +4,13 @@ import { proteinColorThemeOf } from './color/themeNames'
 import loadMolstar from './loadMolstar'
 import { serialPerPlugin } from './serialPerPlugin'
 import { structureRepresentations, structureRootCell } from './structureCells'
+import { valuesOf } from './variantEffects'
 
 import type { FieldPresets } from '../vendor/jbrowse-color/colorScale'
 import type { FieldValues, ResolvedColor } from './color/resolve'
 import type { ColorSetting } from './color/setting'
 import type { ResidueIdsByEntity } from './drawnResidueIds'
-import type { PlacedValues } from './variantEffects'
+import type { ColumnValues } from './variantEffects'
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 
@@ -17,15 +18,15 @@ export interface ColoredStructure {
   molstarStructure: Structure
   entityId?: string
   structureId?: string
-  placedValues?: PlacedValues<number | string>
+  placedValues?: ColumnValues<number | string>
   /** whether its B-factors are model confidence */
   confidence?: boolean
 }
 
 function placedValues(structures: readonly ColoredStructure[]) {
-  return structures.flatMap(s => [
-    ...(s.placedValues?.byLabelSeqId.values() ?? []),
-  ])
+  return structures.flatMap(s =>
+    s.placedValues ? valuesOf(s.placedValues) : [],
+  )
 }
 
 async function fieldValues(
@@ -139,11 +140,18 @@ async function recolor({
       : []
     if (
       resolved?.kind === 'field' &&
-      drawsNoValue(resolved.field, resolved.paint, [
-        ...new Set(
-          representations.flatMap(r => (r.obj ? [r.obj.data.sourceData] : [])),
-        ),
-      ])
+      drawsNoValue(
+        resolved.field,
+        resolved.paint,
+        [
+          ...new Set(
+            representations.flatMap(r =>
+              r.obj ? [r.obj.data.sourceData] : [],
+            ),
+          ),
+        ],
+        placedValues,
+      )
     ) {
       unvalued.add(molstarStructure)
     }
@@ -170,16 +178,20 @@ export function applyColorTheme(args: Parameters<typeof recolor>[0]) {
   return serialPerPlugin(args.plugin, () => recolor(args))
 }
 
+// values keyed by site are read off the drawn structures instead, by
+// drawsNoValue, since a site is a chain's and `drawn` lists an entity's residues
 function hasUnvaluedResidue({
   placedValues,
   drawn,
 }: {
-  placedValues?: PlacedValues<number | string>
+  placedValues?: ColumnValues<number | string>
   drawn: ResidueIdsByEntity
 }) {
   return [...drawn].some(
     ([entityId, labelSeqIds]) =>
-      placedValues?.entityId === entityId &&
+      placedValues !== undefined &&
+      'entityId' in placedValues &&
+      placedValues.entityId === entityId &&
       [...labelSeqIds].some(id => !placedValues.byLabelSeqId.has(id)),
   )
 }

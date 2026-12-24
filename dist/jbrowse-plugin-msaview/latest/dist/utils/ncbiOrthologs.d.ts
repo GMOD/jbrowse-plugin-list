@@ -34,9 +34,9 @@ export declare function pickBySymbol(query: string, candidates: SymbolCandidate[
  * candidates `pickBySymbol` ranks, and then of esearch, which also reaches
  * descriptions.
  *
- * A bare number is taken as the id itself only when no name resolves, since
- * nothing checks whose gene it is: a GFF `ID=12345` beside `Name=TP53` would
- * otherwise align some other organism's orthologs.
+ * A bare number is tried as the id itself only when no name resolves, and only
+ * a gene of `taxId` is taken: a GFF's `ID=12345` is a row number, and NCBI's
+ * gene 12345 is some mouse gene.
  */
 export declare function resolveGeneId(candidates: string[], taxId: number, signal?: AbortSignal): Promise<{
     geneId: string;

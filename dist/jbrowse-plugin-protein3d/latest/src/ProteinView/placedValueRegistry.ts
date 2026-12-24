@@ -1,4 +1,4 @@
-import type { PlacedValues } from './variantEffects'
+import type { ColumnValues } from './variantEffects'
 import type { Model, Structure } from 'molstar/lib/mol-model/structure'
 
 // Per-residue arrays do not belong in a theme's serialized params, so the
@@ -11,7 +11,7 @@ export type PlacedValueKey = string
 
 const registry = new Map<
   PlacedValueKey,
-  WeakMap<Model, PlacedValues<number | string>>
+  WeakMap<Model, ColumnValues<number | string>>
 >()
 
 export function markPlacedKey(index: number) {
@@ -21,7 +21,7 @@ export function markPlacedKey(index: number) {
 export function registerPlacedValues(
   key: PlacedValueKey,
   structure: Structure,
-  values: PlacedValues<number | string> | undefined,
+  values: ColumnValues<number | string> | undefined,
 ) {
   const byModel = registry.get(key) ?? new WeakMap()
   registry.set(key, byModel)

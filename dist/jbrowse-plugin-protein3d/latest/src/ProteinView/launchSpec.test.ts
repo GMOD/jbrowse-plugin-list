@@ -348,7 +348,31 @@ test('a structure opened from inline data is left out, said so, and the marks af
     ],
     distances: [{ a: 'A:46', b: 'A:80', structure: 1 }],
   })
+  view.setColor({
+    encoding: { color: { field: 'copy' } },
+    transform: [
+      {
+        type: 'lookup',
+        from: {
+          key: 'site',
+          values: [
+            { site: 'A:20', copy: 'mine', structure: 1 },
+            { site: 'A:22', copy: 'theirs', structure: 2 },
+          ],
+        },
+        fields: ['copy'],
+      },
+    ],
+  })
   const { entry, lost } = await entryOf(view)
+  expect(entry!.transform).toEqual([
+    expect.objectContaining({
+      from: {
+        key: 'site',
+        values: [{ site: 'A:22', copy: 'theirs', structure: 1 }],
+      },
+    }),
+  ])
   expect(entry!.structures).toEqual([{ pdbId: '1TUP' }, { pdbId: '1YCR' }])
   expect(entry!.marks).toEqual([
     expect.objectContaining({ site: 'A:22', structure: 1 }),

@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest'
 
-import { parseMmcif, parseStructure } from '../test_data/molstarStructure'
+import {
+  caOnlyMmcif,
+  parseMmcif,
+  parseStructure,
+} from '../test_data/molstarStructure'
 import {
   residueColorValues,
   residueTexts,
@@ -280,4 +284,73 @@ test('residueCitation is the residue as a paper cites it, its one letter and aut
   expect(
     (await residueColorValues(cited, every, 'residueCitation', table)).observed,
   ).toEqual(['S94', 'S95', 'S96', 'V97', 'P98', 'M99', 'R100'])
+})
+
+test('a column keyed by site passes the residues it names on any chain, and its missing ones by valid: false, never a ligand', async () => {
+  const table: ResidueTable = {
+    ...CONFIDENT,
+    placed: {
+      part: {
+        bySite: new Map([
+          ['A:2', 'contact'],
+          ['B:2', 'contact'],
+          ['B:3', 'far'],
+        ]),
+      },
+    },
+  }
+  expect(await passing([{ field: 'part', equal: 'contact' }], table)).toEqual([
+    'A:2',
+    'B:2',
+  ])
+  expect(await passing([{ field: 'part', valid: false }], table)).toEqual([
+    'A:1',
+    'A:3',
+    'A:4',
+    'A:5',
+    'A:6',
+    'B:1',
+  ])
+})
+
+test('valid: false passes a whole structure the values by site are not for, and nothing where they all miss it', async () => {
+  const none = [{ field: 'part', valid: false }]
+  const table = (missed: boolean) => ({
+    ...CONFIDENT,
+    placed: { part: { bySite: new Map<string, string>(), missed } },
+  })
+  const drawn = await passing(none, table(false))
+  expect(drawn).toHaveLength(9)
+  expect(drawn).not.toContain('C:1')
+  expect(await passing([{ field: 'part', valid: true }], table(false))).toEqual(
+    [],
+  )
+  expect(await passing(none, table(true))).toEqual([])
+})
+
+test("a default is the polymer residue's alone where a ligand shares its number, and a value named is both's", async () => {
+  const docked = await parseMmcif(
+    caOnlyMmcif([
+      { asym: 'A', entity: '1', residues: ['MET', 'LYS'] },
+      { asym: 'C', entity: '3', residues: ['MOV'] },
+    ]).replace(/(MOV C 3 .*) C 1$/m, '$1 A 1'),
+  )
+  const passed = async (filled: string[]) =>
+    labelsOf(
+      docked,
+      await residuesPassing(docked, [{ field: 'part', equal: 'y' }], {
+        ...CONFIDENT,
+        placed: {
+          part: {
+            bySite: new Map([
+              ['A:1', 'y'],
+              ['A:2', 'x'],
+            ]),
+            filled: new Set(filled),
+          },
+        },
+      }),
+    )
+  expect(await passed(['A:1'])).toEqual(['A:1'])
+  expect(await passed([])).toEqual(['A:1', 'A:1'])
 })

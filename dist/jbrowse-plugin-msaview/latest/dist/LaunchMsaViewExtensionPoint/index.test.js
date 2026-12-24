@@ -119,6 +119,24 @@ test('msa and tree urls reach the plugin sources, query the query row', async ()
     expect(snapshot.relativeTo).toBe('Human');
     expect('msa' in snapshot || 'query' in snapshot).toBe(false);
 });
+// the row is written to FASTA, where a name ends at the first space
+test("a search's query row is named without spaces", async () => {
+    const blastParams = {
+        blastDatabase: 'uniprotkb_swissprot',
+        msaAlgorithm: 'browser',
+        proteinSequence: 'MEEP',
+    };
+    const searched = await launch({ query: 'Homo sapiens', blastParams });
+    expect(searched.init).toMatchObject({ querySeqName: 'Homo_sapiens' });
+    expect(searched.relativeTo).toBe('Homo_sapiens');
+    const view = await launchedView({ query: 'Homo sapiens', blastParams });
+    expect(view.notices).toContainEqual(expect.stringMatching(/^The query row is named Homo_sapiens/));
+    const loaded = await launch({
+        query: 'Homo sapiens',
+        msa: 'https://example.com/p53.afa',
+    });
+    expect(loaded.init).toMatchObject({ querySeqName: 'Homo sapiens' });
+});
 test('inline msa and newick text become inline data', async () => {
     const snapshot = await launch({ msa: '>a\nMEEP\n>b\nMEEP', tree: '(a,b);' });
     expect(snapshot.data).toEqual({ msa: '>a\nMEEP\n>b\nMEEP', tree: '(a,b);' });

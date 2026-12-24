@@ -524,7 +524,7 @@ export function syncResidueMarks({
             const predicates = [...(filter ?? []), ...mark.filter]
             if (read.colorFailure !== undefined) {
               notices.push(
-                `marks[${index}] colors by ${String(colorFieldOf(mark))}, which draws grey on ${onWhich(j, structures.length)}: ${read.colorFailure}`,
+                `marks[${index}] colors by ${String(colorFieldOf(mark))}, which draws ${read.table.placed[colorFieldOf(mark) ?? ''] ? 'its no-value color' : 'grey'} on ${onWhich(j, structures.length)}: ${read.colorFailure}`,
               )
             }
             // text beside the first model of an ensemble, as a site's

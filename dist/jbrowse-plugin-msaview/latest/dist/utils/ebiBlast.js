@@ -10,6 +10,7 @@ const TOOL = 'ncbiblast';
 export function normalizeEbiBlastHits(result) {
     return (result.hits ?? []).map(hit => {
         const taxid = Number.parseInt(hit.hit_uni_ox ?? '', 10);
+        const hsp = hit.hit_hsps?.[0];
         return {
             accession: hit.hit_acc ?? 'unknown',
             id: hit.hit_id ?? hit.hit_acc ?? 'unknown',
@@ -18,7 +19,10 @@ export function normalizeEbiBlastHits(result) {
             // hit_uni_de is the bare protein name; hit_desc repeats it with the
             // OS=/OX=/GN= suffix that makeId already covers with real columns
             title: hit.hit_uni_de ?? hit.hit_desc,
-            sequence: (hit.hit_hsps?.[0]?.hsp_hseq ?? '').replaceAll('-', ''),
+            range: hsp?.hsp_hit_from && hsp.hsp_hit_to
+                ? `${hsp.hsp_hit_from}-${hsp.hsp_hit_to}`
+                : undefined,
+            sequence: (hsp?.hsp_hseq ?? '').replaceAll('-', ''),
         };
     });
 }

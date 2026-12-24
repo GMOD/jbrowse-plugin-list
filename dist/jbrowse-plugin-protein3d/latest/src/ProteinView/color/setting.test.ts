@@ -2,10 +2,14 @@ import { viewPresets } from './resolve'
 import {
   checkedColorSetting,
   colorNotices,
+  givenValues,
   lookupColumns,
+  missingStructureNotices,
   settingRefusals,
+  transformWithoutStructure,
   valuedColumnsOf,
   valuesByPosition,
+  valuesBySite,
 } from './setting'
 
 import type { ColorSetting, ValuesLookup } from './setting'
@@ -105,7 +109,7 @@ describe('settingRefusals', () => {
         ],
       }),
     ).toEqual([
-      'transform[0].fields is not a member of a lookup of values keyed by position; `as` names its one column, or give rows for several',
+      'transform[0].fields is not a member of a lookup of values keyed by residue; `as` names its one column, or give rows for several',
     ])
   })
 
@@ -133,7 +137,7 @@ describe('settingRefusals', () => {
           },
         ],
       }),
-    ).toEqual(['transform[0].from.key is "position" for rows of values'])
+    ).toEqual(['transform[0].from.key is "position" or "site", not "residue"'])
   })
 
   it('- refuses rows with no fields, and as on rows', () => {
@@ -688,5 +692,136 @@ describe('a lookup of a named source', () => {
         },
       ]).map(c => [c.kind, c.name]),
     ).toEqual([['source', 'am']])
+  })
+})
+
+describe('values keyed by site', () => {
+  const map: ValuesLookup = {
+    type: 'lookup',
+    from: { key: 'site', values: { 'A:248': 'contact', 'A:52B': 'loop' } },
+    as: 'part',
+  }
+  const rows: ValuesLookup = {
+    type: 'lookup',
+    from: {
+      key: 'site',
+      values: [
+        { site: 'A:1', part: 'x', n: 1 },
+        { site: 'A:1', part: 'y', structure: 1 },
+        { site: 'B:2', part: 'z', structure: 2 },
+      ],
+    },
+    fields: ['part', 'n'],
+  }
+
+  it('- reads a map and rows, and a map on the first structure alone', () => {
+    expect(settingRefusals({ transform: [map] })).toEqual([])
+    expect(settingRefusals({ transform: [rows] })).toEqual([])
+    expect([...valuesBySite(map, 'part', 0)]).toEqual([
+      ['A:248', 'contact'],
+      ['A:52B', 'loop'],
+    ])
+    expect(valuesBySite(map, 'part', 1).size).toBe(0)
+    expect(valuesBySite(map, 'other', 0).size).toBe(0)
+    expect([...valuesBySite(rows, 'part', 0)]).toEqual([['A:1', 'x']])
+    expect([...valuesBySite(rows, 'part', 1)]).toEqual([['A:1', 'y']])
+    expect(valuesBySite(rows, 'n', 1).size).toBe(0)
+    expect(givenValues(rows, 'part')).toEqual(['x', 'y', 'z'])
+  })
+
+  it('- counts a value a later one replaces for nothing, by position and by site', () => {
+    const twice = (key: 'position' | 'site', at: number | string) => ({
+      type: 'lookup' as const,
+      from: {
+        key,
+        values: [
+          { [key]: at, p: 'x' },
+          { [key]: at, p: 5 },
+        ],
+      },
+      fields: ['p'],
+    })
+    for (const step of [twice('position', 1), twice('site', 'A:1')]) {
+      expect(givenValues(step as ValuesLookup, 'p')).toEqual([5])
+      const setting = { encoding: {}, transform: [step as ValuesLookup] }
+      expect(viewPresets(setting).p?.scale.type).toBe('linear')
+    }
+  })
+
+  it('- refuses a key that names no one residue', () => {
+    for (const site of ['248', 'A:248@CA', 'G:*', 'HEM', 'A']) {
+      expect(
+        settingRefusals({
+          transform: [
+            { type: 'lookup', from: { key: 'site', values: { [site]: 1 } } },
+          ],
+        }),
+      ).toEqual([
+        'transform[0].from.values is numbers or names keyed by site, a residue such as A:248',
+      ])
+    }
+    expect(
+      settingRefusals({
+        transform: [
+          {
+            type: 'lookup',
+            from: {
+              key: 'site',
+              values: [{ site: 'A:1', n: 1, structure: -1 }],
+            },
+            fields: ['n', 'site'],
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].fields names site, the key of its rows; give the column another name',
+      "transform[0].from.values is a list of rows of numbers or names, each with a site such as A:248 and, off the first structure, its structure's 0-based index",
+    ])
+  })
+
+  it('- names the key that sites written without it need', () => {
+    expect(
+      settingRefusals({
+        transform: [
+          { type: 'lookup', from: { values: { 'A:248': 1 } }, as: 'a' },
+          {
+            type: 'lookup',
+            from: { values: [{ site: 'A:248', b: 1 }] },
+            fields: ['b'],
+          },
+        ],
+      }),
+    ).toEqual([
+      'transform[0].from.values is numbers or names keyed by 1-based transcript position; values keyed by site take from.key "site"',
+      'transform[1].from.values is a list of rows of numbers or names, each with a 1-based position; values keyed by site take from.key "site"',
+    ])
+  })
+
+  it("- keeps each value on its structure when another is removed, and drops the removed one's", () => {
+    const [left] = transformWithoutStructure([rows], 1)
+    expect(left!.from).toEqual({
+      key: 'site',
+      values: [
+        { site: 'A:1', part: 'x', n: 1 },
+        { site: 'B:2', part: 'z', structure: 1 },
+      ],
+    })
+    const [first] = transformWithoutStructure([map], 0)
+    expect(first!.from).toEqual({ key: 'site', values: {} })
+    const byPosition: ValuesLookup = {
+      type: 'lookup',
+      from: { values: { 1: 2 } },
+    }
+    expect(transformWithoutStructure([map, byPosition], 1)).toEqual([
+      map,
+      byPosition,
+    ])
+  })
+
+  it('- says which rows name a structure the view has not got', () => {
+    expect(missingStructureNotices([map, rows], 3)).toEqual([])
+    expect(missingStructureNotices([map, rows], 1)).toEqual([
+      'transform[1] gives values on structures[1], structures[2], and the view has 1 structure',
+    ])
   })
 })

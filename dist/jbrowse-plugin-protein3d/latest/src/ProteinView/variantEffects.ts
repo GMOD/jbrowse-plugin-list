@@ -52,6 +52,51 @@ export interface PlacedValues<V = number> {
   byLabelSeqId: ReadonlyMap<number, V>
 }
 
+/**
+ * Values of a structure's residues, keyed by residueSiteKey. They speak for
+ * every residue of a polymer, so one missing here has no value, and for any
+ * other residue they name.
+ */
+export interface SiteValues<V = number> {
+  bySite: ReadonlyMap<string, V>
+  /** the sites the lookup's `default` filled, which name a polymer's residue
+   * alone where a ligand shares its chain and number */
+  filled?: ReadonlySet<string>
+  /** the session gives this structure values and none is on a residue of it */
+  missed?: boolean
+}
+
+/** What a placed field reads on one structure, whichever way it is keyed. */
+export type ColumnValues<V = number> = PlacedValues<V> | SiteValues<V>
+
+export function valuesOf<V>(column: ColumnValues<V>): readonly V[] {
+  return [
+    ...('bySite' in column ? column.bySite : column.byLabelSeqId).values(),
+  ]
+}
+
+export function givesValue(column: ColumnValues<unknown> | undefined) {
+  return (
+    column !== undefined &&
+    ('bySite' in column ? column.bySite : column.byLabelSeqId).size > 0
+  )
+}
+
+/**
+ * Whether a column that gives no value says each residue has none, which
+ * `valid: false` passes. Values by site do where the session names no residue
+ * of the structure; any other empty column came to nothing, and a filter on it
+ * fails closed.
+ */
+export function saysNoValue(column: ColumnValues<unknown> | undefined) {
+  return (
+    column !== undefined &&
+    'bySite' in column &&
+    column.bySite.size === 0 &&
+    !column.missed
+  )
+}
+
 /** One record of a named source, at the position its source numbers. */
 export interface SourceRecord {
   position: number

@@ -20,11 +20,7 @@ import {
   isProteinField,
   presetsUnderScheme,
 } from './presets'
-import {
-  DEFAULT_VALUES_COLUMN,
-  lookupColumns,
-  valuesByPosition,
-} from './setting'
+import { DEFAULT_VALUES_COLUMN, givenValues, lookupColumns } from './setting'
 import { msaPreset, sourcePreset } from './sources'
 
 import type {
@@ -77,7 +73,7 @@ function columnPreset(
         : {
             scale: {
               type: [
-                ...valuesByPosition(column.step, column.name).values(),
+                ...givenValues(column.step, column.name),
                 column.step.default,
               ].some(value => typeof value === 'string')
                 ? 'ordinal'
@@ -315,7 +311,9 @@ function tableKey(
           paint.keyed,
           value => paint.colors[value],
           groupLabel ??
-            (values => values.map(v => paint.names[v] ?? v).join(', ')),
+            // two chains one name labels, a duplex's strands, are one entry
+            (values =>
+              [...new Set(values.map(v => paint.names[v] ?? v))].join(', ')),
         )
   return {
     kind: 'table',

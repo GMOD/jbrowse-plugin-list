@@ -20,6 +20,8 @@ export declare function resolveQueryRowName(queryRow: {
 }, fallback: string): string;
 export declare function useQueryRowName(msaText: string, proteinSequence: string, preferredName?: string): {
     detected: import("./detectQueryRow").QueryRowMatch | undefined;
+    /** how the row in use matches the protein, undefined when it does not */
+    rowMatch: import("./detectQueryRow").QueryRowMatch | undefined;
     names: string[];
     querySeqName: string;
     querySeqOffset: number;

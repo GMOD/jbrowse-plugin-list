@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 
 import { toStructure } from '../test_data/positionLookups'
-import { residueValuesStatus } from './residueValuesStatus'
+import { residueValuesStatus, siteValuesStatus } from './residueValuesStatus'
+import { saysNoValue } from './variantEffects'
 
 const byPosition = (values: Record<number, number | string>) =>
   new Map(Object.entries(values).map(([k, v]) => [Number(k) - 1, v]))
@@ -116,4 +117,71 @@ test('says there are no values, and still fills the fallback, when the session g
   })
   expect(status.message).toBe('No values to color the residues by')
   expect([...status.placed!.byLabelSeqId.values()]).toEqual([0, 0, 0, 0])
+})
+
+const sites = new Map([
+  ['A:1', true],
+  ['A:2', true],
+  ['B:1', true],
+  ['A:301', false],
+])
+
+test('places values keyed by site on the residues the structure has, copies apart', () => {
+  const status = siteValuesStatus({
+    values: new Map([
+      ['A:1', 'contact'],
+      ['B:1', 'other'],
+      ['A:999', 'nowhere'],
+    ]),
+    given: true,
+    sites,
+  })
+  expect([...status.placed!.bySite]).toEqual([
+    ['A:1', 'contact'],
+    ['B:1', 'other'],
+  ])
+  expect(status.message).toBeUndefined()
+})
+
+test("a default by site goes to every polymer's residue the values leave out, and to no ligand", () => {
+  const status = siteValuesStatus({
+    values: new Map([['B:1', 'contact']]),
+    fallback: 'rest',
+    given: true,
+    sites,
+  })
+  expect(Object.fromEntries(status.placed!.bySite)).toEqual({
+    'A:1': 'rest',
+    'A:2': 'rest',
+    'B:1': 'contact',
+  })
+})
+
+test('values by site wait for the structure, say when none land, and stay quiet where the rows name another structure', () => {
+  const none = new Map<string, number>()
+  expect(
+    siteValuesStatus({
+      values: new Map([['A:1', 1]]),
+      given: true,
+      sites: undefined,
+    }),
+  ).toEqual({})
+  const nowhere = siteValuesStatus({
+    values: new Map([['Z:1', 1]]),
+    given: true,
+    sites,
+  })
+  expect(nowhere.message).toBe(
+    "None of the values fall on this structure's residues",
+  )
+  expect([nowhere.quiet, saysNoValue(nowhere.placed)]).toEqual([false, false])
+  const elsewhere = siteValuesStatus({ values: none, given: true, sites })
+  expect(elsewhere.message).toBeUndefined()
+  expect(elsewhere.placed?.bySite.size).toBe(0)
+  expect([elsewhere.quiet, saysNoValue(elsewhere.placed)]).toEqual([true, true])
+  // the residues still take the scale's `invalid`, as the key says they do
+  expect(siteValuesStatus({ values: none, given: false, sites })).toEqual({
+    placed: { bySite: new Map() },
+    message: 'No values to color the residues by',
+  })
 })

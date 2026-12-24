@@ -2,6 +2,7 @@ import { getSession } from '@jbrowse/core/util';
 import { addDisposer, isAlive } from '@jbrowse/mobx-state-tree';
 import { transaction } from 'mobx';
 import { isAbortError } from '../utils/fetch';
+import { sameChromosome } from './displayedRefName';
 import { doLaunchBlast } from './doLaunchBlast';
 import { doLaunchOrthologs } from './doLaunchOrthologs';
 import { fetchIndexedMsa } from './fetchIndexedMsa';
@@ -15,12 +16,16 @@ import { errorMessage, getUniprotIdFromAlphaFoldUrl, hasQueryRow, transcriptPosT
 const EXPIRED_MESSAGE = "This view's alignment is no longer in browser storage. Stored alignments are kept for 7 days after they were last used, and are lost when site data is cleared.";
 const RELAUNCHABLE = ' Retry runs the original search again and rebuilds it.';
 const START_OVER = ' Relaunch it from the gene to rebuild it.';
+const NEVER_STORED_MESSAGE = "This view's alignment was too large to keep in the session and is not in browser storage, so it was lost when the view was reopened.";
 const UNREADABLE_MESSAGE = "This view's alignment could not be read from browser storage.";
 const EXPIRED_EXTRAS_WARNING = 'Part of this view is no longer in browser storage: annotations, a tree or row metadata too large for the session. Stored documents are kept for 7 days after they were last used, and are lost when site data is cleared.';
 const UNSAVED_WARNING = 'Part of this view could not be saved to browser storage, so reloading the page will lose it.';
 export function loadStoredData(self) {
     const { dataStoreId } = self;
     if (!dataStoreId) {
+        if (self.launchCompleted && !hasAlignmentSource(self)) {
+            self.setError(new Error(NEVER_STORED_MESSAGE + RELAUNCHABLE));
+        }
         return;
     }
     void (async () => {
@@ -331,17 +336,23 @@ export function syncGenomeHoverToMsaColumn(self) {
  * map) -> visible column.
  */
 function genomeHighlightsToVisibleColumns(self, field) {
-    const { connectedViewId, transcriptToMsaMap } = self;
+    const { connectedView, connectedViewId, transcriptToMsaMap } = self;
     if (!transcriptToMsaMap || !hasQueryRow(self)) {
         return [];
     }
+    const session = getSession(self);
     const columns = new Set();
-    for (const view of getProteinViews(getSession(self).views)) {
+    for (const view of getProteinViews(session.views)) {
         for (const structure of view.structures) {
             if (structure.connectedViewId !== connectedViewId) {
                 continue;
             }
-            for (const { start, end } of structure[field] ?? []) {
+            for (const { refName, start, end } of structure[field] ?? []) {
+                if (refName !== undefined &&
+                    refName !== transcriptToMsaMap.refName &&
+                    !sameChromosome(session.assemblyManager.get(connectedView?.assemblyNames[0] ?? ''), refName, transcriptToMsaMap.refName)) {
+                    continue;
+                }
                 for (const proteinPos of proteinPositionsInRange(transcriptToMsaMap, start, end)) {
                     const col = transcriptPosToVisibleCol(self, proteinPos);
                     if (col !== undefined) {

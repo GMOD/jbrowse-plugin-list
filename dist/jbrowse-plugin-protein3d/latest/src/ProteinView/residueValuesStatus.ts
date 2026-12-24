@@ -3,10 +3,12 @@ import { transcriptPos } from 'p2s_mapper'
 import { placeValues } from './variantEffects'
 
 import type { ResidueValue } from './color/setting'
-import type { PlacedValues } from './variantEffects'
+import type { ResidueSites } from './residueSites'
+import type { PlacedValues, SiteValues } from './variantEffects'
 import type { CoordinateMapper } from 'p2s_mapper'
 
 const NO_VALUES = 'No values to color the residues by'
+const NONE_LAND = "None of the values fall on this structure's residues"
 
 export interface ResidueValuesStatus {
   placed?: PlacedValues<ResidueValue>
@@ -88,7 +90,7 @@ export function residueValuesStatus({
       ? undefined
       : values.size === 0
         ? NO_VALUES
-        : "None of the values fall on this structure's residues"
+        : NONE_LAND
   return fallback === undefined
     ? message === undefined
       ? { placed }
@@ -105,4 +107,54 @@ export function residueValuesStatus({
         },
         message,
       }
+}
+
+export interface SiteValuesStatus {
+  placed?: SiteValues<ResidueValue>
+  message?: string
+  /** the session's values are all on other structures, no fault of its own */
+  quiet?: boolean
+}
+
+/**
+ * The values a session gives this structure's residues by site, each residue
+ * of a polymer it gives none taking `fallback`. Needs no alignment, so it
+ * waits, with no message, only for `sites`, the structure's residues. `given`
+ * is whether the lookup holds a value for any structure of the view: one it
+ * holds none for is `quiet`. With no value placed the residues still have
+ * none, so they take the scale's `invalid` as the key says.
+ */
+export function siteValuesStatus({
+  values,
+  fallback,
+  given,
+  sites,
+}: {
+  values: ReadonlyMap<string, ResidueValue>
+  fallback?: ResidueValue
+  given: boolean
+  sites: ResidueSites | undefined
+}): SiteValuesStatus {
+  if (!given && fallback === undefined) {
+    return { placed: { bySite: new Map() }, message: NO_VALUES }
+  }
+  if (!sites) {
+    return {}
+  }
+  const bySite = new Map([...values].filter(([site]) => sites.has(site)))
+  const missed = values.size > 0 && bySite.size === 0
+  const filled = new Set<string>()
+  if (fallback !== undefined) {
+    for (const [site, polymer] of sites) {
+      if (polymer && !bySite.has(site)) {
+        bySite.set(site, fallback)
+        filled.add(site)
+      }
+    }
+  }
+  return {
+    placed: { bySite, filled, missed },
+    message: missed ? NONE_LAND : undefined,
+    quiet: values.size === 0 && fallback === undefined,
+  }
 }

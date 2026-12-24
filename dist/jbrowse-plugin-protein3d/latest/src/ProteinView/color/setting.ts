@@ -8,6 +8,7 @@ import {
 } from '../../vendor/jbrowse-color/colorScale'
 import { COLOR_SCHEMES } from '../../vendor/jbrowse-color/colorSchemes'
 import { featureFilterProblems, isFeatureFieldName } from '../featureFields'
+import { siteKeyOf } from '../residueSpec'
 import { PROTEIN_FIELDS, isProteinField, presetsUnderScheme } from './presets'
 import {
   LOOKUP_SOURCE_NAMES,
@@ -82,20 +83,35 @@ export const DEFAULT_VALUES_COLUMN = 'value'
 export type ResidueRow = Readonly<Record<string, ResidueValue>>
 
 /**
- * Keyed by 1-based transcript position: one column compact, named by `as`,
- * several as rows named by `fields`. `default` is what every residue of the
- * mapped entity takes for a column the session gives it no value for.
+ * What a session's values are keyed by: `position`, the default, a 1-based
+ * position on the transcript's protein, which every copy of the protein
+ * shares, or `site`, one residue of one chain as a mark names it (`A:248`).
+ */
+export const VALUES_KEYS = ['position', 'site'] as const
+
+export type ValuesKey = (typeof VALUES_KEYS)[number]
+
+/**
+ * One column of values, named by `as`, keyed by 1-based transcript position
+ * or, with `from.key` `site`, by site, on the view's first structure.
+ * `default` is what every residue of the mapped entity, or by site every
+ * residue of a polymer, takes where the session gives it no value.
  */
 export interface ValuesMapLookup {
   type: 'lookup'
-  from: { values: Readonly<Record<string, ResidueValue>> }
+  from: { values: Readonly<Record<string, ResidueValue>>; key?: ValuesKey }
   as?: string
   default?: ResidueValue
 }
 
+/**
+ * Several columns of values, named by `fields`, one row a residue: each row
+ * names its `position` or, with `from.key` `site`, its `site` and, off the
+ * view's first structure, the index of its `structure`, as a mark does.
+ */
 export interface ValuesRowsLookup {
   type: 'lookup'
-  from: { values: readonly ResidueRow[]; key?: 'position' }
+  from: { values: readonly ResidueRow[]; key?: ValuesKey }
   fields: readonly string[]
   default?: ResidueValue
 }
@@ -132,6 +148,14 @@ export function isSourceLookup(step: LookupStep): step is SourceLookup {
 
 export function isMsaLookup(step: LookupStep): step is MsaLookup {
   return 'source' in step.from && step.from.source === MSA_SOURCE
+}
+
+function isValuesLookup(step: LookupStep): step is ValuesLookup {
+  return 'values' in step.from
+}
+
+export function isKeyedBySite(step: ValuesLookup) {
+  return step.from.key === 'site'
 }
 
 export type LookupColumn =
@@ -240,6 +264,81 @@ export function valuesByPosition(step: ValuesLookup, column: string) {
     }
   }
   return byPosition
+}
+
+/** The structure a row keyed by site is on, the first unless it names one. */
+function rowStructure(row: ResidueRow) {
+  return Number(row.structure ?? 0)
+}
+
+/** The values a lookup keyed by site gives `column` on the view's
+ * `structure`, an index, by site key. */
+export function valuesBySite(
+  step: ValuesLookup,
+  column: string,
+  structure: number,
+) {
+  const given =
+    'fields' in step
+      ? step.from.values
+          .filter(row => rowStructure(row) === structure)
+          .map(row => [String(row.site), row[column]] as const)
+      : structure === 0 && (step.as ?? DEFAULT_VALUES_COLUMN) === column
+        ? Object.entries(step.from.values)
+        : []
+  const bySite = new Map<string, ResidueValue>()
+  for (const [site, value] of given) {
+    const key = siteKeyOf(site)
+    if (key !== undefined && value !== undefined) {
+      bySite.set(key, value)
+    }
+  }
+  return bySite
+}
+
+/** Every value the session gives `column`, whatever keys it: of two on one
+ * residue, the later. */
+export function givenValues(
+  step: ValuesLookup,
+  column: string,
+): ResidueValue[] {
+  if (!isKeyedBySite(step)) {
+    return [...valuesByPosition(step, column).values()]
+  }
+  const structures =
+    'fields' in step ? new Set(step.from.values.map(rowStructure)) : [0]
+  return [...structures].flatMap(structure => [
+    ...valuesBySite(step, column, structure).values(),
+  ])
+}
+
+/**
+ * The lookups a structure's removal leaves: values keyed by site address the
+ * same structures in the shorter list, those on the removed one gone. A step
+ * left with none stays, since the color or a filter may read its column.
+ */
+export function transformWithoutStructure(
+  transform: readonly LookupStep[],
+  removed: number,
+): readonly LookupStep[] {
+  return transform.map((step): LookupStep => {
+    if (!isValuesLookup(step) || !isKeyedBySite(step)) {
+      return step
+    }
+    if (!('fields' in step)) {
+      return removed === 0
+        ? { ...step, from: { ...step.from, values: {} } }
+        : step
+    }
+    const values = step.from.values
+      .filter(row => rowStructure(row) !== removed)
+      .map(row =>
+        rowStructure(row) > removed
+          ? { ...row, structure: rowStructure(row) - 1 }
+          : row,
+      )
+    return { ...step, from: { ...step.from, values } }
+  })
 }
 
 function isFiniteNumber(value: unknown) {
@@ -467,7 +566,7 @@ function opsProblems(
 const STEP_MEMBERS = {
   track: { step: ['type', 'from', 'ops'], from: ['trackId', 'filter'] },
   source: { step: ['type', 'from', 'ops'], from: ['source', 'filter'] },
-  map: { step: ['type', 'from', 'as', 'default'], from: ['values'] },
+  map: { step: ['type', 'from', 'as', 'default'], from: ['values', 'key'] },
   rows: {
     step: ['type', 'from', 'fields', 'default'],
     from: ['values', 'key'],
@@ -477,7 +576,7 @@ const STEP_MEMBERS = {
 const STEP_KINDS = {
   track: 'a lookup of a genome track',
   source: 'a lookup of a named source',
-  map: 'a lookup of values keyed by position',
+  map: 'a lookup of values keyed by residue',
   rows: 'a lookup of rows of values',
 }
 
@@ -503,13 +602,43 @@ function unreadProblems(
   ]
 }
 
+function isRow(row: unknown, bySite: boolean) {
+  return (
+    isRecord(row) &&
+    Object.values(row).every(isResidueValue) &&
+    (bySite
+      ? isSite(row.site) &&
+        (row.structure === undefined ||
+          (Number.isInteger(row.structure) && Number(row.structure) >= 0))
+      : Number.isInteger(row.position) && Number(row.position) >= 1)
+  )
+}
+
+function isSite(site: unknown) {
+  return typeof site === 'string' && siteKeyOf(site) !== undefined
+}
+
 function valuesProblems(
   step: Record<string, unknown>,
   from: Record<string, unknown>,
   where: string,
 ) {
   const { values } = from
+  const bySite = from.key === 'site'
+  // values that read by site, short of the key that says so
+  const unkeyed =
+    from.key === undefined &&
+    (Array.isArray(values)
+      ? values.some(row => isRow(row, true))
+      : isRecord(values) && Object.keys(values).some(isSite))
+      ? '; values keyed by site take from.key "site"'
+      : ''
   return [
+    ...(from.key === undefined || VALUES_KEYS.some(key => key === from.key)
+      ? []
+      : [
+          `${where}.from.key is ${VALUES_KEYS.map(key => JSON.stringify(key)).join(' or ')}, not ${JSON.stringify(from.key)}`,
+        ]),
     ...(step.default === undefined || isResidueValue(step.default)
       ? []
       : [`${where}.default is a number or a name`]),
@@ -521,19 +650,19 @@ function valuesProblems(
           step.fields.every(f => typeof f === 'string' && f !== '')
             ? []
             : [`${where}.fields is a list of column names`]),
-          ...(from.key === undefined || from.key === 'position'
-            ? []
-            : [`${where}.from.key is "position" for rows of values`]),
-          ...(values.every(
-            row =>
-              isRecord(row) &&
-              Number.isInteger(row.position) &&
-              Number(row.position) >= 1 &&
-              Object.values(row).every(isResidueValue),
-          )
+          ...(bySite &&
+          Array.isArray(step.fields) &&
+          step.fields.includes('site')
+            ? [
+                `${where}.fields names site, the key of its rows; give the column another name`,
+              ]
+            : []),
+          ...(values.every(row => isRow(row, bySite))
             ? []
             : [
-                `${where}.from.values is a list of rows of numbers or names, each with a 1-based position`,
+                bySite
+                  ? `${where}.from.values is a list of rows of numbers or names, each with a site such as A:248 and, off the first structure, its structure's 0-based index`
+                  : `${where}.from.values is a list of rows of numbers or names, each with a 1-based position${unkeyed}`,
               ]),
         ]
       : isRecord(values)
@@ -544,14 +673,19 @@ function valuesProblems(
               ? []
               : [`${where}.as is a column name`]),
             ...(Object.entries(values).every(
-              ([key, v]) => isPosition(key) && isResidueValue(v),
+              ([key, v]) =>
+                (bySite ? isSite(key) : isPosition(key)) && isResidueValue(v),
             )
               ? []
               : [
-                  `${where}.from.values is numbers or names keyed by 1-based transcript position`,
+                  bySite
+                    ? `${where}.from.values is numbers or names keyed by site, a residue such as A:248`
+                    : `${where}.from.values is numbers or names keyed by 1-based transcript position${unkeyed}`,
                 ]),
           ]
-        : [`${where}.from.values is values keyed by position, or rows`]),
+        : [
+            `${where}.from.values is values keyed by position or site, or rows`,
+          ]),
   ]
 }
 
@@ -767,4 +901,25 @@ export function colorNotices(setting: ColorSetting, presets: FieldPresets) {
         ...hostColorNotices(color, presetsUnderScheme(color, presets)),
       ]
     : []
+}
+
+/** One line for each lookup with rows on a structure the view has not got,
+ * which nothing draws. */
+export function missingStructureNotices(
+  transform: readonly LookupStep[],
+  count: number,
+) {
+  return transform.flatMap((step, i) => {
+    const missing =
+      isValuesLookup(step) && isKeyedBySite(step) && 'fields' in step
+        ? [...new Set(step.from.values.map(rowStructure))].filter(
+            index => index >= count,
+          )
+        : []
+    return missing.length > 0
+      ? [
+          `transform[${i}] gives values on structures[${missing.join('], structures[')}], and the view has ${count} structure${count === 1 ? '' : 's'}`,
+        ]
+      : []
+  })
 }
