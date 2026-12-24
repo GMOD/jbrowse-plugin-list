@@ -79,3 +79,47 @@ describe('a region the file holds no name for', () => {
     ).rejects.toThrow('This graph has nothing on hg38 chrM')
   })
 })
+
+describe('an assembly mapped to a prefix', () => {
+  const mapped = (assemblyNameToPanSN: Record<string, string>) => ({
+    getConf: (slot: string) =>
+      slot === 'assemblyNameToPanSN' ? assemblyNameToPanSN : undefined,
+  })
+  const refNamesOf = (names: string[], map: Record<string, string>) =>
+    new PanSNRefNames(
+      { names: () => Promise.resolve(names) } as never,
+      mapped(map) as never,
+    )
+  const region = { assemblyName: 'GRCh38', refName: 'chr1', start: 0, end: 10 }
+  const names = ['GRCh38#0#chr1', 'CHM13#0#chr1']
+
+  test('the file has nothing under is read by its own name, where the file has that', async () => {
+    const refNames = refNamesOf(names, { GRCh38: 'final' })
+    expect(await refNames.resolveForCut(region)).toBe('GRCh38#0#chr1')
+    expect(await refNames.prefixOf('GRCh38')).toBe('GRCh38')
+    expect(await refNames.assemblyRefNames({ assemblyName: 'GRCh38' })).toEqual(
+      ['chr1'],
+    )
+  })
+
+  test('the file has is read by it, though the file has the assembly name too', async () => {
+    const refNames = refNamesOf(names, { GRCh38: 'CHM13' })
+    expect(await refNames.resolveForCut(region)).toBe('CHM13#0#chr1')
+  })
+
+  test('of one haplotype the file lacks is not read as its other', async () => {
+    const haplotypes = refNamesOf(['HG002#2#chr1'], { HG002: 'HG002#1' })
+    await expect(
+      haplotypes.resolveForCut({ ...region, assemblyName: 'HG002' }),
+    ).rejects.toThrow(/HG002 chr1 is not in this graph's index/)
+  })
+
+  test('is unmapped where the file has neither', async () => {
+    await expect(
+      refNamesOf(names, { hg38: 'final' }).resolveForCut({
+        ...region,
+        assemblyName: 'hg38',
+      }),
+    ).rejects.toThrow(/hg38 chr1 is not in this graph's index/)
+  })
+})

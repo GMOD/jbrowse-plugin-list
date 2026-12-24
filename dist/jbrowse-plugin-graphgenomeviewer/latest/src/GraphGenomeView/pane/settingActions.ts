@@ -60,7 +60,7 @@ import type { HoverHighlight } from '../hoverHighlight'
 import type { WalkRowGroupBy } from '../walkRowGroups'
 import type { ScreenTransform } from './keepInView'
 import type { MorphEntering } from './morph'
-import type { BuildView, HoveredTube } from './paneBase'
+import type { BuildView, HoverReadout, HoveredTube } from './paneBase'
 import type { BubbleSpread } from '@jbrowse/bandage-core/bubbleSpreads'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
@@ -88,6 +88,7 @@ const WIDTH_PATHS = [
 export const withSettingActions = withTubeMapViews
   .actions(self => ({
     showFold(cut: FoldedCut) {
+      self.cutGraph = cut.graph
       self.graph = self.stepped(cut.graph)
       self.foldedBelowBp = cut.foldedBelowBp
       self.foldRefusal = cut.foldRefusal
@@ -323,7 +324,7 @@ export const withSettingActions = withTubeMapViews
     // a refusal is the new reference's
     anchorOnReferencePath() {
       const shown = self.graph
-      const graph = self.unfoldedGraph ?? shown
+      const graph = self.unfoldedGraph ?? self.cutGraph
       const anchored =
         graph?.anchoredBy === 'paths'
           ? anchorFromPaths(
@@ -334,22 +335,48 @@ export const withSettingActions = withTubeMapViews
             )
           : graph
       if (graph && anchored && anchored.referencePath !== graph.referencePath) {
+        // reads name the cut's own nodes, so a graph drawing them is whole;
+        // one in a layout that draws none folds, and keeps them on the whole
+        const folds = self.modeDrawsNodes
+          ? { ...anchored, reads: undefined }
+          : anchored
         const cut = foldedCut(
-          anchored,
-          anchored.reads ? 0 : self.cutFoldBelowBp,
-          {
-            region: self.graphRegion,
-            threads: self.foldsToThreads,
-            sites: self.foldSites,
-            encoding: self.chosenSite,
-          },
+          folds,
+          folds.reads ? 0 : self.cutFoldBelowBp,
+          self.foldOptions,
         )
-        if (cut.graph === anchored) {
-          forceLayouts.inherit(graph, anchored)
+        if (cut.graph === folds) {
+          forceLayouts.inherit(graph, folds)
         }
-        self.showFold(cut)
+        self.showFold({ ...cut, unfoldedGraph: cut.unfoldedGraph && anchored })
       }
       return self.graph !== shown
+    },
+    // The graph's walks folded as the layout now chosen folds them, for a
+    // graph that is not cut again: at the bp the spec states in a layout
+    // drawing nodes, and whole in one drawing each walk, as a tube map does,
+    // which alone draws the reads kept on the whole graph. The merge and
+    // unstrand steps run again, a tube map having none.
+    refold() {
+      const whole = self.unfoldedGraph ?? self.cutGraph
+      const belowBp = self.statedCutFoldBp ?? 0
+      if (whole?.paths?.length && belowBp !== self.cutFoldBelowBp) {
+        self.cutFoldBelowBp = belowBp
+        const cut =
+          belowBp > 0
+            ? foldedCut(
+                { ...whole, reads: undefined },
+                belowBp,
+                self.foldOptions,
+              )
+            : foldedCut(whole, 0, self.foldOptions)
+        self.showFold({
+          ...cut,
+          unfoldedGraph: cut.unfoldedGraph && whole,
+        })
+      } else if (self.cutGraph) {
+        self.graph = self.stepped(self.cutGraph)
+      }
     },
     // a part drawn or not, as its `show` says
     setShown(part: SpecPath, on: boolean) {
@@ -565,6 +592,12 @@ export const withSettingActions = withTubeMapViews
     setHoveredBubble(bubble: MinigraphBubble | null) {
       self.hoveredBubble = bubble
     },
+    setHoveredChip(chip: HoverReadout | undefined) {
+      const was = self.hoveredChip
+      if (was?.label !== chip?.label || was?.readout !== chip?.readout) {
+        self.hoveredChip = chip
+      }
+    },
     setPointerInPane(inside: boolean) {
       self.pointerInPane = inside
     },
@@ -582,11 +615,13 @@ export const withSettingActions = withTubeMapViews
         hover && bars
           ? [bars.reference, ...bars.rows].find(r => r.name === hover.row)
           : undefined
+      const read = self.walkStripGraph
       const node =
-        row && frame && self.graph
-          ? segmentAt(self.graph, row, hover!.offset, frame.scaleX)
+        row && frame && read
+          ? segmentAt(read, row, hover!.offset, frame.scaleX)
           : undefined
-      self.hoveredNode = node ?? null
+      self.hoveredNode =
+        node === undefined ? null : (self.walkStripHolders?.get(node) ?? null)
     },
     setAnsweredKeyFloor(floor: number) {
       self.answeredKeyFloor = floor
@@ -660,6 +695,7 @@ export const withSettingActions = withTubeMapViews
       self.isPanning = false
     },
     clearHover() {
+      self.hoveredChip = undefined
       self.hoveredNode = null
       self.hoveredAt = null
       self.hoveredTube = null
@@ -682,7 +718,7 @@ export const withSettingActions = withTubeMapViews
       const node = self.nodeById?.get(nodeId)
       if (node) {
         const session = getSession(self)
-        const region = self.graphRegion
+        const region = self.axisRegion
         // refName/start/end are what makes the widget show a location rather
         // than a bare id, and they are the same span the linear view
         // highlights on hover.
@@ -690,6 +726,7 @@ export const withSettingActions = withTubeMapViews
         const name = nodeHoverName(self.graph, node)
         const walk = placeholderWalk(node)
         const own = nodeOwnLocation(node)
+        const { graph, members } = self.nodeMembers(node)
         if (isSessionModelWithWidgets(session) && walk !== undefined) {
           session.showWidget(
             session.addWidget('HollowWalkWidget', 'hollowWalk', {
@@ -724,7 +761,7 @@ export const withSettingActions = withTubeMapViews
                 // `contributingAssembly` is the first-seen assembly alone.
                 sampleCount: node.samples?.length,
                 samples: node.samples,
-                ...(self.graph ? nodeVisitFields(self.graph, node) : {}),
+                ...(graph ? nodeVisitFields(graph, node, members) : {}),
                 ...(region && span
                   ? {
                       refName: region.refName,
@@ -894,10 +931,10 @@ export const withSettingActions = withTubeMapViews
       self.zoomToFit()
     },
     // A drawing still on the reference stays where the host left it; one
-    // whose x no longer means bp is refit.
+    // whose x no longer means bp, or means another walk's, is refit.
     releaseHost() {
       if (self.viewportOwner === 'host') {
-        if (self.xIsReferenceBp) {
+        if (self.xIsReferenceBp && self.axisRegion) {
           self.viewportOwner = 'user'
         } else {
           self.viewportOwner = 'fit'

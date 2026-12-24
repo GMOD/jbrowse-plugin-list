@@ -17,6 +17,7 @@ import {
 } from '../legendSections'
 import { PANE_RULE_CSS } from '../pane/paneBase'
 import BubbleHalos from './BubbleHalos'
+import BubbleLeader from './BubbleLeader'
 import GenePins from './GenePins'
 import HighlightSpans from './HighlightSpans'
 import { DIMMED_OPACITY } from './LabelChip'
@@ -25,18 +26,16 @@ import { SvgSwatch } from './LegendSwatch'
 import { paintReferenceStrip } from './ReferenceStripOverlay'
 import { paintTubeMap } from './TubeMapOverlay'
 import WalkRowsOverlay from './WalkRowsOverlay'
+import { canvasCtx } from './alphaCtx'
 import { HEADING_GAP_PX, HEADING_INK } from './legendStyles'
 
 import type { LegendRow } from '../legendSections'
 import type { GraphPaneModel } from '../model'
 import type { WalkLift } from '@jbrowse/bandage-core/walkHighlight'
-import type { Ctx2D } from '@jbrowse/core/util/paintLayer'
 
 const FONT = { fontFamily: 'sans-serif', fontSize: 11 }
 const ROW_PX = 16
 const RASTER_SCALE = 2
-
-const asCanvasCtx = (ctx: Ctx2D) => ctx as CanvasRenderingContext2D
 
 // The drawing's nodes and edges through the pane's own transform, so the
 // export lines up with the linear view's ruler wherever the screen does
@@ -457,7 +456,7 @@ export default function PaneSvg({
             height={height}
             opts={opts}
             paint={ctx => {
-              paintTubeMap(asCanvasCtx(ctx), model, { highlightNode: null })
+              paintTubeMap(canvasCtx(ctx), model, { highlightNode: null })
             }}
           />
         ) : (
@@ -498,14 +497,21 @@ export default function PaneSvg({
           height={height}
           opts={opts}
           paint={ctx => {
-            paintReferenceStrip(asCanvasCtx(ctx), model, {
+            paintReferenceStrip(canvasCtx(ctx), model, {
               lit: undefined,
               dpr: 1,
             })
           }}
         />
       ) : null}
-      {model.facetPanels ? null : <Keys model={model} idPrefix={idPrefix} />}
+      {model.facetPanels ? null : (
+        <>
+          <BubbleLeader model={model} pinnedOnly />
+          {model.legendShown ? (
+            <Keys model={model} idPrefix={idPrefix} />
+          ) : null}
+        </>
+      )}
     </g>
   )
 }

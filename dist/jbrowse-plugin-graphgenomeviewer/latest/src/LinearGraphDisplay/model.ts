@@ -37,8 +37,9 @@ import {
 import { GraphPane, formatSpanBp } from '../GraphGenomeView/model'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
 import { configSpec } from '../graphSpec/configSpec'
-import { ggvSpec } from '../graphSpec/hostSpec'
+import { ggvDefaults, ggvSpec } from '../graphSpec/hostSpec'
 import { specWith } from '../graphSpec/specPath'
+import { unreadKeys } from '../graphSpec/unreadKeys'
 import { viewSpecOf } from '../graphSpec/viewSpec'
 import {
   configHaplotypes,
@@ -198,14 +199,21 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       get specProblems() {
         return this.configSpecRead.problems
       },
-      // what the config states that the grammar refuses, drawn without it,
-      // in DisplayChrome's corner
+      // the keys the config states that change nothing on the graph drawn
+      get unreadKeys() {
+        const graph = self.drawnGraph
+        return graph ? unreadKeys(this.configSpecRead.spec, graph) : []
+      },
+      // what the config states that the grammar refuses or that changes
+      // nothing, and a gene track's colour or filter that does not run, drawn
+      // without them, in DisplayChrome's corner
       get notices() {
-        const gene = self.geneColorSource?.problem
         return [
           ...this.specProblems.map(p => `${p.path} ${p.message}`),
-          ...(gene ? [gene] : []),
-        ]
+          ...this.unreadKeys,
+          self.geneColorSource?.problem,
+          self.geneLaneModels?.problem,
+        ].filter(notice => notice !== undefined)
       },
       // the window last settled on, so a pan redraws what it leaves out only
       // once it ends
@@ -589,7 +597,14 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       // link, Edit plot and Reset track settings all see it
       writeSpec(path: SpecPath, value: unknown) {
         const conf: AnyConfigurationModel = self.configuration
-        setConf(conf, [...path], value)
+        // the transform a layout has unset is left unset, or a config set to
+        // another layout later would keep this one's
+        const own = ggvDefaults(self.chosenLayoutMode, false).transform
+        const unset =
+          path.length === 1 &&
+          path[0] === 'transform' &&
+          JSON.stringify(value) === JSON.stringify(own)
+        setConf(conf, [...path], unset ? undefined : value)
       },
       setFrame(frame: Frame) {
         setConf(self, 'frame', frame)
@@ -754,7 +769,12 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
         // screen where a refused cut left no region
         recut() {
           const seen = self.settledWindow
-          if (self.cutRegion && !this.rungOutgrown(seen)) {
+          // an edit of the track's adapter may drop the tier the held region
+          // was cut on, when `cutTier` no longer says which that was, and
+          // another tier cuts a region of its own
+          const sameTier =
+            !seen || self.coarseCut === (self.tierAt(seen.bpPerPx) === 'coarse')
+          if (self.cutRegion && sameTier && !this.rungOutgrown(seen)) {
             this.reload()
           } else if (seen) {
             self.cutRegion = undefined

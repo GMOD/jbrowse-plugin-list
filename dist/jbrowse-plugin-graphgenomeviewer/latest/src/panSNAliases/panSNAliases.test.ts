@@ -371,6 +371,8 @@ test.each(['GbzBaseSyntenyAdapter', 'GfaWalksSyntenyAdapter'])(
           ],
           get: () => undefined,
           has: () => true,
+          getCanonicalAssemblyName: (name: string) =>
+            name === 'GRCh38' ? 'hg38' : name,
           isValidRefName: () => true,
         },
       }))

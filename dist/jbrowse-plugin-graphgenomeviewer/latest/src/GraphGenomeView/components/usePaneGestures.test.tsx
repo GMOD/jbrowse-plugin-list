@@ -47,6 +47,7 @@ function fakeModel(state: Record<string, unknown> = {}) {
     setSelectedNode: vi.fn(),
     showNodeDetails: vi.fn(),
     closeBubbles: vi.fn(),
+    setHoveredChip: vi.fn(),
     ...state,
   }
 }
@@ -85,6 +86,7 @@ test('the canvas reads out the gene chip under the pointer, since the chip leave
     anchored: 1,
     body: [],
   }
+  const setHoveredChip = vi.fn()
   const model = fakeModel({
     isPanning: false,
     draggingNode: null,
@@ -92,6 +94,7 @@ test('the canvas reads out the gene chip under the pointer, since the chip leave
     overlayLabels: {
       genes: [{ item: { pin, name: 'LPA' }, x: 100, y: 30, w: 40 }],
     },
+    setHoveredChip,
   })
   const { result } = renderHook(() =>
     usePaneGestures(model as unknown as GraphPaneModel),
@@ -103,12 +106,12 @@ test('the canvas reads out the gene chip under the pointer, since the chip leave
     })
   }
   move(100, 25)
-  expect(result.current.hoveredChip).toEqual({
+  expect(setHoveredChip).toHaveBeenLastCalledWith({
     label: 'LPA',
     readout: 'chr6:160,531,483-160,664,259',
   })
   move(300, 25)
-  expect(result.current.hoveredChip).toBeUndefined()
+  expect(setHoveredChip).toHaveBeenLastCalledWith(undefined)
   vi.unstubAllGlobals()
 })
 
@@ -405,6 +408,7 @@ function finger(
 
 const canvas = Object.assign(document.createElement('canvas'), {
   setPointerCapture: vi.fn(),
+  releasePointerCapture: vi.fn(),
 })
 
 function renderGestures(model: Record<string, unknown>) {
@@ -422,6 +426,35 @@ function renderGestures(model: Record<string, unknown>) {
     },
   }
 }
+
+// A Mac's ctrl+click is a press of the main button that opens the browser's
+// menu, which takes the release
+test('a press whose release never came ends on the first move with no button down', () => {
+  const model = panModel({ overlayLabels: { genes: [] } })
+  const { handlers, flush } = renderGestures(model)
+  const mouse = (x: number, buttons: number) => ({
+    ...finger(1, x, 'mouse'),
+    buttons,
+  })
+  act(() => {
+    handlers.onPointerDown({ ...mouse(100, 1), ctrlKey: true })
+  })
+  expect(model.isPanning).toBe(true)
+  act(() => {
+    handlers.onPointerMove(mouse(140, 0))
+    flush()
+  })
+  expect(model.isPanning).toBe(false)
+  expect(model.setTransform).not.toHaveBeenCalled()
+  expect(canvas.releasePointerCapture).toHaveBeenCalledWith(1)
+  act(() => {
+    handlers.onPointerDown(mouse(100, 1))
+    handlers.onPointerMove(mouse(140, 1))
+    flush()
+  })
+  expect(model.setTransform).toHaveBeenCalledWith(1, 40, 0)
+  vi.unstubAllGlobals()
+})
 
 describe('a drawing the linear view drives', () => {
   afterEach(() => {
@@ -634,8 +667,8 @@ describe('a press on a bubble label', () => {
     vi.unstubAllGlobals()
   })
 
-  function pointer(type: string, x: number) {
-    const e = new MouseEvent(type, { clientX: x, clientY: 20 })
+  function pointer(type: string, x: number, buttons = 1) {
+    const e = new MouseEvent(type, { clientX: x, clientY: 20, buttons })
     Object.defineProperty(e, 'pointerId', { value: 1 })
     window.dispatchEvent(e)
   }
@@ -771,6 +804,16 @@ describe('a press on a bubble label', () => {
     })
     expect(horizontalScroll).not.toHaveBeenCalled()
     expect(model.translateX).toBe(40)
+  })
+
+  test('whose release never came ends on the first move with no button down', () => {
+    const { model } = pressLabel()
+    act(() => {
+      pointer('pointermove', 140, 0)
+      pointer('pointermove', 180, 0)
+    })
+    expect(model.isPanning).toBe(false)
+    expect(model.setTransform).not.toHaveBeenCalled()
   })
 
   test('that stays put is a click on the label', () => {

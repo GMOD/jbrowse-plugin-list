@@ -54,6 +54,12 @@ export const MIN_FIT_TUBE_PX = 5
 export const TUBE_MAP_MODES = new Set<string>(['tubemap', 'tubemapref'])
 
 // the tube the pointer is on, by track id, and the mismatch mark under it
+// a hovered mark's name and what its tooltip says of it
+export interface HoverReadout {
+  label: string
+  readout: string
+}
+
 export interface HoveredTube {
   track: number
   mismatch?: TubeMapMismatch
@@ -350,6 +356,7 @@ export const paneBase = types
     // the haplotypes the graph on screen was cut for, set with it
     graphHaplotypes: undefined as readonly string[] | undefined,
     cutKeyOnRecord: undefined as string | undefined,
+    cutSourceOnRecord: undefined as string | undefined,
     haplotypeNames: undefined as string[] | undefined,
     // The walk the track's graph lies on for the region's assembly, which
     // the track's config declares; x starts along it unless the user chose
@@ -406,6 +413,9 @@ export const paneBase = types
     // the graph the one on screen was thread-folded from, and the fold the cut
     // was asked for, so a change of layout or reference can fold it again
     unfoldedGraph: undefined as Graph | undefined,
+    // the graph on screen before the transform's merge and unstrand steps,
+    // which a tube map does not take from a layout drawing nodes
+    cutGraph: undefined as Graph | undefined,
     // the walks a fold of runs was made of, which has no unfolded graph
     cutWalks: undefined as PathOrigin[] | undefined,
     cutFoldBelowBp: 0,
@@ -452,6 +462,8 @@ export const paneBase = types
     hoveredPanel: null as number | null,
     // the walks of the per-sample lane row the linear view's pointer is on
     hoveredRowWalks: [] as string[],
+    // the gene name the pointer is on, as its tooltip reads
+    hoveredChip: undefined as HoverReadout | undefined,
     // the bubble whose label the pointer is on
     hoveredBubble: null as MinigraphBubble | null,
     // whether the pointer is over this pane, whose own hit test then says

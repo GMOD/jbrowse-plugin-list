@@ -34,7 +34,7 @@ import { geneHoverLine } from '../genes/geneNameThinning'
 import { TOOLTIP_INSET_PX } from '../pane/fitViews'
 
 import type { GraphPaneModel } from '../model'
-import type { chipReadoutAt } from './LabelLayer'
+import type { HoverReadout } from '../pane/paneBase'
 import type { GraphNode } from '@jbrowse/bandage-core/types'
 import type { WalkEventMark } from '@jbrowse/bandage-core/walkEvents'
 import type { ReactNode } from 'react'
@@ -56,9 +56,7 @@ const tooltipStyle = {
   zIndex: 8,
 }
 
-type Readout = NonNullable<ReturnType<typeof chipReadoutAt>>
-
-function labelled({ label, readout }: Readout) {
+function labelled({ label, readout }: HoverReadout) {
   return (
     <>
       <strong>{label}</strong> — {readout}
@@ -139,7 +137,7 @@ function walkEventTip(model: GraphPaneModel, marks: readonly WalkEventMark[]) {
 // edge, then a walk row or a tube
 function hoverTip(
   model: GraphPaneModel,
-  chip: Readout | undefined,
+  chip: HoverReadout | undefined,
 ): { testId?: string; body: ReactNode } | undefined {
   if (chip) {
     return { testId: 'graph-chip-tooltip', body: labelled(chip) }
@@ -364,7 +362,7 @@ const HoverTooltip = observer(function HoverTooltip({
   chip,
 }: {
   model: GraphPaneModel
-  chip: Readout | undefined
+  chip: HoverReadout | undefined
 }) {
   const tip = hoverTip(model, chip)
   const ref = useRef<HTMLDivElement>(null)

@@ -102,18 +102,26 @@ export function hoverFromPair(
   )
 }
 
+export interface SelectedFeature extends LgvHover {
+  end: number
+}
+
 // The feature a click in a linear view selected (`session.selection`, which
-// core's feature widget sets), read as a hover at its start
-export function readSelectedFeature(selection: unknown): LgvHover | undefined {
+// core's feature widget sets), read as a hover at its start, with its end
+export function readSelectedFeature(
+  selection: unknown,
+): SelectedFeature | undefined {
   if (!isFeatureLike(selection)) {
     return undefined
   }
   const refName = selection.get('refName')
   const start = selection.get('start')
+  const end = selection.get('end')
   return typeof refName === 'string' && typeof start === 'number'
     ? {
         refName,
         coord: start,
+        end: typeof end === 'number' ? Math.max(end, start + 1) : start + 1,
         featureName: hoveredField(selection, 'name'),
         featureSegments: hoveredField(selection, 'segments'),
       }
@@ -139,6 +147,16 @@ export function hoverInRegion(hover: LgvHover, region: SubgraphRegion) {
   )
 }
 
+// Whether any of a selected feature lies in the window the cut was made for:
+// one that starts before the window reaches into it all the same
+export function selectedInRegion(
+  { end, ...feature }: SelectedFeature,
+  region: SubgraphRegion,
+) {
+  const coord = Math.max(feature.coord, region.start)
+  return end > region.start && hoverInRegion({ ...feature, coord }, region)
+}
+
 // The graph node a linear-view hover points at.
 //
 // The feature under the cursor is the exact answer when the graph's own segments
@@ -147,13 +165,17 @@ export function hoverInRegion(hover: LgvHover, region: SubgraphRegion) {
 // match has to be on name). Any other track — genes, bubbles — supplies only a
 // coordinate, which still identifies the backbone segment covering it: the
 // backbone tiles the reference exactly once, whether rGFA's rank 0 declared it
-// or a reference path's own steps did.
+// or a reference path's own steps did. `placed` is false where the backbone is
+// a walk of another sequence than the linear view's, which its bp says nothing
+// of.
 export function nodeForLgvHover({
   hover,
   nodes,
+  placed = true,
 }: {
   hover: LgvHover
   nodes: GraphNode[]
+  placed?: boolean
 }) {
   let byName: string | undefined
   let byCoord: string | undefined
@@ -161,6 +183,7 @@ export function nodeForLgvHover({
     if (node.name === hover.featureName) {
       byName = node.id
     } else if (
+      placed &&
       byCoord === undefined &&
       isBackbone(node) &&
       hover.coord >= node.stable.start &&

@@ -4,6 +4,7 @@ import { getConf, setConf } from '@jbrowse/core/configuration'
 import { getSnapshot } from '@jbrowse/mobx-state-tree'
 
 import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
+import { foldOf } from '../graphSpec/hostSpec'
 import {
   SETTLE_MS,
   forceGraph,
@@ -165,11 +166,29 @@ test("a size the track states wins over Bandage's 12 px", async () => {
   expect([pane.chosenNodeWidth, pane.contigThickness]).toEqual(['depth', 4])
 })
 
-test('the drawing is saved in the track config, so a saved session reopens on it', async () => {
+test("a layout's own transform is left unset, so a layout switched to and back states none", async () => {
   const { pane } = await forceGraph({ paths: true })
-  expect(getConf(pane, 'transform')).toEqual([
+  await pane.switchLayout('tubemap')
+  expect(foldOf(pane.statedSpec)).toBeDefined()
+  expect(pane.statedSpec.transform?.map(step => step.type)).toEqual([
+    'fold',
+    'merge',
+  ])
+  await pane.switchLayout('force')
+  expect(getConf(pane, 'transform')).toBeUndefined()
+  // a tube map with its fold and no merge is not a tube map's own
+  await pane.switchLayout('tubemap')
+  pane.writeSpec(['transform'], [{ type: 'fold', threshold: 'auto' }])
+  expect(pane.statedSpec.transform).toEqual([
     { type: 'fold', threshold: 'auto' },
   ])
+})
+
+test('the drawing is saved in the track config, so a saved session reopens on it', async () => {
+  const { pane } = await forceGraph({ paths: true })
+  // unset, which is haplotype threads
+  expect(getConf(pane, 'transform')).toBeUndefined()
+  expect(pane.chosenDrawing).toBe('threads')
   pane.setDrawing('bandage')
   expect(getConf(pane, 'transform')).toEqual([])
   expect(getSnapshot(pane.configuration)).toMatchObject({ transform: [] })

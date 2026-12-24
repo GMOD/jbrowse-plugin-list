@@ -16,6 +16,7 @@ import {
   nodeForLgvHover,
   readLgvHover,
   readSelectedFeature,
+  selectedInRegion,
 } from '../../hoverSync/lgvHover'
 import { walksForRow } from '../../hoverSync/rowWalks'
 import { liveViewIds } from '../../launchFromGraph/linearViewTarget'
@@ -317,7 +318,13 @@ export const withRenderingActions = withLoadActions
                   self.setHoveredBubble(bubble ?? null)
                   self.setHoveredNode(
                     inRegion && lightsNode && rowWalks.length === 0 && !bubble
-                      ? nodeForLgvHover({ hover: inRegion, nodes: graph.nodes })
+                      ? self.boxDrawing(
+                          nodeForLgvHover({
+                            hover: inRegion,
+                            nodes: graph.nodes,
+                            placed: self.axisRegion !== undefined,
+                          }),
+                        )
                       : null,
                   )
                 }
@@ -338,7 +345,7 @@ export const withRenderingActions = withLoadActions
                 const bubble =
                   selected &&
                   region &&
-                  hoverInRegion(selected, region) &&
+                  selectedInRegion(selected, region) &&
                   bubbleForLgvHover(selected, () => self.bubbles)
                 if (
                   bubble &&

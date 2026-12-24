@@ -31,7 +31,7 @@ export function snapshotNamesFile(location: unknown) {
     location !== null &&
     Object.entries(location).some(
       ([key, value]) =>
-        ['uri', 'localPath', 'blobId'].includes(key) &&
+        ['uri', 'localPath', 'blobId', 'handleId'].includes(key) &&
         typeof value === 'string' &&
         value !== '',
     )

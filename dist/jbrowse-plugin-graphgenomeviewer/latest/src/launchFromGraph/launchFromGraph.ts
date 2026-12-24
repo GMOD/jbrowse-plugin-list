@@ -11,6 +11,9 @@ import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 
 export interface TrackScanSession {
   tracks: AnyTrackConfig[]
+  // answers for a connected hub's tracks too, which `tracks` leaves out;
+  // optional, as a hand-built session in a test has none
+  getTrackById?: (id: string) => AnyTrackConfig | undefined
   // core's getTrackName reads these
   assemblies: BaseAssemblyConfigModel[]
   // optional, as a hand-built session in a test has none
@@ -51,6 +54,14 @@ export function canonicalRegion<
           assembly.getCanonicalRefName2?.(region.refName) ?? region.refName,
       }
     : region
+}
+
+// The session's config for a track, a connected hub's among them
+export function trackById(session: TrackScanSession, trackId: string) {
+  return (
+    session.tracks.find(t => t.trackId === trackId) ??
+    session.getTrackById?.(trackId)
+  )
 }
 
 // The assemblies a track config covers, by canonical name
@@ -267,10 +278,7 @@ function assemblyNamesOfTrack(
   session: GraphLaunchSession,
   trackId: string | undefined,
 ) {
-  const track =
-    trackId === undefined
-      ? undefined
-      : session.tracks.find(t => t.trackId === trackId)
+  const track = trackId === undefined ? undefined : trackById(session, trackId)
   return track ? trackAssemblies(session, track) : []
 }
 

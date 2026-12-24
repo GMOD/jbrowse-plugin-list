@@ -690,3 +690,26 @@ test.each([
     ).toBe(false)
   },
 )
+
+// a slot at its default is left out of the config, so one whose default is a
+// setting the user can state cannot be told from unset
+test('a display config keeps a setting stated as its layout would have it unset', () => {
+  const read = (stated: object) =>
+    configSpec(
+      configSchemaFactory().create({
+        type: 'LinearGraphDisplay',
+        displayId: 'stated',
+        ...stated,
+      }),
+    ).spec
+  const ticks = { show: false, interval: 10_000 }
+  expect(read({ axis: { ticks } }).axis).toEqual({ ticks })
+  const fold = { type: 'fold', threshold: 'auto' }
+  const unmerged = read({ layout: { mode: 'tubemap' }, transform: [fold] })
+  expect(ggvSpec(unmerged).transform).toEqual([fold])
+  expect(ggvSpec(read({ layout: { mode: 'tubemap' } })).transform).toEqual([
+    fold,
+    { type: 'merge' },
+  ])
+  expect(ggvSpec(read({})).transform).toEqual([fold])
+})

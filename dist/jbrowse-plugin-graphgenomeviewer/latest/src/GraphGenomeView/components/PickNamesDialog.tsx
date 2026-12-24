@@ -33,13 +33,15 @@ export default observer(function PickNamesDialog({
   options: string[]
   initial: readonly string[]
   optionLabel?: (name: string) => string
-  confirmLabel: (picked: string[]) => string
+  confirmLabel: (picked: readonly string[]) => string
   onPick: (picked: string[]) => void
   onClose: () => void
 }) {
-  const [picked, setPicked] = useState(() =>
-    initial.filter(name => options.includes(name)),
-  )
+  const [picked, setPicked] = useState<readonly string[]>(initial)
+  // a name picked before and not among the choices here, such as a sample with
+  // no walk in this cut, is offered too, so confirming does not drop it
+  const [opened] = useState(initial)
+  const offered = [...new Set([...options, ...opened])]
   return (
     <Dialog open onClose={onClose} title={title}>
       <DialogContent>
@@ -47,9 +49,9 @@ export default observer(function PickNamesDialog({
           multiple
           disableCloseOnSelect
           data-testid={testId}
-          options={options}
+          options={offered}
           getOptionLabel={optionLabel}
-          value={picked}
+          value={[...picked]}
           onChange={(_, value) => {
             setPicked(value)
           }}
@@ -77,7 +79,7 @@ export default observer(function PickNamesDialog({
         <Button
           variant="contained"
           onClick={() => {
-            onPick(picked)
+            onPick([...picked])
             onClose()
           }}
         >

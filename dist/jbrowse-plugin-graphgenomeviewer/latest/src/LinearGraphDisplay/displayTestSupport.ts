@@ -17,6 +17,7 @@ import {
 import { LAUNCH_LABEL } from '@jbrowse/core/ui'
 import SimpleFeature from '@jbrowse/core/util/simpleFeature'
 import { featureEncodingConfigSchema } from '@jbrowse/display-kit/featureEncodingConfigSchema'
+import { fieldPredicateList } from '@jbrowse/display-kit/fieldPredicateConfigSchema'
 import { types } from '@jbrowse/mobx-state-tree'
 import { linearGenomeViewStateModelFactory } from '@jbrowse/plugin-linear-genome-view'
 import { fireEvent, screen } from '@testing-library/react'
@@ -33,6 +34,7 @@ import type { LinearGraphDisplayModel } from './model'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { Renderer } from '@jbrowse/bandage-core/renderer/types'
 import type { MenuItem } from '@jbrowse/core/ui'
+import type { FieldPredicate } from '@jbrowse/core/util/fieldPredicate'
 import type { Instance } from '@jbrowse/mobx-state-tree'
 
 export const REF = 'chr1'
@@ -277,7 +279,7 @@ export function addGeneLaneTypes(pluginManager: PluginManager) {
       const configSchema = ConfigurationSchema(
         name,
         {
-          filter: { type: 'stringArray', defaultValue: [] },
+          filter: fieldPredicateList(),
           encoding: featureEncodingConfigSchema,
         },
         { explicitIdentifier: 'displayId', explicitlyTyped: true },
@@ -323,7 +325,7 @@ export function createEnvironment({
   tiered = true,
   coarse = COARSE_TIER,
   paths = NO_PATHS,
-  geneLaneFilter = undefined as string[] | undefined,
+  geneLaneFilter = undefined as (string | FieldPredicate)[] | undefined,
   geneLaneColor = undefined as Record<string, unknown> | undefined,
   contig = CONTIG,
   loopAtStart = false,
@@ -697,6 +699,8 @@ export function createEnvironment({
             ? assembly
             : undefined,
         has: (name: string) => name === ASM || assembly.aliases.includes(name),
+        getCanonicalAssemblyName: (name: string) =>
+          name === ASM || assembly.aliases.includes(name) ? ASM : undefined,
         waitForAssembly: () => Promise.resolve(assembly),
         isValidRefName: (refName: string) =>
           assemblyRegions.some(r => r.refName === refName),
@@ -798,7 +802,7 @@ export async function shownGraph({
   tiered = true,
   coarse = COARSE_TIER,
   paths = NO_PATHS,
-  geneLaneFilter = undefined as string[] | undefined,
+  geneLaneFilter = undefined as (string | FieldPredicate)[] | undefined,
 } = {}) {
   const env = createEnvironment({ tiered, coarse, paths, geneLaneFilter })
   const { view } = env
@@ -821,7 +825,7 @@ export async function forceGraph({
   loopInside = false,
   zigzag = 0,
   display = {},
-  geneLaneFilter = undefined as string[] | undefined,
+  geneLaneFilter = undefined as (string | FieldPredicate)[] | undefined,
   geneLaneColor = undefined as Record<string, unknown> | undefined,
 } = {}) {
   const env = createEnvironment({

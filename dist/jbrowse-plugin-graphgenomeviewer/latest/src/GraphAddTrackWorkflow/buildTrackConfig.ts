@@ -192,10 +192,12 @@ export function buildAdapterConfig({
       type: choice === 'GfaTabixWalks' ? 'GfaTabixAdapter' : choice,
       walksLocation: loc,
       walksIndex: indexLoc ?? sibling(loc, '.idx'),
-      ...referencePanSN(
+      // stated even where it is the assembly's own name, or the track would be
+      // mapped to the sample its file name suggests; see withWalkReference
+      ...panSN(
         assembly,
-        sample,
-        walkReference ?? walkFileSample(locationName(loc)),
+        sample.trim() ||
+          (walkReference ?? walkFileSample(locationName(loc)) ?? ''),
       ),
       ...(haplotypes.length > 0 ? { defaultHaplotypes: haplotypes } : {}),
     }

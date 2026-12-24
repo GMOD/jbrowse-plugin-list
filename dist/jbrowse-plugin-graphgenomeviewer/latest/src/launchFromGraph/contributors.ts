@@ -51,6 +51,8 @@ export interface AssemblySpan {
   end: number
 }
 
+type NodeVisit = GraphLocation & { path: string; strand?: '+' | '-' }
+
 const visitAt = (path: string, start: number, bp: number) => ({
   path,
   sample: panSNSample(path),
@@ -87,7 +89,7 @@ function unstatedWalksIn(graph: Graph) {
 // walk whose record states no start. A folded node's lengths are not the
 // walks' own, so there each carrier the walk file states for its site gives
 // its own start and length, and no strand.
-function nodeVisits(graph: Graph, node: GraphNode) {
+function visitsOf(graph: Graph, node: GraphNode): NodeVisit[] {
   if (graph.threadFold) {
     return (node.carriers ?? []).map(c => ({
       ...visitAt(c.path, c.start, c.bp),
@@ -103,10 +105,39 @@ function nodeVisits(graph: Graph, node: GraphNode) {
     }))
 }
 
+// What one drawn node stands for: the graph's own node, or every member of a
+// merged tube map box, whose graph keeps the visits of its first member alone.
+// A walk passes the members one after another, whichever way it runs, so each
+// walk's touching visits are one, and one that starts or ends inside the box
+// spans only the members it passes.
+function nodeVisits(graph: Graph, members: readonly GraphNode[]) {
+  const visits = members.flatMap(member => visitsOf(graph, member))
+  if (members.length < 2) {
+    return visits
+  }
+  const joined: NodeVisit[] = []
+  const last = new Map<string, NodeVisit>()
+  for (const visit of visits.sort((a, b) => a.start - b.start)) {
+    const before = last.get(visit.path)
+    if (before && visit.start <= before.end) {
+      before.end = Math.max(before.end, visit.end)
+      before.strand = before.strand === visit.strand ? before.strand : undefined
+    } else {
+      joined.push(visit)
+      last.set(visit.path, visit)
+    }
+  }
+  return joined
+}
+
 const LISTED_VISITS = 500
 
-export function nodeVisitFields(graph: Graph, node: GraphNode) {
-  const visits = nodeVisits(graph, node)
+export function nodeVisitFields(
+  graph: Graph,
+  node: GraphNode,
+  members: readonly GraphNode[] = [node],
+) {
+  const visits = nodeVisits(graph, members)
   return visits.length > 0
     ? {
         visitCount: visits.length,
@@ -177,12 +208,13 @@ export function contigsSharedIn(graph: Graph) {
 // Where a node's sequence sits on each loaded assembly: its own rGFA
 // location (a walk-read node's is one walk picked by name, so it is skipped),
 // and each of its nodeVisits. `except` is the assembly the reference band is
-// already drawn on.
+// already drawn on, and `members` the graph's nodes a merged box stands for.
 export function nodeAssemblySpans(
   graph: Graph,
   node: GraphNode,
   resolve: (sample: string) => string | undefined,
   except?: string,
+  members: readonly GraphNode[] = [node],
 ) {
   const spans = new Map<string, AssemblySpan>()
   const shared = contigsSharedIn(graph)
@@ -202,7 +234,7 @@ export function nodeAssemblySpans(
   if (own) {
     add(own)
   }
-  for (const visit of nodeVisits(graph, node)) {
+  for (const visit of nodeVisits(graph, members)) {
     add(visit)
   }
   return [...spans.values()]

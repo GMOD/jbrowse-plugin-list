@@ -12,12 +12,14 @@ import { trimToWindow } from '@jbrowse/bandage-core/layout/trimToWindow'
 import { walkRowLayoutOf } from '@jbrowse/bandage-core/layout/walkRowLayout'
 import { walkRowsOf } from '@jbrowse/bandage-core/layout/walkRowRuns'
 import { layoutModeByValue } from '@jbrowse/bandage-core/layoutModes'
+import { panSNContig } from '@jbrowse/bandage-core/pansn'
 import {
   anchorFromPaths,
   chooseReferencePath,
+  pathOrigin,
 } from '@jbrowse/bandage-core/pathAnchoring'
 import { loadGraph } from '@jbrowse/bandage-core/pipeline'
-import { assemblyWalk } from '@jbrowse/bandage-core/reference'
+import { assemblyWalk, refNameBinding } from '@jbrowse/bandage-core/reference'
 import { specTubeMapFold } from '@jbrowse/bandage-core/tubeMap/fold'
 import {
   walkEventBoundBp,
@@ -261,7 +263,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     const start = performance.now()
     const tubeMap = TUBE_MAP_MODES.has(self.chosenLayoutMode)
     // a tube map draws the window; the cut's context is for walk rows
-    const region = self.graphRegion
+    const region = self.axisRegionOf(graph)
     const drawn = tubeMap && region ? trimToWindow(graph, region) : graph
     // the spec's fold, `auto` by the px the drawing has: on the reference
     // axis under a linear view the region at its bp scale, wider than the
@@ -284,7 +286,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     // routes, colours and widens, beside the sample table a column names
     const samples = self.sampleTable
     const tubeMapOf = (g: Graph) =>
-      layoutModeByValue(self.chosenLayoutMode).run(g, self.graphRegion, {
+      layoutModeByValue(self.chosenLayoutMode).run(g, region, {
         spec: resolveGraphSpec(self.statedSpec, g).spec,
         samples,
       })
@@ -294,13 +296,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
         ? walkRowLayoutOf(graph, walkRowsOf(runs), self.graphRegion)
         : tubeMap
           ? tubeMapOf(laid)
-          : layoutModeByValue(self.chosenLayoutMode).run(
-              laid,
-              self.graphRegion,
-              {
-                keepRows: self.host ? self.layoutResult?.sampleRows : undefined,
-              },
-            )
+          : layoutModeByValue(self.chosenLayoutMode).run(laid, region, {
+              keepRows: self.host ? self.layoutResult?.sampleRows : undefined,
+            })
     if (local) {
       awaitRun()
       const withFold = (r: LayoutResult) =>
@@ -445,7 +443,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
         laidOutFor.set(result, laidFor)
       }
       if (self.snapsHostCut) {
-        holdReference(graph, result, self.graphRegion)
+        holdReference(graph, result, self.axisRegionOf(graph))
       }
       self.laidOutGraph = graph
       self.laidOutAbridged = self.abridged
@@ -462,12 +460,22 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // that names it, else the one chooseReferencePath infers
   function loadedReference(graph: Graph, region: SubgraphRegion) {
     const paths = graph.anchorPaths
-    return graph.anchoredBy === 'paths' && paths
-      ? (
-          assemblyWalk(graph, self.assemblySpellings(region.assemblyName)) ??
-          chooseReferencePath(paths, region.assemblyName)
-        )?.name
-      : undefined
+    if (graph.anchoredBy !== 'paths' || !paths) {
+      return undefined
+    }
+    // a cut may hold walks of the assembly's other sequences too, where they
+    // share nodes with the window's
+    const onContig = paths.filter(
+      ({ name }) =>
+        refNameBinding([panSNContig(pathOrigin(name).name)])(region.refName) !==
+        undefined,
+    )
+    const assembly = self.assemblySpellings(region.assemblyName)
+    return (
+      assemblyWalk({ ...graph, anchorPaths: onContig }, assembly) ??
+      assemblyWalk(graph, assembly) ??
+      chooseReferencePath(paths, region.assemblyName)
+    )?.name
   }
 
   // A cut parsed, its reference walk named: a tag-anchored walk-file cut
@@ -504,6 +512,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // hoveredNode/selectedNode are ids, which would point the tooltip and the
   // highlight at whatever sits there in the new graph.
   function resetCut(cut?: ParsedCut) {
+    self.cutGraph = cut?.graph
     self.graph = cut && self.stepped(cut.graph)
     self.walkCut = cut?.walkCut
     self.abridged = cut?.abridged
@@ -539,11 +548,14 @@ export const withLoadActions = withEngineSettings.actions(self => {
     self.setStatusMessage('Reading alignments')
     try {
       const { records, total } = (yield readsOf(graph)) as GafReads
-      if (self.graph === graph) {
+      // the layout gone on to draws no reads, and may be running over the
+      // graph this would replace
+      if (self.graph === graph && TUBE_MAP_MODES.has(self.chosenLayoutMode)) {
         const read = { ...graph, reads: records }
         if (self.laidOutGraph === graph) {
           self.laidOutGraph = read
         }
+        self.cutGraph = read
         self.graph = read
         self.readsShown = { shown: records.length, total }
       }
@@ -760,7 +772,8 @@ export const withLoadActions = withEngineSettings.actions(self => {
     const reads = alongside?.()
     reads?.catch(() => undefined)
     const landed = yield* layoutInto(graph)
-    if (landed) {
+    // a setting changed meanwhile draws the same cut by a layout of its own
+    if (landed || !signal.aborted) {
       sayLoaded(before, self.narrowsMissedCut())
     }
     // a load superseded mid-layout leaves the status to the one replacing it
@@ -1121,6 +1134,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
   // declared file was stated beside, which the parse anchors on and the
   // annotations are read over. `reads` is a GAF over the file's segments,
   // read whole as a track's unindexed one is.
+  // Resolves whether the file is the one shown, though its layout may have
+  // failed: not where it could not be read, or was stopped or replaced by
+  // another load before it landed
   function* loadWholeGFA(
     name: string,
     source: string | ((signal: AbortSignal) => Promise<string>),
@@ -1131,7 +1147,10 @@ export const withLoadActions = withEngineSettings.actions(self => {
       reads && locationIsSet(reads)
         ? new GafFile(openLocation(reads, getEnv(self).pluginManager))
         : undefined
+    const before = self.graph
+    let wasStopped = () => true
     yield* runLoad('loadWholeGFA', function* ({ isLive, signal }) {
+      wasStopped = () => !isLive()
       // the GAF is fetched beside the GFA, its failure said once the graph
       // asks for its reads rather than fetched again then, and stopped if
       // the GFA fails
@@ -1165,6 +1184,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
         readsOf,
       )
     })
+    return !wasStopped() && self.graph !== before
   }
 
   // The GAF a whole GFA was opened with, read only for a tube map, the one
@@ -1237,6 +1257,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     self.error = undefined
     self.isLoading = false
     self.loadCanceled = false
+    self.loadingInFull = undefined
     self.statusMessage = ''
     self.clearPerfMetrics()
     // the next graph has nothing to do with where the user left this one
@@ -1279,6 +1300,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
         resetCut()
       }
       self.isLoading = false
+      self.loadingInFull = undefined
       self.statusMessage = ''
       self.loadCanceled = true
     },
@@ -1310,7 +1332,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
       reads?: FileLocation,
     ) {
       self.setStatusMessage('Fetching GFA')
-      yield* loadWholeGFA(
+      return yield* loadWholeGFA(
         fileName(location) || 'GFA',
         signal =>
           openLocation(location, getEnv(self).pluginManager)
@@ -1374,6 +1396,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
         // A coarse cut draws the walk file's own large changes over the
         // tier, which folded them away when it was built: the events file's
         // rows over the window, read beside the cut
+        const missed = { events: false }
         const eventsOf =
           opts.tier === 'coarse' &&
           eventsBpPerPx !== undefined &&
@@ -1390,7 +1413,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
                         : 'all',
                     signal,
                   })
+                  .then(events => {
+                    lastEventsFailure = undefined
+                    return events
+                  })
                   .catch((e: unknown) => {
+                    missed.events = true
                     if (!signal.aborted) {
                       eventsFailed(e)
                     }
@@ -1507,8 +1535,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
         }
         const refused = keep === true && !!cut && overNodeLimit(cut)
         if (cut && !refused) {
+          // a cut without its changes is read again when it is next asked for
           yield* showCut(
-            keep && !readsOf ? keepCut(key, cut) : cut,
+            keep && !readsOf && !missed.events ? keepCut(key, cut) : cut,
             true,
             alongside,
           )

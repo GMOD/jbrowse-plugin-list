@@ -204,6 +204,29 @@ test("a strip under a graph folded to threads draws each of the cut's walks at i
   expect(await stripUnder(5000)).toEqual({ threads: true, rows })
 })
 
+test('over a graph folded to threads, a point on any row of the strip hovers the node that draws it, and that node is marked on each row whose walk passes it', async () => {
+  answer()
+  const model = stateModelFactory().create({
+    type: 'GraphGenomeView',
+    spec: ggvSpec({
+      layout: { mode: 'anchored' },
+      transform: [{ type: 'fold', threshold: 5000 }],
+      rows: { show: true },
+    }),
+  })
+  await model.cutSubgraph(TRACK.adapter, region, {}, model.statedCutFoldBp)
+  model.setWidth(800)
+  expect(model.graph?.threadFold).toBeDefined()
+  const bars = model.walkStripRows!
+  const rows = [bars.reference, ...bars.rows]
+  const drawn = new Set(model.graph?.nodes.map(node => node.id))
+  for (const row of rows) {
+    model.setStripHover({ row: row.name, offset: row.bp / 2 })
+    expect(drawn).toContain(model.hoveredNode)
+    expect(model.walkStripMarks.map(mark => mark.row)).toContain(row.name)
+  }
+})
+
 test('the strip switched on over a cut folded in the worker cuts again, for the walks the fold dropped', () => {
   const model = stateModelFactory().create({
     type: 'GraphGenomeView',

@@ -135,6 +135,35 @@ export function tabixRefNames(file: TabixIndexedFile): RefNameSource {
   }
 }
 
+function prefixAmong(
+  names: readonly string[],
+  adapter: BaseFeatureDataAdapter,
+  assemblyName: string,
+): string
+function prefixAmong(
+  names: readonly string[],
+  adapter: BaseFeatureDataAdapter,
+  assemblyName: string | undefined,
+): string | undefined
+function prefixAmong(
+  names: readonly string[],
+  adapter: BaseFeatureDataAdapter,
+  assemblyName: string | undefined,
+) {
+  const mapped = resolvePanSNPrefix(adapter, assemblyName)
+  const has = (prefix: string | undefined) =>
+    prefix !== undefined && names.some(name => panSNMatchesPrefix(name, prefix))
+  // one mapped to a haplotype of its own sample is no guess: the file lacks
+  // that haplotype, and its sample's name would find another
+  const ofItsSample =
+    mapped !== undefined &&
+    assemblyName !== undefined &&
+    panSNMatchesPrefix(mapped, assemblyName)
+  return !ofItsSample && !has(mapped) && has(assemblyName)
+    ? assemblyName
+    : mapped
+}
+
 function unmappedRegionMessage(region: Region) {
   return `${region.assemblyName} ${region.refName} is not in this graph's index; a graph with PanSN names (GRCh38#0#chr1) needs ${region.assemblyName} mapped to its prefix in assemblyNameToPanSN`
 }
@@ -151,13 +180,27 @@ export class PanSNRefNames {
   // was waiting on. cachedSetup rejects only the caller that aborts, keeps the
   // read going for the rest, and retries a failed read.
   private lookup = cachedSetup({
-    setup: async opts => refNameLookup(await this.source.names(opts)),
+    setup: async opts => {
+      const names = await this.source.names(opts)
+      return { names, lookup: refNameLookup(names) }
+    },
   })
 
   constructor(
     private source: RefNameSource,
     private adapter: BaseFeatureDataAdapter,
   ) {}
+
+  /**
+   * The PanSN prefix the file has an assembly's sequences under: the one
+   * `assemblyNameToPanSN` maps it to, or its own name where the file has that
+   * and nothing under the mapped one. A walk track's map may be a guess from
+   * its file name, `final` for `yeast.final.walks.gz`.
+   */
+  async prefixOf(assemblyName: string, opts?: BaseOptions) {
+    const { names } = await this.lookup(opts)
+    return prefixAmong(names, this.adapter, assemblyName)
+  }
 
   /**
    * The names the ASSEMBLY uses, not the graph's own.
@@ -171,7 +214,7 @@ export class PanSNRefNames {
    */
   async assemblyRefNames(opts: BaseOptions = {}) {
     const names = await this.source.names(opts)
-    const prefix = resolvePanSNPrefix(this.adapter, opts.assemblyName)
+    const prefix = prefixAmong(names, this.adapter, opts.assemblyName)
     const contigs = names
       .filter(n => panSNMatchesPrefix(n, prefix))
       .map(n => panSNContig(n))
@@ -187,10 +230,10 @@ export class PanSNRefNames {
    * the same slot and helper the all-vs-all PAF adapters use.
    */
   async resolve(region: Region, opts?: BaseOptions) {
-    const lookup = await this.lookup(opts)
+    const { names, lookup } = await this.lookup(opts)
     return resolveRefName(
       lookup,
-      resolvePanSNPrefix(this.adapter, region.assemblyName),
+      prefixAmong(names, this.adapter, region.assemblyName),
       region.refName,
     )
   }
@@ -205,8 +248,8 @@ export class PanSNRefNames {
   async resolveMapped(region: Region, opts?: BaseOptions) {
     const refName = await this.resolve(region, opts)
     if (refName === undefined && region.assemblyName) {
-      const names = await this.source.names(opts)
-      const prefix = resolvePanSNPrefix(this.adapter, region.assemblyName)
+      const { names } = await this.lookup(opts)
+      const prefix = prefixAmong(names, this.adapter, region.assemblyName)
       if (
         names.length > 0 &&
         names.every(n => n.includes('#')) &&

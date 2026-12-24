@@ -31,7 +31,11 @@ import WalkStrip from './WalkStrip'
 import WalkStripLocator from './WalkStripLocator'
 import { KeySwitch, useKeyControlStyles } from './keyControls'
 import { KEY_MIN_WIDTH_PX } from './legendStyles'
-import { usePaneGestures, useWheelZoom } from './usePaneGestures'
+import {
+  usePaneGestures,
+  usePointerInPane,
+  useWheelZoom,
+} from './usePaneGestures'
 
 import type { GraphPaneModel } from '../model'
 import type { CanvasHandle } from '@jbrowse/display-kit/DisplayChromeBase'
@@ -393,11 +397,11 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
     labelHandlers,
     contextMenu,
     closeContextMenu,
-    hoveredChip,
   } = usePaneGestures(model)
   const [area, setArea] = useState<HTMLDivElement | null>(null)
   useWheelZoom(area, canvas, model)
   const faceted = model.facetPanels !== undefined
+  usePointerInPane(model)
 
   return (
     <div style={wrapperStyle} {...surfaceProps}>
@@ -505,7 +509,7 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
           </div>
         ) : null}
 
-        <HoverTooltip model={model} chip={hoveredChip} />
+        <HoverTooltip model={model} chip={model.hoveredChip} />
       </div>
 
       <PassBars model={model} />

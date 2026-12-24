@@ -275,6 +275,16 @@ describe('buildTrackConfig', () => {
         buildTrackConfig({ ...args, sample: 'K12' }).adapter,
       ).toMatchObject({ assemblyNameToPanSN: { ecoli: 'K12' } })
     })
+
+    it("states its header's reference where the assembly has that name, so its file name maps it to no other", () => {
+      expect(
+        buildTrackConfig({
+          ...walks('yeast.final'),
+          assembly: 'S288C',
+          walkReference: 'S288C',
+        }).adapter,
+      ).toMatchObject({ assemblyNameToPanSN: { S288C: 'S288C' } })
+    })
   })
 
   describe('with a .graph.json beside the segments', () => {

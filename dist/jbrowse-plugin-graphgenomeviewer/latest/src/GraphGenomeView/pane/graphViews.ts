@@ -56,7 +56,7 @@ import {
   modeUsesLayoutEngine,
 } from '@jbrowse/bandage-core/layoutModes'
 import { NO_FOLD, nodesNotDrawn } from '@jbrowse/bandage-core/levelOfDetail'
-import { assemblyByPanSNPrefix } from '@jbrowse/bandage-core/pansn'
+import { assemblyByPanSNPrefix, panSNContig } from '@jbrowse/bandage-core/pansn'
 import {
   isReferenceWalk,
   pathOrigin,
@@ -85,7 +85,6 @@ import { tubeMapNodeColors } from '@jbrowse/bandage-core/tubeMap/nodeColors'
 import { axisScaleOf } from '@jbrowse/bandage-core/viewport'
 import { facetLifts, walkLift } from '@jbrowse/bandage-core/walkHighlight'
 import { liftedLabelOf, liftedLabelsOf } from '@jbrowse/bandage-core/walkLabels'
-import SerializableFilterChain from '@jbrowse/core/pluggableElementTypes/renderers/util/serializableFilterChain'
 import {
   getContainingTrack,
   getContainingView,
@@ -113,7 +112,9 @@ import { trackAdapterSnapshot } from '../../graphTrackConfig'
 import { askedNames, statedUnabridged } from '../../hollowWalks'
 import {
   canonicalAssemblyName,
+  canonicalRegion,
   trackAssemblies,
+  trackById,
 } from '../../launchFromGraph/launchFromGraph'
 import { locationIsSet, locationName } from '../../locationName.ts'
 import { trackAdapterConfig } from '../../panSNAliases/trackAdapterConfig'
@@ -124,7 +125,7 @@ import {
   GENE_ADAPTER_TYPES,
   annotationNoun,
   geneModelsFrom,
-  laneFilters,
+  laneFilterOf,
   pickGeneTrack,
   trackColorSetting,
 } from '../genes/geneFeatures'
@@ -142,6 +143,7 @@ import {
 import { withCalls } from '../repeats/walkCalls'
 import {
   TINTED_TUBES,
+  boxOf,
   columnKeyOf,
   roleTubeColors,
   valueTubeColors,
@@ -169,6 +171,7 @@ import {
   sameAxis,
 } from './paneBase'
 
+import type { SubgraphRegion } from '../../GetSubgraph'
 import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
@@ -183,10 +186,11 @@ import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { GenePin } from '@jbrowse/bandage-core/genes/genePins'
 import type { Problem } from '@jbrowse/bandage-core/grammar/read'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
+import type { TubeMapDrawing } from '@jbrowse/bandage-core/layout/tubeMapLayout'
 import type { LayoutEngineKind } from '@jbrowse/bandage-core/layoutEngines'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { SmallSites } from '@jbrowse/bandage-core/levelOfDetail'
-import type { AssemblyNames } from '@jbrowse/bandage-core/reference'
+import type { AssemblyNames, Backbone } from '@jbrowse/bandage-core/reference'
 import type { ThreadEvent } from '@jbrowse/bandage-core/threadFold'
 import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
 import type { WalkLayer } from '@jbrowse/bandage-core/walkEncoding'
@@ -251,6 +255,10 @@ function sameKeys(
   return a.size === b.size && [...a.keys()].every(key => b.has(key))
 }
 
+const statesDomain = (
+  scale: { domainMin?: number; domainMax?: number } | undefined,
+) => scale?.domainMin !== undefined && scale.domainMax !== undefined
+
 // undefined for a pane outside any track or view, as a test makes one
 function orUndefined<T>(get: () => T) {
   try {
@@ -292,8 +300,8 @@ type TubeColorKind = 'value' | 'tinted' | 'role' | 'path'
 export const withGraphViews = paneBase
   .views(self => ({
     // the session's config for a track, by id
-    sessionTrack(trackId: string): AnyTrackConfig | undefined {
-      return getSession(self).tracks.find(t => t.trackId === trackId)
+    sessionTrack(trackId: string) {
+      return trackById(getSession(self), trackId)
     },
     // The graph spec the host states: a view's own, a track display's
     // config. Each host overrides it.
@@ -780,6 +788,22 @@ export const withGraphViews = paneBase
         ? modeUsesLayoutEngine(self.chosenLayoutMode, self.graph)
         : false
     },
+    // The region `graph` was cut from, where its x is bp on that region's
+    // sequence: undefined for a graph cut from none, and for one "Draw x
+    // along" has put along another walk, whose bp the region does not name
+    axisRegionOf(graph: Graph | undefined) {
+      const loaded = self.loadedReferencePath
+      const drawn = graph?.referencePath
+      return loaded !== undefined && drawn !== undefined && drawn !== loaded
+        ? undefined
+        : self.graphRegion
+    },
+    // and the region the drawing on screen lies along
+    get axisRegion(): SubgraphRegion | undefined {
+      return this.axisRegionOf(
+        self.awaitsLayout ? self.laidOutGraph : self.graph,
+      )
+    },
     // The paths this graph could be anchored on, for the picker. Empty for an
     // rGFA, which has no P/W records and needs none.
     get anchorPaths() {
@@ -820,6 +844,12 @@ export const withGraphViews = paneBase
     get activeReferencePath() {
       return self.graph?.referencePath
     },
+    get openBubbleDomain() {
+      const open = self.openBubbles.at(-1)
+      return open && !open.offReference && open.end > open.start
+        ? { start: open.start, end: open.end }
+        : undefined
+    },
     // An open bubble on the reference spans the ramp, so its own nodes take
     // every hue while the rest is grey. A drawing that follows the linear
     // view's window and draws only the view ramps over the view, so the hues
@@ -827,10 +857,12 @@ export const withGraphViews = paneBase
     // graph with none of these, where the ramp spans the drawn extent
     // (computeReferenceRamp)
     get rampDomain() {
-      const open = self.openBubbles.at(-1)
-      return open && !open.offReference && open.end > open.start
-        ? { start: open.start, end: open.end }
-        : (self.statedColorDomain ?? self.viewWindow ?? self.graphRegion)
+      return (
+        this.openBubbleDomain ??
+        self.statedColorDomain ??
+        self.viewWindow ??
+        this.axisRegion
+      )
     },
     // Whether the chosen layout draws the graph's nodes, which a facet
     // splits and a hovered lane row's walk is lifted over
@@ -852,6 +884,15 @@ export const withGraphViews = paneBase
     // nodes does unless the spec has no fold
     get foldsToThreads() {
       return this.modeDrawsNodes && self.chosenDrawing === 'threads'
+    },
+    // how the graph on screen is folded again where it is not cut again
+    get foldOptions() {
+      return {
+        region: self.graphRegion,
+        threads: this.foldsToThreads,
+        sites: self.foldSites,
+        encoding: self.chosenSite,
+      }
     },
     // The walks picked, or while none is, those of the lane row hovered
     get liftedWalkLayers(): WalkLayer[] {
@@ -926,7 +967,7 @@ export const withGraphViews = paneBase
     // lanes a walk colours by position
     get drawnSpec(): GraphSpec {
       const spec = this.baseSpec
-      const region = self.graphRegion
+      const region = this.axisRegion
       const domain = this.rampDomain
       const color = spec.nodes?.encoding?.color
       const lanes =
@@ -959,7 +1000,12 @@ export const withGraphViews = paneBase
       const walks = layers.map(layer => {
         const walk = walkSpecOf(layer)
         const color = walk.encoding?.color
-        return domain && color?.field === 'position'
+        // a span the spec states for this walk gives way only to an open
+        // bubble, as the nodes' own does
+        const over = statesDomain(color?.scale)
+          ? domain && this.openBubbleDomain
+          : domain
+        return over && color?.field === 'position'
           ? {
               ...walk,
               encoding: {
@@ -967,8 +1013,8 @@ export const withGraphViews = paneBase
                   ...color,
                   scale: {
                     ...color.scale,
-                    domainMin: domain.start,
-                    domainMax: domain.end,
+                    domainMin: over.start,
+                    domainMax: over.end,
                   },
                 },
               },
@@ -1422,7 +1468,7 @@ export const withGraphViews = paneBase
         : runs
           ? walkRowsOf(runs)
           : whole
-            ? walkRows(whole, self.graphRegion, undefined, { visits })
+            ? walkRows(whole, self.axisRegionOf(whole), undefined, { visits })
             : undefined
     },
     // Ribbons, shared blocks and the shared order compare the rows node by
@@ -1454,12 +1500,30 @@ export const withGraphViews = paneBase
         aliases: [...names, ...names.flatMap(n => panSN[n] ?? [])],
       }
     },
+    // the session's name for a sequence of the assembly the cut is on
+    sessionRefName(refName: string) {
+      const region = self.graphRegion
+      return region
+        ? canonicalRegion(getSession(self), { ...region, refName }).refName
+        : refName
+    },
+    // the session's name for each of the backbone's contigs, which the graph
+    // may spell another way
+    contigAliases(backbone: Backbone) {
+      return Object.fromEntries(
+        backbone.contigs.map(({ refName }) => {
+          const contig = panSNContig(refName)
+          return [contig, this.sessionRefName(contig)]
+        }),
+      )
+    },
     // Whether x lies along the reference the track's graph came with, not a
     // walk "Draw x along" picked. An rGFA's backbone is fixed.
     get drawsLoadedReference() {
       const graph = self.graph
       return (
-        graph?.anchoredBy === 'tags' ||
+        // a fold states tags whichever walk it was folded along
+        (self.unfoldedGraph ?? graph)?.anchoredBy === 'tags' ||
         (graph?.referencePath !== undefined &&
           graph.referencePath === self.loadedReferencePath)
       )
@@ -1474,16 +1538,14 @@ export const withGraphViews = paneBase
     // the filter of the gene track's lane in the view the pane draws in
     get geneLaneFilter() {
       const view = self.containingView
-      if (!view) {
-        return undefined
-      }
-      const filters = laneFilters(view, self.geneTrack?.trackId)
-      return filters.length
-        ? new SerializableFilterChain({
-            filters,
-            jexl: getEnv(self).pluginManager.jexl,
-          })
-        : undefined
+      return (
+        view &&
+        laneFilterOf(
+          view,
+          self.geneTrack?.trackId,
+          getEnv(self).pluginManager.jexl,
+        )
+      )
     },
     // the colour the spec states for the genes, else the gene track's own
     get geneColorSource() {
@@ -1502,20 +1564,51 @@ export const withGraphViews = paneBase
         geneColor(lane, `colored as in ${track.name}`, pluginManager.jexl)
       )
     },
-    // the genes over the cut that the lane admits
-    get geneFeatures() {
+    // the genes over the cut that the lane admits, or every one with the
+    // reason where its filter does not compile or throws on a gene
+    get geneLaneModels() {
       const features = self.geneTrackFeatures
-      const lane = this.geneLaneFilter
-      return features
-        ? withColorValue(
-            geneModelsFrom(features, f => lane?.passes(f) ?? true),
-            this.geneColorSource,
-          )
-        : undefined
+      if (!features) {
+        return undefined
+      }
+      try {
+        const lane = this.geneLaneFilter
+        return {
+          models: geneModelsFrom(features, lane),
+        }
+      } catch (e) {
+        return {
+          models: geneModelsFrom(features, () => true),
+          problem: `The filter of ${self.geneTrack?.name ?? 'the gene track'} does not run, so it leaves out no gene (${String(e)})`,
+        }
+      }
+    },
+    // the genes the spec names, where it names any
+    namedGenes<T extends { name: string }>(genes: T[]) {
+      const names = self.statedSpec.genes?.data?.names
+      return names ? genes.filter(gene => names.includes(gene.name)) : genes
+    },
+    // named on the session's own contigs, as the cut's region is: a gene file
+    // may spell them another way, `NC_000006.12` for `chr6`
+    get geneFeatures() {
+      const lane = this.geneLaneModels
+      return (
+        lane &&
+        withColorValue(
+          this.namedGenes(lane.models).map(gene => {
+            const refName = self.sessionRefName(gene.refName)
+            return refName === gene.refName ? gene : { ...gene, refName }
+          }),
+          this.geneColorSource,
+        )
+      )
     },
     // each haplotype's own genes, coloured as the reference's
     get ownGenes() {
-      return withColorValue(self.ownGeneFeatures ?? [], this.geneColorSource)
+      return withColorValue(
+        this.namedGenes(self.ownGeneFeatures ?? []),
+        this.geneColorSource,
+      )
     },
     // the drawn spec's genes, in the colour above
     get genesSpec() {
@@ -1544,7 +1637,11 @@ export const withGraphViews = paneBase
       const { backbone } = self
       const { geneFeatures } = this
       return backbone && geneFeatures && this.genesBindBackbone
-        ? featuresOnBackbone(geneFeatures, backbone)
+        ? featuresOnBackbone(
+            geneFeatures,
+            backbone,
+            self.contigAliases(backbone),
+          )
         : undefined
     },
   }))
@@ -1565,15 +1662,22 @@ export const withGraphViews = paneBase
           sameKeys(a.nodes, b.nodes) && sameKeys(a.within, b.within),
       },
     )
-    const notDrawn = computed(() => nodesNotDrawn(self.drawnBatch), {
-      equals: sameKeys,
-    })
+    const notDrawn = computed(
+      () => {
+        const folded = nodesNotDrawn(self.drawnBatch)
+        return self.outsideView.size > 0
+          ? new Set([...folded, ...self.outsideView])
+          : folded
+      },
+      { equals: sameKeys },
+    )
     return {
       get folded() {
         return fold.get().nodes
       },
-      // the folded nodes and, with walks lifted, the reference nodes inside a
-      // folded site that only the lanes crossing it draw
+      // the folded nodes, those left out as outside the view and, with walks
+      // lifted, the reference nodes inside a folded site that only the lanes
+      // crossing it draw
       get notDrawn() {
         return notDrawn.get()
       },
@@ -1841,8 +1945,8 @@ export const withGraphViews = paneBase
       return this.drawsNodes && !self.layoutResult?.tubeMap
     },
     // The bubbles as halos along their drawn nodes, and none for a bubble
-    // the drawing folds whole. Reads positionsVersion so a dragged node
-    // takes its halo with it.
+    // the drawing folds whole or leaves out as outside the view. Reads
+    // positionsVersion so a dragged node takes its halo with it.
     get bubbleHalos() {
       dependOn(self.positionsVersion)
       const positions = self.layoutResult?.nodePositions
@@ -1856,14 +1960,20 @@ export const withGraphViews = paneBase
       if (shown.length === 0 || !this.drawsNodes || !self.graph || !positions) {
         return []
       }
-      const { folded, foldedWithin } = self
-      const drawn = folded.size
-        ? Object.fromEntries(
-            Object.entries(positions).filter(([id]) => !folded.has(id)),
-          )
-        : positions
+      const { folded, foldedWithin, outsideView } = self
+      const drawn =
+        folded.size + outsideView.size > 0
+          ? Object.fromEntries(
+              Object.entries(positions).filter(
+                ([id]) => !folded.has(id) && !outsideView.has(id),
+              ),
+            )
+          : positions
       return bubbleHalos(self.graph, shown, drawn, self.repeatArrays).filter(
-        halo => !halo.nodeIds.every(id => foldedWithin.has(id)),
+        halo =>
+          !halo.nodeIds.every(
+            id => foldedWithin.has(id) || outsideView.has(id),
+          ),
       )
     },
     // What `reference-position` paints from, which is also what `auto`
@@ -2202,6 +2312,34 @@ export const withGraphViews = paneBase
         self.layoutResult?.tubeMap
       )
     },
+    // The drawn node a node of the cut is in: the box of a tube map that
+    // folded it or merged it into a run, and else itself. A split tube map merges each
+    // panel's runs apart, so there it stays the cut's node, whose box each
+    // panel finds.
+    boxDrawing(nodeId: string | null) {
+      const drawing = self.layoutResult?.tubeMapPanels
+        ? undefined
+        : self.layoutResult?.tubeMap
+      return nodeId !== null && drawing
+        ? (boxOf(drawing, drawing.fold?.foldedInto.get(nodeId) ?? nodeId) ??
+            nodeId)
+        : nodeId
+    },
+    // The cut, and the nodes of it a drawn node stands for: those a tube map
+    // merged or folded into its box, and else itself. Not the fold's graph,
+    // where a walk's bp past a variant folded away are off by its length.
+    nodeMembers(
+      node: GraphNode,
+      drawing: TubeMapDrawing | undefined = self.layoutResult?.tubeMap,
+    ) {
+      const graph = self.awaitsLayout ? self.laidOutGraph : self.graph
+      const boxed = drawing?.members.get(node.id) ?? [node.id]
+      const folded = drawing?.fold?.members
+      const ids = boxed.flatMap(id => folded?.get(id) ?? [id])
+      const byId = graph && nodeMapOf(graph)
+      const held = ids.flatMap(id => byId?.get(id) ?? [])
+      return { graph, members: held.length > 0 ? held : [node] }
+    },
     // the graph whose ids the hover names
     get hoverGraph() {
       return this.hoverDrawing?.graph ?? self.drawnGraph
@@ -2260,7 +2398,7 @@ export const withGraphViews = paneBase
     // graph cut from a track has one: a whole-file import has no region, and
     // its stable names need not name anything in a loaded assembly.
     get hoverHighlight() {
-      const region = self.graphRegion
+      const region = self.axisRegion
       const span = this.hoveredSpan
       return region && span && self.chosenHover !== 'off'
         ? {
@@ -2286,7 +2424,7 @@ export const withGraphViews = paneBase
     // ...and their spans, for every linear view of the graph's assembly to
     // outline, whatever the pointer does
     get pinnedHighlights() {
-      const region = self.graphRegion
+      const region = self.axisRegion
       return region
         ? this.pinnedLeaderBubbles.flatMap(({ pin, bubble }) =>
             bubble && pin.outline !== false
@@ -2308,7 +2446,7 @@ export const withGraphViews = paneBase
     // must never be saved. With hover off, leaderBubble follows the
     // selection alone.
     get leaderHighlight() {
-      const region = self.graphRegion
+      const region = self.axisRegion
       const bubble = this.leaderBubble
       return region && bubble && !bubble.offReference
         ? {

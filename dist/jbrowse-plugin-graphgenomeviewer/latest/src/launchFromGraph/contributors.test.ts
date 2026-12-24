@@ -636,3 +636,53 @@ test("a cut with walks reads genes only off its shown haplotypes' sequence", () 
     ),
   ).toEqual(['HG00099#2#CM2', 'HG00097#1#CM1'])
 })
+
+// a tube map draws s1 and s2 as one box named for s1, and keeps its visits
+test('a merged box is placed over every member each walk passes, whichever way it runs', () => {
+  const members = [
+    node('s1', 'ref', 0, 1000, 0),
+    node('s2', 'ref', 1000, 500, 0),
+  ]
+  const box = node('s1', 'ref', 0, 1500, 0)
+  const pass = (path: string, start: number, strand: '+' | '-') => ({
+    path,
+    sample: path.split('#')[0]!,
+    start,
+    strand,
+  })
+  const g = {
+    ...graph(members),
+    pathVisits: PathVisits.from([
+      [
+        's1',
+        [
+          pass('FWD#1#f', 0, '+'),
+          pass('REV#1#r', 1000, '-'),
+          pass('TWICE#1#t', 0, '+'),
+          pass('TWICE#1#t', 9000, '+'),
+        ],
+      ],
+      [
+        's2',
+        [
+          pass('FWD#1#f', 1000, '+'),
+          pass('REV#1#r', 500, '-'),
+          pass('PART#1#p', 40, '+'),
+          pass('TWICE#1#t', 1000, '+'),
+          pass('TWICE#1#t', 10_000, '+'),
+        ],
+      ],
+    ]),
+  }
+  const spans = nodeAssemblySpans(g, box, name => name, 'ref', members).map(
+    s => [s.assemblyName, s.start, s.end],
+  )
+  expect(spans.sort()).toEqual([
+    ['FWD#1', 0, 1500],
+    ['PART#1', 40, 540],
+    ['REV#1', 500, 2000],
+    ['TWICE#1', 0, 1500],
+    ['TWICE#1', 9000, 10_500],
+  ])
+  expect(nodeVisitFields(g, box, members)).toMatchObject({ visitCount: 5 })
+})

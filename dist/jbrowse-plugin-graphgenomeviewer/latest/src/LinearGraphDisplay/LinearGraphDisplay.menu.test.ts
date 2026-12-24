@@ -352,6 +352,47 @@ test("the gene chips name what the gene lane draws, and never the molecule's sou
   expect(names()).toEqual(['IS1', 'insB5'])
 })
 
+// what the lane's own "Only genes" writes, a field no file has, which the
+// lane works out of each feature's type, beside each way a jexl filter reads
+// a feature
+const NOT_IS1 = "jexl:get(feature,'name')!='IS1'"
+test.each<[(string | { field: string; equal: boolean })[], string[]]>([
+  [[{ field: 'geneLike', equal: true }], ['insB5']],
+  [[{ field: 'geneLike', equal: false }], ['IS1']],
+  [["jexl:get(feature,'type')=='gene'"], ['insB5']],
+  [["jexl:feature.type=='gene'"], ['insB5']],
+  [[NOT_IS1, { field: 'geneLike', equal: true }], ['insB5']],
+  [[NOT_IS1, { field: 'geneLike', equal: false }], []],
+])(
+  'a gene lane filtered by %j leaves %j on the graph',
+  async (geneLaneFilter, left) => {
+    const { view, pane } = await shownGraph({ geneLaneFilter })
+    await wait(0)
+    view.showTrack('K12_genes')
+    expect(pane.geneFeatures?.map(g => g.name)).toEqual(left)
+    expect(pane.notices).toEqual([])
+  },
+)
+
+test.each(['jexl:nofunc(feature)', 'jexl:((('])(
+  'a gene lane whose filter %s does not run leaves every gene on the graph and says so',
+  async filter => {
+    const { view, pane } = await shownGraph({ geneLaneFilter: [filter] })
+    await wait(0)
+    expect(pane.notices).toEqual([])
+    view.showTrack('K12_genes')
+    expect(pane.geneFeatures?.map(g => g.name)).toEqual(['IS1', 'insB5'])
+    expect(pane.notices).toEqual([
+      expect.stringMatching(
+        /^The filter of .+ does not run, so it leaves out no gene/,
+      ),
+    ])
+    expect(
+      renderToStaticMarkup((await pane.renderSvg()) as React.ReactElement),
+    ).toContain('data-testid="graph-pane-svg"')
+  },
+)
+
 test("the linear view's SVG export draws the graph through the screen's transform", async () => {
   const { pane } = await shownGraph()
   pane.setShown(['genes'], false)

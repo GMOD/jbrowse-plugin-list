@@ -148,8 +148,11 @@ const Leader = observer(function Leader({
 
 const BubbleLeader = observer(function BubbleLeader({
   model,
+  pinnedOnly = false,
 }: {
   model: GraphPaneModel
+  // an export leaves out the pointer's leader, as it does every hover
+  pinnedOnly?: boolean
 }) {
   const pinned = model.pinnedLeaderBubbles.flatMap(({ pin, bubble }, i) => {
     const line = bubble ? leaderLine(model, bubble, pin.label) : undefined
@@ -157,7 +160,7 @@ const BubbleLeader = observer(function BubbleLeader({
       ? [{ key: `pinned-${i}`, line, label: pin.label, drawLine: pin.line }]
       : []
   })
-  const hovered = model.leaderBubble
+  const hovered = pinnedOnly ? undefined : model.leaderBubble
   const hoverLine = hovered ? leaderLine(model, hovered) : undefined
   if (pinned.length === 0 && !hoverLine) {
     return null

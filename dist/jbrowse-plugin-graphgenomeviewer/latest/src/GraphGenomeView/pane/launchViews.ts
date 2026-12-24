@@ -8,6 +8,7 @@ import { getSession } from '@jbrowse/core/util'
 import { computed } from 'mobx'
 
 import { readSelectedFeature } from '../../hoverSync/lgvHover'
+import { isRecord } from '../../isRecord'
 import {
   contributingAssemblies,
   nodeAssemblySpans,
@@ -18,7 +19,10 @@ import {
   paddedLocation,
   withReferenceRegion,
 } from '../../launchFromGraph/launchFromGraph'
-import { linearViewTarget } from '../../launchFromGraph/linearViewTarget'
+import {
+  linearViewTarget,
+  withRows,
+} from '../../launchFromGraph/linearViewTarget'
 import {
   GENE_ADAPTER_TYPES,
   annotationNoun,
@@ -60,7 +64,10 @@ export const withLaunchViews = withGraphViews
     return {
       get highlighted() {
         const id = self.pairedViewId
-        const view = getSession(self).views.find(v => v.id === id)
+        // a synteny view's rows are linear views of its own
+        const view = withRows([...getSession(self).views]).find(
+          v => isRecord(v) && v.id === id,
+        )
         const regions = highlightRegionsOf(view)
         const { backbone, geneAssembly } = self
         const spellings = geneAssembly
@@ -75,6 +82,7 @@ export const withLaunchViews = withGraphViews
                     spellings.includes(r.assemblyName),
                 ),
                 backbone,
+                self.contigAliases(backbone),
               )
             : []
         const { assemblyManager } = getSession(self)
@@ -193,7 +201,7 @@ export const withLaunchViews = withGraphViews
     // Read by the node menu, which offers the item only when it would land
     // somewhere.
     get canHighlightInLinearView() {
-      const region = self.graphRegion
+      const region = self.axisRegion
       return (
         region !== undefined &&
         linearViewTarget({
@@ -211,8 +219,10 @@ export const withLaunchViews = withGraphViews
     // location, and each walk through it, with no one picked among them.
     nodeLaunchTargets(nodeId: string) {
       const node = self.nodeById?.get(nodeId)
-      const { graph } = self
-      const region = self.graphRegion
+      const { graph, members } = node
+        ? self.nodeMembers(node)
+        : { graph: undefined, members: undefined }
+      const region = self.axisRegion
       const span = region ? self.nodeSpan(nodeId) : undefined
       const onReference =
         region && span
@@ -226,7 +236,13 @@ export const withLaunchViews = withGraphViews
       return {
         own:
           node && graph
-            ? nodeAssemblySpans(graph, node, self.assemblyResolver)
+            ? nodeAssemblySpans(
+                graph,
+                node,
+                self.assemblyResolver,
+                undefined,
+                members,
+              )
                 .map(({ assemblyName, refName, start, end }) => ({
                   location: paddedLocation({
                     sample: assemblyName,
@@ -289,13 +305,19 @@ export const withLaunchViews = withGraphViews
     // is where it actually lives on each haplotype
     get assemblyHoverHighlights() {
       const id = self.hoveredNode
-      const node = id === null ? undefined : self.nodeById?.get(id)
-      return node && self.graph && self.chosenHover !== 'off'
+      const node = id === null ? undefined : self.hoverNodeById?.get(id)
+      if (!node || self.chosenHover === 'off') {
+        return []
+      }
+      const { graph, members } = self.nodeMembers(node, self.hoverDrawing)
+      return graph
         ? nodeAssemblySpans(
-            self.graph,
+            graph,
             node,
             self.assemblyResolver,
-            self.graphRegion?.assemblyName,
+            // the assembly hoverHighlight bands
+            self.axisRegion?.assemblyName,
+            members,
           )
         : []
     },

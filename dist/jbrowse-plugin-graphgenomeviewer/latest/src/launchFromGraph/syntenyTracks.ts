@@ -53,9 +53,10 @@ export function launchableSyntenyTracks(
   const found: LaunchableSyntenyTrack[] = []
   for (const track of session.tracks) {
     if (isSyntenyTrack(track, adapters)) {
-      const coverage = trackAssemblies(session, track).filter(name =>
-        wanted.has(name),
-      ).length
+      // a self-alignment names its one assembly twice
+      const coverage = new Set(
+        trackAssemblies(session, track).filter(name => wanted.has(name)),
+      ).size
       if (coverage >= 2) {
         found.push({
           trackId: toTrackConfigEntry(track).trackId,

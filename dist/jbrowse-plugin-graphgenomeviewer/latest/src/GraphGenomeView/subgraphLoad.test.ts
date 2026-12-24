@@ -937,6 +937,85 @@ describe('canceling and retrying', () => {
     expect(model.missedNote).toBeUndefined()
   })
 
+  describe('a Load of one haplotype that never lands', () => {
+    async function loadingView(spec: Record<string, unknown> = {}) {
+      const cut = cutOf(
+        gfaTables(GFA),
+        abridgedOf([hollowWalk('HG002#1#chr1')], { read: [NA20809] }),
+      )
+      answerCutsWith(cut)
+      const model = attachedView(spec)
+      await vi.waitFor(() => {
+        expect(model.hasGraph).toBe(true)
+        expect(model.isLoading).toBe(false)
+      })
+      const pending = pendingCuts()
+      model.loadInFull('HG002#1')
+      await vi.waitFor(() => {
+        expect(pending).toHaveLength(1)
+      })
+      expect(model.statusMessage).toBe('Loading HG002#1')
+      return model
+    }
+
+    // the next file opened in the view said it was loading HG002#1 throughout
+    test('is no longer said once the graph is closed', async () => {
+      const model = await loadingView()
+      model.clearGraph()
+      expect(model.loadingInFull).toBeUndefined()
+      model.setStatusMessage('Reading file')
+      expect(model.statusMessage).toBe('Reading file')
+    })
+
+    // the haplotype's own Load button stayed disabled
+    test('is no longer said once it is stopped', async () => {
+      const model = await loadingView()
+      model.stopLoad()
+      expect(model.loadingInFull).toBeUndefined()
+    })
+  })
+
+  test('a Load whose layout a change of setting replaces is said to be done, since its cut is drawn', async () => {
+    const hollow = abridgedOf([hollowWalk('HG002#1#chr1')], { read: [NA20809] })
+    const full = abridgedOf([], { read: [NA20809, 'HG002#1'] })
+    let cuts = 0
+    const layouts: (() => void)[] = []
+    mockRpcCall.mockImplementation(
+      (_sid: unknown, method: string, request: EngineRequest) =>
+        method === 'GetSubgraph'
+          ? Promise.resolve(cutOf(gfaTables(GFA), cuts++ === 0 ? hollow : full))
+          : new Promise(resolve => {
+              layouts.push(() => {
+                resolve(layoutEngine(request))
+              })
+            }),
+    )
+    const model = attachedView({ spec: { layout: { mode: 'force' } } })
+    await vi.waitFor(() => {
+      expect(layouts).toHaveLength(1)
+    })
+    layouts[0]!()
+    await vi.waitFor(() => {
+      expect(model.isLoading).toBe(false)
+    })
+    mockSession.notify.mockClear()
+    model.loadInFull('HG002#1')
+    await vi.waitFor(() => {
+      expect(layouts).toHaveLength(2)
+    })
+    expect(model.loadingInFull).toBe('HG002#1')
+    model.setLayoutQuality(3)
+    await vi.waitFor(() => {
+      expect(layouts).toHaveLength(3)
+    })
+    layouts[1]!()
+    layouts[2]!()
+    await vi.waitFor(() => {
+      expect(model.loadingInFull).toBeUndefined()
+    })
+    expect(mockSession.notify).toHaveBeenCalledTimes(1)
+  })
+
   test('a window too large to draw is cut once, with the most nodes the view draws for the reader to keep to, and is not read again with no walk in full', async () => {
     answerCutsWith(cutOf(gfaTables(GFA), abridgedOf([], { read: [NA20809] })))
     const model = attachedView({ spec: { data: { limits: { nodes: 2 } } } })

@@ -50,7 +50,7 @@ export const withHostViews = withWalkRowViews
     // take the window's transform; force, ordered and walk rows draw in
     // their own coordinates inside the track.
     get hostPlacesX() {
-      const { host, graphRegion: region } = self
+      const { host, axisRegion: region } = self
       return (
         host !== undefined &&
         host.initialized &&
@@ -97,9 +97,9 @@ export const withHostViews = withWalkRowViews
     // The linear view's bp to screen x over the cut, read off its live
     // blocks so it follows every frame of a pan
     get hostBpFrame() {
-      const { host, graphRegion } = self
-      return host?.initialized && graphRegion
-        ? hostFrame(host, graphRegion)
+      const { host, axisRegion } = self
+      return host?.initialized && axisRegion
+        ? hostFrame(host, axisRegion)
         : undefined
     },
   }))

@@ -9,7 +9,7 @@ import { FIT_PADDING } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 import { passLabelCandidates } from '@jbrowse/bandage-core/passLabels'
 import { keyedView } from '@jbrowse/bandage-core/viewport'
-import { getRpcSessionId, getSession } from '@jbrowse/core/util'
+import { getEnv, getRpcSessionId, getSession } from '@jbrowse/core/util'
 import {
   addDisposer,
   flow,
@@ -24,6 +24,7 @@ import {
   configHaplotypes,
   graphReferenceAssembly,
   offReferenceProblem,
+  trackAdapterSource,
   walkIndexed,
 } from '../graphTrackConfig'
 import { cutUnabridged } from '../hollowWalks'
@@ -188,7 +189,7 @@ export const GraphPane = withLaunchActions
       const spec = self.resolvedSpec
       return graph && spec
         ? graphKey(graph, self.layoutResult ?? {}, {
-            region: self.graphRegion,
+            region: self.axisRegion,
             spec,
             lift: self.walkLift,
             panels: self.facetPanels,
@@ -422,7 +423,7 @@ export const GraphPane = withLaunchActions
     // the stretch an unstated tick interval is chosen for: the linear view's
     // window, else the region cut
     get tickRegion() {
-      return self.viewWindow ?? self.graphRegion
+      return self.viewWindow ?? self.axisRegion
     },
     // the linear view's zoom, whose ruler the ticks write their coordinates
     // as
@@ -734,6 +735,16 @@ export const GraphPane = withLaunchActions
     },
   }))
   .views(self => ({
+    // the files the track's config reads, as it states them: the PanSN names
+    // its adapter config takes from the session's assemblies settle after a
+    // cut and are no edit of the track
+    get cutSource() {
+      const track = self.sourceTrack
+      return (
+        track &&
+        JSON.stringify(trackAdapterSource(track, getEnv(self).pluginManager))
+      )
+    },
     // the options a cut is made with, and the drawing it is folded for in a
     // layout that draws nodes
     get cutKey() {
@@ -751,15 +762,22 @@ export const GraphPane = withLaunchActions
     },
   }))
   .views(self => ({
+    // Whether the graph on screen was cut with other options than the ones
+    // stated now, or from other files. One whose track has left the session
+    // was not: there is nothing else to cut it from.
     get cutStale() {
       return (
-        self.cutKeyOnRecord !== undefined && self.cutKeyOnRecord !== self.cutKey
+        self.cutKeyOnRecord !== undefined &&
+        (self.cutKeyOnRecord !== self.cutKey ||
+          (self.cutSource !== undefined &&
+            self.cutSourceOnRecord !== self.cutSource))
       )
     },
   }))
   .actions(self => ({
     markCut() {
       self.cutKeyOnRecord = self.cutKey
+      self.cutSourceOnRecord = self.cutSource
     },
     setHaplotypeNames(names: string[] | undefined) {
       self.haplotypeNames = names
@@ -915,20 +933,25 @@ export const GraphPane = withLaunchActions
           { name: 'GraphKeyFrame' },
         ),
       )
-      // A cut option changed by anything cuts again: a setting, the config
-      // editor, undo or a session delta. A change of layout mode cuts through
+      // A cut option or the track's files changed by anything cut again: a
+      // setting, the config editor, undo or a session delta. A change of layout mode cuts through
       // relayout.
       addDisposer(
         self,
         reaction(
-          () => ({ mode: self.chosenLayoutMode, key: self.cutKey }),
+          () => ({
+            mode: self.chosenLayoutMode,
+            key: self.cutKey,
+            source: self.cutSource,
+          }),
           (now, was) => {
             if (now.mode === was.mode && self.cutStale) {
               self.retryLoad()
             }
           },
           {
-            equals: (a, b) => a.mode === b.mode && a.key === b.key,
+            equals: (a, b) =>
+              a.mode === b.mode && a.key === b.key && a.source === b.source,
             name: 'GraphCutOptions',
           },
         ),

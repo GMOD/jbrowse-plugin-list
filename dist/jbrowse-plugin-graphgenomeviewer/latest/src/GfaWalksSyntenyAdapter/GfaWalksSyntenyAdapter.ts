@@ -1,8 +1,7 @@
-import { walksKept } from '@gmod/gfa-tabix'
+import { panSNHaplotypeOrSample, walksKept } from '@gmod/gfa-tabix'
 import {
   assemblyByPanSNPrefix,
   panSNContig,
-  panSNHaplotype,
   panSNMatchesPrefix,
   panSNSample,
   resolvePanSNPrefix,
@@ -46,7 +45,9 @@ import type { BaseOptions } from '@jbrowse/core/data_adapters/BaseAdapter'
 import type { Feature } from '@jbrowse/core/util'
 import type { Region } from '@jbrowse/core/util/types'
 
-const haplotypeOf = ({ name }: { name: string }) => panSNHaplotype(name) ?? name
+// The lane a walk belongs to, as the walk file's header lists it: `grape` for
+// the path `grape#chr1`, which has no haplotype field
+const haplotypeOf = ({ name }: { name: string }) => panSNHaplotypeOrSample(name)
 
 // A record of a lane, or of a pair of lanes, where a haplotype was read as
 // length only says so, and states no identity: part of the sequence it would
@@ -208,12 +209,12 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
    * reads it, when the `laneRibbons` slot is `reference`
    */
   async getHeader(opts: HeaderOptions = {}) {
-    const [{ haplotypes }, colorOf] = await Promise.all([
+    const { anchor } = this
+    const [{ haplotypes }, colorOf, anchorPrefix] = await Promise.all([
       this.walks.reader.getHeader(opts),
       this.sheetColors(opts),
+      this.refNames.prefixOf(anchor, opts),
     ])
-    const { anchor } = this
-    const anchorPrefix = resolvePanSNPrefix(this, anchor)
     const nameOf = laneNamer(assemblyByPanSNPrefix(this), haplotypes)
     const isAnchor = (prefix: string) =>
       prefix === anchorPrefix || panSNSample(prefix) === anchorPrefix
@@ -422,7 +423,7 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       }))
     const notes = new Map(
       lengthOnlyNotes(abridged).map(({ haplotype, note }) => [
-        laneOf({ name: haplotype }),
+        nameOf(haplotype),
         note,
       ]),
     )

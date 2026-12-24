@@ -196,3 +196,27 @@ test("a cleared pane stays clear when a cut's events land after it, and the cut 
   expect(await land()).toBe(false)
   expect(model.graph).toBeUndefined()
 })
+
+test('a cut whose events file did not load is read again when next asked for, and draws its changes', async () => {
+  const calls = respond()
+  const answer = mockRpcCall.getMockImplementation()!
+  let down = true
+  mockRpcCall.mockImplementation((sid: unknown, method: string) => {
+    if (method === 'GetWalkEvents' && down) {
+      calls.push(method)
+      return Promise.reject(new Error('HTTP 503'))
+    }
+    return answer(sid, method) as unknown
+  })
+  const model = createModel()
+  const cut = () =>
+    model.cutSubgraph(ADAPTER, REGION, { tier: 'coarse' }, 1000, true, 50)
+  const changes = () => model.graph?.edges.filter(e => e.walkEvent).length
+  await cut()
+  expect(changes()).toBe(0)
+  down = false
+  await cut()
+  expect(changes()).toBe(1)
+  await cut()
+  expect(calls.filter(method => method === 'GetWalkEvents')).toHaveLength(2)
+})

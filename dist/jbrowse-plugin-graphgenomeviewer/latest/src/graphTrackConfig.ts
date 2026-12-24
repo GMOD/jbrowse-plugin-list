@@ -1,11 +1,14 @@
+import { hydrateTrackConfig } from '@jbrowse/core/configuration'
 import {
   getConfAssemblyNamesOrNone,
   toTrackConfigEntry,
 } from '@jbrowse/core/util/tracks'
+import { isStateTreeNode } from '@jbrowse/mobx-state-tree'
 
 import { adapterTypeName } from './adapterNames.ts'
 import { snapshotNamesFile } from './locationName.ts'
 
+import type PluginManager from '@jbrowse/core/PluginManager'
 import type { AnyTrackConfig } from '@jbrowse/core/configuration'
 
 // the adapters a graph is cut from
@@ -74,6 +77,20 @@ export function graphReferenceAssembly(track: AnyTrackConfig) {
 // A track's adapter config, from a live node or a session's frozen entry
 export function trackAdapterSnapshot(track: AnyTrackConfig) {
   return toTrackConfigEntry(track).adapter as Record<string, unknown>
+}
+
+// The same adapter config however the session holds the track: as config.json
+// writes it, with shorthands such as `uri`, or as the live node or the entry
+// the first edit of any setting leaves in its place, which spell those out
+export function trackAdapterSource(
+  track: AnyTrackConfig,
+  pluginManager: PluginManager | undefined,
+) {
+  const held =
+    isStateTreeNode(track) || !pluginManager
+      ? track
+      : hydrateTrackConfig(pluginManager, track)
+  return trackAdapterSnapshot(held ?? track)
 }
 
 export function offReferenceProblem(

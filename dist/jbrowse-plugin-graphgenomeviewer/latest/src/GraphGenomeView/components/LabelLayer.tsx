@@ -69,6 +69,7 @@ const LabelLayer = observer(function LabelLayer({
       genes.length +
       ticks.length +
       passes.length +
+      loopNames.length +
       referenceTicks.length +
       highlights.length ===
     0

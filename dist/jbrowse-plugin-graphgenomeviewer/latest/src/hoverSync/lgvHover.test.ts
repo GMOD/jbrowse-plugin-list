@@ -5,6 +5,7 @@ import {
   nodeForLgvHover,
   readLgvHover,
   readSelectedFeature,
+  selectedInRegion,
 } from './lgvHover'
 
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
@@ -298,4 +299,40 @@ describe('a hover from another linear view', () => {
     expect(hoverFromPair(at('lgvB'), 'gone', live)).toBe(true)
     expect(hoverFromPair(at(), 'lgvA', live)).toBe(true)
   })
+})
+
+test('a selected feature reaches a cut that holds any of it, though it starts to the left', () => {
+  const region = { refName: 'chr6', assemblyName: 'hg38', start: 100, end: 200 }
+  const reaches = (start: number, end?: number, refName = 'chr6') => {
+    const fields: Record<string, unknown> = { refName, start, end }
+    return selectedInRegion(
+      readSelectedFeature({ get: (key: string) => fields[key] })!,
+      region,
+    )
+  }
+  expect(reaches(120, 130)).toBe(true)
+  expect(reaches(50, 101)).toBe(true)
+  expect(reaches(50, 100)).toBe(false)
+  expect(reaches(200, 300)).toBe(false)
+  expect(reaches(50, 150, 'chr7')).toBe(false)
+  // a feature with no end is the base it starts at
+  expect(reaches(99)).toBe(false)
+  expect(reaches(100)).toBe(true)
+})
+
+test('a backbone along another walk than the linear view shows is lit by a segment name, and never by bp', () => {
+  const at = (coord: number, name?: string) => ({
+    hoverPosition: { refName: 'chr6', coord0: coord, coord: coord + 1 },
+    hoverFeature: name === undefined ? undefined : { name },
+  })
+  const lit = (coord: number, name?: string, placed?: boolean) =>
+    nodeForLgvHover({
+      hover: readLgvHover(at(coord, name))!,
+      nodes: NODES,
+      placed,
+    })
+  const node = NODES.find(n => n.stable?.rank === 0)!
+  expect(lit(node.stable!.start)).toBe(node.id)
+  expect(lit(node.stable!.start, undefined, false)).toBeNull()
+  expect(lit(node.stable!.start, node.name, false)).toBe(node.id)
 })

@@ -3,6 +3,8 @@ import {
   mergedIntervals,
 } from '@jbrowse/bandage-core/genes/geneFiles'
 import { hydrateTrackConfig, readConfObject } from '@jbrowse/core/configuration'
+import SerializableFilterChain from '@jbrowse/core/pluggableElementTypes/renderers/util/serializableFilterChain'
+import { isGeneLikeType } from '@jbrowse/core/util'
 import {
   colorConfigSchema,
   colorSnapshotOf,
@@ -20,6 +22,8 @@ import type {
   AnyTrackConfig,
 } from '@jbrowse/core/configuration'
 import type { Feature } from '@jbrowse/core/util'
+import type { FieldPredicate } from '@jbrowse/core/util/fieldPredicate'
+import type { JexlInstance } from '@jbrowse/core/util/jexlStrings'
 import type { ColorSetting } from '@jbrowse/display-kit/colorConfigSchema'
 import type { Instance } from '@jbrowse/mobx-state-tree'
 
@@ -91,12 +95,47 @@ const laneConfig = (view: object, trackId: string | undefined) =>
     t => readConfObject(t.configuration, 'trackId') === trackId,
   )?.displays[0]?.configuration
 
-// The lane's `filter`, so the chips name what the lane draws
-export function laneFilters(view: object, trackId: string | undefined) {
+// "Only genes" on a feature lane tests a field the lane works out of each
+// feature's type, and no file has
+const GENE_LIKE_FIELD = 'geneLike'
+
+// What passes the filter of the gene track's lane, so the chips name what the
+// lane draws, or undefined where it has none. `geneLike` is tested apart from
+// the rest, as the lane does, with the types its config counts as genes.
+export function laneFilterOf(
+  view: object,
+  trackId: string | undefined,
+  jexl: JexlInstance,
+) {
   const lane = laneConfig(view, trackId)
-  return lane
-    ? ((readConfObject(lane, 'filter') as string[] | undefined) ?? [])
-    : []
+  const listed = <T>(slot: string) =>
+    (lane && (readConfObject(lane, slot) as T[] | undefined)) ?? []
+  const filters = listed<string | FieldPredicate>('filter')
+  if (filters.length === 0) {
+    return undefined
+  }
+  const geneTypes = new Set(
+    [
+      ...listed<string>('transcriptTypes'),
+      ...listed<string>('containerTypes'),
+      'CDS',
+    ].map(type => type.toLowerCase()),
+  )
+  const testsType = (filter: string | FieldPredicate) =>
+    typeof filter !== 'string' && filter.field === GENE_LIKE_FIELD
+  const byType = new SerializableFilterChain({
+    filters: filters.filter(testsType),
+    jexl,
+  })
+  const rest = new SerializableFilterChain({
+    filters: filters.filter(filter => !testsType(filter)),
+    jexl,
+  })
+  return (f: Feature) => {
+    const type = (ownField(f, 'type') as string | undefined) ?? ''
+    const geneLike = isGeneLikeType(type) || geneTypes.has(type.toLowerCase())
+    return byType.passes({ get: () => geneLike }) && rest.passes(f)
+  }
 }
 
 const isFeatureColor = (color: unknown): color is FeatureColor =>

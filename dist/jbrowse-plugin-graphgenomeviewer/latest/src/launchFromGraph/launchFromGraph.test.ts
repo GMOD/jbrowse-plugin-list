@@ -6,6 +6,7 @@ import {
   launchSyntenyView,
   showInLinearView,
   showTrackInLinearView,
+  trackById,
 } from './launchFromGraph'
 
 import type { Contributor } from './contributors'
@@ -501,4 +502,18 @@ test('a graph track shown from the form with no linear view on its assembly open
       { init: { assembly: 'hg38', loc: 'chr1', tracks: ['graph'] } },
     ],
   ])
+})
+
+test("a track is found among the session's own, and then a connected hub's", () => {
+  const { session } = testSession([])
+  const own = { trackId: 'own', assemblyNames: ['hg38'] }
+  const hub = { trackId: 'hub', assemblyNames: ['hg38'] }
+  const catalog = {
+    ...session,
+    tracks: [own],
+    getTrackById: (id: string) => [own, hub].find(t => t.trackId === id),
+  }
+  expect(trackById(catalog as never, 'own')).toBe(own)
+  expect(trackById(catalog as never, 'hub')).toBe(hub)
+  expect(trackById(catalog as never, 'gone')).toBeUndefined()
 })

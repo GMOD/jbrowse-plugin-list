@@ -44,7 +44,6 @@ import { heightModeConfigSchemaFields } from '@jbrowse/display-kit/heightModeCon
 import { trackHeightConfigSchemaFields } from '@jbrowse/display-kit/trackHeightConfigSchemaFields'
 import { types } from '@jbrowse/mobx-state-tree'
 
-import { THREADS } from '../graphSpec/hostSpec'
 import {
   BOUNDS,
   SHOWN,
@@ -171,7 +170,7 @@ export function configSchemaFactory() {
           along: {
             type: 'maybeString',
             description:
-              'the walk the layout is drawn along, named as data.reference names its own; unset is data.reference',
+              'the walk the layout is drawn along, named as data.reference names its own; unset is data.reference; the track keeps it for the tools that share its spec and does not draw it',
             plot: true,
           },
         },
@@ -224,16 +223,17 @@ export function configSchemaFactory() {
        * Bandage draws it. A tube map folds variants under a threshold in bp,
        * or under `auto` the fewest that leave each column room in its width.
        * `sites: 'open'`, or a list of `{ leaves, rejoins }`, opens collapsed
-       * sites
+       * sites. Unset is the fold to threads, and in a tube map that fold and
+       * a merge
        * ```js
        * { transform: [] }
        * { transform: [{ type: 'fold', threshold: 'auto', sites: 'open' }] }
        * ```
        */
       transform: {
-        type: 'frozen',
-        defaultValue: [THREADS],
-        description: 'fold, merge and unstrand steps, in that order',
+        type: 'maybeFrozen',
+        description:
+          'fold, merge and unstrand steps, in that order; unset is the fold to threads, and in a tube map the fold and the merge',
         plot: true,
       },
       /**
@@ -286,7 +286,7 @@ export function configSchemaFactory() {
               ),
             ),
             description:
-              'each segment’s frequency by segment name, such as { "146684935": 0.5 }, each a number of 0 or more, which stands in place of its AF tag and of the share its walks give',
+              'each segment’s frequency by segment name, such as { "146684935": 0.5 }, each a number of 0 or more, which stands in place of its AF tag and of the share its walks give; the track keeps it for the tools that share its spec and does not draw it',
             plot: true,
           },
           unabridged: {
@@ -501,10 +501,9 @@ export function configSchemaFactory() {
       ),
       /**
        * #slot
-       * a scale bar at the lower right, on a layout whose x is reference bp;
-       * `ticks` coordinate ticks along the reference's own nodes on any
+       * `ticks`, coordinate ticks along the reference's own nodes on any
        * layout, each `interval` bp, written as the linear view's ruler writes
-       * them
+       * them; `show`, a scale bar other tools that read the spec draw
        */
       axis: ConfigurationSchema(
         'GraphAxis',
@@ -513,17 +512,16 @@ export function configSchemaFactory() {
             type: 'boolean',
             defaultValue: false,
             description:
-              'draws a scale bar at the lower right on a layout whose x is reference bp',
+              'a scale bar at the lower right on a layout whose x is reference bp; the track keeps it for the tools that share its spec and does not draw it',
             plot: true,
           },
           ticks: ConfigurationSchema(
             'GraphAxisTicks',
             {
               show: {
-                type: 'boolean',
-                defaultValue: false,
+                type: 'maybeBoolean',
                 description:
-                  'draws a tick across the reference at each round coordinate, labelled as the ruler labels it',
+                  'draws a tick across the reference at each round coordinate, labelled as the ruler labels it; unset draws them where interval is set',
                 plot: true,
               },
               interval: {
@@ -1018,7 +1016,8 @@ export function configSchemaFactory() {
           compact: {
             type: 'boolean',
             defaultValue: GRAPH_DEFAULTS.legend.compact,
-            description: 'lays the key in two lines where it can',
+            description:
+              'lays the key in two lines where it can; the track keeps it for the tools that share its spec and does not draw it',
             plot: true,
           },
           counts: {

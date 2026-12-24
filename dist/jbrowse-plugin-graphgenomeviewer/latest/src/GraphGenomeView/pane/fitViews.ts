@@ -204,6 +204,22 @@ export function holdReference(
   }
 }
 
+// A walk in several pieces takes a panel for each, all under its one name,
+// which facetCells gives one cell: such panels follow each other, in order
+function onePanelACell(place: ReturnType<typeof facetCells>) {
+  const { cells } = place
+  if (new Set(cells).size === cells.length) {
+    return place
+  }
+  const order = cells
+    .map((cell, panel) => ({ cell, panel }))
+    .sort((a, b) => a.cell - b.cell || a.panel - b.panel)
+  return {
+    ...place,
+    cells: cells.map((_, i) => order.findIndex(({ panel }) => panel === i)),
+  }
+}
+
 export const TOOLTIP_INSET_PX = 8
 export const FACET_KEY_ROW_PX = 19
 // a two-line tooltip and its inset
@@ -321,7 +337,7 @@ export const withFitViews = withHostViews
           : undefined
       return layout
         ? drawingBounds(layout, {
-            region: self.graphRegion,
+            region: self.axisRegion,
             extent: rowsExtent && {
               ...rowsExtent,
               maxY: rowsExtent.maxY + (this.walkRowPlacement?.headersPx ?? 0),
@@ -500,10 +516,16 @@ export const withFitViews = withHostViews
       const panels = self.facetPanels
       const { field, sort } = self.facetSetting
       return panels
-        ? facetCells(
-            panels.map(p => p.walks[0]!.name),
-            self.hostPlacesX || field === '' ? 'walk' : field,
-            sort,
+        ? onePanelACell(
+            facetCells(
+              // a graph folded to threads names a panel's walk by its thread,
+              // which two walks picked may share
+              panels.map(
+                ({ walks: [walk] }) => walk!.picked?.[0] ?? walk!.name,
+              ),
+              self.hostPlacesX || field === '' ? 'walk' : field,
+              sort,
+            ),
           )
         : undefined
     },
@@ -635,6 +657,7 @@ export const withFitViews = withHostViews
       const layout = self.layoutResult
       return (
         this.snapsHostCut &&
+        self.axisRegion !== undefined &&
         self.drawnLayoutMode === 'force' &&
         !!layout &&
         !layout.referenceAxis &&
@@ -672,10 +695,10 @@ export const withFitViews = withHostViews
       return this.canvasHeight
     },
     get heldLayout() {
-      const { graph, layoutResult, graphRegion } = self
+      const { graph, layoutResult, axisRegion } = self
       return graph && layoutResult && this.followsWindow
         ? (landedLayouts.get(layoutResult) ??
-            heldLayoutOf(graph, layoutResult, graphRegion))
+            heldLayoutOf(graph, layoutResult, axisRegion))
         : undefined
     },
     get heldReference() {

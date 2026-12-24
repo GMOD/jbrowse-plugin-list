@@ -32,7 +32,11 @@ import {
   placeholderHoverText,
   placeholderWalk,
 } from '@jbrowse/bandage-core/hoverText'
-import { panSNHaplotype, panSNMatchesPrefix } from '@jbrowse/bandage-core/pansn'
+import {
+  panSNHaplotype,
+  panSNMatchesPrefix,
+  panSNSample,
+} from '@jbrowse/bandage-core/pansn'
 
 import type {
   AbridgedCut,
@@ -47,8 +51,13 @@ import type { GraphNode } from '@jbrowse/bandage-core/types'
 // Whether a Load can read a hollow haplotype here, or why it cannot
 export type { AbridgedCut, AbridgedWalk, HollowStatus, Unabridged, WalkApp }
 
-// The one name a hollow walk goes by: its haplotype, which a Load reads
-export const hollowLabel = (name: string) => panSNHaplotype(name) ?? name
+// The one name a hollow walk goes by, given its path name: its haplotype,
+// which a Load reads, or its sample where the path states no haplotype
+export const hollowLabel = (walk: string) =>
+  panSNHaplotype(walk) ?? panSNSample(walk)
+
+// A name asked for, which may be a sample, a haplotype or a whole path
+const askedLabel = (name: string) => panSNHaplotype(name) ?? name
 
 export interface HollowHaplotype {
   haplotype: string
@@ -122,7 +131,7 @@ export const displacedCount = (
 // What the key says of the walks asked for in full that stay hollow, and
 // whether a narrower region would read them
 export const missedNote = (abridged: AbridgedCut | undefined, app: WalkApp) =>
-  abridged && missedText(abridged, app, hollowLabel)
+  abridged && missedText(abridged, app, askedLabel)
 
 export const missedForItsSize = (abridged: AbridgedCut | undefined) =>
   abridged?.advice?.zoomHelps === true

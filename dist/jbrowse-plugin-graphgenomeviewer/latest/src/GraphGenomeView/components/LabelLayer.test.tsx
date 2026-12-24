@@ -117,3 +117,25 @@ test('reference ticks are drawn as core placed them, a grey tick and its coordin
   expect(line!.getAttribute('y2')).toBe('92')
   expect(ticks.querySelector('text')!.getAttribute('font-size')).toBe('10')
 })
+
+test("a loop's name is drawn where it is the only label", () => {
+  const model = {
+    overlayLabels: {
+      bubbles: [],
+      genes: [],
+      ticks: [],
+      sizes: [],
+      passes: [],
+      loopNames: [
+        { item: { node: 'a' }, x: 100, y: 50, w: 60, text: 'HG002, 3 kb' },
+      ],
+    },
+    highlightLabels: [],
+    paneWidth: 400,
+    canvasHeight: 300,
+    hoveredBubble: null,
+    notDrawn: new Set(),
+  } as unknown as GraphPaneModel
+  const { getByTestId } = render(<LabelLayer model={model} />)
+  expect(getByTestId('graph-loop-name').textContent).toContain('HG002, 3 kb')
+})

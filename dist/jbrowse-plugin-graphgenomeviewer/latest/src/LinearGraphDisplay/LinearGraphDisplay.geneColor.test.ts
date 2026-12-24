@@ -16,6 +16,8 @@ import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 
 const RED = '#d62728'
 const GREY = '#9a9a9a'
+// bandage-core writes a gene's ink as rgba() to 39.2.0 and as hex after it
+const RED_INK = /rgba\(214,39,40,1\)|#d62728/
 const PLAIN = { nodes: { encoding: { color: { value: '#c9ced6' } } } }
 const BY_PREFIX = {
   field: "jexl:substring(feature.name || '', 0, 3)",
@@ -133,7 +135,7 @@ test('genes whose colour alone changes are drawn in the new one', async () => {
     "jexl:feature.name=='IS1' ? 'ins' : 'no'",
   )
   expect(inks()).toEqual({ IS1: ink(RED), insB5: ink(GREY) })
-  expect(markup()).toContain('rgba(214,39,40,1)')
+  expect(markup()).toMatch(RED_INK)
   stop()
 })
 
@@ -214,6 +216,6 @@ test("docs/genes.md's graph track is taken whole, its two keys' words included",
 test("the SVG export draws the genes in the track's colours", async () => {
   const { pane } = await colored({ lane: BY_PREFIX })
   const svg = pane.figure()
-  expect(svg).toContain('stroke="rgba(214,39,40,1)"')
+  expect(svg).toMatch(new RegExp(`stroke="(${RED_INK.source})"`))
   expect(svg).not.toContain(EXON_COLOR)
 })

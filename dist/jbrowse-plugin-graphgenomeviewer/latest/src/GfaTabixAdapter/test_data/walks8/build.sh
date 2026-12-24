@@ -31,3 +31,5 @@ build lanepairs lanepairs.GRCh38.gfa --refs GRCh38 --tile 1000
 build chain chain.GRCh38.gfa --refs GRCh38 --tile 30000
 BIN=$E build events events.GRCh38.gfa --refs GRCh38 --tile 10000
 "$E" events events.GRCh38.walks.gz > /dev/null 2>&1
+# paths named `sample#contig`, with no haplotype field
+BIN=$E build twofield twofield.peach.gfa --refs peach --tile 1000

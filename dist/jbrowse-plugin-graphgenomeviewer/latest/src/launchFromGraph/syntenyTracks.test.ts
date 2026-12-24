@@ -55,3 +55,17 @@ test('a track naming its assemblies by alias covers them', () => {
   )
   expect(found).toMatchObject([{ trackId: 'paf', coverage: 2 }])
 })
+
+test('a self-alignment, which names its one assembly twice, aligns no two', () => {
+  const self = {
+    ...track('self', 'SyntenyTrack', 'PAFAdapter'),
+    assemblyNames: ['hg38', 'hg38'],
+  }
+  expect(
+    launchableSyntenyTracks(
+      { tracks: [self], assemblies: [] },
+      ['hg38', 'HG002.1'],
+      adapters,
+    ),
+  ).toEqual([])
+})

@@ -16,6 +16,10 @@ interface Interval {
 interface ClippedIntervals extends Interval {
   mateStart: number
   mateEnd: number
+}
+
+interface Piece extends ClippedIntervals {
+  suffix: string
   cigar?: Uint32Array
 }
 
@@ -72,19 +76,21 @@ function clipIntervals(
   window: Interval,
   splitAtGapBp: number | undefined,
   keepAlignment: boolean,
-): ClippedIntervals[] {
+): Piece[] {
   const own = { start: feature.get('start'), end: feature.get('end') }
   const strand = feature.get('strand') === -1 ? -1 : 1
-  const inside = own.start >= window.start && own.end <= window.end
+  const holds = (i: Interval) => i.start >= window.start && i.end <= window.end
+  const windowSuffix = `:${window.start}-${window.end}`
   const ops =
-    inside && splitAtGapBp === undefined && !keepAlignment
+    holds(own) && splitAtGapBp === undefined && !keepAlignment
       ? undefined
       : getAlignmentOps(feature)
   if (ops === undefined) {
-    const clipped = inside
-      ? { ...own, mateStart: mate.start, mateEnd: mate.end }
-      : interpolateClip(own, mate, strand, window)
-    return clipped === undefined ? [] : [clipped]
+    if (holds(own)) {
+      return [{ ...own, mateStart: mate.start, mateEnd: mate.end, suffix: '' }]
+    }
+    const clipped = interpolateClip(own, mate, strand, window)
+    return clipped === undefined ? [] : [{ ...clipped, suffix: windowSuffix }]
   } else {
     const runs =
       splitAtGapBp === undefined
@@ -97,7 +103,7 @@ function clipIntervals(
             strand,
             splitAtGapBp,
           )
-    return runs.flatMap(run => {
+    return runs.flatMap((run, i) => {
       const clipped = clipSyntenyFeature(
         run.cigar,
         run.start,
@@ -107,7 +113,15 @@ function clipIntervals(
         window.start,
         window.end,
       )
-      return clipped === undefined ? [] : [clipped]
+      const numbered = runs.length > 1 ? `/${i}` : ''
+      return clipped === undefined
+        ? []
+        : [
+            {
+              ...clipped,
+              suffix: `${holds(run) ? '' : windowSuffix}${numbered}`,
+            },
+          ]
     })
   }
 }
@@ -115,17 +129,16 @@ function clipIntervals(
 function clippedFeature(
   feature: Feature,
   mate: SerializedMate,
-  clipped: ClippedIntervals,
+  { suffix, cigar, ...clipped }: Piece,
   window: Interval,
-  run: string,
   keepAlignment: boolean,
 ) {
-  const suffix = `:${window.start}-${window.end}${run}`
   const source = feature.toJSON()
   const data: SimpleFeatureSerialized = {
     ...source,
     uniqueId: `${feature.id()}${suffix}`,
     recordId: source.recordId ?? feature.id(),
+    clipWindow: `${window.start}-${window.end}`,
     start: clipped.start,
     end: clipped.end,
     mate: { ...mate, start: clipped.mateStart, end: clipped.mateEnd },
@@ -136,8 +149,8 @@ function clippedFeature(
   for (const field of ALIGNMENT_STRING_FIELDS) {
     delete data[field]
   }
-  if (keepAlignment && clipped.cigar) {
-    data.alignmentOps = clipped.cigar
+  if (keepAlignment && cigar) {
+    data.alignmentOps = cigar
   }
   return new SyntenyFeature(data)
 }
@@ -145,17 +158,23 @@ function clippedFeature(
 /**
  * The pieces of one pairwise record inside `window`, on both axes: none when
  * the record misses the window, one otherwise, and with `splitAtGapBp` one per
- * gap-free run of its alignment, numbered after the window suffix so each run
- * is its own feature and its own `syntenyId` group. A piece keeps every field
- * of the record except the alignment strings, and a `recordId` that names the
- * record the piece was cut from, so a display can tell two runs of one record
- * from two records; `keepAlignment` hands back its
- * own stretch of them as packed ops in `alignmentOps`. A feature with no
- * `mate` is not a pairwise record, and a `spansWindow` one is a deletion
- * whose length the display reads off its extent; both pass through whole.
+ * gap-free run of its alignment, each its own feature and its own `syntenyId`
+ * group. A piece the window cuts is named after the window, and one it holds
+ * whole is not, so a selected piece survives a pan; a run is numbered by its
+ * place in the record. A piece keeps every field of the record except the
+ * alignment strings, a `recordId` that names the record it was cut from, so a
+ * display can tell two runs of one record from two records, and a `clipWindow`
+ * that names the window, so a display draws no gap between pieces of two
+ * windows; `keepAlignment` hands back its own stretch of the alignment as
+ * packed ops in `alignmentOps`. Passed through whole are a feature with no
+ * `mate`, which is not a pairwise record, a `spansWindow` one, a deletion
+ * whose length the display reads off its extent, and an array record (type
+ * `array`), which pairs no copy of its repeat with the anchor to clip by.
  *
- * A copy of `@jbrowse/plugin-comparative-adapters`' own, which a runtime plugin
- * cannot import: the worker serves that package as a stub too.
+ * After `@jbrowse/plugin-comparative-adapters`' own, which a runtime plugin
+ * cannot import: the worker serves that package as a stub too. Theirs also
+ * makes a `spansWindow` record of an alignment's own deletion, which here the
+ * walk adapter states from the walk file's departures.
  */
 export function clipFeatureToRegion(
   feature: Feature,
@@ -164,25 +183,19 @@ export function clipFeatureToRegion(
   keepAlignment = false,
 ): Feature[] {
   const mate = mateOf(feature)
-  if (mate === undefined || feature.get('spansWindow')) {
+  if (
+    mate === undefined ||
+    feature.get('spansWindow') ||
+    feature.get('type') === 'array'
+  ) {
     return [feature]
   } else {
-    const pieces = clipIntervals(
+    return clipIntervals(
       feature,
       mate,
       window,
       splitAtGapBp,
       keepAlignment,
-    )
-    return pieces.map((piece, i) =>
-      clippedFeature(
-        feature,
-        mate,
-        piece,
-        window,
-        pieces.length > 1 ? `/${i}` : '',
-        keepAlignment,
-      ),
-    )
+    ).map(piece => clippedFeature(feature, mate, piece, window, keepAlignment))
   }
 }

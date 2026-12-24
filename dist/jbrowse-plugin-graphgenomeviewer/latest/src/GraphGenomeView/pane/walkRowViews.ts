@@ -7,6 +7,8 @@ import {
 import { filterSamples } from '@jbrowse/bandage-core/layout/walkRows'
 import {
   cutsWholeWalks as wholeWalksRule,
+  heldNodes,
+  nodeHolders,
   stripMarks,
   walkStripApplies,
   walkStripFrame,
@@ -86,13 +88,30 @@ export const withWalkRowViews = withLaunchViews
         foldsThreads(self.statedCutFoldBp ?? 0, self.foldsToThreads)
       )
     },
+    // The graph the strip's rows are of: the cut, where the drawing folds it
+    // to threads
+    get walkStripGraph() {
+      return self.unfoldedGraph ?? self.graph
+    },
+    // The drawn node of each node of that graph
+    get walkStripHolders() {
+      const read = this.walkStripGraph
+      return read && self.graph ? nodeHolders(read, self.graph) : undefined
+    },
+    get walkStripHeld() {
+      const read = this.walkStripGraph
+      const holders = this.walkStripHolders
+      return read && holders ? heldNodes(read, holders) : undefined
+    },
     // Where each walk passes the hovered node, or the selected one
     get walkStripMarks() {
       const bars = this.walkStripRows
       const id = self.hoveredNode ?? self.selectedNode
-      const node = id === null ? undefined : self.nodeById?.get(id)
-      return bars && node && self.graph
-        ? stripMarks(self.graph, [bars.reference, ...bars.rows], node)
+      const nodes =
+        bars && id !== null ? this.walkStripHeld?.get(id) : undefined
+      const read = this.walkStripGraph
+      return bars && read && nodes
+        ? stripMarks(read, [bars.reference, ...bars.rows], nodes)
         : []
     },
     // Where a row's bar lies on its contig, and the session assembly its
@@ -205,7 +224,12 @@ export const withWalkRowViews = withLaunchViews
       if (!bars || !self.showGenes) {
         return undefined
       }
-      const byRow = new Map(self.walkGeneFeatures ?? [])
+      const byRow = new Map(
+        [...(self.walkGeneFeatures ?? [])].map(([row, genes]) => [
+          row,
+          self.namedGenes(genes),
+        ]),
+      )
       if (self.geneFeatures && self.genesBindBackbone) {
         byRow.set(bars.reference.name, self.geneFeatures)
       }

@@ -11,6 +11,7 @@ import {
 } from '../launchFromGraph/launchFromGraph'
 import { graphTrackChoices } from './graphTrackChoices'
 import { GraphPane, fileName, formatSpanBp } from './model'
+import { TUBE_MAP_MODES } from './pane/paneBase'
 
 import type { SubgraphRegion } from '../GetSubgraph'
 import type { SpecPath } from '../graphSpec/specPath'
@@ -237,18 +238,33 @@ export default function stateModelFactory() {
         self.readsLocation = reads
       },
       relayoutFrom(_from: LayoutModeValue) {
-        const reading = self.loadedTrackId ? undefined : self.readWholeReads()
-        return self.loadedTrackId && self.cutStale
-          ? self.load()
-          : reading
-            ? reading.then(() => self.recomputeLayout())
-            : self.recomputeLayout()
+        if (self.loadedTrackId) {
+          return self.cutStale ? self.load() : self.recomputeLayout()
+        }
+        // a whole file is not cut again, so its walks fold here as the layout
+        // now chosen folds them, before any reads are laid over them
+        self.refold()
+        return (
+          // reads that land once a tube map is left draw nothing to lay out
+          self
+            .readWholeReads()
+            ?.then(() =>
+              isAlive(self) && TUBE_MAP_MODES.has(self.chosenLayoutMode)
+                ? self.recomputeLayout()
+                : undefined,
+            ) ?? self.recomputeLayout()
+        )
       },
       // Stated as the source once it loads, so a saved session reopens it; a
-      // URL that fails stays in the import form to be corrected.
+      // URL that fails stays in the import form to be corrected, and one
+      // stopped or replaced names nothing on screen.
       async openGfaLocation(location: FileLocation, reads?: FileLocation) {
-        await self.loadGFAFromLocation(location, undefined, reads)
-        if (isAlive(self) && self.hasGraph) {
+        const landed = await self.loadGFAFromLocation(
+          location,
+          undefined,
+          reads,
+        )
+        if (landed && isAlive(self) && self.hasGraph) {
           this.setGfaLocation(location, reads)
           if (!self.displayName) {
             self.setDisplayName(fileName(location))

@@ -957,3 +957,59 @@ test.each([
     )
   },
 )
+
+// `grape#chr1` states no haplotype, and the header lists it as `grape`
+test('a lane of paths named by sample and contig alone goes by the name the header lists, however it is asked for', async () => {
+  const walks =
+    require.resolve('../GfaTabixAdapter/test_data/walks8/twofield.peach.walks.gz')
+  const local = (path: string) => ({
+    localPath: path,
+    locationType: 'LocalPathLocation',
+  })
+  const adapter = new Adapter(
+    configSchema.create({
+      walksLocation: local(walks),
+      walksIndex: local(`${walks}.idx`),
+      assemblyNames: ['peach'],
+    }),
+  )
+  const { lanes } = await adapter.getHeader()
+  expect(lanes.map(lane => lane.name)).toEqual(['cacao', 'grape'])
+  const lanesOf = async (opts: Record<string, unknown> = {}) =>
+    (
+      await firstValueFrom(
+        adapter
+          .getFeatures({ ...window, assemblyName: 'peach' }, opts as never)
+          .pipe(toArray()),
+      )
+    )
+      .map(f => mateOf(f).assemblyName)
+      .sort()
+  expect(await lanesOf()).toEqual(['cacao', 'grape'])
+  expect(await lanesOf({ readsLanesAgainstAnchor: true })).toEqual([
+    'cacao',
+    'grape',
+  ])
+  expect(await lanesOf({ haplotypes: ['grape'] })).toEqual(['grape'])
+})
+
+// Open track guesses `final` as the reference of yeast.final.walks.gz
+test("a reference mapped to a sample the walk file has nothing of is read under the assembly's own name, and is no lane of its own", async () => {
+  const adapter = makeAdapter({
+    assemblyNames: ['GRCh38'],
+    assemblyNameToPanSN: { GRCh38: 'final' },
+  })
+  const { lanes } = await adapter.getHeader()
+  expect(lanes.map(lane => lane.name)).toEqual([
+    'HG00097#1',
+    'HG002#1',
+    'HG002#2',
+  ])
+  expect(await adapter.getRefNames({ assemblyName: 'GRCh38' })).toEqual([
+    'chr1',
+  ])
+  const features = await firstValueFrom(
+    adapter.getFeatures({ ...window, assemblyName: 'GRCh38' }).pipe(toArray()),
+  )
+  expect(features).toHaveLength(3)
+})
