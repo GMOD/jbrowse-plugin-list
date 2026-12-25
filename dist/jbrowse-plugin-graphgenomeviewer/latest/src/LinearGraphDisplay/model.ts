@@ -38,7 +38,7 @@ import { GraphPane, formatSpanBp } from '../GraphGenomeView/model'
 import { paneBase } from '../GraphGenomeView/pane/paneBase'
 import { configSpec } from '../graphSpec/configSpec'
 import { ggvDefaults, ggvSpec } from '../graphSpec/hostSpec'
-import { specWith } from '../graphSpec/specPath'
+import { graphSpecOf, overlaid } from '../graphSpec/specPath'
 import { unreadKeys } from '../graphSpec/unreadKeys'
 import { viewSpecOf } from '../graphSpec/viewSpec'
 import {
@@ -54,7 +54,7 @@ import {
   isUnzoomableNodeLimitError,
 } from '../nodeLimitError'
 import { laneZoomFold } from '../synteny/laneZoomNotice'
-import { TRACK_ENGINE } from './configSchema'
+import { TRACK_ENGINE, TRACK_KEY_PLACEMENT } from './configSchema'
 import { denseCovers } from './denseWindow'
 import { foldServes, unknownWant } from './foldHold'
 import { haplotypeColorsOf } from './haplotypeColors'
@@ -181,20 +181,29 @@ export function stateModelFactory(configSchema: LinearGraphDisplayConfigModel) {
       // engine where it names none: what a graph genome view launched from
       // the track opens on, which keeps FMMM there (ADR-048). A config that
       // states stress, the slot's default, is one that states none, since a
-      // snapshot leaves out a slot at its default
+      // snapshot leaves out a slot at its default. So is one that states the
+      // key's `corner`, and the view launched keeps its own key's place
       get launchSpec() {
         return ggvSpec(this.configSpecRead.spec)
       },
       // the config's spec, whole: what it states over GGV's defaults, so it
       // draws the same in any host it is shared to. Where it states no
       // engine, force draws with stress, which holds the reference level and
-      // keeps alleles on their side of it across a re-cut (ADR-048): the
-      // slot's default is left out of its snapshot, and core's is FMMM
+      // keeps alleles on their side of it across a re-cut (ADR-048), and
+      // where it places no key, the key floats in a corner: a slot's default
+      // is left out of its snapshot, and core's are FMMM and a column
       get hostSpec() {
-        const { spec } = this.configSpecRead
-        return spec.layout?.engine === undefined
-          ? ggvSpec(specWith(spec, ['layout', 'engine'], TRACK_ENGINE))
-          : this.launchSpec
+        return ggvSpec(
+          graphSpecOf(
+            overlaid(
+              {
+                layout: { engine: TRACK_ENGINE },
+                legend: { placement: TRACK_KEY_PLACEMENT },
+              },
+              this.configSpecRead.spec,
+            ),
+          ),
+        )
       },
       get specProblems() {
         return this.configSpecRead.problems

@@ -12,6 +12,9 @@ export const legendBoxStyle = {
 
 const NOTE_INK = '#666'
 
+// Kept whole where a group's rows run in columns
+export const wholeRowStyle: CSSProperties = { breakInside: 'avoid' }
+
 export const legendRowStyle = { display: 'flex', alignItems: 'center', gap: 5 }
 
 // A row's words wrap at this, so a long row grows the key down, not across,
@@ -71,6 +74,7 @@ export const legendOneLineStyle: CSSProperties = {
 // A line with no swatch, such as what the drawing folded away, its lines as
 // close as a row's wrapped words and set off from the rows by the difference
 export const legendNoteStyle: CSSProperties = {
+  ...wholeRowStyle,
   color: NOTE_INK,
   maxWidth: NOTE_MAX_WIDTH_PX,
   whiteSpace: 'normal',

@@ -134,7 +134,7 @@ export function unnamedPinnedCount(m: LabelLayoutSource, unnamed: GenePin[]) {
     {
       box: {
         x0: 0,
-        x1: keyColumnBox(m).x0,
+        x1: m.keyBoxes ? m.paneWidth : keyColumnBox(m).x0,
         y0: m.referenceStripZonePx ?? 0,
         y1: m.canvasHeight,
       },

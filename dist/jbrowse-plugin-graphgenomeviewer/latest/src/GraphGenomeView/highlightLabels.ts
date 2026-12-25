@@ -37,6 +37,8 @@ export interface HighlightLabelSource extends KeyFrame {
   contigThickness: number
   drawnRowLabels: { label: string; y: number }[]
   genePins: GenePin[]
+  // where a key over the drawing lies, in place of its column
+  keyBoxes?: Box[]
 }
 
 // Its labels but those a gene's own chip already writes
@@ -50,7 +52,7 @@ function highlightLabelText(
 function takenBy(m: HighlightLabelSource, placed: LabelLayout) {
   const { scaleY } = m.axisScale
   const boxes: Box[] = [
-    keyColumnBox(m),
+    ...(m.keyBoxes ?? [keyColumnBox(m)]),
     ...m.drawnRowLabels.map(({ label, y }) =>
       rowLabelBox(label, y * scaleY + m.translateY),
     ),

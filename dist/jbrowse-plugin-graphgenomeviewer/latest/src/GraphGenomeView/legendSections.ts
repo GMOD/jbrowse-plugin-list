@@ -67,6 +67,8 @@ const BAR_PX = 32
 const STRIP_SAMPLES = 6
 const TUBE_SWATCH_PX = 7
 const FOLD_TICK_BACKING = '#b8b8c0'
+const BOX_FILL = '#ececf0'
+const BOX_SWATCH_PX = 10
 const WALK_ROW_SWATCH_PX = WALK_ROW_BAR_PX - 4
 const LINE_PX = 15
 const CHIP_PX = 10
@@ -574,6 +576,7 @@ export function tubeMapRows(model: GraphPaneModel): LegendRow[] {
     backwards,
     bundled,
     values,
+    boxes,
     logWidths,
     foldBp,
     forwardReads,
@@ -646,6 +649,20 @@ export function tubeMapRows(model: GraphPaneModel): LegendRow[] {
   }
   if (deletion) {
     rows.push(tubeRow('del', flat('grey'), 'read deletion'))
+  }
+  if (boxes) {
+    rows.push({
+      key: 'tube-box',
+      label: 'DNA the tubes inside share',
+      swatch: {
+        kind: 'outline',
+        color: '#000000',
+        fill: BOX_FILL,
+        stroke: 1.5,
+        radius: 2.5,
+        height: BOX_SWATCH_PX,
+      },
+    })
   }
   if (foldBp !== undefined) {
     rows.push({

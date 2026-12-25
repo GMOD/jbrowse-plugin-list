@@ -3,6 +3,7 @@ import { formatBp } from '@jbrowse/bandage-core/graphLabels'
 import { referenceWalkName } from '@jbrowse/bandage-core/layout/walkRows'
 import { panSNHaplotype, panSNSample } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin } from '@jbrowse/bandage-core/pathAnchoring'
+import { referenceBoxes } from '@jbrowse/bandage-core/tubeMap/axis'
 import { drawTubeMapHighlight } from '@jbrowse/bandage-core/tubeMap/draw'
 import { walksThrough } from '@jbrowse/bandage-core/walksThrough'
 import { groupKeyComparator } from '@jbrowse/core/util/groupKeys'
@@ -344,15 +345,41 @@ export function drawBundleCounts(
 }
 
 const LENGTH_FONT = '10px sans-serif'
-const MIN_LENGTH_LABEL_BP = 1000
 const LENGTH_GAP_PX = 6
+// a box this wide at the ruler's scale is one a reader would look for there
+const MIN_TRUE_PX = 60
+const POINTER_PX = 5
+const POINTER_GAP_PX = 2
 
-// Each box of a reference-axis map whose sequence the axis squeezes narrower
-// than its length's label, labelled beside it: off the reference a 33 kb
-// module draws a few px wide, as a SNP's box does. Boxes of one length
-// stacked in a column share a label, "each", at the lowest, where the stack
-// has room; a label that would touch one already drawn, or be cut by the
-// pane's edge, is left out.
+const scales = new WeakMap<TubeMapDrawing, number>()
+
+// The drawing's width per bp, off the widest box of the reference, which is the
+// one the curves beside it narrow least
+function drawnPerBp(drawing: TubeMapDrawing) {
+  let scale = scales.get(drawing)
+  if (scale === undefined) {
+    let widest = 0
+    scale = 0
+    for (const boxes of referenceBoxes(drawing).values()) {
+      for (const { x0, x1, bp0, bp1 } of boxes) {
+        if (x1 - x0 > widest && bp1 > bp0) {
+          widest = x1 - x0
+          scale = widest / (bp1 - bp0)
+        }
+      }
+    }
+    scales.set(drawing, scale)
+  }
+  return scale
+}
+
+// The length of each box of a reference-axis map drawn far narrower than the
+// ruler would have it: off the reference a 33 kb module draws a few px wide, as
+// a SNP's box does. It points back at its box, since it lies over the next one,
+// and only a length that would be plain to see at the ruler's scale has one.
+// Boxes of one length stacked in a column share a label, "each", at the lowest,
+// where the stack has room; a label that would touch one already drawn, or be
+// cut by the pane's edge, is left out.
 export function drawSqueezedLengths(
   ctx: CanvasRenderingContext2D,
   drawing: TubeMapDrawing,
@@ -361,6 +388,7 @@ export function drawSqueezedLengths(
   if (!drawing.columns) {
     return
   }
+  const pxPerBp = drawnPerBp(drawing) * (x(1) - x(0))
   const lengthOf = new Map(drawing.graph.nodes.map(n => [n.id, n.length]))
   ctx.font = LENGTH_FONT
   const stacks = new Map<
@@ -375,7 +403,7 @@ export function drawSqueezedLengths(
     const text = formatBp(bp)
     if (
       node.order >= 0 &&
-      bp >= MIN_LENGTH_LABEL_BP &&
+      bp * pxPerBp >= MIN_TRUE_PX &&
       right - left < ctx.measureText(text).width
     ) {
       const mid = (y(node.y) + y(node.y + node.contentHeight)) / 2
@@ -392,13 +420,15 @@ export function drawSqueezedLengths(
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
   haloed(ctx)
-  ctx.fillStyle = 'rgba(0,0,0,0.75)'
+  ctx.fillStyle = 'rgba(0,0,0,0.85)'
   const drawn: { x0: number; x1: number; y0: number; y1: number }[] = []
   for (const { text, right, mid, count } of stacks.values()) {
     const label = count > 1 ? `${text} each` : text
+    const tip = right + POINTER_GAP_PX
+    const start = tip + POINTER_PX + POINTER_GAP_PX
     const box = {
-      x0: right + 3,
-      x1: right + 3 + ctx.measureText(label).width,
+      x0: tip,
+      x1: start + ctx.measureText(label).width,
       y0: mid - 6,
       y1: mid + 6,
     }
@@ -414,8 +444,15 @@ export function drawSqueezedLengths(
       )
     ) {
       drawn.push(box)
-      ctx.strokeText(label, box.x0, mid)
-      ctx.fillText(label, box.x0, mid)
+      ctx.beginPath()
+      ctx.moveTo(tip, mid)
+      ctx.lineTo(tip + POINTER_PX, mid - POINTER_PX * 0.7)
+      ctx.lineTo(tip + POINTER_PX, mid + POINTER_PX * 0.7)
+      ctx.closePath()
+      ctx.stroke()
+      ctx.strokeText(label, start, mid)
+      ctx.fill()
+      ctx.fillText(label, start, mid)
     }
   }
 }

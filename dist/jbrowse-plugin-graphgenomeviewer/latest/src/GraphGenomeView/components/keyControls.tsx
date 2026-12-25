@@ -27,6 +27,9 @@ export const useKeyControlStyles = makeStyles()({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
+  // or in full under the switch, as wide as it is
+  named: { flex: 1, textAlign: 'left', whiteSpace: 'nowrap' },
+  stacked: { flexDirection: 'column', alignItems: 'stretch', gap: 3 },
   joined: {
     display: 'flex',
     '& > button + button': { marginLeft: -1 },

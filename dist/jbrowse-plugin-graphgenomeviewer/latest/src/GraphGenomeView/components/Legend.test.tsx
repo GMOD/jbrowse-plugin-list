@@ -2,7 +2,7 @@ import { abridgedKeyText } from '@jbrowse/bandage-core/abridgedKey'
 import { PLACEMENT_CHOICE_TEXT } from '@jbrowse/bandage-core/gfa/departures'
 import { fireEvent, render, screen } from '@testing-library/react'
 
-import { LegendRowView } from './Legend'
+import { LegendRowView, keyRuns } from './Legend'
 import { LABEL_MAX_WIDTH_PX, NOTE_MAX_WIDTH_PX } from './legendStyles'
 
 // pggb's walk rows key wrote its placement choice note on one line, and the
@@ -191,4 +191,59 @@ test('the line under a row may break after its colon and its hyphen and not insi
     under.replace('(119 kb)', '(119\u00a0kb)'),
   )
   expect(container.querySelectorAll('wbr')).toHaveLength(2)
+})
+
+const swatch = {
+  kind: 'fill' as const,
+  stops: [{ offset: 0, color: '#888' }],
+}
+const section = (testid: string, heading: string, labels: string[]) => ({
+  testid,
+  heading,
+  rows: labels.map(label => ({ key: label, label, swatch })),
+})
+const FORCE_KEY = [
+  section('ramp', 'Color', ['position on GRCh38 chr6', 'off its path']),
+  {
+    testid: 'walks',
+    heading: 'Walks',
+    rows: [{ key: 'walks', label: 'GRCh38 and 8 chosen haplotypes of 463' }],
+  },
+  section('graph-width-legend', 'Node thickness', ['1 to 9 haplotypes']),
+  section('graph-link-width-legend', 'Link thickness', ['1 to 9 haplotypes']),
+  section('marks', 'Marks', ['skips', 'link direction', 'outside', 'exon']),
+  {
+    testid: 'hidden',
+    rows: [{ key: 'hidden', label: '10,666 variants < 860 bp hidden' }],
+  },
+  { testid: 'open', rows: [{ key: 'open', label: 'not this long', swatch }] },
+]
+const laid = (px: number, most = Infinity, splits = true) =>
+  keyRuns(FORCE_KEY, { px, most, splits }).map(run =>
+    run.map(({ sections, columns }) => [sections[0]!.testid, columns]),
+  )
+
+test('a key in columns lies as flat as its width lets it, the two thicknesses one over the other, and a tall group in columns of its own', () => {
+  expect(laid(2000)).toEqual([
+    [['ramp', 1]],
+    [['walks', 1]],
+    [
+      ['graph-width-legend', 1],
+      ['graph-link-width-legend', 1],
+    ],
+    [['marks', 2]],
+  ])
+  expect(laid(500).length).toBeLessThan(4)
+  // the least width there is, and none: one column, every group in it
+  for (const px of [120, 0, -50]) {
+    expect(laid(px)).toHaveLength(1)
+    expect(laid(px)[0]).toHaveLength(5)
+  }
+  expect(keyRuns([], { px: 500, most: 2, splits: true })).toEqual([])
+})
+
+test("a view's own key in a corner takes two columns at most and breaks no group", () => {
+  const runs = laid(Infinity, 2, false)
+  expect(runs).toHaveLength(2)
+  expect(runs.flat().every(([, columns]) => columns === 1)).toBe(true)
 })

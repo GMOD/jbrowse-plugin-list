@@ -61,6 +61,16 @@ export const withHostViews = withWalkRowViews
     },
   }))
   .views(self => ({
+    // A drawing whose x the host places is on the ruler's bp and runs the
+    // track's whole width, so a column would lie over its right end, and one
+    // that narrowed it would put it off the tracks above. The key a column
+    // would hold floats over its foot instead (keyAtFoot)
+    get legendPlacement() {
+      const placement = self.paneLegendPlacement
+      return placement === 'column' && self.hostPlacesX ? 'corner' : placement
+    },
+  }))
+  .views(self => ({
     // Whether the linear view shows the cut's sequence right to left, which a
     // force drawing is mirrored to follow
     get hostReversed() {

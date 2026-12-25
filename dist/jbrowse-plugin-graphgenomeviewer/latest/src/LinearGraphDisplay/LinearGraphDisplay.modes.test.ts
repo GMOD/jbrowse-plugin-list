@@ -1,4 +1,3 @@
-import { fittedTranslateY } from '@jbrowse/bandage-core/pipeline'
 import { reaction } from 'mobx'
 
 import { HOLD_TIMES, hostWindow, snappedCut } from '../GraphGenomeView/host'
@@ -56,14 +55,11 @@ test('a hosted drawing whose height changes after the host took the pane is plac
   const { pane } = await shownGraph({ paths: true })
   await pane.switchLayout('tubemapref')
   await wait(SETTLE_MS)
-  const expected = fittedTranslateY(
-    pane.layoutBounds!,
-    pane.usableHeight,
-    pane.scaleY,
-    pane.fitPads.top,
-  )
   expect(pane.viewportOwner).toBe('host')
-  expect(pane.translateY).toBeCloseTo(expected, 6)
+  expect(pane.toScreen({ x: 0, y: pane.layoutBounds!.minY }).y).toBeCloseTo(
+    pane.fitPads.top,
+    6,
+  )
 })
 
 test("a folded tube map draws the cut's reference as merged nodes, and the rest as ticks or routes", async () => {

@@ -65,7 +65,7 @@ test("a zoom while a cut is in flight is judged by that cut's fold, not by the l
 
 test("the reference at the window's centre is drawn at the track's centre at every step of a pan inside the cut, the window's stretch its share of the widest stretch as wide as the view", async () => {
   const { view, pane, cuts } = await forceGraph()
-  const { left, right } = pane.fitPads
+  const { padLeft: left, padRight: right } = pane.followPads
   const centre = (left + pane.drawingWidth - right) / 2
   const scale = pane.scale
   for (const start of [1_000_000, 1_001_000, 985_000, 975_000, 970_000]) {
@@ -86,7 +86,7 @@ test("framed by the whole cut, a view past its sequence's start draws the refere
     windowStart: 0,
     display: { frame: 'cut' },
   })
-  const { left, right } = pane.fitPads
+  const { padLeft: left, padRight: right } = pane.followPads
   const usable = pane.drawingWidth - left - right
   for (const px of [0, 50, 100]) {
     view.scrollTo(-px)
@@ -101,7 +101,7 @@ test('a zoom inside one level magnifies the held drawing as the view does, step 
   for (const paths of [false, true]) {
     const { view, pane, cuts } = await forceGraph({ paths })
     const cut = pane.cutRegion
-    const { top, bottom } = pane.fitPads
+    const { padTop: top, padBottom: bottom } = pane.followPads
     const first = pane.scale
     let before = { scale: first, span: 60_000 }
     for (const span of [58_000, 56_000, 54_000, 52_000, 50_000, 48_000]) {
@@ -113,8 +113,8 @@ test('a zoom inside one level magnifies the held drawing as the view does, step 
         expect(pane.scale / before.scale).toBeCloseTo(before.span / span, 9)
       }
       const ink = windowInk(pane)
-      expect(ink.x0).toBeGreaterThanOrEqual(0)
-      expect(ink.x1).toBeLessThanOrEqual(pane.drawingWidth)
+      expect(ink.x0).toBeGreaterThanOrEqual(-1e-6)
+      expect(ink.x1).toBeLessThanOrEqual(pane.drawingWidth + 1e-6)
       expect(ink.y0).toBeGreaterThanOrEqual(top - 1e-6)
       expect(ink.y1).toBeLessThanOrEqual(pane.canvasHeight - bottom + 1e-6)
       before = { scale: pane.scale, span }

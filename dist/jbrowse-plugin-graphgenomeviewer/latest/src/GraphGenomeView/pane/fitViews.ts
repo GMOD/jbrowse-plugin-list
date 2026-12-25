@@ -25,7 +25,6 @@ import {
   countedNodes,
   drawingBounds,
   fitTransform,
-  fittedTranslateY,
   followTransform,
   layoutExtent,
   referenceProfile,
@@ -228,6 +227,23 @@ const TOOLTIP_ROOM_PX = 48
 // a name hung under it: a pinned leader's sits 14 px under its bubble and
 // reaches 3 px below its baseline
 const KEY_BAND_GAP_PX = 20
+// The most of a tube map's height its key may take, and the paper between them
+const KEY_SHARE = 1 / 3
+const KEY_SQUEEZE_GAP_PX = 8
+// The height any other drawing keeps over its key's band, whose track is never
+// shorter than the two
+const MIN_DRAWING_PX = 140
+// What the ruler under a tube map on its own axis takes, labels and all
+const TUBE_RULER_PX = 26
+// A key of five lines, which most force drawings' are: their band is no less,
+// so a key that loses or gains a line under that moves nothing
+const FLAT_KEY_PX = 83
+// The lines of it that key only marks past the view, two at MHC, which the
+// band's gap holds all but 8 px of when a pan brings them in
+const PAST_VIEW_KEY_PX = 34
+// The key's band a force layout is laid out over, whatever the key measures:
+// the key mounts after the cut can land, and nothing lays the cut out again
+export const KEY_LAYOUT_BAND_PX = 115
 
 export function walkRowGeneKey(
   pitch: RowPitch | undefined,
@@ -251,6 +267,22 @@ export const withFitViews = withHostViews
     get paneCeiling(): number {
       return Math.max(MIN_CANVAS_HEIGHT, self.paneHeight ?? MAX_CANVAS_HEIGHT)
     },
+    // Whether a key in a corner keeps to the pane's bottom right, as in every
+    // track, whose drawing leaves it room there. One corner whatever the ink,
+    // so the key stays put as the drawing pans over it
+    get keyHoldsFoot() {
+      return !!self.host
+    },
+    // The fit's margin at the pane's foot, with a track's key in it. A tube
+    // map squeezes clear of its key instead (keySqueezePx), and a drawing whose
+    // x the host places stands at the top
+    get fitPadBottom(): number {
+      return this.keyHoldsFoot &&
+        !self.layoutResult?.tubeMap &&
+        !self.hostPlacesX
+        ? this.keyBandPx
+        : FIT_PADDING
+    },
     // the height a fit fills: a track's own, or the pane's ceiling
     get fitRoom(): number {
       return self.host ? this.canvasHeight : this.paneCeiling
@@ -267,7 +299,7 @@ export const withFitViews = withHostViews
         bars.rows.length + 1,
         this.fitRoom -
           this.fitPadTop -
-          FIT_PADDING -
+          this.fitPadBottom -
           sectionHeadersPx(self.walkRowGroups?.sections ?? []),
       )
     },
@@ -354,12 +386,15 @@ export const withFitViews = withHostViews
     get keyColumnPx() {
       return this.keyColumnOf(this.framedLegendSize)
     },
-    keyColumnOf(legendSize: { width: number; height: number }) {
+    keyColumnOf(
+      legendSize: { width: number; height: number },
+      placement = self.legendPlacement,
+    ) {
       const column =
         self.facetPanels ||
         self.tubeMapReads ||
         !self.legendShown ||
-        self.legendPlacement !== 'column'
+        placement !== 'column'
           ? 0
           : keyColumnPx({ legendSize })
       return column < self.paneWidth ? column : 0
@@ -377,6 +412,11 @@ export const withFitViews = withHostViews
     get canvasFloor() {
       return Math.max(
         MIN_CANVAS_HEIGHT,
+        // a force drawing cannot squeeze as a tube map does, so its track is
+        // tall enough to spare the key's band
+        this.followsWindow && this.keyBandWanted > 0
+          ? this.fitPadTop + MIN_DRAWING_PX + this.keyBandWanted
+          : 0,
         self.facetPanels
           ? 0
           : keyHeightPx({
@@ -450,7 +490,7 @@ export const withFitViews = withHostViews
     // Room over a tube map for the rows its genes need, one inside the
     // padding and one more for each further gene that overlaps it, and
     // room for the reference strip. The key takes no room here: it has a
-    // column beside the drawing, or hostTranslateY keeps the drawing under it.
+    // column beside the drawing, or lies over it.
     get fitPadTop() {
       const rows = tubeMapGeneRows(self.tubeMapGenes)
       return (
@@ -468,19 +508,55 @@ export const withFitViews = withHostViews
     // loaded component, which a load can do after its cut has landed, and
     // nothing lays the cut out again, so the layout read whichever came
     // first: chr13:60-70 Mb on the HPRC coarse tier drew its band 3 px lower
-    // on one load than on the next
+    // on one load than on the next. A key measured in the corner of the
+    // drawing this layout replaces says nothing of the column either
     get layoutFit() {
       const { width, height } = this.framedLegendSize
+      const placement = self.paneLegendPlacement
+      const measured = placement === self.legendPlacement ? width : 0
       return {
         width:
           self.paneWidth -
-          this.keyColumnOf({ width: width || KEY_MIN_WIDTH_PX, height }),
+          this.keyColumnOf(
+            { width: measured || KEY_MIN_WIDTH_PX, height },
+            placement,
+          ),
         height:
           (self.host ? this.scaleRoom : this.paneCeiling) -
           (self.host?.initialized && self.showReferenceStrip
             ? REFERENCE_STRIP_ZONE_PX
-            : 0),
+            : 0) -
+          this.layoutBandPx,
       }
+    },
+    // The height a force layout leaves the key's band past the fit's margin.
+    // It reads nothing the first cut lands without, as the strip's zone, so a
+    // cut is laid out the same first and later
+    get layoutBandPx(): number {
+      return self.host &&
+        self.legendShown &&
+        self.paneLegendPlacement === 'corner' &&
+        self.facetSetting.field === ''
+        ? Math.max(
+            0,
+            Math.min(
+              KEY_LAYOUT_BAND_PX - FIT_PADDING,
+              this.scaleRoom -
+                2 * FIT_PADDING -
+                (self.showReferenceStrip ? REFERENCE_STRIP_ZONE_PX : 0) -
+                MIN_DRAWING_PX,
+            ),
+          )
+        : 0
+    },
+    // What `band` px of key takes of the pane's foot: what the drawing can
+    // spare at most, past which the key lies over it, and the fit's own margin
+    // at least
+    keyBandIn(band: number): number {
+      return Math.max(
+        FIT_PADDING,
+        Math.min(band, this.scaleRoom - this.fitPadTop - MIN_DRAWING_PX),
+      )
     },
     // A tube map on its own axis reads by panning along it, as in
     // sequenceTubeMap. Rather than shrink a long cut to a strip, the fit
@@ -614,41 +690,55 @@ export const withFitViews = withHostViews
             left: this.fitPadLeft,
             top: this.fitPadTop,
             right: FIT_PADDING,
-            bottom: FIT_PADDING,
+            bottom: this.fitPadBottom,
           }
+    },
+    // What a track's tube map gives up at the pane's foot, past the margin
+    // there, so its key lies clear of it: its tubes squeeze to the
+    // height they have. At C4 with 60 haplotypes in 460 px that is 12% of the
+    // drawing, where the key hid the right third of its top routes. It gives
+    // up KEY_SHARE at most, and nothing to a key as tall as its room, which
+    // would hide its right end all the same. A map of reads keys marks that
+    // come and go with that height
+    get keySqueezePx(): number {
+      const { height } = this.framedLegendSize
+      const bounds = this.layoutBounds
+      const { top, bottom } = this.fitPads
+      if (
+        !bounds ||
+        height <= 0 ||
+        !self.host ||
+        !self.layoutResult?.tubeMap ||
+        self.tubeMapReads ||
+        !self.legendShown ||
+        self.legendPlacement !== 'corner'
+      ) {
+        return 0
+      }
+      const foot =
+        height +
+        2 * LEGEND_INSET_PX +
+        (self.hostPlacesX ? KEY_SQUEEZE_GAP_PX : TUBE_RULER_PX)
+      const room = this.viewBox.height - top
+      const drawn = Math.min(bounds.h * self.scaleY, room - bottom)
+      const kept = Math.max(room - foot, (1 - KEY_SHARE) * drawn)
+      return foot < room && kept < drawn ? room - bottom - kept : 0
     },
     // the view box's height inside the fit's margins
     get usableHeight() {
       const { top, bottom } = this.fitPads
-      return this.viewBox.height - top - bottom
+      return this.viewBox.height - top - bottom - this.keySqueezePx
     },
-    // Where the rows of a drawing whose x the host places go. It runs the
-    // pane's whole width, under the key, so where the key would cover it and
-    // the track holds both, its top row goes a padding below the key. A key in
-    // a corner finds a clear one instead.
+    // Where the rows of a drawing whose x the host places go: from the fit's
+    // top margin down, close under the tracks whose bp it shares, however tall
+    // the track is. The key never moves it: dropping it below the key, as
+    // 13.24.0 did, left 200 px of paper between MHC's genes and a tube map 40
+    // px tall.
     get hostTranslateY() {
       const bounds = this.layoutBounds
-      const { usableHeight } = this
-      if (!bounds || usableHeight <= 0) {
-        return undefined
-      }
-      const { top, bottom } = this.fitPads
-      const centred = fittedTranslateY(bounds, usableHeight, self.scaleY, top)
-      const key =
-        self.legendShown &&
-        self.legendPlacement !== 'corner' &&
-        !self.facetPanels
-          ? keyHeightPx({
-              legendSize: this.framedLegendSize,
-              referenceStripZonePx: self.referenceStripZonePx,
-            })
-          : 0
-      const below = key + FIT_PADDING - bounds.minY * self.scaleY
-      return key > 0 &&
-        key + FIT_PADDING + bounds.h * self.scaleY + bottom <=
-          this.viewBox.height
-        ? Math.max(centred, below)
-        : centred
+      return bounds && this.usableHeight > 0
+        ? this.fitPads.top - bounds.minY * self.scaleY
+        : undefined
     },
     get snapsHostCut() {
       return !!self.host && cutRuleOf(self.chosenLayoutMode) === 'snapped'
@@ -723,8 +813,31 @@ export const withFitViews = withHostViews
         padLeft: ruled ? 0 : this.fitPadLeft,
         padTop: this.fitPadTop,
         padRight: ruled ? 0 : FIT_PADDING,
-        padBottom: FIT_PADDING,
+        padBottom: this.keyBandPx,
       }
+    },
+    // The band along the pane's foot that a drawing the window places leaves
+    // its key, so it is framed clear of it. A name hung under the drawing, as
+    // a pinned leader's, keeps KEY_BAND_GAP_PX of it
+    get keyBandPx() {
+      return this.keyBandIn(this.keyBandWanted)
+    },
+    // The height of the whole drawing's key, in view or not, so a row that
+    // comes and goes with a pan leaves the drawing where it is. Within one
+    // layout it only grows (fullKeyFrame): walk rows box their genes or not by the height
+    // this leaves them, and the key says which
+    get keyBandWanted() {
+      const measured = self.fullKeyFrame || this.framedLegendSize.height
+      const height =
+        measured > 0 && this.followsWindow
+          ? Math.max(FLAT_KEY_PX, measured - PAST_VIEW_KEY_PX)
+          : measured
+      return self.legendShown &&
+        self.legendPlacement === 'corner' &&
+        !self.facetPanels &&
+        height > 0
+        ? height + 2 * LEGEND_INSET_PX + KEY_BAND_GAP_PX
+        : 0
     },
     get heldWindow() {
       const { host } = self
@@ -876,66 +989,12 @@ export const withFitViews = withHostViews
         ? band + FIT_PADDING
         : undefined
     },
-    // A key in a corner over a drawing the window places sits in a band
-    // along the pane's foot, where the track is tall enough for both, and
-    // what the window shows of the drawing is centred in the room above it:
-    // a translation only, the scale and the layout as with no key. A name
-    // hung under the drawing, as a pinned leader's, keeps KEY_BAND_GAP_PX of
-    // that room, and the room starts under the controls at the top right.
-    // The band's px and the translateY centring the reach at `t`,
-    // or undefined where the track is too short or grows to the drawing,
-    // which is then placed as with no key, the key taking a corner its ink
-    // leaves clear, if any. A
-    // band at the top would need the same height, so the key never goes
-    // there in place of the foot. The key's own measure, not the frame held
-    // across a pan: a translation changes nothing the key lists
-    keyFootBand(t: { scale: number; translateX: number } | undefined) {
-      const held = this.heldLayout
-      const { height } = self.legendSize
-      const band =
-        self.legendShown &&
-        self.legendPlacement === 'corner' &&
-        !self.facetPanels &&
-        this.trackFit !== 'grow' &&
-        height > 0
-          ? height + 2 * LEGEND_INSET_PX + KEY_BAND_GAP_PX
-          : 0
-      const reach =
-        t && held && band > 0
-          ? reachOver(
-              held.segments,
-              -t.translateX / t.scale,
-              (this.drawingWidth - t.translateX) / t.scale,
-            )
-          : undefined
-      // below the controls at the top right as well as the strip's pad, by
-      // the room a link's arch over the nodes takes, which their reach leaves
-      // out
-      const top = Math.max(
-        this.followPads.padTop,
-        self.referenceStripZonePx +
-          self.keyControlsSize.height +
-          LEGEND_INSET_PX +
-          KEY_BAND_GAP_PX,
-      )
-      return t &&
-        reach &&
-        top + (reach.maxY - reach.minY) * t.scale + band <= this.canvasHeight
-        ? {
-            px: band,
-            translateY:
-              (top + this.canvasHeight - band) / 2 -
-              ((reach.minY + reach.maxY) / 2) * t.scale,
-          }
-        : undefined
-    },
     get windowTransform() {
       const { graphRegion, layoutResult } = self
       const seen = this.heldWindow
       const bounds = this.heldBounds
       const held = this.heldLayout
       const followed = this.viewFrame ?? this.followedTransform
-      const foot = this.keyFootBand(followed)
       const placed =
         seen && followed && held && bounds && clipsToReference(this.trackFit)
           ? {
@@ -952,13 +1011,10 @@ export const withFitViews = withHostViews
                 pads: {
                   ...this.followPads,
                   padTop: this.keyBandTop ?? this.followPads.padTop,
-                  padBottom: foot?.px ?? this.followPads.padBottom,
                 },
               }),
             }
-          : followed && foot
-            ? { ...followed, translateY: foot.translateY }
-            : followed
+          : followed
       return placed &&
         layoutResult &&
         (graphRegion?.refName !== seen?.refName ||
@@ -1009,17 +1065,23 @@ export const withFitViews = withHostViews
         height: this.canvasHeight,
       }
       const pads = this.fitPads
+      const fitted =
+        bounds &&
+        fitTransform(bounds, width, height, self.pixelRows, {
+          minScale: this.facetGrid ? 0 : this.minFitScale,
+          padLeft: pads.left,
+          padTop: pads.top,
+          padRight: pads.right,
+          padBottom: pads.bottom,
+        })
+      // a track's tube map stands at the top, its key under it
+      const top =
+        self.host && self.layoutResult?.tubeMap
+          ? this.hostTranslateY
+          : undefined
       return (
         this.windowTransform ??
-        (bounds
-          ? fitTransform(bounds, width, height, self.pixelRows, {
-              minScale: this.facetGrid ? 0 : this.minFitScale,
-              padLeft: pads.left,
-              padTop: pads.top,
-              padRight: pads.right,
-              padBottom: pads.bottom,
-            })
-          : undefined)
+        (fitted && top !== undefined ? { ...fitted, translateY: top } : fitted)
       )
     },
   }))
@@ -1029,10 +1091,22 @@ export const withFitViews = withHostViews
     // faceted pane mounts no key, so its last measured size is stale.
     get tooltipRightPx() {
       return !self.facetPanels &&
+        self.legendPlacement !== 'corner' &&
         self.legendSize.width > 0 &&
         keyHeightPx(self) - LEGEND_INSET_PX >
           self.canvasHeight - TOOLTIP_ROOM_PX
         ? keyColumnPx(self)
+        : TOOLTIP_INSET_PX
+    },
+    // and from its foot: over the key, where that lies along it
+    get tooltipBottomPx() {
+      const { height } = self.legendSize
+      return self.keyHoldsFoot &&
+        self.legendShown &&
+        self.legendPlacement === 'corner' &&
+        !self.facetPanels &&
+        height > 0
+        ? height + 2 * LEGEND_INSET_PX + TOOLTIP_INSET_PX
         : TOOLTIP_INSET_PX
     },
     // Where the hovered node is drawn on the pane, which the tooltip keeps

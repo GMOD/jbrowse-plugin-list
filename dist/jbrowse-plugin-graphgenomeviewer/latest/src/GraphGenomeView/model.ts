@@ -52,6 +52,7 @@ import type {
   CarrierStretch,
   RepeatNameResult,
 } from '../repeatNames/sourceNames'
+import type { KeySpace } from './components/Legend'
 import type { PaneLayout } from './tubeMapPanels'
 import type {
   DrawnMarks,
@@ -128,6 +129,9 @@ const everyHiddenSite = (
   graph?.hiddenSites?.length
     ? new Map(graph.hiddenSites.map((site, i) => [i, !!site.common]))
     : inView
+
+// what a track's key takes across besides its groups: its border and padding
+const KEY_FRAME_PX = 18
 
 // The pane every graph drawing is: a view of its own, or a display inside a
 // linear view. Built in stages under pane/, each extending the one before,
@@ -257,7 +261,24 @@ export const GraphPane = withLaunchActions
       },
       { equals: sameKey },
     )
+    // The key of the whole drawing, in view or not, for the height of the band
+    // a track's drawing leaves its key: every mark there might be, as above,
+    // is seven lines at MHC where the drawing's own are five
+    const wholeDrawing = computed(
+      () => {
+        const marks = drawnMarks([self.keyBatch])
+        return keyOf({
+          ...marks,
+          hiddenSites: everyHiddenSite(self.drawnGraph, marks.hiddenSites),
+          gaps: new Set(self.drawnGraph?.threadFold?.gaps?.keys()),
+        })
+      },
+      { equals: sameKey },
+    )
     return {
+      get wholeGraphKey() {
+        return wholeDrawing.get()
+      },
       get graphKey() {
         return key.get()
       },
@@ -302,10 +323,11 @@ export const GraphPane = withLaunchActions
       },
     }
   })
-  // Under legend.placement 'corner' the key lies over the drawing, at the fit
-  // it has with no key: its controls at the top right, where they are with
-  // the key hidden, and the key in the first corner bandage-core's
-  // keyCornerBox finds clear of the drawing's ink and of them, else under them
+  // Under legend.placement 'corner', a track's default, its controls are at the
+  // top right, where they are with the key hidden, and the key at the bottom
+  // right (keyAtFoot). In a view of its own the key takes the first corner
+  // bandage-core's keyCornerBox finds clear of the drawing's ink and of the
+  // controls, else lies under them
   .views(self => ({
     get keyInCorner() {
       return (
@@ -313,6 +335,17 @@ export const GraphPane = withLaunchActions
         self.legendPlacement === 'corner' &&
         !self.facetPanels
       )
+    },
+    // The room a key in a corner lays its groups in: a track's the pane's
+    // width, breaking a tall group into columns, a view's own two columns
+    get keySpace(): KeySpace {
+      return self.keyHoldsFoot
+        ? {
+            px: self.paneWidth - 2 * LEGEND_INSET_PX - KEY_FRAME_PX,
+            most: Infinity,
+            splits: true,
+          }
+        : { px: Infinity, most: 2, splits: false }
     },
     get keyControlsBox(): Box | undefined {
       const { width, height } = self.keyControlsSize
@@ -326,7 +359,22 @@ export const GraphPane = withLaunchActions
           }
         : undefined
     },
+    // The bottom right corner, where the pane holds the key under its
+    // controls. A drawing the host places starts at the top with its
+    // reference, so its foot is what a key costs least, and one corner
+    // whatever the ink keeps the key still as the drawing slides under it
+    get keyAtFoot(): KeyCornerBox | undefined {
+      const { height } = self.legendSize
+      const y1 = self.canvasHeight - LEGEND_INSET_PX
+      const y0 = y1 - height
+      return height > 0 && y0 >= this.keyUnderControls.y0
+        ? { ...this.keyUnderControls, corner: 'bottom-right', y0, y1 }
+        : undefined
+    },
     get keyCorner(): KeyCornerBox | undefined {
+      if (this.keyInCorner && self.keyHoldsFoot) {
+        return this.keyAtFoot
+      }
       const batch = this.keyInCorner ? self.drawnInk : undefined
       const controls = this.keyControlsBox
       const under =
@@ -912,6 +960,7 @@ export const GraphPane = withLaunchActions
             layout: self.layoutResult,
             width: self.paneWidth,
             owner: self.viewportOwner,
+            spec: self.statedSpec,
           }),
           (now, was) => {
             const moved =
@@ -921,6 +970,7 @@ export const GraphPane = withLaunchActions
             if (
               now.layout !== was.layout ||
               now.width !== was.width ||
+              now.spec !== was.spec ||
               (now.owner === 'fit' && was.owner !== 'fit')
             ) {
               self.resetKeyFrame()

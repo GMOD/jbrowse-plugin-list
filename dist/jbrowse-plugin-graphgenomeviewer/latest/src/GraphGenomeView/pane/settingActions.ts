@@ -642,6 +642,10 @@ export const withSettingActions = withTubeMapViews
         self.keyControlsSize = size
       }
     },
+    setFullKeyHeight(height: number) {
+      self.fullKeyHeight = height
+      self.fullKeyFrame = Math.max(self.fullKeyFrame, height)
+    },
     setLegendSize(size: { width: number; height: number }, shape?: string) {
       if (shape !== undefined) {
         self.measuredKeyShape = shape
@@ -676,6 +680,7 @@ export const withSettingActions = withTubeMapViews
     },
     resetKeyFrame() {
       self.keyFrame = undefined
+      self.fullKeyFrame = self.fullKeyHeight
     },
     setHoveredEdge(edgeIdx: number | null) {
       self.hoveredEdge =

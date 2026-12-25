@@ -111,6 +111,19 @@ export const withTubeMapViews = withFitViews
           })
         : undefined
     },
+    // The frame the key reads a tube map's marks in, as with no height given up
+    // to the key (keySqueezePx). Read in the frame drawn, strand heads the
+    // squeeze took under 6 px would leave the key, which then needs less, and
+    // the two would flicker
+    get tubeMapKeyFrame() {
+      const drawing = self.layoutResult?.tubeMap
+      return drawing
+        ? tubeMapFrame(drawing, {
+            ...self.screenTransform,
+            usableHeight: self.usableHeight + self.keySqueezePx,
+          })
+        : undefined
+    },
     // the reference ruler under the tubes, unless the linear view's ruler
     // is already the axis
     get tubeMapRulerBoxes() {
@@ -252,12 +265,16 @@ export const withTubeMapViews = withFitViews
       // the titles keep their px and the drawings squeeze into the rest
       const titles = pictures.length * PANEL_GAP
       const drawings = pictures.reduce((h, p) => h + p.panel.height, 0)
-      const usable = self.usableHeight - titles
-      const yScale =
+      const yScaleIn = (height: number) =>
         self.scaleY *
         (layout.referenceAxis && drawings > 0
-          ? Math.max(MIN_PANEL_Y_SCALE, Math.min(1, usable / drawings))
+          ? Math.max(
+              MIN_PANEL_Y_SCALE,
+              Math.min(1, (height - titles) / drawings),
+            )
           : 1)
+      const yScale = yScaleIn(self.usableHeight)
+      const keyYScale = yScaleIn(self.usableHeight + self.keySqueezePx)
       let y = self.translateY
       return pictures.map((p, i) => {
         const { panel } = p
@@ -265,16 +282,19 @@ export const withTubeMapViews = withFitViews
         const titleTop = y
         const top = titleTop + PANEL_GAP
         y = top + panel.height * yScale
+        const frameAt = (scaleY: number) =>
+          tubeMapFrame(panel.result.tubeMap, {
+            scaleX: self.scaleX,
+            translateX: self.translateX,
+            scaleY,
+            translateY: top - minY * scaleY,
+            usableHeight: Infinity,
+          })
         return {
           ...p,
           tubeColors: tubeColors[i]!,
-          frame: tubeMapFrame(panel.result.tubeMap, {
-            scaleX: self.scaleX,
-            translateX: self.translateX,
-            scaleY: yScale,
-            translateY: top - minY * yScale,
-            usableHeight: Infinity,
-          }),
+          frame: frameAt(yScale),
+          keyFrame: frameAt(keyYScale),
           titleTop,
           top,
           bottom: y,
@@ -411,11 +431,14 @@ export const withTubeMapViews = withFitViews
                 v =>
                   v.bottom >= 0 &&
                   v.titleTop <= self.canvasHeight &&
-                  drawsBackwardsHeads(v.picture, { ...v.frame, width }),
+                  drawsBackwardsHeads(v.picture, { ...v.keyFrame, width }),
               )
             : picture !== undefined &&
               frame !== undefined &&
-              drawsBackwardsHeads(picture, { ...frame, width }),
+              drawsBackwardsHeads(picture, {
+                ...(self.tubeMapKeyFrame ?? frame),
+                width,
+              }),
         }
       },
       { equals: sameJson },
@@ -451,6 +474,7 @@ export const withTubeMapViews = withFitViews
           // tubes coloured reference and haplotype rather than per walk
           roles: kind === 'role' || kind === 'tinted',
           haplotypeTube: kind === 'tinted' ? TINTED_TUBES[0]! : PANEL_TUBE,
+          boxes: split || layout?.tubeMap !== undefined,
           logWidths: layout?.tubeMap !== undefined && !layout.referenceAxis,
           // the bp the fold took, which `auto` chose by the width
           foldBp:
@@ -464,8 +488,8 @@ export const withTubeMapViews = withFitViews
       { equals: sameJson },
     )
     return {
-      // What the tube map's legend has to explain: that on the own axis a
-      // box is as wide as the log of its length, the fold its walks' ticks
+      // What the tube map's legend has to explain: what a box is, that on the own
+      // axis one is as wide as the log of its length, the fold its walks' ticks
       // stand for, the reads' strands, and the marks on the reads in view
       get tubeMapKeys() {
         return { ...keys.get(), ...marksInView.get() }

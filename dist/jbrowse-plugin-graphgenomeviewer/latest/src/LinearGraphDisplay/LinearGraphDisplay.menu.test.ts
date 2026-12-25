@@ -145,7 +145,7 @@ test("the layout switch's Tube map button, on a graph with walks, runs the menu'
   expect(screen.getByTitle('Every layout').textContent).toBe('more▾')
 })
 
-test("the layout switch heads the track's key column, and neither the graph genome view's pane nor the track's SVG export draws it", async () => {
+test("the layout switch closes the track's key, and neither the graph genome view's pane nor the track's SVG export draws it", async () => {
   const { pane } = await forceGraph()
   const onTrack = renderToStaticMarkup(
     createElement(GraphCanvas, {
@@ -154,8 +154,8 @@ test("the layout switch heads the track's key column, and neither the graph geno
     }),
   )
   const at = onTrack.indexOf('data-testid="graph-layout-switch"')
-  expect(at).toBeGreaterThan(-1)
-  expect(at).toBeLessThan(onTrack.indexOf('-legend"'))
+  expect(onTrack.indexOf('-legend"')).toBeGreaterThan(-1)
+  expect(at).toBeGreaterThan(onTrack.lastIndexOf('-legend"'))
   expect(
     renderToStaticMarkup(createElement(GraphCanvas, { model: pane })),
   ).not.toContain('graph-layout-switch')
@@ -411,7 +411,9 @@ test("the linear view's SVG export draws the graph through the screen's transfor
 
 test("the linear view's SVG export cuts a drawing placed by its window at the key's column and draws the rule there, as the screen does", async () => {
   for (const frame of ['view', 'cut']) {
-    const { pane } = await forceGraph({ display: { frame } })
+    const { pane } = await forceGraph({
+      display: { frame, legend: { placement: 'column' } },
+    })
     pane.setLegendSize({ width: 120, height: 40 })
     const markup = renderToStaticMarkup(
       (await pane.renderSvg()) as React.ReactElement,

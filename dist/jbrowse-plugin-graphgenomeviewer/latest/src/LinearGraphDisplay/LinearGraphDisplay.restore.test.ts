@@ -49,7 +49,7 @@ test('framed by the whole cut, a held cut is never refitted to a view it does no
     display: { frame: 'cut' },
   })
   const { scale, translateY } = pane
-  const { left, right } = pane.fitPads
+  const { padLeft: left, padRight: right } = pane.followPads
   const usable = pane.drawingWidth - left - right
   const ruler = (bp: number) => {
     const seen = hostWindow(pane.host!)!

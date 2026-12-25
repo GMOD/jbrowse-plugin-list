@@ -570,10 +570,12 @@ export const withGraphViews = paneBase
           seen.regionEnd - seen.end <= seen.bpPerPx
         )
       },
-      // A column narrows the drawing, so its marks stand off the ruler: at
-      // whole HPRC chr1 by a median 155 px, 28 Mb. Over a whole sequence the
-      // key it would hold goes in the corner, and the two line up
-      get legendPlacement() {
+      // Where the key goes beside a drawing laid out for the pane, as a force
+      // layout is (legendPlacement for the drawing on screen). A column
+      // narrows the drawing, so its marks stand off the ruler: at whole HPRC
+      // chr1 by a median 155 px, 28 Mb. Over a whole sequence the key it would
+      // hold goes in the corner, and the two line up
+      get paneLegendPlacement() {
         const stated = this.fullSpec.legend?.placement ?? 'column'
         return stated === 'column' && this.showsWholeSequence
           ? 'corner'

@@ -13,6 +13,8 @@ import {
 import { LegendSwatchView } from './LegendSwatch'
 import {
   HEADING_GAP_PX,
+  LABEL_MAX_WIDTH_PX,
+  NOTE_MAX_WIDTH_PX,
   legendAsideStyle,
   legendAtStyle,
   legendBoxStyle,
@@ -22,6 +24,7 @@ import {
   legendOneLineStyle,
   legendRowStyle,
   legendUnderStyle,
+  wholeRowStyle,
 } from './legendStyles'
 
 import type { LegendRow, drawnLegendSections } from '../legendSections'
@@ -42,6 +45,7 @@ export const LegendRowView = observer(function LegendRowView({
   column,
   oneLine = false,
   bare = false,
+  stuck = false,
   onRemoveAsked,
 }: {
   row: LegendRow
@@ -51,6 +55,7 @@ export const LegendRowView = observer(function LegendRowView({
   column?: number
   oneLine?: boolean
   bare?: boolean
+  stuck?: boolean
   onRemoveAsked?: (haplotype?: string) => void
 }) {
   // a <wbr> breaks even where `nowrap` holds
@@ -59,8 +64,12 @@ export const LegendRowView = observer(function LegendRowView({
     ...(oneLine ? legendOneLineStyle : legendUnderStyle),
     ...(column === undefined ? {} : { paddingLeft: column + 5 }),
   }
+  const noteStyle = stuck
+    ? { ...legendNoteStyle, breakBefore: 'avoid' as const }
+    : legendNoteStyle
   return row.swatch ? (
     <div
+      style={wholeRowStyle}
       title={
         [row.title, oneLine ? row.under : undefined, hint]
           .filter(Boolean)
@@ -118,7 +127,7 @@ export const LegendRowView = observer(function LegendRowView({
       )}
     </div>
   ) : row.asked && !bare ? (
-    <div style={legendNoteStyle}>
+    <div style={noteStyle}>
       <span style={askedStyle}>{ALWAYS_IN_FULL_TEXT}</span>
       {row.asked.map(({ name, text, remove }) => (
         <Fragment key={text}>
@@ -142,7 +151,7 @@ export const LegendRowView = observer(function LegendRowView({
       ))}
     </div>
   ) : (
-    <div style={legendNoteStyle} title={row.title}>
+    <div style={noteStyle} title={row.title}>
       {row.label}
       {row.under === undefined ? null : <div>{row.under || '\u00a0'}</div>}
     </div>
@@ -187,67 +196,203 @@ const closeStyle = {
 
 type DrawnSection = ReturnType<typeof drawnLegendSections>[number]
 
-// A key's groups, each from a section with a heading up to the next, cut
-// into two runs whose taller is as short as it can be: the lines each takes,
-// a row's line under it and a heading counted as lines. One run where there
-// is one group
-function twoRuns(sections: readonly DrawnSection[]) {
-  const groups: DrawnSection[][] = []
+const RUN_GAP_PX = 16
+
+// Text at 11 px, a heading at 9.5 px in capitals, and a line of a row's words
+// or of a note, which wrap at these
+const CHAR_PX = 6
+const HEADING_CHAR_PX = 7.2
+const SWATCH_GAP_PX = 5
+// The lines a key in columns may stand whatever the width: under it, the marks
+// of a wide track broke into three columns, two with no heading over them
+const FLAT_LINES = 5
+
+const linesOf = (px: number, wrap: number) => Math.max(1, Math.ceil(px / wrap))
+
+function rowSize({ swatch, strong = '', label, under, sizer }: LegendRow) {
+  const words = (strong.length + label.length) * CHAR_PX
+  const wrap = swatch ? LABEL_MAX_WIDTH_PX : NOTE_MAX_WIDTH_PX
+  const detail = under === undefined ? 0 : under.length * CHAR_PX
+  return {
+    lines:
+      linesOf(words, wrap) +
+      (under === undefined ? 0 : linesOf(detail, LABEL_MAX_WIDTH_PX)),
+    px:
+      Math.max(Math.min(words, wrap), Math.min(detail, LABEL_MAX_WIDTH_PX)) +
+      (sizer === undefined ? 0 : countWords(sizer).length * CHAR_PX),
+    note: !swatch,
+  }
+}
+
+// Whether a row keeps to the column of the one over it: a note, grey words with
+// no swatch, reads as a heading over the swatches at the top of a column. One
+// under another note does not hold to it, or a run of them stands as tall as
+// they all are
+const sticks = (row: LegendRow, over: LegendRow | undefined) =>
+  !row.swatch && !!over?.swatch
+
+// The width a key in columns lies in, the most columns, and whether a group
+// taller than the rest breaks into columns of its own
+export interface KeySpace {
+  px: number
+  most: number
+  splits: boolean
+}
+
+// Sections from one with a heading up to the next, their rows in `columns`
+export interface KeyGroup {
+  sections: DrawnSection[]
+  columns: number
+}
+
+// The columns rows of these lines take, in order, none taller than `room`
+function columnsWithin(lines: readonly number[], room: number) {
+  let columns = 1
+  let held = 0
+  for (const n of lines) {
+    if (held > 0 && held + n > room) {
+      columns++
+      held = 0
+    }
+    held += n
+  }
+  return columns
+}
+
+function sizedGroup(sections: DrawnSection[], swatchPx: number) {
+  const lines: number[] = []
+  let last: LegendRow | undefined
+  let px = (sections[0]?.heading?.length ?? 0) * HEADING_CHAR_PX
+  for (const row of sections.flatMap(section => section.rows)) {
+    const size = rowSize(row)
+    if (sticks(row, last)) {
+      lines[lines.length - 1]! += size.lines
+    } else {
+      lines.push(size.lines)
+    }
+    last = row
+    px = Math.max(px, size.px + (size.note ? 0 : swatchPx + SWATCH_GAP_PX))
+  }
+  return {
+    sections,
+    heading: sections[0]?.heading ? 1 : 0,
+    lines,
+    total: lines.reduce((sum, n) => sum + n, 0),
+    px,
+  }
+}
+
+// A key's groups laid in order in columns side by side, as flat as `space`
+// lets them lie. The two thicknesses, which read as a pair, stay in one column
+export function keyRuns(
+  sections: readonly DrawnSection[],
+  { px, most, splits }: KeySpace,
+): KeyGroup[][] {
+  const swatchPx = swatchColumn(sections.flatMap(section => section.rows))
+  const grouped: DrawnSection[][] = []
   for (const section of sections) {
-    const last = groups.at(-1)
+    const last = grouped.at(-1)
     if (section.heading || !last) {
-      groups.push([section])
+      grouped.push([section])
     } else {
       last.push(section)
     }
   }
-  const lines = (group: readonly DrawnSection[]) =>
-    group.reduce(
-      (sum, { rows, heading }) =>
-        sum +
-        (heading ? 1 : 0) +
-        rows.reduce((n, row) => n + (row.under === undefined ? 1 : 2), 0),
-      0,
-    )
-  const counts = groups.map(lines)
-  const total = counts.reduce((a, b) => a + b, 0)
-  let best = { at: groups.length, tallest: total }
-  let before = 0
-  for (let at = 1; at < groups.length; at++) {
-    before += counts[at - 1]!
-    const tallest = Math.max(before, total - before)
-    if (tallest < best.tallest) {
-      best = { at, tallest }
+  const blocks: ReturnType<typeof sizedGroup>[][] = []
+  for (const group of grouped) {
+    const sized = sizedGroup(group, swatchPx)
+    const last = blocks.at(-1)
+    if (
+      last &&
+      group[0]?.testid === 'graph-link-width-legend' &&
+      last.at(-1)?.sections[0]?.testid === 'graph-width-legend'
+    ) {
+      last.push(sized)
+    } else {
+      blocks.push([sized])
     }
   }
-  return [groups.slice(0, best.at), groups.slice(best.at)]
-    .map(run => run.flat())
-    .filter(run => run.length > 0)
+  const lay = (room: number) => {
+    const runs: { groups: KeyGroup[]; held: number; px: number }[] = []
+    for (const block of blocks) {
+      const groups = block.map(({ sections, heading, lines }) => ({
+        sections,
+        columns:
+          splits && block.length === 1
+            ? columnsWithin(lines, room - heading)
+            : 1,
+      }))
+      const tall = block.reduce(
+        (sum, { heading, total }, i) =>
+          sum + (groups[i]!.columns > 1 ? room : heading + total),
+        0,
+      )
+      const across = block.reduce((most, { px }, i) => {
+        const { columns } = groups[i]!
+        return Math.max(most, columns * (px + RUN_GAP_PX) - RUN_GAP_PX)
+      }, 0)
+      const last = runs.at(-1)
+      if (last && last.held + tall <= room) {
+        last.groups = last.groups.concat(groups)
+        last.held += tall
+        last.px = Math.max(last.px, across)
+      } else {
+        runs.push({ groups, held: tall, px: across })
+      }
+    }
+    return runs
+  }
+  const total = blocks
+    .flat()
+    .reduce((sum, { heading, total }) => sum + heading + total, 0)
+  const fits = (room: number) => {
+    const runs = lay(room)
+    return (
+      runs.length <= most &&
+      runs.every(run => run.held <= room) &&
+      runs.reduce((sum, run) => sum + run.px + RUN_GAP_PX, -RUN_GAP_PX) <= px
+    )
+  }
+  let room = Math.min(FLAT_LINES, total)
+  while (room < total && !fits(room)) {
+    room++
+  }
+  return lay(room).map(run => run.groups)
 }
+
+// The layout switch across, its two rows one over the other
+const CONTROLS_PX = 160
+const pinnedStyle = { alignSelf: 'flex-end', flex: 'none', marginLeft: 'auto' }
+// as much paper under the last row as over the first heading
+const stripBoxStyle = { padding: '4px 8px 7px' }
 
 const runsStyle = {
   display: 'flex',
   alignItems: 'flex-start',
-  gap: 14,
+  gap: RUN_GAP_PX,
 }
 
 // Every key the drawing needs in one box, a section each, every line at one
 // pitch: the sections the pane measures it for. A `bare` panel only takes
 // room: no test ids, no hover readouts, nothing to click. `columns` lays its
-// groups in two columns side by side, the taller as short as it can be, for
-// a key wider than it is tall, as one in a corner of the drawing
+// groups in columns side by side, the tallest as short as it can be, for
+// a key wider than it is tall, as one in a corner of the drawing. `controls`,
+// the layout switch, stand in the bottom right corner, in one place whatever
+// layout they pick, or over the rows where the width holds only them
 export const LegendPanel = observer(function LegendPanel({
   model,
   sections,
   bare = false,
   columns = false,
+  controls,
 }: {
   model: GraphPaneModel
   sections: ReturnType<typeof drawnLegendSections>
   bare?: boolean
   columns?: boolean
+  controls?: ReactNode
 }) {
-  if (sections.length === 0) {
+  if (sections.length === 0 && !controls) {
     return null
   }
   const drawn = sections.map(section => ({
@@ -257,19 +402,24 @@ export const LegendPanel = observer(function LegendPanel({
   const rows = drawn.flatMap(section => section.rows)
   const pitch = rowPitch(rows)
   const column = swatchColumn(rows)
-  const sectionsOf = (run: typeof drawn) =>
+  const stuck = new Set(
+    rows.filter((row, i) => sticks(row, rows[i - 1])).map(row => row.key),
+  )
+  const headingOf = (heading: string | undefined, first: boolean) =>
+    heading ? (
+      <div
+        style={{
+          ...legendHeadingStyle,
+          paddingTop: first ? 0 : HEADING_GAP_PX,
+        }}
+      >
+        {heading}
+      </div>
+    ) : null
+  const sectionsOf = (run: typeof drawn, headed = true) =>
     run.map(({ testid, rows, heading, spaced }, i) => (
       <Fragment key={testid}>
-        {heading ? (
-          <div
-            style={{
-              ...legendHeadingStyle,
-              paddingTop: i === 0 ? 0 : HEADING_GAP_PX,
-            }}
-          >
-            {heading}
-          </div>
-        ) : null}
+        {headed ? headingOf(heading, i === 0) : null}
         <div
           data-testid={bare ? undefined : testid}
           style={spaced ? { paddingTop: HEADING_GAP_PX } : undefined}
@@ -280,6 +430,7 @@ export const LegendPanel = observer(function LegendPanel({
               row={row}
               column={column}
               bare={bare}
+              stuck={columns && stuck.has(row.key)}
               onRemoveAsked={model.showLengthOnly}
               at={
                 row.walk && !bare
@@ -307,17 +458,45 @@ export const LegendPanel = observer(function LegendPanel({
         </div>
       </Fragment>
     ))
-  const runs = columns ? twoRuns(drawn) : [drawn]
+  const space = model.keySpace
+  const beside = space.px - CONTROLS_PX - RUN_GAP_PX
+  const pinned = !!controls && beside >= CONTROLS_PX
+  const runs = columns
+    ? keyRuns(drawn, controls && pinned ? { ...space, px: beside } : space)
+    : []
   return (
-    <div style={{ ...legendBoxStyle, lineHeight: `${pitch}px` }}>
-      {runs.length > 1 ? (
+    <div
+      style={{
+        ...legendBoxStyle,
+        ...(columns ? stripBoxStyle : {}),
+        lineHeight: `${pitch}px`,
+      }}
+    >
+      {pinned ? null : controls}
+      {columns ? (
         <div
           style={runsStyle}
           data-testid={bare ? undefined : 'graph-key-runs'}
         >
           {runs.map(run => (
-            <div key={run[0]!.testid}>{sectionsOf(run)}</div>
+            <div key={run[0]!.sections[0]!.testid}>
+              {run.map(({ sections, columns }, i) => (
+                <Fragment key={sections[0]!.testid}>
+                  {headingOf(sections[0]!.heading, i === 0)}
+                  <div
+                    style={
+                      columns > 1
+                        ? { columnCount: columns, columnGap: RUN_GAP_PX }
+                        : undefined
+                    }
+                  >
+                    {sectionsOf(sections, false)}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
           ))}
+          {pinned ? <div style={pinnedStyle}>{controls}</div> : null}
         </div>
       ) : (
         sectionsOf(drawn)

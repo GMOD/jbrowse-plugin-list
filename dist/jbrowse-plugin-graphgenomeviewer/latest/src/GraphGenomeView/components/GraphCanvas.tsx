@@ -163,6 +163,26 @@ const legendStackStyle = {
   zIndex: 7,
 }
 
+// A line that runs on behind the key ends at an edge a reader sees. Outside
+// the height the key is measured at
+const keyFrameStyle = {
+  boxSizing: 'content-box' as const,
+  border: `1px solid ${PANE_RULE_CSS}`,
+}
+
+// The key of the whole drawing, in view or not, laid out unseen for its height: the
+// band a drawing leaves its key is that, so a row that comes and goes as the
+// view pans moves nothing
+const bandSizerStyle = {
+  position: 'absolute' as const,
+  right: LEGEND_INSET_PX,
+  bottom: 0,
+  visibility: 'hidden' as const,
+  pointerEvents: 'none' as const,
+}
+// the layout switch's room in it
+const bandSwitchStyle = { width: 160, height: 44 }
+
 const nodeLabelStyle = {
   position: 'absolute' as const,
   transform: 'translate(-50%, -50%)',
@@ -208,7 +228,7 @@ function useMeasured(
   ref: RefObject<HTMLDivElement | null>,
   model: GraphPaneModel,
   shape: string | undefined,
-  part: 'key' | 'controls' | undefined,
+  part: 'key' | 'controls' | 'band' | undefined,
 ) {
   const atRest = model.legendAtRest
   useEffect(() => {
@@ -227,6 +247,8 @@ function useMeasured(
         const size = { width: el.offsetWidth, height: el.scrollHeight }
         if (part === 'controls') {
           model.setKeyControlsSize(size)
+        } else if (part === 'band') {
+          model.setFullKeyHeight(size.height)
         } else {
           model.setLegendSize(size, shape)
         }
@@ -244,10 +266,11 @@ function useMeasured(
 // none gives way to one that is not drawn.
 //
 // `children`, the controls, stand at the top right whether the key is drawn
-// or not; `heading`, the layout switch, is the key's first row and goes with
-// it. Under legend.placement 'corner' the key, its switch with it, lies in the
-// corner the model finds clear of the drawing, measured apart from the
-// controls, which keep the top right alone
+// or not; `heading`, the layout switch, is part of the key and goes with it: a
+// column's first row, or the end of a strip. Under legend.placement 'corner'
+// the key lies at a track's bottom right, or in the corner of a view of its own
+// that the model finds clear, measured apart from the controls, which keep the
+// top right alone
 export const Legends = observer(function Legends({
   model,
   heading,
@@ -259,6 +282,7 @@ export const Legends = observer(function Legends({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const cornerRef = useRef<HTMLDivElement>(null)
+  const bandRef = useRef<HTMLDivElement>(null)
   // what the key draws, which the model derives as the drawing changes, so
   // the labels wait for its measure; the panel draws in the same render, so
   // the measure after it is of that key
@@ -273,14 +297,16 @@ export const Legends = observer(function Legends({
   }, [model])
   useMeasured(ref, model, shape, corner ? 'controls' : 'key')
   useMeasured(cornerRef, model, shape, corner ? 'key' : undefined)
+  useMeasured(bandRef, model, shape, corner ? 'band' : undefined)
   const top = LEGEND_INSET_PX + model.referenceStripZonePx
   const key = model.legendShown ? (
     <>
-      {heading}
+      {corner ? null : heading}
       <LegendPanel
         model={model}
         sections={drawnLegendSections(model)}
         columns={corner}
+        controls={corner ? heading : undefined}
       />
     </>
   ) : null
@@ -326,12 +352,34 @@ export const Legends = observer(function Legends({
           data-corner={model.keyCorner?.corner}
           style={{
             ...legendStackStyle,
-            left: box.x0,
+            // From the edge its corner names: placed by a left edge that the
+            // last measure set, a key once narrow had no room to be measured
+            // any wider, and wrapped its rows beside blank paper
+            ...(model.keyCorner?.corner.endsWith('left')
+              ? { left: box.x0 }
+              : { right: LEGEND_INSET_PX }),
+            ...(model.keyHoldsFoot ? keyFrameStyle : {}),
             top: box.y0,
             maxHeight: model.canvasHeight - LEGEND_INSET_PX - box.y0,
           }}
         >
           {key}
+        </div>
+      ) : null}
+      {corner && model.keyHoldsFoot ? (
+        <div
+          ref={bandRef}
+          aria-hidden
+          data-testid="graph-key-band-sizer"
+          style={bandSizerStyle}
+        >
+          <LegendPanel
+            model={model}
+            sections={legendSections(model, model.wholeGraphKey)}
+            columns
+            controls={heading ? <div style={bandSwitchStyle} /> : undefined}
+            bare
+          />
         </div>
       ) : null}
     </>
@@ -485,7 +533,14 @@ const GraphCanvasBody = observer(function GraphCanvasBody({
             <WalkStripLocator model={model} />
             <Legends
               model={model}
-              heading={ownChrome ? null : <LayoutSwitch model={model} />}
+              heading={
+                ownChrome ? null : (
+                  <LayoutSwitch
+                    model={model}
+                    named={model.keyInCorner && model.keyHoldsFoot}
+                  />
+                )
+              }
             >
               <KeyControls model={model} haplotypes={!ownChrome} />
             </Legends>

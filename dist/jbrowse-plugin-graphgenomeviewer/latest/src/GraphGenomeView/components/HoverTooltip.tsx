@@ -40,11 +40,10 @@ import type { WalkEventMark } from '@jbrowse/bandage-core/walkEvents'
 import type { ReactNode } from 'react'
 
 // Bottom right of the canvas, clear of the row labels on the left edge and of
-// a walk strip under the canvas. Where the legend reaches down to it, it moves
-// left of the legend.
+// a walk strip under the canvas. It stands over a key along the canvas's foot,
+// and left of one that reaches down to it.
 const tooltipStyle = {
   position: 'absolute' as const,
-  bottom: TOOLTIP_INSET_PX,
   lineHeight: 'normal',
   background: 'rgba(0,0,0,0.75)',
   color: 'white',
@@ -387,6 +386,7 @@ const HoverTooltip = observer(function HoverTooltip({
       ref={ref}
       style={{
         ...tooltipStyle,
+        bottom: model.tooltipBottomPx,
         ...(left ? { left: TOOLTIP_INSET_PX } : { right }),
       }}
       data-testid={tip.testId}

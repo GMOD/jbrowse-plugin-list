@@ -250,13 +250,12 @@ export const withRenderingActions = withLoadActions
             ),
           )
           // A host fits the rows when it takes the pane over, which is before
-          // the key is measured, which they keep clear of, and before a split
-          // into panels changes how tall the drawing is
+          // the genes over a tube map are read and the strip takes its room,
+          // and again at a new height, since a short pane can pull them up
           addDisposer(
             self,
             reaction(
-              () =>
-                `${self.fitPadTop} ${self.layoutBounds?.h} ${self.usableHeight} ${self.hostTranslateY}`,
+              () => `${self.hostTranslateY} ${self.viewBox.height}`,
               () => {
                 if (self.viewportOwner === 'host') {
                   self.zoomToFit()

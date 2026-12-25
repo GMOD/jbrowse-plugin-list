@@ -9,7 +9,7 @@ const picture = {
 const frame = { x: (v: number) => v, y: (v: number) => v, yScale: 1 }
 // the tick a folded variant puts where the box's length goes
 const deviations = [{ x0: 12, x1: 13, y: 0, height: 15 }]
-// one 2 kb box drawn 5 px wide, its length beside it
+// a 2 kb box drawn 5 px wide, its length beside it, by 10 kb of reference
 const box = {
   name: 'a',
   order: 0,
@@ -21,8 +21,19 @@ const box = {
 const result = {
   tubeMap: {
     columns: [],
-    graph: { nodes: [{ id: 'a', length: 2000 }] },
-    layout: { nodes: [box] },
+    graph: {
+      nodes: [
+        { id: 'a', length: 2000 },
+        {
+          id: 'ref',
+          length: 10_000,
+          stable: { refName: 'chr1', start: 0, rank: 0 },
+        },
+      ],
+    },
+    layout: {
+      nodes: [box, { ...box, name: 'ref', x: 40, pixelWidth: 360 }],
+    },
   },
 }
 const model = {

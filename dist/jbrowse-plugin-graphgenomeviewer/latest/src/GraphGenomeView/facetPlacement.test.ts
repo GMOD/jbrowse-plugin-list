@@ -77,9 +77,13 @@ test.each(['walk', 'sample'] as const)(
         end: 13_600,
       },
     } as never)
-    await vi.waitFor(() => {
-      expect(model.layoutResult).toBeDefined()
-    })
+    // the first case loads the layout engine too, over a second on a busy machine
+    await vi.waitFor(
+      () => {
+        expect(model.layoutResult).toBeDefined()
+      },
+      { timeout: 10_000 },
+    )
     expect(
       model.facetPanels!.map(({ walks: [walk] }) => walk!.picked?.[0]),
     ).toEqual(['HG1#1#c1', 'HG1#1#c1', 'HG3#1#c3'])

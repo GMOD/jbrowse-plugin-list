@@ -30,10 +30,12 @@ import type { LiftedWalk } from '@jbrowse/bandage-core/walkHighlight'
 function labels(
   readsShown: { shown: number; total: number } | undefined,
   backwards = false,
+  boxes = true,
 ) {
   const model = {
     tubeMapKeys: {
       backwards,
+      boxes,
       haplotypeTube: '#7ad',
       logWidths: false,
       foldBp: undefined,
@@ -64,6 +66,13 @@ test('a tube map keys its backwards heads only while a walk runs a node backward
   )
   expect(labels(undefined, false)).not.toContain(
     'walk runs backwards along the node',
+  )
+})
+
+test("a tube map's key says what a box is, and a layout with no tube map has no such row", () => {
+  expect(labels(undefined)).toContain('DNA the tubes inside share')
+  expect(labels(undefined, false, false)).not.toContain(
+    'DNA the tubes inside share',
   )
 })
 

@@ -8,12 +8,17 @@ import type { MenuItem } from '@jbrowse/core/ui'
 // The two force engines and the tube map as a switch, each named as the track
 // menu's Layout rows name it and running its row, then that menu's whole list,
 // whose button names the layout drawn when it is none of the switch's. It
-// carries no heading, so the row is no wider than the key under it
+// carries no heading, so the row is no wider than the key under it. `named`, in
+// a key as wide as the track, that button lies under the others and as wide as
+// they are, so it says which tube map is drawn and the switch stands still
+// from one layout to the next
 const LayoutSwitch = observer(function LayoutSwitch({
   model,
   inline = false,
+  named = false,
 }: {
   inline?: boolean
+  named?: boolean
   model: {
     layoutLabel: () => string
     layoutMenuItems: () => MenuItem[]
@@ -35,7 +40,11 @@ const LayoutSwitch = observer(function LayoutSwitch({
   const other = !layouts.some(layout => layout.row.checked)
   return (
     <div
-      className={cx(classes.row, inline && classes.inline)}
+      className={cx(
+        classes.row,
+        (inline || named) && classes.inline,
+        named && classes.stacked,
+      )}
       role="group"
       aria-label="Layout"
       data-testid="graph-layout-switch"
@@ -65,10 +74,10 @@ const LayoutSwitch = observer(function LayoutSwitch({
         aria-haspopup="menu"
       >
         <span
-          className={classes.clipped}
+          className={named ? classes.named : classes.clipped}
           title={other ? model.layoutLabel() : undefined}
         >
-          {other ? model.layoutLabel() : 'more'}
+          {other ? model.layoutLabel() : named ? 'more layouts' : 'more'}
         </span>
         <span aria-hidden>▾</span>
       </CascadingMenuButton>

@@ -227,6 +227,16 @@ test("a merged run's member is the one under the pointer's share of its width", 
   expect(memberAt(members, () => undefined, 0, 100, 50)).toBeUndefined()
 })
 
+const PATHS = {
+  beginPath: () => {},
+  moveTo: () => {},
+  lineTo: () => {},
+  closePath: () => {},
+  stroke: () => {},
+  fill: () => {},
+  strokeText: () => {},
+}
+
 test('squeezed boxes of one length in a column share a label at the lowest', () => {
   const box = (name: string, x: number, y: number, pixelWidth = 4) => ({
     name,
@@ -250,7 +260,11 @@ test('squeezed boxes of one length in a column share a label at the lowest', () 
         { id: 'a', length: 32_738 },
         { id: 'b', length: 32_738 },
         { id: 'snp', length: 1 },
-        { id: 'ref', length: 40_000 },
+        {
+          id: 'ref',
+          length: 40_000,
+          stable: { refName: 'chr1', start: 0, rank: 0 },
+        },
         { id: 'lone', length: 6_367 },
       ],
     },
@@ -258,9 +272,9 @@ test('squeezed boxes of one length in a column share a label at the lowest', () 
   } as unknown as TubeMapDrawing
   const written: [string, number][] = []
   const ctx = {
+    ...PATHS,
     measureText: (text: string) => ({ width: text.length * 6 }),
     fillText: (text: string, _x: number, y: number) => written.push([text, y]),
-    strokeText: () => {},
   } as unknown as CanvasRenderingContext2D
   drawSqueezedLengths(ctx, drawing, {
     x: (tx: number) => tx,
@@ -273,38 +287,62 @@ test('squeezed boxes of one length in a column share a label at the lowest', () 
   ])
 })
 
-test('a length the pane would cut, or that would touch one drawn, is left out', () => {
+// 5 px boxes of these lengths at these places beside 100 kb of reference 2000 px
+// wide, and the lengths written
+function lengthsWritten(lengths: number[], left: number[], scale = 1) {
   const written: string[] = []
+  const tips: number[] = []
   const ctx = {
+    ...PATHS,
+    moveTo: (x: number) => tips.push(x),
     measureText: (text: string) => ({ width: 6 * text.length }),
-    strokeText: () => {},
-    fillText: (text: string) => {
-      written.push(text)
-    },
+    fillText: (text: string) => written.push(text),
   } as unknown as CanvasRenderingContext2D
-  // 5 px boxes, each length 24 px of text from 3 px right of its box
-  const lengths = [2000, 3000, 4000, 5000]
-  const left = [-20, 100, 128, 190]
+  const node = { order: 0, y: 0, contentHeight: 15 }
   const drawing = {
     columns: [],
-    graph: { nodes: lengths.map((length, i) => ({ id: `${i}`, length })) },
+    graph: {
+      nodes: [
+        {
+          id: 'ref',
+          length: 100_000,
+          stable: { refName: 'chr1', start: 0, rank: 0 },
+        },
+        ...lengths.map((length, i) => ({ id: `${i}`, length })),
+      ],
+    },
     layout: {
-      nodes: left.map((x, i) => ({
-        name: `${i}`,
-        order: i,
-        x,
-        y: 0,
-        pixelWidth: 5,
-        contentHeight: 15,
-      })),
+      nodes: [
+        { ...node, name: 'ref', x: 0, pixelWidth: 2000 },
+        ...left.map((x, i) => ({ ...node, name: `${i}`, x, pixelWidth: 5 })),
+      ],
     },
   } as unknown as TubeMapDrawing
   drawSqueezedLengths(ctx, drawing, {
-    x: (tx: number) => tx,
+    x: (tx: number) => tx * scale,
     y: (ty: number) => ty,
     width: 1000,
   } as never)
-  expect(written).toEqual(['3 kb', '5 kb'])
+  return { written, tips }
+}
+
+// each length is 24 px of text from 9 px right of its box
+test('a length the pane would cut, or that would touch one drawn, is left out', () => {
+  expect(
+    lengthsWritten([4000, 5000, 6000, 7000], [-20, 100, 128, 190]).written,
+  ).toEqual(['5 kb', '7 kb'])
+})
+
+test('a length points at the right edge of its own box', () => {
+  expect(lengthsWritten([5000], [100]).tips).toEqual([107])
+})
+
+test("a length has a label only where its box would be 60 px wide at the ruler's scale, so a zoom in adds the shorter ones", () => {
+  expect(lengthsWritten([2900, 3000], [100, 300]).written).toEqual(['3 kb'])
+  expect(lengthsWritten([2900, 3000], [100, 300], 2).written).toEqual([
+    '2.9 kb',
+    '3 kb',
+  ])
 })
 
 // A's first haplotype breaks into two contigs here, one either side of 3

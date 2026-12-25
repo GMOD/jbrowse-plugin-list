@@ -372,6 +372,10 @@ export const paneBase = types
     // under legend.placement 'corner', what the controls left at the top
     // right measure, the key itself being in legendSize
     keyControlsSize: { width: 0, height: 0 },
+    // how tall the key of the whole drawing measures, in view or not
+    fullKeyHeight: 0,
+    // and the tallest that has been since the layout, width or spec changed
+    fullKeyFrame: 0,
     // the facet key line's measured height, rows and all, once it wraps
     facetKeyHeight: 0,
     // The key's size the pane is framed by: its height floors the pane and
