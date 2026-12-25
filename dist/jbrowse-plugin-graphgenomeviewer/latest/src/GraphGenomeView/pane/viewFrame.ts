@@ -93,19 +93,28 @@ function locatedSpans(graph: Graph) {
 }
 
 // Where on the reference a link leaves or enters a node: a reference node's
-// end it joins, or an allele's whole stretch
+// end it joins, or an allele's whole stretch. None for an end the cut clipped
+// away (core's clipToWindow), which lies past it: framed whole, a link of an
+// inversion that runs past the cut shrank the drawing to hold all of its
+// arrow, at human chr17:45.54-45.60 Mb to two thirds of the ruler's scale
 function joinedAt(
   node: GraphNode,
   side: 'start' | 'end',
   span: ReferenceSpan | undefined,
 ): ReferenceSpan | undefined {
-  const bp = isBackbone(node)
-    ? (side === 'start') ===
-      (ownStrand(node.id) === (node.stable.strand ?? '+'))
-      ? node.stable.start
-      : node.stable.start + node.length
-    : undefined
-  return bp === undefined ? span : { start: bp, end: bp }
+  if (!isBackbone(node)) {
+    return span
+  }
+  const { length, stable, unclipped } = node
+  const atStart =
+    (side === 'start') === (ownStrand(node.id) === (stable.strand ?? '+'))
+  const bp = atStart ? stable.start : stable.start + length
+  const whole = unclipped
+    ? atStart
+      ? unclipped.start
+      : unclipped.start + unclipped.length
+    : bp
+  return bp === whole ? { start: bp, end: bp } : undefined
 }
 
 function boxOf(line: readonly Point[]) {

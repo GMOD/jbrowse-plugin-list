@@ -215,6 +215,54 @@ test('a link whose skipped stretch meets the window is whole as its drawn curve 
   expect(insidePads(frameAt(curved, 3000), drawn)).toBe(false)
 })
 
+test('a link that joins reference the cut clipped away holds no part of the frame, and one that joins reference in it does', () => {
+  // an inversion from r2's start to past the cut, whose arrow runs over all of r2
+  const node = (id: string, start: number, length: number, whole = length) => ({
+    id,
+    name: id,
+    length,
+    depth: 1,
+    stable: { refName: 'chr1', start, rank: 0 },
+    ...(whole === length ? {} : { unclipped: { start, length: whole } }),
+  })
+  const scaleWith = (whole: number) => {
+    const graph: Graph = {
+      name: 'g',
+      nodes: [node('r1', 0, 1500), node('r2', 1500, 2500, whole)],
+      edges: [{ from: 'r1', to: 'r2', fromStrand: '+', toStrand: '-' }],
+    }
+    const layout: LayoutResult = { nodePositions: {} }
+    const pieces = [
+      { bp0: 0, bp1: 1500, x0: 0, x1: 375, y0: 7, y1: 7 },
+      { bp0: 1500, bp1: 4000, x0: 375, x1: 1000, y0: 7, y1: 7 },
+    ]
+    const parts = frameLinks(
+      frameParts(graph, layout, { pieces, ends: [] }, new Set(['r1', 'r2'])),
+      new Map([
+        [
+          0,
+          [
+            {
+              x0: 375,
+              y0: 5,
+              cx0: 600,
+              cy0: 5,
+              cx1: 800,
+              cy1: 5,
+              x1: 1000,
+              y1: 5,
+            },
+          ],
+        ],
+      ]),
+    )
+    return frameAt(parts, 1000).scale
+  }
+  // the ruler's scale, as in the first test
+  expect(scaleWith(900_000)).toBeCloseTo(4)
+  expect(scaleWith(2500)).toBeLessThan(2.5)
+})
+
 test('a link drawn as a band of lifted lanes is whole in the pads by half the band either side of its centre line', () => {
   const pieces = Array.from({ length: 160 }, (_, i) => {
     const bp0 = i * 25
