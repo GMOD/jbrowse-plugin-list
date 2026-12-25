@@ -331,7 +331,9 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
    * haplotype with no step on the reference inside the window whose departure
    * spans it is one `spansWindow` record of the departure's stretch, its mate
    * the haplotype's own sequence between the departure's ends, a point where
-   * it has none.
+   * it has none. A display that reads lanes against the reference also gets
+   * one for each gap in the assembly of a haplotype with steps there, so that
+   * it reads no change between the records either side.
    */
   private async anchorFeatures(
     refName: string,
@@ -398,16 +400,15 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
       walking,
       statesRead: !this.readsAgainstReference(opts),
     }
-    const walked =
-      opts.readsLanesAgainstAnchor === true
-        ? placedLanes(reading)
-        : alignedLanes(reading)
+    const readsLanes = opts.readsLanesAgainstAnchor === true
+    const walked = readsLanes ? placedLanes(reading) : alignedLanes(reading)
     const spanning = departures
       .filter(
         departure =>
           rank(departure) >= 0 &&
-          !walking.has(haplotypeOf(departure)) &&
-          departureSpans(departure, region),
+          (walking.has(haplotypeOf(departure))
+            ? readsLanes && departure.nBp !== undefined
+            : departureSpans(departure, region)),
       )
       .sort((a, b) => a.name.localeCompare(b.name))
       .map(departure => ({

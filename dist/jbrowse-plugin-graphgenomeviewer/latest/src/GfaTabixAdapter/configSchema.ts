@@ -41,7 +41,7 @@ import type { Instance } from '@jbrowse/mobx-state-tree'
  * graph's cut carries
  * the haplotypes' walks, and `defaultHaplotypes` names the ones it is cut for
  * until the user picks others. Where the assemblies are scaffolds, give
- * `gfa-to-tabix` (6.7.0 or later) their runs of N with `--gaps`: a walk then
+ * `gfa-to-tabix` (6.8.0 or later) their runs of N with `--gaps`: a walk then
  * stops at a gap in its assembly, where the reference across it would be drawn
  * as deleted.
  *

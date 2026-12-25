@@ -327,7 +327,8 @@ export function departureSpans(
  * and the haplotype's own sequence between them as its mate, a point where
  * it has none. The record runs the way the walk rejoins the reference, and
  * carries no CIGAR and no identity, so no ramp or identity filter reads it
- * as an alignment.
+ * as an alignment. `assemblyGapBp` is how many N the haplotype's assembly has
+ * between the ends, where it has any: a gap in it, not a deletion.
  */
 export function departureFeature({
   departure,
@@ -340,7 +341,7 @@ export function departureFeature({
   assemblyName: string
   mateAssemblyName: string
 }) {
-  const { name, hapStart, ownBp, leavePos, rejoinPos, rejoinReversed } =
+  const { name, hapStart, ownBp, nBp, leavePos, rejoinPos, rejoinReversed } =
     departure
   const id = `${name}:${hapStart}:${leavePos}:departure`
   return new SyntenyFeature({
@@ -353,6 +354,7 @@ export function departureFeature({
     strand: rejoinReversed ? -1 : 1,
     syntenyId: id,
     spansWindow: true,
+    ...(nBp ? { assemblyGapBp: nBp } : {}),
     mate: {
       refName: panSNContig(name),
       start: hapStart,

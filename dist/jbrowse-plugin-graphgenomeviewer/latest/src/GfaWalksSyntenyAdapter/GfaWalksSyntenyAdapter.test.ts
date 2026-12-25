@@ -18,6 +18,7 @@ import {
   lanePairAligner,
 } from './walkLanes.ts'
 
+import type { LaneFeatureOptions } from '../synteny/lanePairs.ts'
 import type { PairChain } from './sharedNodePairs.ts'
 import type { SyntenyMate } from '@jbrowse/synteny-core'
 
@@ -435,6 +436,75 @@ test("the display's clip passes a departure through whole, so its extent is the 
     splitAtGapBp: 10_000,
   })
   expect(found.map(skipSummary)).toEqual([departures[0]])
+})
+
+// gfa-to-tabix --walks --tile 1000 --gaps of skipfollow's twenty 1 kb
+// reference nodes, each haplotype's contig in W lines with 100 bp between them,
+// listed as N but for HG007's:
+//   W HG002 1 ctg >1>2       | >6>...>20
+//   W HG005 1 ctg >1>2>99    | >3>...>20   500 bp of node 99 of its own
+//   W HG006 1 ctg >1>2       | <5<4<3 | >6>...>20
+//   W HG007 1 ctg >1>2       | >6>...>20   not listed
+//   W HG003 1 ctg >1>2>3>...>20
+describe("a gap in a haplotype's assembly", () => {
+  const read = (
+    [start, end]: readonly [number, number],
+    opts: LaneFeatureOptions = { readsLanesAgainstAnchor: true },
+  ) =>
+    firstValueFrom(
+      makeAdapter({}, 'assemblygap')
+        .getFeaturesInMultipleRegions([{ ...window, start, end }], {
+          clipToRegion: true,
+          splitAtGapBp: 10_000,
+          ...opts,
+        })
+        .pipe(toArray()),
+    )
+  const lifted = (found: Awaited<ReturnType<typeof read>>) =>
+    found
+      .filter(f => f.get('spansWindow'))
+      .map(f => [
+        mateOf(f).assemblyName,
+        f.get('start'),
+        f.get('end'),
+        `${mateOf(f).start}-${mateOf(f).end}`,
+        f.get('assemblyGapBp'),
+      ])
+
+  test('a display that reads lanes against the reference gets a record of each one over its window, with how many N it holds, and none of a break with no N listed', async () => {
+    expect(lifted(await read([0, 20_000]))).toEqual([
+      ['HG002#1', 2000, 5000, '2000-2100', 100],
+      ['HG005#1', 2000, 2000, '2000-2600', 100],
+      ['HG006#1', 2000, 5000, '2000-2100', 100],
+      ['HG006#1', 2000, 5000, '5100-5200', 100],
+    ])
+    expect(lifted(await read([10_000, 20_000]))).toEqual([])
+  })
+
+  test('the records of the pieces either side stay as they are without one', async () => {
+    const pieces = (found: Awaited<ReturnType<typeof read>>, lane: string) =>
+      found
+        .filter(f => !f.get('spansWindow') && mateOf(f).assemblyName === lane)
+        .map(f => ({ ...summary(f), lane: '', keys: Object.keys(f.toJSON()) }))
+    const found = await read([0, 20_000])
+    expect(pieces(found, 'HG002#1')).toHaveLength(2)
+    expect(pieces(found, 'HG002#1')).toEqual(pieces(found, 'HG007#1'))
+  })
+
+  test('a window inside one says so where the same break with no N listed is a departure alone', async () => {
+    const inside = [
+      ['HG002#1', 2000, 5000, '2000-2100', 100],
+      ['HG007#1', 2000, 5000, '2000-2100', undefined],
+    ]
+    const ofBoth = (found: Awaited<ReturnType<typeof read>>) =>
+      lifted(found).filter(([lane]) => lane === 'HG002#1' || lane === 'HG007#1')
+    expect(ofBoth(await read([3100, 3900]))).toEqual(inside)
+    expect(ofBoth(await read([3100, 3900], {}))).toEqual(inside)
+  })
+
+  test('a display that does not say it reads lanes gets none for a haplotype its window places', async () => {
+    expect(lifted(await read([0, 20_000], {}))).toEqual([])
+  })
 })
 
 // HG008 passes node 2 against the reference, >1<2>6, so its sequence stops
