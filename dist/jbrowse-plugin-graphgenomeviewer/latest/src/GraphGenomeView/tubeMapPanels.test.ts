@@ -70,7 +70,7 @@ test("the reference's tube is found wherever the layout lists it", () => {
   }
 })
 
-test('a bundle has its count on its tube, and a lone haplotype none', () => {
+test('a bundle has its count on its tube over a white edge, and a lone haplotype none', () => {
   const g = graph()
   const bundled = {
     ...g,
@@ -81,6 +81,7 @@ test('a bundle has its count on its tube, and a lone haplotype none', () => {
   const written: string[] = []
   drawBundleCounts(
     {
+      strokeText: (text: string) => written.push(`edge of ${text}`),
       fillText: (text: string) => written.push(text),
     } as unknown as CanvasRenderingContext2D,
     {
@@ -99,7 +100,7 @@ test('a bundle has its count on its tube, and a lone haplotype none', () => {
     bundled,
     { x: v => v, y: v => v, yScale: 1, width: 200 },
   )
-  expect(written).toEqual(['×2'])
+  expect(written).toEqual(['edge of ×2', '×2'])
 })
 
 // a haplotype's own row wins over its sample's; a sample in no row goes last
@@ -270,6 +271,40 @@ test('squeezed boxes of one length in a column share a label at the lowest', () 
     ['32.7 kb each', 44],
     ['6.4 kb', 84],
   ])
+})
+
+test('a length the pane would cut, or that would touch one drawn, is left out', () => {
+  const written: string[] = []
+  const ctx = {
+    measureText: (text: string) => ({ width: 6 * text.length }),
+    strokeText: () => {},
+    fillText: (text: string) => {
+      written.push(text)
+    },
+  } as unknown as CanvasRenderingContext2D
+  // 5 px boxes, each length 24 px of text from 3 px right of its box
+  const lengths = [2000, 3000, 4000, 5000]
+  const left = [-20, 100, 128, 190]
+  const drawing = {
+    columns: [],
+    graph: { nodes: lengths.map((length, i) => ({ id: `${i}`, length })) },
+    layout: {
+      nodes: left.map((x, i) => ({
+        name: `${i}`,
+        order: i,
+        x,
+        y: 0,
+        pixelWidth: 5,
+        contentHeight: 15,
+      })),
+    },
+  } as unknown as TubeMapDrawing
+  drawSqueezedLengths(ctx, drawing, {
+    x: (tx: number) => tx,
+    y: (ty: number) => ty,
+    width: 1000,
+  } as never)
+  expect(written).toEqual(['3 kb', '5 kb'])
 })
 
 // A's first haplotype breaks into two contigs here, one either side of 3

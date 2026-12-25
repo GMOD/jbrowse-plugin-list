@@ -295,6 +295,13 @@ const COUNT_FONT = 'bold 11px sans-serif'
 const MIN_COUNT_RUN_PX = 80
 const MIN_COUNT_TUBE_PX = 9
 
+// a white edge under text, over tubes and the ticks on them
+function haloed(ctx: CanvasRenderingContext2D) {
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 3
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+}
+
 // Each bundle's count on its tube, along every straight run wide and tall
 // enough to hold it, so the count stands where its route parts from others. A
 // lone haplotype's tube shares its route with none and has no count
@@ -317,6 +324,7 @@ export function drawBundleCounts(
   ctx.font = COUNT_FONT
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
+  haloed(ctx)
   ctx.fillStyle = '#0b1f3a'
   for (const r of picture.layers[0]?.rects ?? []) {
     const n = counts.get(r.id)
@@ -329,6 +337,7 @@ export function drawBundleCounts(
       right - left >= MIN_COUNT_RUN_PX &&
       bottom - top >= MIN_COUNT_TUBE_PX
     ) {
+      ctx.strokeText(`×${n}`, left + 4, (top + bottom) / 2)
       ctx.fillText(`×${n}`, left + 4, (top + bottom) / 2)
     }
   }
@@ -336,12 +345,14 @@ export function drawBundleCounts(
 
 const LENGTH_FONT = '10px sans-serif'
 const MIN_LENGTH_LABEL_BP = 1000
+const LENGTH_GAP_PX = 6
 
 // Each box of a reference-axis map whose sequence the axis squeezes narrower
 // than its length's label, labelled beside it: off the reference a 33 kb
 // module draws a few px wide, as a SNP's box does. Boxes of one length
 // stacked in a column share a label, "each", at the lowest, where the stack
-// has room; a label that would overlap one already drawn is left out.
+// has room; a label that would touch one already drawn, or be cut by the
+// pane's edge, is left out.
 export function drawSqueezedLengths(
   ctx: CanvasRenderingContext2D,
   drawing: TubeMapDrawing,
@@ -380,9 +391,7 @@ export function drawSqueezedLengths(
   })
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.lineJoin = 'round'
-  ctx.lineWidth = 3
-  ctx.strokeStyle = 'rgba(255,255,255,0.9)'
+  haloed(ctx)
   ctx.fillStyle = 'rgba(0,0,0,0.75)'
   const drawn: { x0: number; x1: number; y0: number; y1: number }[] = []
   for (const { text, right, mid, count } of stacks.values()) {
@@ -394,9 +403,14 @@ export function drawSqueezedLengths(
       y1: mid + 6,
     }
     if (
+      box.x0 >= 0 &&
       box.x1 <= width &&
       !drawn.some(
-        d => d.x0 < box.x1 && box.x0 < d.x1 && d.y0 < box.y1 && box.y0 < d.y1,
+        d =>
+          d.x0 < box.x1 + LENGTH_GAP_PX &&
+          box.x0 < d.x1 + LENGTH_GAP_PX &&
+          d.y0 < box.y1 &&
+          box.y0 < d.y1,
       )
     ) {
       drawn.push(box)

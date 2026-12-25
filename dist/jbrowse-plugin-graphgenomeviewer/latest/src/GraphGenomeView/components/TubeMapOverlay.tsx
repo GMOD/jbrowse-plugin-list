@@ -44,12 +44,13 @@ export function paintTubeMap(
     nodeColors: model.tubeMapNodeColors,
   }
   drawTubeMap(ctx, picture, tubeFrame)
+  // under the counts and lengths, which its ticks would strike through
+  drawDeviationMarks(ctx, model.tubeMapDeviations, tubeFrame)
   const drawn = model.layoutResult?.tubeMap
   if (drawn) {
     drawBundleCounts(ctx, picture, drawn.graph, tubeFrame)
     drawSqueezedLengths(ctx, drawn, tubeFrame)
   }
-  drawDeviationMarks(ctx, model.tubeMapDeviations, tubeFrame)
   drawTubeMapConnectors(
     ctx,
     model.tubeMapConnectors,
@@ -91,11 +92,11 @@ function paintPanels(
       nodeColors: p.nodeColors,
     }
     drawTubeMap(ctx, p.picture, tubeFrame)
-    drawBundleCounts(ctx, p.picture, p.panel.result.tubeMap.graph, tubeFrame)
-    drawSqueezedLengths(ctx, p.panel.result.tubeMap, tubeFrame)
     ctx.globalAlpha = PANEL_TICK_ALPHA
     drawDeviationMarks(ctx, p.deviations, tubeFrame)
     ctx.globalAlpha = 1
+    drawBundleCounts(ctx, p.picture, p.panel.result.tubeMap.graph, tubeFrame)
+    drawSqueezedLengths(ctx, p.panel.result.tubeMap, tubeFrame)
     ctx.strokeStyle = 'rgba(0,0,0,0.15)'
     ctx.lineWidth = 1
     ctx.beginPath()
