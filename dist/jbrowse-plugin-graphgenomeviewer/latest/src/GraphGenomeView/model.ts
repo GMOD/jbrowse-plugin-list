@@ -249,6 +249,8 @@ export const GraphPane = withLaunchActions
           // every site a fold hid, wherever it lies, so the line saying what
           // is hidden holds its column as the view takes sites in and out
           hiddenSites: everyHiddenSite(self.drawnGraph, marks.hiddenSites),
+          // and every gap in an assembly, for the same line on those
+          gaps: new Set(self.drawnGraph?.threadFold?.gaps?.keys()),
           // every walk lifted, wherever it is drawn
           lanes: undefined,
         })
