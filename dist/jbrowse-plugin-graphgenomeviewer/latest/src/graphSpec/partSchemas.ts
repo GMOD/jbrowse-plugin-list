@@ -416,6 +416,8 @@ export const SHOWN = {
   ribbons: GRAPH_DEFAULTS.rows.ribbons.show,
   blocks: GRAPH_DEFAULTS.rows.blocks.show,
   arrows: GRAPH_DEFAULTS.tubes.arrows.show,
+  linkArrows: GRAPH_DEFAULTS.links.arrows.show,
+  everyLinkArrow: GRAPH_DEFAULTS.links.arrows.every,
   small: GRAPH_DEFAULTS.sites.small.show,
   ticks: GRAPH_DEFAULTS.sites.ticks.show,
   lengths: GRAPH_DEFAULTS.labels.lengths.show,

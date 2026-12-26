@@ -412,8 +412,10 @@ export function configSchemaFactory() {
       ),
       /**
        * #slot
-       * the links: `show`, and `encoding.strokeWidth` by `depth` (on the
-       * scale nodes by walks are drawn on) or a px `value`
+       * the links: `show`, `arrows` on those that go back along the reference
+       * or turn strand and with `every` on each with room, and
+       * `encoding.strokeWidth` by `depth` (on the scale nodes by walks are
+       * drawn on) or a px `value`
        */
       links: ConfigurationSchema(
         'GraphLinks',
@@ -424,6 +426,26 @@ export function configSchemaFactory() {
             description: 'draws the links',
             plot: true,
           },
+          arrows: ConfigurationSchema(
+            'GraphLinkArrows',
+            {
+              show: {
+                type: 'boolean',
+                defaultValue: SHOWN.linkArrows,
+                description:
+                  'draws an arrowhead on each link that goes back along the reference or turns strand',
+                plot: true,
+              },
+              every: {
+                type: 'boolean',
+                defaultValue: SHOWN.everyLinkArrow,
+                description:
+                  'draws an arrowhead on every link with room for one',
+                plot: true,
+              },
+            },
+            partOptions,
+          ),
           encoding: ConfigurationSchema(
             'GraphLinkEncoding',
             {

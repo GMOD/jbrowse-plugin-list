@@ -207,6 +207,7 @@ export const GraphPane = withLaunchActions
             coarseTier: self.coarseTierCut,
             genePins: self.genePins,
             exons: self.exonOutlines,
+            siteGenes: self.readsSiteGenes,
             geneColors: self.geneColors,
             halos: self.bubbleHalos,
             unlabelled: self.labelsNodeSizes ? 'reserved' : undefined,

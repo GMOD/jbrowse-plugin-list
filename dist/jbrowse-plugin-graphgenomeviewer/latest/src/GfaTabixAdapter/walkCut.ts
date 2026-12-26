@@ -6,6 +6,7 @@ import type { AbridgedCut } from '../hollowWalks.ts'
 import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { WalkRunsTables } from '@jbrowse/bandage-core/gfa/walkRuns'
 import type { WalkRowRuns } from '@jbrowse/bandage-core/layout/walkRowRuns'
+import type { ReferenceGaps } from '@jbrowse/bandage-core/referenceGaps'
 
 /**
  * A cut: the tables, what the cut left hollow, and for walk rows the rows'
@@ -15,6 +16,8 @@ import type { WalkRowRuns } from '@jbrowse/bandage-core/layout/walkRowRuns'
 export type WalkCut = GraphTables & {
   walkRowRuns?: WalkRowRuns
   abridged?: AbridgedCut
+  // where the assembly's reference is N (GetSubgraph)
+  referenceGaps?: ReferenceGaps
 }
 
 /**

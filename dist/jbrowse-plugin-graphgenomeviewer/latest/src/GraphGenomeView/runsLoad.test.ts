@@ -150,6 +150,8 @@ test('the graph a view is sent is the one core folds of the same runs, its visit
     name: model.graph?.name,
     encoding: model.chosenSite,
     ownRuns: ownRuns(runs),
+    // the session's assembly has no sequence
+    referenceGaps: 'unread',
   })
   expect(folded.folded).toBe(true)
   // a clone's typed arrays are another realm's, which toEqual tells apart

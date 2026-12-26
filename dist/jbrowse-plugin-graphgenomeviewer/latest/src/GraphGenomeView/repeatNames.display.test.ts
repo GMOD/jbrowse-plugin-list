@@ -52,7 +52,10 @@ async function sentFold({
     contained: true,
   })
   return {
-    fold: foldedRuns(runs, opts?.foldBelowBp ?? 0, opts?.sites, opts?.site),
+    fold: foldedRuns(runs, opts?.foldBelowBp ?? 0, {
+      sites: opts?.sites,
+      encoding: opts?.site,
+    }),
     abridged,
   }
 }

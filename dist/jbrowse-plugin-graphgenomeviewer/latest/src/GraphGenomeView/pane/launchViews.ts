@@ -13,6 +13,7 @@ import {
   contributingAssemblies,
   nodeAssemblySpans,
   offReferenceContigs,
+  siteCarrierSpans,
   resolveContributors,
 } from '../../launchFromGraph/contributors'
 import {
@@ -30,9 +31,14 @@ import {
 } from '../genes/geneFeatures'
 import { isLinearHost } from '../host'
 import { withGraphViews } from './graphViews'
-import { OWN_GENE_CONTIGS } from './paneBase'
+import {
+  OWN_GENE_CONTIGS,
+  SITE_GENE_CARRIERS,
+  SITE_GENE_SITES,
+} from './paneBase'
 
 import type { LinearHost } from '../host'
+import type { Graph, GraphNode } from '@jbrowse/bandage-core/types'
 
 const sameNames = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((name, i) => name === b[i])
@@ -298,6 +304,59 @@ export const withLaunchViews = withGraphViews
             : []
         })
         .slice(0, OWN_GENE_CONTIGS)
+    },
+    // Each carrier of a site with a gene track on its assembly, and the track
+    // and span its genes there are read from
+    annotatedCarriers(graph: Graph, node: GraphNode) {
+      return siteCarrierSpans(
+        graph,
+        node.carriers ?? [],
+        self.assemblyResolver,
+      ).flatMap(({ carrier, ...region }) => {
+        const track = self.geneTracksByAssembly.get(region.assemblyName)
+        return track
+          ? [{ nodeId: node.id, carrier, trackId: track.trackId, region }]
+          : []
+      })
+    },
+  }))
+  .views(self => ({
+    // Whether any site off the reference, in view or not, has genes to read
+    get readsSiteGenes() {
+      const { graph } = self
+      return (
+        !!graph &&
+        self.showGenes &&
+        self.modeDrawsNodes &&
+        graph.nodes.some(node => self.annotatedCarriers(graph, node).length > 0)
+      )
+    },
+    // The gene reads that name the genes on each site off the reference in
+    // view: SITE_GENE_CARRIERS of its carriers, spread over them, each its
+    // assembly's gene track over its own sequence there
+    get siteGeneReads() {
+      const { graph } = self
+      if (!graph || !this.readsSiteGenes) {
+        return []
+      }
+      return graph.nodes
+        .filter(node => node.carriers?.length && !self.outsideView.has(node.id))
+        .toSorted(
+          (a, b) =>
+            b.carriers!.length - a.carriers!.length ||
+            b.length - a.length ||
+            (a.id < b.id ? -1 : 1),
+        )
+        .slice(0, SITE_GENE_SITES)
+        .flatMap(node => {
+          const annotated = self.annotatedCarriers(graph, node)
+          const read = Math.min(SITE_GENE_CARRIERS, annotated.length)
+          return Array.from(
+            { length: read },
+            (_, i) =>
+              annotated[Math.floor(((i + 0.5) * annotated.length) / read)]!,
+          )
+        })
     },
     // The hovered node's own sequence on every loaded assembly but the
     // reference, for linear views of those assemblies to band: an allele off

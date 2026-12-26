@@ -3,10 +3,12 @@ import { RpcMethodTypeWithRenameRegion } from '@jbrowse/core/pluggableElementTyp
 import { rpcResultWithArrayBuffers } from '@jbrowse/core/util/librpc'
 
 import { adapterImplementing } from './adapterImplementing'
+import { readReferenceGaps } from './referenceGaps.ts'
 
 import type { RunsCut, WalkCut } from './GfaTabixAdapter/walkCut.ts'
 import type { Unabridged } from './hollowWalks.ts'
 import type { LinksDrawn } from './linksDrawn.ts'
+import type { ReferenceSequence } from './referenceGaps.ts'
 import type { FoldCut } from './sentFold.ts'
 import type { FoldStep } from '@jbrowse/bandage-core/grammar/spec'
 import type { SiteEncoding } from '@jbrowse/bandage-core/siteEncoding'
@@ -79,6 +81,8 @@ export interface SubgraphRegion {
 export interface GetSubgraphArgs {
   adapterConfig: Record<string, unknown>
   region: Region
+  // the assembly's own sequence, which says where the reference is N
+  sequence?: ReferenceSequence
   opts?: SubgraphCutOptions
 }
 
@@ -135,6 +139,11 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
     // tabix read per off-reference segment per hop.
     const { region, signal, statusCallback } = args
     const { foldBelowBp, ...opts } = args.opts ?? {}
+    // read beside the cut. The coarse tier has no walks to say anything of
+    const referenceGaps =
+      opts.tier === 'coarse'
+        ? undefined
+        : readReferenceGaps(this.pluginManager, args)
     const { adapter, name } = await adapterImplementing<SubgraphAdapter>(
       this.pluginManager,
       args,
@@ -159,7 +168,11 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
         signal?.throwIfAborted()
         statusCallback?.('Folding haplotypes')
         const { foldedRuns } = await import('./foldedRuns.ts')
-        const fold = foldedRuns(read.runs, foldBelowBp, opts.sites, opts.site)
+        const fold = foldedRuns(read.runs, foldBelowBp, {
+          sites: opts.sites,
+          encoding: opts.site,
+          referenceGaps: await referenceGaps,
+        })
         if (!('refusal' in fold)) {
           return { fold, abridged: read.abridged }
         }
@@ -174,7 +187,10 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
       // lies between a walk's fragments
       return typeof tables === 'string'
         ? tables
-        : rpcResultWithArrayBuffers(tables, { depth: 3 })
+        : rpcResultWithArrayBuffers(
+            { ...tables, referenceGaps: await referenceGaps },
+            { depth: 3 },
+          )
     }
     // The pane's cutSubgraph reports an empty result as a track that cannot
     // cut subgraphs

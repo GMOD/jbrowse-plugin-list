@@ -25,6 +25,7 @@ import {
   walkEventBoundBp,
   withWalkEvents,
 } from '@jbrowse/bandage-core/walkEvents'
+import { readConfObject } from '@jbrowse/core/configuration'
 import {
   getEnv,
   getRpcSessionId,
@@ -50,7 +51,7 @@ import { locationIsSet } from '../../locationName.ts'
 import { isMissingFile } from '../../missingFile.ts'
 import { DrawLimitError } from '../../nodeLimitError'
 import { receivedFold } from '../../sentFold.ts'
-import { geneModelsFrom } from '../genes/geneFeatures'
+import { geneModelsFrom, withCoding } from '../genes/geneFeatures'
 import { gfaText } from '../gfaText'
 import { hostWindow } from '../host'
 import { repeatArraysFrom } from '../repeats/repeatFeatures'
@@ -368,6 +369,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
   const trackReads = {
     walk: new AbortController(),
     own: new AbortController(),
+    site: new AbortController(),
     genes: new AbortController(),
     repeats: new AbortController(),
   }
@@ -531,6 +533,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
     self.geneTrackFeatures = undefined
     self.walkGeneFeatures = undefined
     self.ownGeneFeatures = undefined
+    self.siteGeneFeatures = undefined
     self.labelsAwaitReads = true
     walkGeneCache.clear()
     abortTrackReads()
@@ -652,6 +655,9 @@ export const withLoadActions = withEngineSettings.actions(self => {
         threads: self.foldsToThreads,
         sites: self.foldSites,
         encoding: self.chosenSite,
+        referenceGaps:
+          (typeof source === 'string' ? undefined : source.referenceGaps) ??
+          'unread',
         ...(coarse && self.foldFollowsZoom && foldBelowBp > 0
           ? {
               pick: columnPick(foldBelowBp),
@@ -671,6 +677,23 @@ export const withLoadActions = withEngineSettings.actions(self => {
       }),
       loadedReferencePath: loaded,
     }
+  }
+
+  // where a cut's fold reads which of the reference is N
+  function sequenceOf({ assemblyName, refName }: SubgraphRegion) {
+    const assembly = getSession(self).assemblyManager.get(assemblyName)
+    const sequence = assembly?.configuration?.sequence
+    return assembly && sequence
+      ? {
+          adapterConfig: readConfObject(sequence, 'adapter') as Record<
+            string,
+            unknown
+          >,
+          refName: assembly.getSeqAdapterRefName(
+            assembly.getCanonicalRefName2(refName),
+          ),
+        }
+      : undefined
   }
 
   // `source` is a cut, or the fold of a cut read as runs
@@ -1448,6 +1471,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
               .rpcManager.call(getRpcSessionId(self), 'GetSubgraph', {
                 adapterConfig,
                 region,
+                sequence: sequenceOf(region),
                 opts: cutOpts,
                 signal,
                 // the cut itself reports nothing, but renaming its region
@@ -1662,6 +1686,47 @@ export const withLoadActions = withEngineSettings.actions(self => {
         JSON.stringify(self.ownGeneReads) === key
       ) {
         self.ownGeneFeatures = reads.length ? fetched.flat() : undefined
+      }
+    }),
+    // Some carriers' genes on each site off the reference
+    loadSiteGenes: flow(function* () {
+      const reads = self.siteGeneReads
+      const key = JSON.stringify(reads)
+      const graph = self.graph
+      const signal = restartTrackRead('site')
+      const fetched =
+        reads.length === 0
+          ? []
+          : yield* whileReading<(TrackGene[] | undefined)[]>(
+              Promise.all(
+                reads.map(({ trackId, region }) =>
+                  flow(function* () {
+                    return yield* haplotypeGenes(trackId, region, signal)
+                  })(),
+                ),
+              ),
+            )
+      if (
+        !signal.aborted &&
+        isAlive(self) &&
+        self.graph === graph &&
+        JSON.stringify(self.siteGeneReads) === key
+      ) {
+        // a carrier whose read failed says nothing of its genes
+        const held = reads.flatMap(({ nodeId, carrier }, i) => {
+          const genes = fetched[i]
+          return genes
+            ? [{ nodeId, read: { carrier, genes: genes.map(withCoding) } }]
+            : []
+        })
+        self.siteGeneFeatures = held.length
+          ? new Map(
+              [...Map.groupBy(held, h => h.nodeId)].map(([nodeId, rows]) => [
+                nodeId,
+                rows.map(row => row.read),
+              ]),
+            )
+          : undefined
       }
     }),
     // Open a bubble in place: it keeps its colour, the rest of the drawing
