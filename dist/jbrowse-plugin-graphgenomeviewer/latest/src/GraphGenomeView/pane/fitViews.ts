@@ -1373,6 +1373,7 @@ export const withFitViews = withHostViews
             genes: self.showGenes
               ? [...(self.backboneGenes ?? []), ...self.ownGenes]
               : undefined,
+            siteGenes: self.showGenes ? self.siteGenes : undefined,
             walkRows: self.walkRowBars,
             walkRowPitch: self.walkRowPitch,
             rowGenes: self.walkRowGenes,

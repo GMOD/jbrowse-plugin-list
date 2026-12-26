@@ -227,6 +227,23 @@ export const withRenderingActions = withLoadActions
               },
             ),
           )
+          // and some carriers' genes on each site off the reference
+          addDisposer(
+            self,
+            reaction(
+              () => ({
+                graph: self.graph,
+                reads: JSON.stringify(self.siteGeneReads),
+              }),
+              () => {
+                void self.loadSiteGenes()
+              },
+              {
+                fireImmediately: true,
+                equals: (a, b) => a.graph === b.graph && a.reads === b.reads,
+              },
+            ),
+          )
           // Walk rows and tube map panels read the source track's samples
           // TSV, to group by its columns, and lifted walks to take its colours,
           // again for a graph after a dropped one, and each new cut retries a

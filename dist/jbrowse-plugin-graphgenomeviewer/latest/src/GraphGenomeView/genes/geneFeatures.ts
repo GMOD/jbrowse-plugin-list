@@ -281,3 +281,24 @@ export function geneModelsFrom(
       .flatMap(g => g.features),
   }))
 }
+
+function codingOf(f: FeatureLike, into: { start: number; end: number }[]) {
+  if (ownField(f, 'type') === 'CDS') {
+    into.push({
+      start: ownField(f, 'start') as number,
+      end: ownField(f, 'end') as number,
+    })
+  }
+  for (const child of childrenOf(f)) {
+    codingOf(child, into)
+  }
+}
+
+// A gene with what of its exons its features say is coding sequence
+export function withCoding(gene: TrackGene): TrackGene {
+  const coding: { start: number; end: number }[] = []
+  for (const f of gene.features) {
+    codingOf(f, coding)
+  }
+  return coding.length > 0 ? { ...gene, coding: mergedIntervals(coding) } : gene
+}

@@ -7,7 +7,12 @@ import {
 } from '@jbrowse/bandage-core/pansn'
 import { pathOrigin, spanStated } from '@jbrowse/bandage-core/pathAnchoring'
 
-import type { Graph, GraphNode, PathOrigin } from '@jbrowse/bandage-core/types'
+import type {
+  Graph,
+  GraphNode,
+  PathOrigin,
+  SiteCarrier,
+} from '@jbrowse/bandage-core/types'
 
 export interface GraphLocation {
   // PanSN sample name off the node's own stable sequence. The assembly that
@@ -238,6 +243,31 @@ export function nodeAssemblySpans(
     add(visit)
   }
   return [...spans.values()]
+}
+
+// The carriers of a site whose assembly is loaded, each with its own sequence
+// there on that assembly
+export function siteCarrierSpans(
+  graph: Graph,
+  carriers: readonly SiteCarrier[],
+  resolve: (sample: string) => string | undefined,
+) {
+  const shared = contigsSharedIn(graph)
+  return carriers.flatMap(carrier => {
+    const loc = visitAt(carrier.path, carrier.start, carrier.bp)
+    const assemblyName = resolveLocationAssembly(resolve, loc, shared)
+    return assemblyName === undefined
+      ? []
+      : [
+          {
+            carrier,
+            assemblyName,
+            refName: loc.refName,
+            start: loc.start,
+            end: loc.end,
+          },
+        ]
+  })
 }
 
 // Each stable sequence off the reference that the cut's nodes lie on, with

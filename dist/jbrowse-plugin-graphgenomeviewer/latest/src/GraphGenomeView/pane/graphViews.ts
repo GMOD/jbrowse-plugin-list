@@ -18,6 +18,7 @@ import {
 } from '@jbrowse/bandage-core/genes/exonOutline'
 import { geneColors } from '@jbrowse/bandage-core/genes/geneColor'
 import { genePins } from '@jbrowse/bandage-core/genes/genePins'
+import { siteGenePins, siteGenes } from '@jbrowse/bandage-core/genes/siteGenes'
 import {
   isDepthLinear,
   nodeThickness,
@@ -176,6 +177,7 @@ import type { WalkCut } from '../../GfaTabixAdapter/walkCut.ts'
 import type { GraphDrawing } from '../../graphDrawing'
 import type { LinksDrawn } from '../../linksDrawn'
 import type { SiteWidthField } from '../../sitesDrawn'
+import type { TrackGene } from '../genes/geneFeatures'
 import type { HoverHighlight } from '../hoverHighlight'
 import type { TubeMapPanelSplit } from '../tubeMapPanels'
 import type { ViewWindow } from '../viewWindow'
@@ -184,6 +186,7 @@ import type { ScreenTransform } from './keepInView'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FacetSetting } from '@jbrowse/bandage-core/facetGrid'
 import type { GenePin } from '@jbrowse/bandage-core/genes/genePins'
+import type { SiteGeneRead } from '@jbrowse/bandage-core/genes/siteGenes'
 import type { Problem } from '@jbrowse/bandage-core/grammar/read'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { TubeMapDrawing } from '@jbrowse/bandage-core/layout/tubeMapLayout'
@@ -215,6 +218,8 @@ function walkRowsFromCut(
 // same object, which the force layouts are cached by
 const steppedGraphs = new WeakMap<Graph, { key: string; graph: Graph }>()
 
+const NO_SITE_READS: ReadonlyMap<string, readonly SiteGeneRead<TrackGene>[]> =
+  new Map()
 const NO_PINS: GenePin[] = []
 
 // the rows' `kept` entry that follows the lifted walks
@@ -1612,6 +1617,35 @@ export const withGraphViews = paneBase
         this.geneColorSource,
       )
     },
+    // the genes on each site off the reference, by its node, coloured as the
+    // reference's. The spec's names pick among the genes as annotated, where a
+    // site's may be C4A/B
+    get siteGenes() {
+      const reads = [...(self.siteGeneFeatures ?? NO_SITE_READS)].map(
+        ([nodeId, bySample]) =>
+          [
+            nodeId,
+            bySample.map(({ carrier, genes }) => ({
+              carrier,
+              genes: this.namedGenes([...genes]),
+            })),
+          ] as const,
+      )
+      return new Map(
+        [...siteGenes(new Map(reads), this.geneFeatures)].map(
+          ([nodeId, held]) => {
+            const genes = withColorValue(
+              held.map(h => h.gene),
+              this.geneColorSource,
+            )
+            return [
+              nodeId,
+              held.map((h, i) => ({ ...h, gene: genes[i]! })),
+            ] as const
+          },
+        ),
+      )
+    },
     // the drawn spec's genes, in the colour above
     get genesSpec() {
       const { genes } = self.drawnSpec
@@ -2037,22 +2071,35 @@ export const withGraphViews = paneBase
           ...genesInWindow(self.backboneGenes ?? [], self.viewWindow),
           ...own,
         ]
+        const onSites = self.siteGenes
         return self.showGenes &&
           self.drawsNodes &&
           self.graph &&
-          genes.length > 0 &&
+          (genes.length > 0 || onSites.size > 0) &&
           positions
           ? outlinedCopies(
-              ownPinsInWindow(
-                genePins(
-                  self.graph,
-                  genes,
-                  positions,
-                  self.layoutResult?.stranded,
+              [
+                ...ownPinsInWindow(
+                  genePins(
+                    self.graph,
+                    genes,
+                    positions,
+                    self.layoutResult?.stranded,
+                  ),
+                  new Set(own),
+                  self.outsideView,
                 ),
-                new Set(own),
-                self.outsideView,
-              ),
+                ...siteGenePins(
+                  self.graph.nodes,
+                  onSites,
+                  positions,
+                  self.statedSpec.genes?.data?.names
+                    ? undefined
+                    : self.backboneGenes,
+                ).filter(pin =>
+                  [...pin.nodeIds].every(id => !self.outsideView.has(id)),
+                ),
+              ],
               self.fullSpec.genes?.copies,
             )
           : NO_PINS
