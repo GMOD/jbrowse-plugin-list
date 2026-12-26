@@ -24,6 +24,7 @@ import type { SampleRow } from '../walkRowGroups'
 import type { MorphEntering } from './morph'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { GeneModel } from '@jbrowse/bandage-core/genes/genePins'
+import type { SiteGeneRead } from '@jbrowse/bandage-core/genes/siteGenes'
 import type { TransformStep } from '@jbrowse/bandage-core/grammar/spec'
 import type { LayoutModeValue } from '@jbrowse/bandage-core/layoutModes'
 import type { Bounds } from '@jbrowse/bandage-core/pipeline'
@@ -118,6 +119,12 @@ export const VIEWPORT_PANES_BUILT = 1
 export const WALK_GENE_ROWS = 40
 // How many off-reference contigs read their haplotype's genes
 export const OWN_GENE_CONTIGS = 40
+// How many sites off the reference are named for the genes on them, the most
+// carried first, and from how many of its carriers' annotations each: five, so
+// one with a gene missing is outvoted, and names that differ from haplotype to
+// haplotype, as where GRCh38 lacks the gene, are seen to
+export const SITE_GENE_SITES = 10
+export const SITE_GENE_CARRIERS = 5
 
 // the tubes' stat and sort a Routes pick writes
 export const TUBE_ROUTES: {
@@ -431,6 +438,11 @@ export const paneBase = types
     // each loaded haplotype's genes on its own nodes off the reference, under
     // those nodes' stable names (ownGeneReads)
     ownGeneFeatures: undefined as TrackGene[] | undefined,
+    // the genes of some of each site's carriers over their own sequence there,
+    // by the site's node (siteGeneReads)
+    siteGeneFeatures: undefined as
+      | ReadonlyMap<string, readonly SiteGeneRead<TrackGene>[]>
+      | undefined,
     // the source track's samples TSV, which walk rows group by
     walkRowSampleTable: undefined as SampleRow[] | undefined,
     // the tandem repeat arrays over the cut window, from the repeat track
