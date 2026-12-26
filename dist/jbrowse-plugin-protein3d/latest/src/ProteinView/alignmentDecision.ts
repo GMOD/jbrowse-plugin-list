@@ -3,8 +3,8 @@ import { entityAlignedTo, sameProtein } from 'p2s_mapper'
 import type { Entity, PairwiseAlignment } from 'p2s_mapper'
 
 /**
- * `keep` and `adopt` leave a chain pick still aligning alone; the others
- * supersede it. `identical` marks a free alignment, applied without the
+ * `keep` and `adopt` leave a chain pick still aligning alone, and `choose`
+ * gives way to one; the others supersede it. `identical` marks a free alignment, applied without the
  * worker.
  */
 export type AlignmentDecision =

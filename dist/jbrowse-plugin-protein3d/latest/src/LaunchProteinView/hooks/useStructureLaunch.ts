@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { getPdbStructureUrl } from 'p2s_mapper'
 
 import { errorHoldsLaunch } from '../utils/launchHelpers'
+import { uniProtEntry } from '../utils/uniprotAccession'
 import { useAlphaFoldComplexModel } from './useAlphaFoldComplexes'
 import usePdbEntry from './usePdbEntry'
 import useStructureFileSequence from './useStructureFileSequence'
@@ -65,7 +66,7 @@ export default function useStructureLaunch({
     file: pivot?.kind === 'file' ? pivot.file : undefined,
   })
   const readsFile = pivot?.kind === 'url' || pivot?.kind === 'file'
-  const entry = uniprotId?.replace(/-\d+$/, '')
+  const entry = uniprotId && uniProtEntry(uniprotId)
   const complexChains = complex.model?.chains
   const ownChain = complexChains?.find(c => c.accession === entry)
   const alphaFoldSequence =
@@ -103,7 +104,7 @@ export default function useStructureLaunch({
     view,
     structureSequences,
     preferredTranscriptId,
-    resetKey: pivot?.key,
+    resetKey: pivot?.kind === 'alphafold' ? pivot.model.url : pivot?.key,
   })
 
   // Until the first structure's chains arrive the ranking has none and orders

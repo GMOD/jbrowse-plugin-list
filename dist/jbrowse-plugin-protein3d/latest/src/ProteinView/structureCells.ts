@@ -6,6 +6,7 @@ import type { StateObjectCell, StateSelection } from 'molstar/lib/mol-state'
 
 export const SESSION_HIGHLIGHTS_TAG = 'jbrowse-session-highlights'
 export const RESIDUE_MARKS_TAG = 'jbrowse-residue-marks'
+export const SURFACE_TAG = 'jbrowse-surface'
 
 // drawn in their own colors over the structure, so the view's color and the
 // fade around a labelled highlight leave them alone

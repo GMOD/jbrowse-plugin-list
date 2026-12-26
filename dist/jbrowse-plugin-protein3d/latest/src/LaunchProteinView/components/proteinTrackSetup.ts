@@ -27,22 +27,29 @@ function wiggleColor({ scale, legend }: FieldPreset) {
   }
 }
 
-export async function fetchUniProtFeatureTypes(
-  uniprotId: string,
-): Promise<string[]> {
-  const data = await (await myfetch(uniprotGffUrl(uniprotId))).text()
-
-  return [
-    ...new Set(
-      data
-        .split('\n')
-        .filter(f => !f.startsWith('#'))
-        // column 3 is the GFF type; a line without one would otherwise become an
-        // `undefined`-named track
-        .map(f => f.split('\t')[2]?.trim())
-        .filter((f): f is string => !!f),
-    ),
-  ]
+/**
+ * The feature types of a UniProt entry's GFF, and the accession its rows name:
+ * UniProt answers an accession merged into another, `Q15086`, with the entry
+ * it is now, `P04637`, whose FASTA and GFF name only that.
+ */
+export async function fetchUniProtFeatures(accession: string) {
+  const data = await (await myfetch(uniprotGffUrl(accession))).text()
+  const rows = data
+    .split('\n')
+    .filter(line => line !== '' && !line.startsWith('#'))
+    .map(line => line.split('\t'))
+  return {
+    uniprotId: rows[0]?.[0] || accession,
+    featureTypes: [
+      ...new Set(
+        rows
+          // a line without a type would otherwise become an `undefined`-named
+          // section
+          .map(([, , type]) => type?.trim())
+          .filter((type): type is string => !!type),
+      ),
+    ],
+  }
 }
 
 // One track sectioned by type rather than a track per type: an entry carries
@@ -113,10 +120,15 @@ function alphaFoldConfidenceTrackConf({
   }
 }
 
-function alphaMissenseTrackConf(
-  uniprotId: string,
-  idPrefix: string,
-): ProteinTrackConf {
+function alphaMissenseTrackConf({
+  uniprotId,
+  alphaMissenseUrl,
+  idPrefix,
+}: {
+  uniprotId: string
+  alphaMissenseUrl: string
+  idPrefix: string
+}): ProteinTrackConf {
   return {
     type: 'MultiQuantitativeTrack',
     trackId: `${idPrefix}-AlphaMissense-scores`,
@@ -125,7 +137,7 @@ function alphaMissenseTrackConf(
     adapter: {
       type: 'AlphaMissensePathogenicityAdapter',
       location: {
-        uri: `https://alphafold.ebi.ac.uk/files/AF-${uniprotId}-F1-aa-substitutions.csv`,
+        uri: alphaMissenseUrl,
       },
     },
     displays: [
@@ -150,11 +162,13 @@ export function proteinTrackConfs({
   uniprotId,
   featureTypes,
   confidenceUrl,
+  alphaMissenseUrl,
   idPrefix,
 }: {
   uniprotId: string
   featureTypes: string[]
   confidenceUrl: string | undefined
+  alphaMissenseUrl: string | undefined
   idPrefix: string
 }): ProteinTrackConf[] {
   return [
@@ -162,6 +176,8 @@ export function proteinTrackConfs({
     ...(confidenceUrl
       ? [alphaFoldConfidenceTrackConf({ uniprotId, confidenceUrl, idPrefix })]
       : []),
-    alphaMissenseTrackConf(uniprotId, idPrefix),
+    ...(alphaMissenseUrl
+      ? [alphaMissenseTrackConf({ uniprotId, alphaMissenseUrl, idPrefix })]
+      : []),
   ]
 }

@@ -219,18 +219,17 @@ function transcriptMembers(
   launchWide: ReadStructure | undefined,
 ): ProteinStructureSpec {
   const sequence = s.userProvidedTranscriptSequence
-  return launchWide
-    ? {
-        ...(sameValue(s.feature, launchWide.feature)
-          ? {}
-          : { feature: s.feature }),
-        ...(sequence === launchWide.userProvidedTranscriptSequence
-          ? {}
-          : { userProvidedTranscriptSequence: sequence }),
-      }
+  // a feature goes with its sequence, '' included: a launch translates one
+  // written alone
+  return launchWide && sameValue(s.feature, launchWide.feature)
+    ? sequence === launchWide.userProvidedTranscriptSequence
+      ? {}
+      : { userProvidedTranscriptSequence: sequence }
     : {
         ...(s.feature ? { feature: s.feature } : {}),
-        ...(sequence ? { userProvidedTranscriptSequence: sequence } : {}),
+        ...(s.feature || sequence
+          ? { userProvidedTranscriptSequence: sequence }
+          : {}),
       }
 }
 
@@ -273,30 +272,32 @@ function changedSettings(view: ReadView) {
 /**
  * The color as written: the lookup steps and the sites mark the color, the
  * filters and the marks add on their own are left for the launch to add again.
+ * A view whose sites mark was taken off keeps its steps written out, since a
+ * launch adds the mark only to a color with no step giving its column.
  */
 function colorMembers(
   view: Pick<ReadView, 'encoding' | 'transform'>,
   structures: readonly ProteinStructureSpec[],
   marks: readonly ResidueMark[],
 ) {
+  const { encoding } = view
   const fields = fieldsRead({ structures, marks })
-  const added = expandedColor(
-    { encoding: view.encoding, transform: [] },
-    fields,
-  )
-  const transform = sameValue(added.transform ?? [], view.transform)
-    ? undefined
-    : view.transform
-  // the sites mark goes only where the launch adds it again from what is
-  // written: a transform of the view's own that already gives the column
-  // adds none, and the view's mark must stay
-  const relaunched = expandedColor(
-    { encoding: view.encoding, transform: transform ?? [] },
-    fields,
-  )
-  const addsSites = (relaunched.marks ?? []).some(isAlignmentSitesMark)
+  const relaunched = (transform: readonly LookupStep[]) => {
+    const added = expandedColor({ encoding, transform }, fields)
+    return {
+      transform: added.transform ?? [],
+      addsSites: (added.marks ?? []).some(isAlignmentSitesMark),
+    }
+  }
+  const short = relaunched([])
+  const transform =
+    sameValue(short.transform, view.transform) &&
+    (!short.addsSites || marks.some(isAlignmentSitesMark))
+      ? undefined
+      : view.transform
+  const { addsSites } = relaunched(transform ?? [])
   return {
-    encoding: view.encoding.color ? view.encoding : undefined,
+    encoding: encoding.color ? encoding : undefined,
     transform,
     marks: marks.filter(mark => !(addsSites && isAlignmentSitesMark(mark))),
   }

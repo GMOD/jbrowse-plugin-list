@@ -60,7 +60,8 @@ export interface ProteinStructureSpec {
   feature?: SimpleFeatureSerialized
   /**
    * the protein sequence to align against; '' aligns the structure's own, as
-   * absent does in a snapshot, where in a launch absent takes the launch's
+   * absent does in a snapshot, where in a launch absent takes the translation of
+   * the structure's own `feature`, else the launch's
    */
   userProvidedTranscriptSequence?: string
   /**

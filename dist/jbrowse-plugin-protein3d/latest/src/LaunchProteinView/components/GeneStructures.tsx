@@ -229,7 +229,6 @@ const GeneStructures = observer(function GeneStructures({
 
   const isLoading = launch.isLoading || (!userPick && defaultPending)
   const { error } = launch
-  const alphaFoldChecked = launchStructures.find(s => s.kind === 'alphafold')
   const launchUniprotId =
     launchStructures[0]?.kind === 'alphafold'
       ? launchStructures[0].model.accession
@@ -363,7 +362,7 @@ const GeneStructures = observer(function GeneStructures({
                 ? []
                 : [
                     {
-                      message: `RCSB did not describe the added entries, so their ids are unconfirmed:${errorMessage(addedSummaries.error)}`,
+                      message: `RCSB did not describe the added entries, so their ids are unconfirmed: ${errorMessage(addedSummaries.error)}`,
                       retry: addedSummaries.retry,
                       retrying: addedSummaries.isLoading,
                     },
@@ -455,11 +454,6 @@ const GeneStructures = observer(function GeneStructures({
             userSelectedProteinSequence={launch.selectedIsoform}
             selectedTranscript={launch.selectedTranscript}
             sources={launchStructures.map(structureSource)}
-            confidenceUrl={
-              alphaFoldChecked?.kind === 'alphafold'
-                ? alphaFoldChecked.model.confidenceUrl
-                : undefined
-            }
             feature={feature}
             view={view}
             session={session}

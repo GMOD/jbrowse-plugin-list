@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { fetchAlphaFoldComplexModel, fetchAlphaFoldComplexes } from 'p2s_mapper'
 import useSWR from 'swr'
 
+import { uniProtEntry } from '../utils/uniprotAccession'
 import { STATIC_SWR_OPTIONS } from './swrOptions'
 
 import type { AlphaFoldComplex } from 'p2s_mapper'
@@ -19,7 +20,7 @@ export function rankAlphaFoldComplexes(complexes: readonly AlphaFoldComplex[]) {
 /** Every complex AlphaFold DB predicted with an accession's protein in it.
  * An isoform's complexes are its entry's. */
 export function useAlphaFoldComplexes(uniprotId: string | undefined) {
-  const entry = uniprotId?.replace(/-\d+$/, '')
+  const entry = uniprotId && uniProtEntry(uniprotId)
   const { data, error, isLoading, mutate } = useSWR(
     entry ? (['alphafold-complexes', entry] as const) : null,
     ([, id]) => fetchAlphaFoldComplexes(id),

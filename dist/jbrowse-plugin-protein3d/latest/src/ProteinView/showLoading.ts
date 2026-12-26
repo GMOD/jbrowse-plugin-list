@@ -1,18 +1,29 @@
 import { isAlive } from '@jbrowse/mobx-state-tree'
 
+import { reportPluginFailure } from './reportPluginFailure'
 import { structuresSuperposed } from './structureSuperposer'
 
+import type { FailureHost } from './reportPluginFailure'
 import type { KeyedStructure, SuperpositionState } from './structureSuperposer'
-import type { IAnyStateTreeNode } from '@jbrowse/mobx-state-tree'
+import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 
-/** A drawing the ready marker waits for, counted while it runs. */
-export function countedPaint<T>(
-  host: IAnyStateTreeNode & { countPaint: (delta: number) => void },
-  run: () => Promise<T>,
+export type DrawingHost = FailureHost & {
+  countPaint: (delta: number) => void
+}
+
+/**
+ * Runs one drawing of `host` into `plugin`: the ready marker waits for it, and
+ * its failure is a notice.
+ */
+export function drawInView(
+  host: DrawingHost,
+  plugin: PluginContext,
+  run: () => Promise<void>,
 ) {
   host.countPaint(1)
   return Promise.resolve()
     .then(run)
+    .catch(reportPluginFailure(host, plugin))
     .finally(() => {
       if (isAlive(host)) {
         host.countPaint(-1)
@@ -24,10 +35,11 @@ export function countedPaint<T>(
 // app-level ready marker, the capture tools and jb.waitReady all report
 // "loading", so a wait lands once every structure is drawn, aligned,
 // SIFTS-mapped, its color field's values placed and the cartoon painted with
-// them, several loaded are superposed, and Mol* has finished the tasks and
-// the renderables its toast narrates, rather than on a guessed timer. A camera
-// move and a visibility change run outside any Mol* task, so a reader that
-// follows one holds for a moment, as capture and jb.waitReady do. The
+// them, its highlights, marks and distances drawn, several loaded are
+// superposed, and Mol* has finished the tasks and the renderables its toast
+// narrates, rather than on a guessed timer. A camera move runs outside any
+// Mol* task, so a reader that follows one holds for a moment, as capture and
+// jb.waitReady do. The
 // view's own `protein-view-ready` test id reads the same value. A structure's
 // own `loading` leaves the values out, so a selection and the camera do not
 // wait on a slow AlphaMissense or track fetch; a capture does, since a cartoon

@@ -26,7 +26,6 @@ const ProteinViewActions = observer(function ProteinViewActions({
   userSelectedProteinSequence,
   selectedTranscript,
   sources,
-  confidenceUrl,
   feature,
   view,
   session,
@@ -42,7 +41,6 @@ const ProteinViewActions = observer(function ProteinViewActions({
   userSelectedProteinSequence?: { seq: string }
   selectedTranscript?: Feature
   sources: StructureSource[]
-  confidenceUrl?: string
   feature: Feature
   view: LaunchingGenomeView
   session: AbstractSessionModel
@@ -75,7 +73,6 @@ const ProteinViewActions = observer(function ProteinViewActions({
     feature,
     selectedTranscript,
     uniprotId,
-    confidenceUrl,
     sideBySide,
   })
   const { can3D, can1D, canOpenOptions } = launchControls({

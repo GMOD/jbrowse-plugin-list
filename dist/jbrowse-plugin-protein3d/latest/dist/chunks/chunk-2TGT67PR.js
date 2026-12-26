@@ -1,0 +1,2 @@
+async function n(e){if(!e.name.toLowerCase().endsWith(".gz"))return e.text();let t=e.stream().pipeThrough(new DecompressionStream("gzip"));return new Response(t).text()}var r=2e7;function o(e){return e<1e6?`${Math.max(1,Math.round(e/1e3))} kB`:`${(e/1e6).toFixed(1)} MB`}var i=".pdb,.cif,.mmcif,.ent,.pdb.gz,.cif.gz,.mmcif.gz,.ent.gz";export{n as a,r as b,o as c,i as d};
+//# sourceMappingURL=chunk-2TGT67PR.js.map

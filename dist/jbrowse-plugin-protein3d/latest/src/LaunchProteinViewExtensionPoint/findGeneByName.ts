@@ -4,16 +4,18 @@ import { parseLocString } from '@jbrowse/core/util'
 import {
   codingTranscripts,
   isCodingFeature,
+  mayCode,
 } from '../LaunchProteinView/codingFeature'
 import {
   resolveGeneLaunch,
   sessionGeneLaunchHost,
 } from '../LaunchProteinView/resolveGeneLaunch'
 import { formatViewName } from '../LaunchProteinView/utils/launchViewUtils'
+import { getGeneDisplayName } from '../LaunchProteinView/utils/util'
 import {
   featureTrackConfig,
+  findTranscript,
   getTrackId,
-  transcriptMatches,
 } from './resolveShortLaunch'
 
 import type { ConnectedViewSpec } from './resolveShortLaunch'
@@ -24,24 +26,33 @@ interface FoundGene {
   trackId: string
 }
 
-const GENE_NAME_ATTRIBUTES = ['gene_name', 'gene', 'name', 'id', 'gene_id']
+// what a gene is called, and what else it is found by
+const OWN_NAMES = ['gene_name', 'gene', 'name', 'id', 'gene_id', 'locus_tag']
+const SYNONYMS = ['old_locus_tag', 'gene_synonym']
 
-function isNamed(feature: Feature, name: string) {
-  return GENE_NAME_ATTRIBUTES.some(attribute => {
-    const value: unknown = feature.get(attribute)
-    return typeof value === 'string' && value.toLowerCase() === name
-  })
+function namesOf(features: readonly Feature[], attributes: readonly string[]) {
+  return features
+    .flatMap(f => attributes.map(attribute => f.get(attribute)))
+    .flat()
+    .filter(value => typeof value === 'string')
 }
 
-// A text index lists a hit per indexed feature, so a search for TP53 answers
-// with the gene and, where the transcripts carry its name, each of them too.
-// The gene is the one whose own attributes, or whose transcripts', say so.
-function geneNamed(features: Feature[], name: string) {
-  return features.find(
-    f =>
-      isCodingFeature(f) &&
-      (isNamed(f, name) || codingTranscripts(f).some(t => isNamed(t, name))),
-  )
+/** How closely a name is a gene's, its transcripts' names included: its own as
+ * written, its own in another case, then a synonym */
+const NAME_MATCHES = ['exact', 'anyCase', 'synonym'] as const
+
+function nameMatch(gene: Feature, name: string) {
+  const named = [gene, ...codingTranscripts(gene)]
+  const own = namesOf(named, OWN_NAMES)
+  const lower = name.toLowerCase()
+  const isName = (value: string) => value.toLowerCase() === lower
+  return own.includes(name)
+    ? 'exact'
+    : own.some(isName)
+      ? 'anyCase'
+      : namesOf(named, SYNONYMS).some(isName)
+        ? 'synonym'
+        : undefined
 }
 
 /**
@@ -80,7 +91,7 @@ export async function resolveGeneNameLaunch({
     preferredLoc: connectedView?.loc,
   })
   const preferred = transcriptId
-    ? codingTranscripts(feature).find(t => transcriptMatches(t, transcriptId))
+    ? findTranscript(codingTranscripts(feature), transcriptId)
     : undefined
   if (transcriptId && !preferred) {
     throw new Error(`transcript "${transcriptId}" not found in ${gene}`)
@@ -92,6 +103,11 @@ export async function resolveGeneNameLaunch({
     uniprotId,
     findStructure,
   })
+  if (preferred && launch.transcript.id() !== preferred.id()) {
+    throw new Error(
+      `could not translate a protein sequence for "${transcriptId}"`,
+    )
+  }
   return {
     feature: launch.transcript.toJSON(),
     userProvidedTranscriptSequence: launch.userProvidedTranscriptSequence,
@@ -158,50 +174,117 @@ function hitTrackIds(hit: SearchHit, trackIds: readonly string[]) {
   return new Set([...(hitTrackId ? [hitTrackId] : []), ...trackIds])
 }
 
+interface NamedGene extends FoundGene {
+  match: (typeof NAME_MATCHES)[number]
+  coding: boolean
+  /** on the refName of the genome view the launch names, or none is named */
+  preferred: boolean
+  region: HitRegion
+}
+
+function isSameGene(a: NamedGene, b: NamedGene) {
+  return (
+    getGeneDisplayName(a.feature) === getGeneDisplayName(b.feature) ||
+    (a.region.refName === b.region.refName &&
+      a.feature.get('start') === b.feature.get('start') &&
+      a.feature.get('end') === b.feature.get('end'))
+  )
+}
+
 /**
- * The gene under the search hits: the first found on the refName of
- * `preferredLoc`, the genome view the launch names, else the first found. A
- * hit whose location the assembly cannot parse is passed over. Once a gene is
- * found, only hits on the preferred refName are fetched, and one of those
- * failing leaves the gene already found.
+ * The coding gene a name means among all that answer to it: one of that name,
+ * as written before in another case, then on the preferred refName. A synonym
+ * names a gene only where it is no other gene's name or synonym, so it throws
+ * where one is.
  */
-export async function geneUnderHits<F>({
+function chooseGene(genes: readonly NamedGene[], name: string) {
+  const coding = genes
+    .filter(g => g.coding)
+    .toSorted(
+      (a, b) =>
+        NAME_MATCHES.indexOf(a.match) - NAME_MATCHES.indexOf(b.match) ||
+        Number(b.preferred) - Number(a.preferred),
+    )
+  const [best] = coding
+  if (best?.match === 'synonym') {
+    const symbols = coding
+      .filter((g, i) => !coding.slice(0, i).some(h => isSameGene(g, h)))
+      .map(g => getGeneDisplayName(g.feature))
+    if (genes.some(g => g.match !== 'synonym')) {
+      throw new Error(
+        `"${name}" is a gene with no coding sequence, and a synonym of ${symbols.join(' and ')}; name ${symbols.join(' or ')} to open that`,
+      )
+    }
+    if (symbols.length > 1) {
+      throw new Error(
+        `"${name}" is a synonym of ${symbols.join(' and ')}; name one of them`,
+      )
+    }
+  }
+  return best
+}
+
+/**
+ * The gene a name means under the search hits (`chooseGene`), preferring the
+ * refName of `preferredLoc`, the genome view the launch names. A hit whose
+ * location the assembly cannot parse is passed over. Once a gene of exactly
+ * that name is found, only hits on the preferred refName are fetched, and once
+ * one of that name in any case is, a fetch that fails is passed over.
+ */
+export async function geneUnderHits({
+  name,
   hits,
   assembly,
   trackIds,
   preferredLoc,
-  geneIn,
+  featuresIn,
 }: {
+  name: string
   hits: readonly SearchHit[]
   assembly: HitAssembly
   trackIds: readonly string[]
   preferredLoc?: string
-  geneIn: (region: HitRegion, trackId: string) => Promise<F | undefined>
+  featuresIn: (region: HitRegion, trackId: string) => Promise<Feature[]>
 }) {
   const preferredRefName = preferredLoc
     ? parsedLoc(preferredLoc, assembly)?.refName
     : undefined
-  let first: { feature: F; trackId: string } | undefined
+  const genes: NamedGene[] = []
+  const found = (...matches: NamedGene['match'][]) =>
+    genes.filter(g => g.coding && matches.includes(g.match))
   for (const hit of hits) {
     const region = hitRegion(hit, assembly)
     const preferred =
       preferredRefName === undefined || region?.refName === preferredRefName
-    if (region) {
-      for (const trackId of hitTrackIds(hit, trackIds)) {
-        if (first === undefined || preferred) {
-          const feature =
-            first === undefined
-              ? await geneIn(region, trackId)
-              : await geneIn(region, trackId).catch(() => undefined)
-          if (feature && preferred) {
-            return { feature, trackId }
+    for (const trackId of region ? hitTrackIds(hit, trackIds) : []) {
+      const exact = found('exact')
+      if (
+        region &&
+        !exact.some(g => g.preferred) &&
+        (preferred || exact.length === 0)
+      ) {
+        const features = await featuresIn(region, trackId).catch(
+          (e: unknown) => {
+            if (found('exact', 'anyCase').length === 0) {
+              throw e
+            }
+            return []
+          },
+        )
+        for (const feature of features) {
+          const coding = isCodingFeature(feature)
+          const match =
+            coding || mayCode(feature.get('type'))
+              ? nameMatch(feature, name)
+              : undefined
+          if (match) {
+            genes.push({ feature, trackId, match, coding, preferred, region })
           }
-          first ??= feature ? { feature, trackId } : undefined
         }
       }
     }
   }
-  return first
+  return chooseGene(genes, name)
 }
 
 /** Why no gene was found, naming the hits the assembly could not place. */
@@ -260,24 +343,21 @@ export async function findGeneByName({
     { queryString: gene, searchType: 'exact' },
     assemblyName,
   )
-  const name = gene.toLowerCase()
   const found = await geneUnderHits({
+    name: gene,
     hits,
     assembly,
     trackIds,
     preferredLoc,
-    geneIn: async (region, trackId) => {
+    featuresIn: async (region, trackId) => {
       const conf = featureTrackConfig(session, trackId)
       return conf
-        ? geneNamed(
-            // eslint-disable-next-line no-restricted-syntax -- a declarative launch's lookup has no dialog to cancel it or report into
-            await rpcManager.call('getFeatures', 'CoreGetFeatures', {
-              adapterConfig: readConfObject(conf, 'adapter'),
-              regions: [{ assemblyName, ...region }],
-            }),
-            name,
-          )
-        : undefined
+        ? // eslint-disable-next-line no-restricted-syntax -- a declarative launch's lookup has no dialog to cancel it or report into
+          rpcManager.call('getFeatures', 'CoreGetFeatures', {
+            adapterConfig: readConfObject(conf, 'adapter'),
+            regions: [{ assemblyName, ...region }],
+          })
+        : []
     },
   })
   if (!found) {

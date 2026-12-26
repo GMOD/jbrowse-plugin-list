@@ -1,4 +1,3 @@
-import { isRecord } from '../../LaunchProteinView/utils/isRecord'
 import { CLINVAR_CATEGORIES } from '../clinVar'
 import { featureFilterLabel, isFeatureFieldName } from '../featureFields'
 import { predicateListProblems } from '../fieldPredicates'
@@ -95,30 +94,11 @@ function grammarOf(source: LookupSource): PredicateGrammar {
   const { name, example } = LOOKUP_SOURCES[source]
   return {
     kindOf: field => sourceField(source, field)?.kind,
+    valuesOf: field => sourceField(source, field)?.values,
     alwaysValued: field => `every ${name} record has a ${field}`,
     fields: fieldsMessage(source),
     example,
   }
-}
-
-function closedValueProblems(
-  { name, fields }: SourceSpec,
-  predicate: unknown,
-  where: string,
-) {
-  const { field, equal, oneOf, noneOf } = isRecord(predicate) ? predicate : {}
-  const values = Object.entries(fields).find(([f]) => f === field)?.[1].values
-  const listed: unknown[] = [
-    ...(equal === undefined ? [] : [equal]),
-    ...(Array.isArray(oneOf) ? oneOf : []),
-    ...(Array.isArray(noneOf) ? noneOf : []),
-  ]
-  const unknown = listed.filter(v => !values?.some(value => value === v))
-  return values && unknown.length > 0
-    ? [
-        `${where} tests ${String(field)} for ${unknown.map(v => JSON.stringify(v)).join(', ')}, which ${name} never writes; it takes ${values.join(', ')}`,
-      ]
-    : []
 }
 
 /** What is wrong with a named source's `filter`, one line each. */
@@ -127,16 +107,7 @@ export function sourceFilterProblems(
   filter: unknown,
   where: string,
 ) {
-  const problems = predicateListProblems(filter, where, grammarOf(source))
-  return problems.length > 0 || !Array.isArray(filter)
-    ? problems
-    : filter.flatMap((predicate, i) =>
-        closedValueProblems(
-          LOOKUP_SOURCES[source],
-          predicate,
-          `${where}[${i}]`,
-        ),
-      )
+  return predicateListProblems(filter, where, grammarOf(source))
 }
 
 /**
@@ -158,6 +129,10 @@ const MSA_FIELDS = `a field of the connected alignment's features (${Object.keys
 
 const MSA_GRAMMAR: PredicateGrammar = {
   kindOf: field => (isFeatureFieldName(field) ? 'string' : undefined),
+  valuesOf: field =>
+    Object.hasOwn(MSA_SPEC.fields, field)
+      ? MSA_SPEC.fields[field]?.values
+      : undefined,
   alwaysValued: field =>
     Object.hasOwn(MSA_SPEC.fields, field)
       ? `every feature of the connected alignment has a ${field}`
@@ -168,12 +143,7 @@ const MSA_GRAMMAR: PredicateGrammar = {
 
 /** What is wrong with an `msa` lookup's `filter`, one line each. */
 export function msaFilterProblems(filter: unknown, where: string) {
-  const problems = predicateListProblems(filter, where, MSA_GRAMMAR)
-  return problems.length > 0 || !Array.isArray(filter)
-    ? problems
-    : filter.flatMap((predicate, i) =>
-        closedValueProblems(MSA_SPEC, predicate, `${where}[${i}]`),
-      )
+  return predicateListProblems(filter, where, MSA_GRAMMAR)
 }
 
 /** What is wrong with the feature field an `msa` lookup's op reads. */

@@ -244,9 +244,6 @@ function skippedLookups(linkage: LaunchLinkage) {
     linkage.feature
       ? undefined
       : '`feature` (the transcript that maps the structure to the genome)',
-    linkage.userProvidedTranscriptSequence
-      ? undefined
-      : '`userProvidedTranscriptSequence` (the translation the structure is aligned to)',
     linkage.connectedView || linkage.connectedViewId
       ? undefined
       : 'a `connectedView` or `connectedViewId` (the genome view it links to)',

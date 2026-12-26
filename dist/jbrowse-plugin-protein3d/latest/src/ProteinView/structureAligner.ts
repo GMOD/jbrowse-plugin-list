@@ -246,8 +246,18 @@ export function makeStructureAligner(host: StructureAlignerHost) {
           })
           break
         }
+        // a chain picked before the first alignment landed is aligned again,
+        // in place of choosing one
         case 'choose': {
           const { transcript, entities } = decision
+          // read untracked: the pick landing would rerun this
+          const picked = untracked(() =>
+            entities.find(e => e.entityId === host.pendingEntityId),
+          )
+          if (picked) {
+            alignToEntity(picked, transcript)
+            break
+          }
           runAlignment({
             identical: decision.identical,
             name: 'ProteinChooseMappedEntity',

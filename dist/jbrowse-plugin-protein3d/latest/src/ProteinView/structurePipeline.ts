@@ -136,10 +136,6 @@ export async function parseStructureTrajectory({
   return trajectory
 }
 
-/** The label of a polymer component narrowed to part of the structure, which
- * other drawing (the surface) finds it by in place of its static type. */
-export const DRAWN_CHAINS_POLYMER = 'Polymer, drawn chains'
-
 /** Which of a structure's residues are drawn: those every predicate of
  * `filter` passes, the ones read per residue through `residueKeys` once
  * those are known. */
@@ -163,17 +159,11 @@ const DRAWN_KINDS = [
 
 type DrawnKind = (typeof DRAWN_KINDS)[number]
 
-function drawnTag(kind: DrawnKind) {
-  return `jbrowse-drawn-${kind}`
-}
-
-// a narrowed component has lost its static type, so its tag keeps it
-function drawnKind(cell: StateObjectCell) {
-  const { type } = cell.transform.params ?? {}
+/** Which of the preset's components a cell is, by the tag Mol* gives it, which
+ * outlives a narrowing where its static type does not. */
+export function drawnKind(cell: StateObjectCell) {
   return DRAWN_KINDS.find(kind =>
-    type?.name === 'static'
-      ? type.params === kind
-      : cell.transform.tags?.includes(drawnTag(kind)),
+    cell.transform.tags?.includes(`structure-component-static-${kind}`),
   )
 }
 
@@ -368,10 +358,8 @@ async function drawOnlyPart(
     )) {
       const kind = drawnKind(cell)
       if (kind) {
-        update.to(cell).tag(drawnTag(kind))
         update.to(cell).update(prev => ({
           ...prev,
-          ...(kind === 'polymer' ? { label: DRAWN_CHAINS_POLYMER } : {}),
           type: { name: 'expression', params: narrowed[kind]() },
         }))
       }

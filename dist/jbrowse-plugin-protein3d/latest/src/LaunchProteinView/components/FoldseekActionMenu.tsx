@@ -5,7 +5,6 @@ import { Button, Menu, MenuItem } from '@mui/material'
 import { observer } from 'mobx-react'
 import {
   caCoordsToPdb,
-  getConfidenceUrlFromTarget,
   getUniprotIdFromAlphaFoldTarget,
   hasValidCaCoords,
 } from 'p2s_mapper'
@@ -78,7 +77,6 @@ const FoldseekActionMenu = observer(function FoldseekActionMenu({
 
   const { launch1D } = getConditionalProteinLaunches({
     ...baseParams,
-    confidenceUrl: getConfidenceUrlFromTarget(hit.target),
     // as its 3D launch: the stored preference, read at click
     sideBySide: getLaunchSideBySide,
   })

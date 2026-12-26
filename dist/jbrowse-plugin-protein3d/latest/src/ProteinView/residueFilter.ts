@@ -7,6 +7,7 @@ import {
 } from './color/presets'
 import { passesPredicate } from './featureFields'
 import {
+  boundsOf,
   equalAndOneOfLines,
   isFieldPredicate,
   predicateListProblems,
@@ -71,6 +72,7 @@ function grammarOf(
             (columns ? columns.includes(field) : !isProteinField(field))
           ? 'string or number'
           : undefined,
+    valuesOf: fieldLevels,
     fields: columns?.length
       ? `one of ${names} or a lookup column (${columns.join(', ')})`
       : `one of ${names}`,
@@ -91,38 +93,7 @@ export function filterProblems(
   columns: readonly string[] | undefined,
   valued: Readonly<Record<string, string>> = {},
 ) {
-  return [
-    ...predicateListProblems(filter, where, grammarOf(columns, valued)),
-    ...levelProblems(filter, where),
-  ]
-}
-
-function levelProblems(filter: unknown, where: string) {
-  const predicates: unknown[] = Array.isArray(filter) ? filter : []
-  return predicates.flatMap((predicate, i) => {
-    const { field, equal, oneOf, noneOf } = isRecord(predicate) ? predicate : {}
-    const levels = typeof field === 'string' ? fieldLevels(field) : undefined
-    const named: { key: string; value: unknown }[] = [
-      ...(equal === undefined ? [] : [{ key: 'equal', value: equal }]),
-      ...(Array.isArray(oneOf)
-        ? oneOf.map(value => ({ key: 'oneOf', value }))
-        : []),
-      ...(Array.isArray(noneOf)
-        ? noneOf.map(value => ({ key: 'noneOf', value }))
-        : []),
-    ]
-    return levels
-      ? named
-          .filter(
-            ({ value }) =>
-              typeof value === 'string' && !levels.some(l => l === value),
-          )
-          .map(
-            ({ key, value }) =>
-              `${where}[${i}].${key} names ${JSON.stringify(value)}, which ${String(field)} never reads; it reads ${levels.join(', ')}`,
-          )
-      : []
-  })
+  return predicateListProblems(filter, where, grammarOf(columns, valued))
 }
 
 function candidates(predicates: readonly FilterPredicate[]) {
@@ -144,21 +115,18 @@ function passesSome(predicates: readonly FilterPredicate[]) {
     : tried.some(v => predicates.every(p => passesPredicate(v, p)))
 }
 
-function boundsOf(predicates: readonly FilterPredicate[]) {
-  return {
-    low: Math.max(
-      ...predicates.flatMap(p => [p.gt ?? -Infinity, p.gte ?? -Infinity]),
-    ),
-    high: Math.min(
-      ...predicates.flatMap(p => [p.lt ?? Infinity, p.lte ?? Infinity]),
-    ),
-  }
+// bounds that cross, and equal beside a oneOf not listing it, which have a
+// line of their own
+function refusedAlone({ field, equal, oneOf, ...bounds }: FilterPredicate) {
+  const { low, high } = boundsOf([bounds])
+  return low > high || passesSome([{ field, equal, oneOf }]) === false
 }
 
 /**
  * A field of the residue table, one value per residue, whose predicates
- * together pass no value though each alone passes some, as `chain` oneOf A
- * beside `chain` oneOf B does, or `residue` lt 10 beside `residue` gt 20.
+ * together pass no value, as `chain` oneOf A beside `chain` oneOf B does, or
+ * `residue` lt 10 beside `residue` gt 20, less one a predicate alone has a
+ * line for.
  */
 export function passesNoValueLines(filter: unknown, where: string) {
   const predicates = (Array.isArray(filter) ? filter : []).filter(
@@ -166,12 +134,14 @@ export function passesNoValueLines(filter: unknown, where: string) {
   )
   return [...new Set(predicates.map(p => p.field))].flatMap(field => {
     const on = predicates.filter(p => p.field === field)
-    const { low, high } = boundsOf(on)
-    return on.some(p => passesSome([p]) === false)
+    const { low, high, empty } = boundsOf(on.map(p => ({ ...p })))
+    return on.some(refusedAlone)
       ? []
-      : low > high
+      : empty
         ? [
-            `${where} selects nothing: its predicates on ${field} pass from ${low} to ${high}`,
+            low === high
+              ? `${where} selects nothing: its predicates on ${field} leave out ${low}, the one number they meet at`
+              : `${where} selects nothing: its predicates on ${field} pass from ${low} to ${high}`,
           ]
         : passesSome(on) === false
           ? [

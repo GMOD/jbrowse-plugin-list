@@ -14,56 +14,58 @@ export function partialFailureNotice({
     : undefined
 }
 
-export default function useUniProtSearch({
-  recognizedIds = [],
-  geneId,
-  geneName,
-  organismId,
-  selectedQueryId = 'auto',
-  enabled = true,
-}: {
+interface Identifiers {
   recognizedIds?: string[]
   geneId?: string
   geneName?: string
+}
+
+/** What a pick of the identifier menu searches: every identifier, or the one */
+function pickedIdentifiers(
+  selectedQueryId: string,
+  all: Identifiers,
+): Identifiers {
+  return selectedQueryId === 'auto'
+    ? all
+    : selectedQueryId.startsWith('gene:')
+      ? { geneName: selectedQueryId.slice('gene:'.length) }
+      : { recognizedIds: [selectedQueryId] }
+}
+
+export default function useUniProtSearch({
+  organismId,
+  selectedQueryId = 'auto',
+  enabled = true,
+  ...identifiers
+}: Identifiers & {
   // NCBI taxon id scoping the gene-name query; undefined searches all species
   organismId?: number
   selectedQueryId?: string
   enabled?: boolean
 }) {
-  // Determine what to search based on selectedQueryId
-  let idsToSearch: string[] = []
-  let geneNameToSearch: string | undefined
-
-  if (selectedQueryId === 'auto') {
-    idsToSearch = recognizedIds
-    geneNameToSearch = geneName
-  } else if (selectedQueryId.startsWith('gene:')) {
-    geneNameToSearch = selectedQueryId.replace('gene:', '')
-  } else if (isRecognizedDatabaseId(selectedQueryId)) {
-    idsToSearch = [selectedQueryId]
-  }
-
-  const hasValidId =
-    idsToSearch.some(id => isRecognizedDatabaseId(id)) ||
-    Boolean(geneNameToSearch)
+  const {
+    recognizedIds = [],
+    geneId,
+    geneName,
+  } = pickedIdentifiers(selectedQueryId, identifiers)
+  const searchable = recognizedIds.some(isRecognizedDatabaseId) || !!geneName
 
   const { data, error, isLoading, isValidating, mutate } =
     useSWR<UniProtSearchResult>(
-      enabled && hasValidId
+      enabled && searchable
         ? [
             'uniprotSearch',
-            selectedQueryId,
-            idsToSearch.join(','),
-            geneNameToSearch,
+            recognizedIds.join(','),
+            geneName,
             geneId,
             organismId,
           ]
         : null,
       async () =>
         searchUniProtEntries({
-          recognizedIds: idsToSearch,
+          recognizedIds,
           geneId,
-          geneName: geneNameToSearch,
+          geneName,
           organismId,
         }),
       {

@@ -13,7 +13,7 @@ import {
 import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import { resolveShortLaunch } from '../LaunchProteinViewExtensionPoint/resolveShortLaunch'
 import { alignmentScaleOf } from './alignmentDomains'
-import { applyColorTheme, drawsUnvaluedResidue } from './applyColorTheme'
+import { drawsUnvaluedResidue } from './applyColorTheme'
 import {
   ALIGNMENT_SITES_MARK,
   fieldsRead,
@@ -41,10 +41,10 @@ import {
   NORMAL_TRACK_HEIGHT,
   trackHeightOf,
 } from './constants'
-import { drawnResidueIds } from './drawnResidueIds'
 import { exonGroupLabel, exonTitle } from './exons'
 import { applyFigureStyle } from './figureStyle'
 import { makeSelectionFramer, structuresSettled } from './frameSelection'
+import { makeHighlightDrawer, makeResetTurner } from './highlightDrawer'
 import { readLaunchSpec, withoutStructure } from './launchSpec'
 import loadMolstar from './loadMolstar'
 import { makeLociChannel } from './lociChannel'
@@ -77,12 +77,8 @@ import {
   syncResidueMarks,
   unmatchedMarkNotices,
 } from './residueMarks'
-import { applySavedCamera, keepSavedCamera, liveCamera } from './savedCamera'
-import {
-  highlightCameraSnapshot,
-  syncSessionHighlightMarks,
-} from './sessionHighlights'
-import { countedPaint, showLoading } from './showLoading'
+import { keepSavedCamera, liveCamera } from './savedCamera'
+import { drawInView, showLoading } from './showLoading'
 import {
   type PersistedSetting,
   type PersistedSettings,
@@ -92,14 +88,13 @@ import {
 } from './storedSettings'
 import { makeStructureLoader } from './structureLoader'
 import Structure from './structureModel'
-import { drawOnlyTableResidues } from './structurePipeline'
 import { makeStructureSuperposer } from './structureSuperposer'
 import { setStructuresHidden } from './structureVisibility'
 import { superposeOnProblems } from './superposeOn'
-import { syncSurfaces } from './surface'
 import { upgradeSnapshot } from './upgradeSnapshot'
 import { errorMessage } from './util'
 import { attachViewInteractions } from './viewInteractions'
+import { makeViewPainter } from './viewPainter'
 
 import type { PaintedColor } from './applyColorTheme'
 import type { ColorChannel, ColorSetting, LookupStep } from './color/setting'
@@ -536,8 +531,8 @@ function stateModelFactory() {
       superposing: false,
       /**
        * #volatile
-       * color and surface runs queued or in flight; the ready marker waits
-       * for zero (see showLoading.ts)
+       * drawings queued or in flight, a color, a highlight or a distance; the
+       * ready marker waits for zero (see drawInView)
        */
       paintsPending: 0,
       /**
@@ -850,6 +845,25 @@ function stateModelFactory() {
     .views(self => ({
       /**
        * #getter
+       * The exons the `exon` color deals and its key counts, of whichever
+       * structure's transcript has the most
+       */
+      get dealtExons() {
+        return self.structures
+          .flatMap(s => s.transcriptExons ?? [])
+          .toSorted((a, b) => b.blocks.length - a.blocks.length)[0]
+      },
+    }))
+    .views(self => ({
+      /**
+       * #getter
+       * The exon numbers the `exon` color deals, `1` on
+       */
+      get exonNumbers() {
+        return (self.dealtExons?.blocks ?? []).map((_, i) => `${i + 1}`)
+      },
+      /**
+       * #getter
        * Whether the track lanes are drawn compact, read from their height
        * because a drag on the resize handle overrides `compactTracks`.
        */
@@ -925,9 +939,7 @@ function stateModelFactory() {
        */
       get colorPresets() {
         const session = getSession(self)
-        const exons = self.structures.find(
-          s => s.transcriptExons,
-        )?.transcriptExons
+        const exons = self.dealtExons
         return viewPresets(
           { encoding: self.encoding, transform: self.transform },
           {
@@ -1018,13 +1030,6 @@ function stateModelFactory() {
     }))
     .actions(self => ({
       afterAttach() {
-        // Apply the chosen color theme whenever it changes, a structure
-        // finishes loading (its Mol* structures arrive once their
-        // representation is built, so the theme has something to recolor),
-        // the mapped chain changes, or a placed-value source answers; the
-        // surface is built first so it takes the same theme.
-        // runs queue so two surface builds never overlap, and only the
-        // latest run paints, since an earlier one can finish last
         addDisposer(
           self,
           autorun(() => {
@@ -1036,201 +1041,11 @@ function stateModelFactory() {
             }
           }),
         )
-        let colorRun = 0
-        let colorQueue: Promise<unknown> = Promise.resolve()
-        addDisposer(
-          self,
-          autorun(() => {
-            const {
-              molstarPluginContext,
-              colorSetting: setting,
-              colorPresets: presets,
-              surface,
-            } = self
-            const exonCount =
-              self.structures.find(s => s.transcriptExons)?.transcriptExons
-                ?.blocks.length ?? 0
-            const exons = Array.from(
-              { length: exonCount },
-              (_, i) => `${i + 1}`,
-            )
-            const structures = self.structures.flatMap(s =>
-              s.molstarStructures.map(molstarStructure => ({
-                molstarStructure,
-                entityId: s.mappedEntity?.entityId,
-                structureId: s.structureId,
-                placedValues: s.placedValues,
-                confidence: !!s.structureConfidence,
-              })),
-            )
-            const narrowing = self.structures.flatMap(structure => {
-              const table = structure.residueTable
-              return table
-                ? [
-                    {
-                      structure,
-                      molstarStructures: structure.molstarStructures,
-                      filter: structure.filter,
-                      table,
-                    },
-                  ]
-                : []
-            })
-            if (molstarPluginContext && structures.length > 0) {
-              const run = ++colorRun
-              self.countPaint(1)
-              colorQueue = colorQueue
-                .then(async () => {
-                  // a later run is queued behind this one and redraws all of
-                  // it from newer state, so an outdated run does nothing
-                  if (run !== colorRun) {
-                    return
-                  }
-                  const keys = await drawOnlyTableResidues({
-                    plugin: molstarPluginContext,
-                    structures: narrowing.flatMap(
-                      ({ molstarStructures, filter, table }) =>
-                        molstarStructures.map(molstarStructure => ({
-                          molstarStructure,
-                          filter,
-                          table,
-                        })),
-                    ),
-                  })
-                  const molstar = await loadMolstar()
-                  for (const { structure, molstarStructures } of narrowing) {
-                    if (isAlive(structure)) {
-                      structure.setFilterResidueKeys(
-                        new Map(
-                          molstarStructures.flatMap(m => {
-                            const passing = keys.get(m)
-                            return passing ? [[m, passing] as const] : []
-                          }),
-                        ),
-                      )
-                      structure.setDrawnResidueIds(
-                        drawnResidueIds(
-                          molstarPluginContext,
-                          molstar,
-                          molstarStructures,
-                        ),
-                      )
-                    }
-                  }
-                  await syncSurfaces({
-                    plugin: molstarPluginContext,
-                    structures: structures.map(s => s.molstarStructure),
-                    surface,
-                  })
-                  if (run === colorRun) {
-                    const painted = await applyColorTheme({
-                      plugin: molstarPluginContext,
-                      setting,
-                      presets,
-                      exons,
-                      structures,
-                    })
-                    if (run === colorRun && isAlive(self)) {
-                      self.setPaintedColor(painted)
-                    }
-                  }
-                })
-                .catch(reportPluginFailure(self, molstarPluginContext))
-                .finally(() => {
-                  if (isAlive(self)) {
-                    self.countPaint(-1)
-                  }
-                })
-            }
-          }),
-        )
-
-        // The session's highlights on the residues each genome region codes
-        // for. A plugin's first labelled sync turns the camera toward them,
-        // unless a seeded selection frames its own residues
-        let orientedPlugin: PluginContext | undefined
-        addDisposer(
-          self,
-          autorun(() => {
-            const plugin = self.molstarPluginContext
-            const structures = self.structures.flatMap(s =>
-              s.molstarStructures.map(molstarStructure => ({
-                molstarStructure,
-                marks: s.sessionHighlightMarks,
-                filter: s.filter,
-                residueKeys: s.filterResidueKeys.get(molstarStructure),
-              })),
-            )
-            const seeded = self.structures.some(s => s.seededSelection)
-            if (plugin && structures.length > 0) {
-              syncSessionHighlightMarks({ plugin, structures })
-                .then(async () => {
-                  if (orientedPlugin !== plugin && !seeded && !self.camera) {
-                    const snapshot = highlightCameraSnapshot(
-                      plugin,
-                      await loadMolstar(),
-                    )
-                    if (snapshot) {
-                      orientedPlugin = plugin
-                      plugin.canvas3d?.requestCameraReset({
-                        snapshot: (_, camera) => snapshot(camera),
-                      })
-                    }
-                  }
-                })
-                .catch(reportPluginFailure(self, plugin))
-            }
-          }),
-        )
-
-        // Reset Zoom frames the scene from the labelled residues' side too.
-        // Mol*'s own handler runs first and requests a plain reset, which
-        // this request's snapshot then overrides
-        let stopTurningResets: (() => void) | undefined
-        addDisposer(self, () => stopTurningResets?.())
-        addDisposer(
-          self,
-          autorun(() => {
-            stopTurningResets?.()
-            stopTurningResets = undefined
-            const plugin = self.molstarPluginContext
-            if (!plugin) {
-              return
-            }
-            let stopped = false
-            stopTurningResets = () => {
-              stopped = true
-            }
-            loadMolstar()
-              .then(molstar => {
-                if (stopped) {
-                  return
-                }
-                const subscription =
-                  molstar.PluginCommands.Camera.Reset.subscribe(
-                    plugin,
-                    ({ snapshot: requested }) => {
-                      if (!requested && self.camera) {
-                        applySavedCamera(plugin.canvas3d, molstar, self.camera)
-                        return
-                      }
-                      const snapshot = requested
-                        ? undefined
-                        : highlightCameraSnapshot(plugin, molstar)
-                      if (snapshot) {
-                        plugin.canvas3d?.requestCameraReset({
-                          snapshot: (_, camera) => snapshot(camera),
-                        })
-                      }
-                    },
-                  )
-                stopTurningResets = () => {
-                  subscription.unsubscribe()
-                }
-              })
-              .catch(reportPluginFailure(self, plugin))
-          }),
-        )
+        addDisposer(self, autorun(makeViewPainter(self)))
+        addDisposer(self, autorun(makeHighlightDrawer(self)))
+        const resets = makeResetTurner(self)
+        addDisposer(self, resets.dispose)
+        addDisposer(self, autorun(resets.turnResets))
 
         addDisposer(
           self,
@@ -1239,11 +1054,9 @@ function stateModelFactory() {
             for (const s of self.structures) {
               const { show, molstarStructures: structures } = s
               if (plugin && structures.length > 0) {
-                setStructuresHidden({
-                  plugin,
-                  structures,
-                  hidden: !show,
-                }).catch(reportPluginFailure(self, plugin))
+                void drawInView(self, plugin, () =>
+                  setStructuresHidden({ plugin, structures, hidden: !show }),
+                )
               }
             }
           }),
@@ -1263,34 +1076,35 @@ function stateModelFactory() {
         // see makeSelectionFramer.
         addDisposer(self, autorun(makeSelectionFramer(self)))
 
-        // The declared distances, once their structures have loaded
+        // The declared distances, on the structures loaded and shown. One that
+        // is neither still syncs, so its notices clear with it
         addDisposer(
           self,
           autorun(() => {
             const plugin = self.molstarPluginContext
             const distances = self.distances ?? []
-            const structures = self.structures.map(s => s.molstarStructure)
-            if (plugin && structures.some(Boolean)) {
-              syncMeasurements({
-                plugin,
-                structures,
-                measurements: distances,
-              })
-                .then(results => {
-                  reportFigureNotices(
-                    self,
-                    plugin,
-                    'distances',
-                  )(measurementNotices(results, structures.length))
+            const structures = self.structures.map(s =>
+              s.show ? s.molstarStructure : undefined,
+            )
+            if (plugin) {
+              void drawInView(self, plugin, async () => {
+                const results = await syncMeasurements({
+                  plugin,
+                  structures,
+                  measurements: distances,
                 })
-                .catch(reportPluginFailure(self, plugin))
+                reportFigureNotices(
+                  self,
+                  plugin,
+                  'distances',
+                )(measurementNotices(results, structures.length))
+              })
             }
           }),
         )
 
-        // The declared residue marks, on the structures that have loaded. An
-        // unloaded structure still syncs, so its notices clear with it. A
-        // filter mark waits for the fields it reads on each structure
+        // The declared residue marks, synced as the distances are. A filter
+        // mark waits for the fields it reads on each structure
         let marksRun = 0
         addDisposer(
           self,
@@ -1300,6 +1114,7 @@ function stateModelFactory() {
             const structures = self.structures.map((s, j) => ({
               molstarStructures: s.molstarStructures,
               filter: s.filter,
+              show: s.show,
               tables: marks.map(mark =>
                 isFilterMark(mark) && drawsOn(mark, j)
                   ? s.markTable(mark)
@@ -1310,25 +1125,27 @@ function stateModelFactory() {
               transform: self.transform,
               presets: self.colorPresets,
             }
-            if (plugin && structures.length > 0) {
+            if (plugin) {
               const run = ++marksRun
-              countedPaint(self, () =>
-                syncResidueMarks({ plugin, structures, marks, color }),
-              )
-                .then(({ unmatched, notices, keys }) => {
-                  reportFigureNotices(
-                    self,
-                    plugin,
-                    'marks',
-                  )([
-                    ...unmatchedMarkNotices(unmatched, structures.length),
-                    ...notices,
-                  ])
-                  if (run === marksRun && isAlive(self)) {
-                    self.setMarkColorKeys(keys)
-                  }
+              void drawInView(self, plugin, async () => {
+                const { unmatched, notices, keys } = await syncResidueMarks({
+                  plugin,
+                  structures,
+                  marks,
+                  color,
                 })
-                .catch(reportPluginFailure(self, plugin))
+                reportFigureNotices(
+                  self,
+                  plugin,
+                  'marks',
+                )([
+                  ...unmatchedMarkNotices(unmatched, structures.length),
+                  ...notices,
+                ])
+                if (run === marksRun && isAlive(self)) {
+                  self.setMarkColorKeys(keys)
+                }
+              })
             }
           }),
         )
@@ -1342,14 +1159,13 @@ function stateModelFactory() {
               occlusion,
             } = self
             if (plugin) {
-              loadMolstar()
-                .then(({ Color }) => {
-                  applyFigureStyle(plugin, Color, {
-                    silhouettes: partDrawn(silhouettes),
-                    occlusion: partDrawn(occlusion),
-                  })
+              void drawInView(self, plugin, async () => {
+                const { Color } = await loadMolstar()
+                applyFigureStyle(plugin, Color, {
+                  silhouettes: partDrawn(silhouettes),
+                  occlusion: partDrawn(occlusion),
                 })
-                .catch(reportPluginFailure(self, plugin))
+              })
             }
           }),
         )
@@ -1542,15 +1358,14 @@ function stateModelFactory() {
        * The key of what the structures were last painted by, with its
        * no-value row while a shown structure draws a residue of the mapped
        * entity the field placed no value on; undefined for Mol*'s default
-       * and a constant
+       * and a constant, and once no structure is drawn or loading
        */
       get colorKey() {
         const painted = self.paintedColor
-        const exons = self.structures.find(
-          s => s.transcriptExons,
-        )?.transcriptExons
+        const exons = self.dealtExons
         const shown = self.structures.filter(s => s.loadedToMolstar && s.show)
-        return painted?.kind === 'field'
+        return painted?.kind === 'field' &&
+          self.structures.some(s => s.loadedToMolstar || s.loading)
           ? colorKeyOf(painted, {
               noValue:
                 shown.some(s =>

@@ -1,12 +1,10 @@
 import loadMolstar from './loadMolstar'
 import { serialPerPlugin } from './serialPerPlugin'
-import { drawnUnder, structureRootCell } from './structureCells'
-import { DRAWN_CHAINS_POLYMER } from './structurePipeline'
+import { SURFACE_TAG, drawnUnder, structureRootCell } from './structureCells'
+import { drawnKind } from './structurePipeline'
 
 import type { Structure } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
-
-export const SURFACE_TAG = 'jbrowse-surface'
 
 /**
  * A molecular surface over each structure's polymer, drawn translucent over
@@ -56,10 +54,14 @@ async function drawSurfaces({
         .subtree()
         .withTag(SURFACE_TAG),
     )
-    const current = existing.filter(
-      c => c.transform.params?.type?.params?.alpha === alpha,
-    )
-    if (surface && current.length > 0 && current.length === existing.length) {
+    const alphas = existing
+      .filter(
+        c =>
+          c.transform.transformer ===
+          StateTransforms.Representation.StructureRepresentation3D,
+      )
+      .map(c => c.transform.params?.type.params.alpha)
+    if (surface && alphas.length > 0 && alphas.every(a => a === alpha)) {
       continue
     }
     for (const c of existing) {
@@ -69,29 +71,39 @@ async function drawSurfaces({
     if (!surface) {
       continue
     }
-    const polymers = plugin.state.data.select(
+    const components = plugin.state.data.select(
       StateSelection.Generators.byRef(cell.transform.ref)
         .subtree()
-        .withTransformer(StateTransforms.Model.StructureComponent)
-        .filter(c => {
-          const { type, label } = c.transform.params ?? {}
-          return (
-            (type?.name === 'static' && type.params === 'polymer') ||
-            label === DRAWN_CHAINS_POLYMER
-          )
-        }),
+        .withTransformer(StateTransforms.Model.StructureComponent),
     )
-    for (const polymer of polymers) {
-      const { obj } = polymer
-      if (PluginStateObject.Molecule.Structure.is(obj)) {
-        const { data } = obj
-        update.to(polymer).apply(
+    for (const component of components) {
+      const kind = drawnKind(component)
+      const { obj } = component
+      if (
+        (kind === 'polymer' || kind === 'all') &&
+        PluginStateObject.Molecule.Structure.is(obj)
+      ) {
+        const options = drawnUnder(cell, SURFACE_TAG)
+        // a peptide's or a gappy chain's one component holds its ligands too
+        const { ref } =
+          kind === 'all'
+            ? update.to(component).apply(
+                StateTransforms.Model.StructureComponent,
+                {
+                  type: { name: 'static', params: 'polymer' },
+                  nullIfEmpty: true,
+                  label: 'Surface',
+                },
+                options,
+              )
+            : component.transform
+        update.to(ref).apply(
           StateTransforms.Representation.StructureRepresentation3D,
-          createStructureRepresentationParams(plugin, data, {
+          createStructureRepresentationParams(plugin, obj.data, {
             type: 'molecular-surface',
             typeParams: { alpha, quality: 'high' },
           }),
-          drawnUnder(cell, SURFACE_TAG),
+          options,
         )
         changed = true
       }

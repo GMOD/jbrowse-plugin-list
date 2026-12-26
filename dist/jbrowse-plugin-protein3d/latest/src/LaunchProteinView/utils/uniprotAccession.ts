@@ -9,3 +9,12 @@ export function isUniProtAccession(text: string) {
 
 export const UNIPROT_ACCESSION_HINT =
   'A UniProt accession is six or ten characters, like P04637 or A0A024R1R8'
+
+/**
+ * The entry an accession belongs to. UniProt publishes features for the entry,
+ * not for `P04637-7`, whose GFF is a header alone, and AlphaFold DB files an
+ * isoform's complexes under it.
+ */
+export function uniProtEntry(accession: string) {
+  return accession.replace(/-\d+$/, '')
+}

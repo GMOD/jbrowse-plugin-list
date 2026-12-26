@@ -4,6 +4,7 @@ import { fetchAlphaFoldModels } from 'p2s_mapper'
 import useSWR from 'swr'
 
 import { launchAlphaFoldModel } from '../resolveGeneLaunch'
+import { uniProtEntry } from '../utils/uniprotAccession'
 import { STATIC_SWR_OPTIONS } from './swrOptions'
 import useIsoformProteinSequences from './useIsoformProteinSequences'
 
@@ -43,7 +44,7 @@ export default function useAlphaFoldData({
     [uniprotId, data, error, isoformSequences, preferredTranscriptId],
   )
   const modelsUnreachable: unknown = error
-  const entry = uniprotId?.replace(/-\d+$/, '')
+  const entry = uniprotId && uniProtEntry(uniprotId)
   return {
     isLoading,
     modelsUnreachable,

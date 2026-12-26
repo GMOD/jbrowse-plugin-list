@@ -126,6 +126,8 @@ export function viewPresets(
   }
 }
 
+/** The names and the numbers a field takes; a number is a name to an ordinal
+ * scale. */
 export interface FieldValues {
   observed?: readonly string[]
   numbers?: readonly number[]
@@ -175,7 +177,7 @@ function scalePaint(
     numbers,
   )
   return type === 'ordinal'
-    ? ordinalPaint(observed, {
+    ? ordinalPaint([...new Set([...observed, ...numbers.map(String)])], {
         domain,
         range: ramp.range,
         scheme: scale.scheme,

@@ -1,6 +1,7 @@
 import { pdbEntryPartners, rcsbEntryUrl } from 'p2s_mapper'
 
 import { CRYSTALLIZATION_ADDITIVES } from '../../ProteinView/crystallizationAdditives'
+import { uniProtEntry } from './uniprotAccession'
 import { getTranscriptDisplayName } from './util'
 
 import type { LaunchAlphaFoldModel } from '../resolveGeneLaunch'
@@ -264,7 +265,7 @@ function complexRow({
   uniprotId: string
   uniprotLength: number
 }): StructureRow {
-  const entry = uniprotId.replace(/-\d+$/, '')
+  const entry = uniProtEntry(uniprotId)
   const partners = complex.homomer
     ? []
     : complex.members.filter(m => m.accession !== entry)
@@ -305,7 +306,7 @@ function alphaFoldRow({
   uniprotId: string
   uniprotLength: number
 }): StructureRow {
-  const isoform = model.accession !== uniprotId.replace(/-\d+$/, '')
+  const isoform = model.accession !== uniProtEntry(uniprotId)
   return {
     kind: 'alphafold',
     key: 'alphafold',

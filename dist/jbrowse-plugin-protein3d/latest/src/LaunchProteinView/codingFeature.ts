@@ -122,6 +122,20 @@ export function isCodingFeature(feature: Feature) {
   return codingTranscripts(feature).length > 0
 }
 
+function holds(feature: Feature, id: string): boolean {
+  return !!feature.get('subfeatures')?.some(f => f.id() === id || holds(f, id))
+}
+
+/** The transcript a click inside a feature means: the one clicked, or the one
+ * whose cleavage product was */
+export function clickedTranscriptId(feature: Feature, clickedId?: string) {
+  return clickedId === undefined
+    ? undefined
+    : (codingTranscripts(feature)
+        .find(t => holds(t, clickedId))
+        ?.id() ?? clickedId)
+}
+
 /** The right-clicked transcript when it has no CDS, so the dialog maps
  * another of the gene's transcripts in its place */
 export function uncodedTranscript(feature: Feature, transcriptId?: string) {

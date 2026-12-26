@@ -396,14 +396,21 @@ function ProteinColorTheme(
 }
 
 /**
- * The values a field read off the structures takes, for the deal and a
- * ramp's open ends: each name once, first seen first, and every number. A
- * unit holds one chain, so a chain is read once a unit. A residue number is
- * read off the polymers alone, so a ligand numbered past the chain's end
- * takes the ramp's top color rather than stretching it.
+ * The values a field takes on the residues `structures` draw, for the deal
+ * and a ramp's open ends: each name once, first seen first, and every number.
+ * A unit holds one chain, so a chain is read once a unit, and a B-factor, an
+ * atom's own, off every atom. A residue number is read off the polymers
+ * alone, so a ligand numbered past the chain's end takes the ramp's top color
+ * rather than stretching it.
  */
 export function structureFieldValues(
-  field: 'chain' | 'residueName' | 'residueCitation' | 'bFactor' | 'residue',
+  field:
+    | 'chain'
+    | 'residueName'
+    | 'residueCitation'
+    | 'bFactor'
+    | 'hydrophobicity'
+    | 'residue',
   structures: readonly Structure[],
 ) {
   const observed = new Set<string>()
@@ -438,9 +445,14 @@ export function structureFieldValues(
         l.element = OrderedSet.start(unit.elements)
         record()
       } else {
+        let previous: number | undefined
         OrderedSet.forEach(unit.elements, element => {
-          l.element = element
-          record()
+          const residue = unit.residueIndex[element]
+          if (field === 'bFactor' || residue !== previous) {
+            l.element = element
+            record()
+          }
+          previous = residue
         })
       }
     }

@@ -766,6 +766,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     }[];
     readonly filteredTree: import("react-msaview").NodeWithIds | undefined;
     readonly arrangedTree: import("react-msaview").NodeWithIds;
+    readonly rangeTipOrders: string[][];
     readonly treeLeadRows: string[];
     readonly facetClades: import("react-msaview").Clade[];
     readonly facetBandsNotClades: string[];
@@ -779,11 +780,17 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         names: string[];
         depth: number;
     };
+    readonly tipNames: Set<string>;
+    drawsNamedRow(leaf: import("react-msaview").HierarchyNode): boolean;
     readonly hiddenTipIds: string[];
     readonly treeHierarchy: import("react-msaview").HierarchyNode<import("react-msaview").NodeWithIds>;
     readonly tipLabelIndex: import("react-msaview").LabelIndex;
     readonly maxTipLabelWidth: number;
     readonly labelColumnWidth: number;
+    readonly trackSources: {
+        id: string;
+        name: string;
+    }[];
     readonly shownTrackNames: string[];
     readonly trackLabelWidth: number;
     readonly fittedTreeAreaWidth: number;
@@ -946,6 +953,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     readonly liftedSpellings: import("react-msaview").LiftedSpelling[];
     readonly unreadSnapshotKeys: string[];
     readonly unknownTrackWarnings: string[];
+    readonly sharedTrackIdWarnings: string[];
     readonly marksOverPiles: {
         over: import("react-msaview").AlignmentMark;
         piled: import("react-msaview").AlignmentMark;
@@ -953,6 +961,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     }[];
     readonly hiddenMarkWarnings: string[];
     readonly unmatchedAnnotationWarnings: string[];
+    readonly repeatedRowWarnings: string[];
+    readonly treeMatchWarnings: string[];
     readonly dataWarnings: string[];
     readonly rowsWarnings: string[];
     readonly warnings: string[];
@@ -1163,6 +1173,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     exportSVG(opts: import("react-msaview").ExportSvgOptions): Promise<void>;
     exportNewick(): void;
     setFilter(accession: string, shown: boolean): void;
+    setFilters(accessions: readonly string[], shown: boolean): void;
     setHiddenCategories(hidden: import("react-msaview").HiddenCategory[]): void;
     toggleLegendItem(hides: import("react-msaview").LegendHides, value: string): void;
     fit(): void;

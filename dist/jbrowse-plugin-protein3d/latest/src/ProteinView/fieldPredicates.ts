@@ -1,4 +1,5 @@
 import { isRecord } from '../LaunchProteinView/utils/isRecord'
+
 /**
  * One Vega-Lite field predicate, the host's: the `field` it reads and the
  * tests its value must pass, every one given. `noneOf` admits every value it
@@ -69,6 +70,8 @@ export function isFieldPredicate(x: unknown): x is FieldPredicate {
  */
 export interface PredicateGrammar {
   kindOf: (field: unknown) => ValueKind | undefined
+  /** Every name a field of a closed vocabulary holds; undefined for any other */
+  valuesOf?: (field: string) => readonly string[] | undefined
   /** Why a field never lacks a value, so `valid` tests nothing; undefined
    * for a field that can */
   alwaysValued: (field: string) => string | undefined
@@ -118,6 +121,22 @@ function valueProblems(
       ]
 }
 
+function closedValueProblems(
+  where: string,
+  key: string,
+  field: string,
+  values: readonly string[] | undefined,
+  value: unknown,
+) {
+  const listed: unknown[] = Array.isArray(value) ? value : [value]
+  const unknown = listed.filter(v => !values?.some(name => name === v))
+  return values && unknown.length > 0
+    ? [
+        `${where}.${key} names ${unknown.map(v => JSON.stringify(v)).join(', ')}, which ${field} never holds; it holds ${values.join(', ')}`,
+      ]
+    : []
+}
+
 function operatorProblems(
   where: string,
   kind: ValueKind,
@@ -133,16 +152,34 @@ function operatorProblems(
       : valueProblems(where, key, key === 'equal' ? kind : 'number', value)
 }
 
-/** The lowest and highest number a predicate's bounds admit; an end no bound
- * names is open. */
-function bounds(predicate: Record<string, unknown>) {
-  const at = (key: string) => {
-    const value = predicate[key]
-    return isNumber(value) ? value : undefined
-  }
+// a name a closed field never holds, once the value is of the kind it holds
+function testProblems(
+  where: string,
+  kind: ValueKind,
+  key: string,
+  value: unknown,
+  field: { name: string; values: readonly string[] | undefined },
+) {
+  const problems = operatorProblems(where, kind, key, value)
+  return problems.length > 0 ||
+    (key !== 'equal' && !LISTS.some(list => list === key))
+    ? problems
+    : closedValueProblems(where, key, field.name, field.values, value)
+}
+
+/** The lowest and highest number the bounds of `predicates` admit together, an
+ * end none names open, and whether they admit none. */
+export function boundsOf(predicates: readonly Record<string, unknown>[]) {
+  const at = (key: string) =>
+    predicates.map(predicate => predicate[key]).filter(isNumber)
+  const above = Math.max(...at('gt'))
+  const below = Math.min(...at('lt'))
+  const low = Math.max(above, ...at('gte'))
+  const high = Math.min(below, ...at('lte'))
   return {
-    low: Math.max(at('gt') ?? -Infinity, at('gte') ?? -Infinity),
-    high: Math.min(at('lt') ?? Infinity, at('lte') ?? Infinity),
+    low,
+    high,
+    empty: low > high || (low === high && (above === low || below === high)),
   }
 }
 
@@ -175,12 +212,15 @@ function predicateProblems(
           ? [
               `${where}.${key} is refused: ${String(field)} is ${KIND_NAMES[kind].one}, so it takes equal, oneOf or noneOf`,
             ]
-          : operatorProblems(where, kind, key, tests[key]),
+          : testProblems(where, kind, key, tests[key], {
+              name: String(field),
+              values: grammar.valuesOf?.(String(field)),
+            }),
   )
   if (problems.length > 0) {
     return problems
   }
-  const { low, high } = bounds(tests)
+  const { low, high } = boundsOf([tests])
   return low > high
     ? [`${where} selects nothing: its bounds run from ${low} to ${high}`]
     : tests.valid === false && named.some(key => !MISSING_PASSES.has(key))

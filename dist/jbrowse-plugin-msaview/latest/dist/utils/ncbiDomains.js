@@ -1,5 +1,6 @@
 import { getCachedDomains, saveDomains } from './domainCache';
 import { decodeXmlEntities, efetchUrl, eutilsText } from './eutils';
+import { HttpError } from './fetch';
 function field(xml, tag) {
     const text = new RegExp(`<${tag}>(.*?)</${tag}>`, 's').exec(xml)?.[1];
     return text === undefined ? undefined : decodeXmlEntities(text);
@@ -110,6 +111,14 @@ export function parseCddDomains(xml) {
  * request holds the view's `showLoading`.
  */
 export const DOMAIN_REQUEST_TIMEOUT_MS = 30_000;
+// NCBI leaves an accession it does not hold, as most of UniProt's unreviewed
+// ones are, out of an answer, and answers 400 where a request names no other.
+// It writes a space between every two letters of the reason.
+function holdsNone(e) {
+    return (e instanceof HttpError &&
+        e.status === 400 &&
+        e.message.replaceAll(/\s/g, '').includes('Failedtoretrievesequence'));
+}
 /**
  * Fetch pre-computed CDD domain and site annotations for NCBI protein
  * accessions. These come baked into the GenPept records, so a single batched
@@ -155,6 +164,9 @@ export async function fetchProteinDomains(accessions, signal) {
         catch (e) {
             if (signal?.aborted) {
                 throw e;
+            }
+            if (holdsNone(e)) {
+                continue;
             }
             // the batches already answered are worth keeping and caching
             console.warn('[msaview-domains] efetch failed, keeping what loaded:', e);

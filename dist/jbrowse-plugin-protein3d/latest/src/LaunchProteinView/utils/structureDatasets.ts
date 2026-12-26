@@ -77,9 +77,15 @@ export function readStructureDatasets(jbrowse: object): StructureDataset[] {
 }
 
 const ID_PREFIX = /^(?:transcript:|gene:|rna-|gene-|cds-)/
-const VERSION = /\.\d+$/
 
-function bareId(id: string) {
+/** An id without its version: `ENST00000369535` for `ENST00000369535.5`. Only a
+ * number is one, since soybean's `Glyma.01G000200` is a whole name. */
+export function unversioned(id: string) {
+  return id.replace(/\.\d+$/, '')
+}
+
+/** An id without the type prefix Ensembl and NCBI write in a GFF3 `ID` */
+export function bareId(id: string) {
   return id.trim().replace(ID_PREFIX, '')
 }
 
@@ -108,7 +114,7 @@ export function parseStructureMapping(
     const id =
       tab > 0 && !line.startsWith('#') ? bareId(line.slice(0, tab)) : ''
     if (id !== '') {
-      append(lines, id.replace(VERSION, ''), line)
+      append(lines, unversioned(id), line)
     }
   }
   return { baseUrl, lines }
@@ -139,7 +145,7 @@ function readRow(line: string, baseUrl: string): MappedStructure[] {
  */
 export function structuresFor(mapping: StructureMapping, rawId: string) {
   const id = bareId(rawId)
-  const base = id.replace(VERSION, '')
+  const base = unversioned(id)
   const listed = (mapping.lines.get(base) ?? []).flatMap(line =>
     readRow(line, mapping.baseUrl),
   )
@@ -163,7 +169,9 @@ const TRANSCRIPT_IDS = ['name', 'Name', 'id', 'ID', 'transcript_id']
 const PROTEIN_IDS = ['protein_id']
 const GENE_IDS = ['gene_name', 'gene', 'name', 'Name', 'gene_id', 'id', 'ID']
 
-function transcriptIds(transcript: Feature) {
+/** Every id a file gives a coding transcript, its protein's accession among
+ * them: a bacterial or viral gene has no other name for what it codes for */
+export function transcriptIds(transcript: Feature) {
   const cds = transcript
     .get('subfeatures')
     ?.find(sub => sub.get('type')?.toLowerCase() === 'cds')

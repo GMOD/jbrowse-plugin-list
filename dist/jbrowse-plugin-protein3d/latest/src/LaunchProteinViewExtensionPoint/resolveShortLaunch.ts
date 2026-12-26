@@ -1,9 +1,14 @@
 import { readConfObject } from '@jbrowse/core/configuration'
 import { parseLocString } from '@jbrowse/core/util'
-import { stripTrailingVersion } from 'p2s_mapper'
 
 import { codingTranscripts } from '../LaunchProteinView/codingFeature'
+import {
+  bareId,
+  transcriptIds,
+  unversioned,
+} from '../LaunchProteinView/utils/structureDatasets'
 import { fetchProteinSeq } from '../LaunchProteinView/utils/translateTranscripts'
+import { getTranscriptDisplayName } from '../LaunchProteinView/utils/util'
 import { trackConfigNode } from '../trackConfigNode'
 
 import type { AnyConfigurationModel } from '@jbrowse/core/configuration'
@@ -32,24 +37,34 @@ export function getTrackId(track: string | Record<string, unknown>) {
   return typeof trackId === 'string' ? trackId : undefined
 }
 
-// `transcript_id` because Ensembl's GFF3 prefixes the ID (`transcript:ENST…`),
-// and the protein's accession because a bacterial or viral gene has no other
-// name for what it codes for
-export function transcriptMatches(transcript: Feature, transcriptId: string) {
-  const target = stripTrailingVersion(transcriptId)
-  return [
-    transcript.get('name'),
-    transcript.get('id'),
-    transcript.get('transcript_id'),
-    transcript.id(),
-    transcript.get('protein_id'),
-    ...(transcript.get('subfeatures') ?? []).map(sub => sub.get('protein_id')),
-  ].some(
-    candidate =>
-      typeof candidate === 'string' &&
-      (candidate === transcriptId ||
-        stripTrailingVersion(candidate) === target),
-  )
+/** The accession of each row under a transcript, a cleavage product's too: it
+ * is all that names SARS-CoV-2's nsp12, which the file lists under ORF1ab */
+function rowProteinIds(transcript: Feature) {
+  return (transcript.get('subfeatures') ?? [])
+    .map(row => row.get('protein_id'))
+    .filter(id => typeof id === 'string')
+}
+
+/**
+ * The transcript an id names, with or without its version. The id as written
+ * wins over another version of it, since TAIR numbers a gene's isoforms that
+ * way: `AT1G01010.2` is not `AT1G01010.1`.
+ */
+export function findTranscript(transcripts: Feature[], transcriptId: string) {
+  const id = bareId(transcriptId)
+  const base = unversioned(id)
+  const listed = transcripts.map(transcript => ({
+    transcript,
+    ids: [
+      transcript.id(),
+      ...transcriptIds(transcript),
+      ...rowProteinIds(transcript),
+    ].map(bareId),
+  }))
+  return (
+    listed.find(({ ids }) => ids.includes(id)) ??
+    listed.find(({ ids }) => ids.some(i => unversioned(i) === base))
+  )?.transcript
 }
 
 // Gene models live on feature tracks; a spec's variant or alignments track
@@ -64,7 +79,7 @@ export function featureTrackConfig(
     : undefined
 }
 
-async function findTranscript({
+async function fetchTranscript({
   session,
   trackConfs,
   region,
@@ -85,16 +100,39 @@ async function findTranscript({
         regions: [region],
       },
     )
-    for (const feat of feats) {
-      const hit = codingTranscripts(feat).find(t =>
-        transcriptMatches(t, transcriptId),
-      )
-      if (hit) {
-        return hit
-      }
+    const hit = findTranscript(feats.flatMap(codingTranscripts), transcriptId)
+    if (hit) {
+      return hit
     }
   }
   return undefined
+}
+
+/** A launch's transcript as protein, or an error naming the transcript */
+export async function translateLaunchTranscript({
+  session,
+  assemblyName,
+  transcript,
+}: {
+  session: AbstractSessionModel
+  assemblyName: string | undefined
+  transcript: Feature
+}) {
+  const name = getTranscriptDisplayName(transcript) || transcript.id()
+  if (!assemblyName) {
+    throw new Error(
+      `the transcript "${name}" is translated on one assembly, and this launch names none while the session holds several; give \`connectedView.assembly\`, a \`connectedViewId\` or its \`userProvidedTranscriptSequence\``,
+    )
+  }
+  const protein = await fetchProteinSeq({
+    session,
+    assemblyName,
+    feature: transcript,
+  })
+  if (!protein) {
+    throw new Error(`could not translate a protein sequence for "${name}"`)
+  }
+  return protein
 }
 
 /**
@@ -148,7 +186,7 @@ export async function resolveShortLaunch({
   }
 
   const trackIds = trackSpecs.map(getTrackId).filter(t => t !== undefined)
-  const transcript = await findTranscript({
+  const transcript = await fetchTranscript({
     session,
     trackConfs: trackIds.flatMap(trackId => {
       const conf = featureTrackConfig(session, trackId)
@@ -163,19 +201,12 @@ export async function resolveShortLaunch({
     )
   }
 
-  const userProvidedTranscriptSequence = await fetchProteinSeq({
-    session,
-    assemblyName,
-    feature: transcript,
-  })
-  if (!userProvidedTranscriptSequence) {
-    throw new Error(
-      `could not translate a protein sequence for "${transcriptId}"`,
-    )
-  }
-
   return {
     feature: transcript.toJSON(),
-    userProvidedTranscriptSequence,
+    userProvidedTranscriptSequence: await translateLaunchTranscript({
+      session,
+      assemblyName,
+      transcript,
+    }),
   }
 }

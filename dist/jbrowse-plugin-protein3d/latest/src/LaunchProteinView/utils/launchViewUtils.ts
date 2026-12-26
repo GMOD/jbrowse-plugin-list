@@ -4,6 +4,7 @@ import { clinVarTrackConfFor } from '../components/clinVarTrackSource'
 import { launchProteinAnnotationView } from '../components/launchProteinAnnotationView'
 import { canAddTemporaryAssembly } from '../components/proteinAssemblySetup'
 import { maybeLaunchSideBySide } from './sideBySide'
+import { uniProtEntry } from './uniprotAccession'
 import { getGeneDisplayName, getTranscriptDisplayName } from './util'
 
 import type { ProteinStructureSpec } from '../../ProteinView/proteinViewSpec'
@@ -85,16 +86,6 @@ export async function launch3DProteinView({
   return proteinView
 }
 
-/**
- * The entry a 1D view opens for an accession. UniProt publishes features for
- * the entry, not for `P04637-7`, whose GFF is a header alone. The view aligns
- * the transcript to the entry's sequence, so an isoform's residues still land
- * on their own codons.
- */
-export function uniProtEntry(uniprotId: string) {
-  return uniprotId.replace(/-\d+$/, '')
-}
-
 // The 1D annotation view adds a temporary assembly, so it requires a session
 // that takes one and a known uniprotId. Demanding both in the signature forces
 // callers to narrow up front — there's no silent no-op when a wide session or
@@ -105,24 +96,18 @@ async function launch1DProteinView({
   feature,
   selectedTranscript,
   uniprotId,
-  confidenceUrl,
   sideBySide,
 }: Omit<LaunchViewParams, 'session' | 'uniprotId'> & {
   session: AbstractSessionModel & TemporaryAssemblySession
   uniprotId: string
-  confidenceUrl?: string
   // explicit only: left undefined the view is added below
   sideBySide?: boolean
 }) {
-  // An isoform's pLDDT is in the isoform's numbering and has no place on the
-  // entry
-  const entry = uniProtEntry(uniprotId)
   await launchProteinAnnotationView({
     session,
     selectedTranscript,
     feature,
-    uniprotId: entry,
-    confidenceUrl: entry === uniprotId ? confidenceUrl : undefined,
+    uniprotId: uniProtEntry(uniprotId),
     connectedViewId: view.id,
     connectedAssemblyName: view.assemblyNames[0],
     sideBySide,
@@ -153,10 +138,8 @@ export function getConditionalProteinLaunches({
   feature,
   selectedTranscript,
   uniprotId,
-  confidenceUrl,
   sideBySide,
 }: LaunchViewParams & {
-  confidenceUrl?: string
   // A function is read when the launch runs, for a caller whose answer is a
   // stored preference that may change while its menu stays mounted
   sideBySide?: boolean | (() => boolean)
@@ -172,7 +155,6 @@ export function getConditionalProteinLaunches({
               feature,
               selectedTranscript,
               uniprotId,
-              confidenceUrl,
               sideBySide:
                 typeof sideBySide === 'function' ? sideBySide() : sideBySide,
             })

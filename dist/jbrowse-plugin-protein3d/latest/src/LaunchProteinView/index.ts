@@ -8,7 +8,7 @@ import {
 } from '@jbrowse/core/util'
 import AddIcon from '@mui/icons-material/Add'
 
-import { isCodingFeature, mayCode } from './codingFeature'
+import { clickedTranscriptId, isCodingFeature, mayCode } from './codingFeature'
 import { isLaunchingGenomeView } from './utils/genomeView'
 
 import type PluginManager from '@jbrowse/core/PluginManager'
@@ -46,8 +46,8 @@ interface DisplayModel {
 }
 
 interface MenuTarget {
-  type: string
-  preferredTranscriptId?: string
+  /** the transcript or cleavage product clicked inside the feature */
+  clickedId?: string
   fetchFeature: () => Promise<Feature | undefined>
 }
 
@@ -57,18 +57,18 @@ export function resolveTarget(self: DisplayModel): MenuTarget | undefined {
     return undefined
   }
   const { item, subfeature, displayedRegionIndex } = info
-  const type = subfeature ? subfeature.type : item.type
   // The parent gene, not the clicked isoform: the dialog picks the transcript
   // itself and needs every CDS record, which only the whole feature carries.
   const parentId = subfeature ? subfeature.parentFeatureId : item.featureId
-  return type === undefined
-    ? undefined
-    : {
-        type,
+  // The whole feature's type too: a polyprotein is drawn as its cleavage
+  // products, and a click on it lands on one, which codes for nothing itself
+  return mayCode(item.type) || mayCode(subfeature?.type)
+    ? {
         fetchFeature: () =>
           self.fetchFullFeature(parentId, displayedRegionIndex),
-        preferredTranscriptId: subfeature?.featureId,
+        clickedId: subfeature?.featureId,
       }
+    : undefined
 }
 
 function openDialog(self: DisplayModel, target: MenuTarget, feature: Feature) {
@@ -88,7 +88,7 @@ function openDialog(self: DisplayModel, target: MenuTarget, feature: Feature) {
       view,
       handleClose,
       feature,
-      preferredTranscriptId: target.preferredTranscriptId,
+      preferredTranscriptId: clickedTranscriptId(feature, target.clickedId),
     },
   ])
 }
@@ -117,7 +117,7 @@ function launchProteinView(self: DisplayModel, target: MenuTarget) {
 
 function proteinMenuItems(self: DisplayModel): MenuItem[] {
   const target = resolveTarget(self)
-  return target && mayCode(target.type)
+  return target
     ? [
         {
           label: 'Protein view...',

@@ -1,12 +1,13 @@
 import { SimpleFeature } from '@jbrowse/core/util'
-import { fetchAlphaFoldModels } from 'p2s_mapper'
 
 import { clinVarTrackConfFor } from '../LaunchProteinView/components/clinVarTrackSource'
-import { openProteinAnnotationView } from '../LaunchProteinView/components/launchProteinAnnotationView'
+import {
+  fetchEntryAnnotations,
+  openProteinAnnotationView,
+} from '../LaunchProteinView/components/launchProteinAnnotationView'
 import { canAddTemporaryAssembly } from '../LaunchProteinView/components/proteinAssemblySetup'
-import { fetchUniProtFeatureTypes } from '../LaunchProteinView/components/proteinTrackSetup'
 import { describeMissingStructure } from '../LaunchProteinView/resolveGeneLaunch'
-import { uniProtEntry } from '../LaunchProteinView/utils/launchViewUtils'
+import { uniProtEntry } from '../LaunchProteinView/utils/uniprotAccession'
 import { normalizeAnnotationLaunch } from './normalizeAnnotationLaunch'
 import {
   resolveTranscriptLinkage,
@@ -14,17 +15,6 @@ import {
 } from './transcriptLinkage'
 
 import type { AbstractSessionModel } from '@jbrowse/core/util'
-
-// The canonical model's pLDDT is in the entry's numbering; an isoform model's
-// is not, and has no place on the entry's track
-async function entryConfidenceUrl(uniprotId: string) {
-  try {
-    const models = await fetchAlphaFoldModels(uniprotId)
-    return models.find(m => m.accession === uniprotId)?.confidenceUrl
-  } catch {
-    return undefined
-  }
-}
 
 export interface AnnotationLaunchArgs {
   session: AbstractSessionModel
@@ -59,11 +49,7 @@ export async function launchAnnotationView(args: AnnotationLaunchArgs) {
         : 'no UniProt entry to open',
     )
   }
-  const uniprotId = uniProtEntry(accession)
-  const [featureTypes, confidenceUrl] = await Promise.all([
-    fetchUniProtFeatureTypes(uniprotId),
-    entryConfidenceUrl(uniprotId),
-  ])
+  const entry = await fetchEntryAnnotations(session, uniProtEntry(accession))
   const transcript = resolved ? new SimpleFeature(resolved.feature) : undefined
   await withConnectedGenomeView(
     session,
@@ -75,11 +61,9 @@ export async function launchAnnotationView(args: AnnotationLaunchArgs) {
         session,
         feature: transcript,
         selectedTranscript: transcript,
-        uniprotId,
-        confidenceUrl,
+        entry,
         connectedViewId,
         connectedAssemblyName: assemblyName,
-        featureTypes,
         clinVar: (linkage, idPrefix) =>
           clinVarTrackConfFor({ session, linkage, idPrefix }),
       }),

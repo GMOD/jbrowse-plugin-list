@@ -1,9 +1,9 @@
 {
-  "version": "5.7.0",
+  "version": "5.8.0",
   "name": "jbrowse-plugin-protein3d",
   "repository": {
     "type": "git",
-    "url": "https://github.com/GMOD/jbrowse-plugin-protein3d.git"
+    "url": "git+https://github.com/GMOD/jbrowse-plugin-protein3d.git"
   },
   "keywords": [
     "jbrowse",
@@ -13,7 +13,9 @@
   "main": "dist/jbrowse-plugin-protein3d.esm.js",
   "files": [
     "dist",
-    "src"
+    "src",
+    "!src/**/*.test.*",
+    "!src/test_data"
   ],
   "dependencies": {
     "@gmod/tabix": "^3.13.1",

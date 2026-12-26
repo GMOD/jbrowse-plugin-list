@@ -32,19 +32,17 @@ function placedValues(structures: readonly ColoredStructure[]) {
 async function fieldValues(
   field: string | undefined,
   structures: readonly ColoredStructure[],
+  drawn: readonly Structure[],
   exons: readonly string[],
 ): Promise<FieldValues> {
   const values = placedValues(structures)
-  const numbers = values.filter(v => typeof v === 'number')
   return field === 'chain' ||
     field === 'residueName' ||
     field === 'residueCitation' ||
     field === 'bFactor' ||
+    field === 'hydrophobicity' ||
     field === 'residue'
-    ? (await loadMolstar()).structureFieldValues(
-        field,
-        structures.map(s => s.molstarStructure),
-      )
+    ? (await loadMolstar()).structureFieldValues(field, drawn)
     : field === 'exon'
       ? { observed: exons }
       : field === 'structure'
@@ -53,7 +51,10 @@ async function fieldValues(
               ...new Set(structures.flatMap(s => s.structureId ?? [])),
             ],
           }
-        : { numbers, observed: [...new Set(values.map(String))] }
+        : {
+            numbers: values.filter(v => typeof v === 'number'),
+            observed: [...new Set(values.filter(v => typeof v === 'string'))],
+          }
 }
 
 export type PaintedColor = ResolvedColor & {
@@ -115,10 +116,34 @@ async function recolor({
     registerStructureId,
   } = molstar
   const field = setting.encoding.color?.field
+  const painted = structures.map(structure => {
+    const { molstarStructure, structureId, placedValues, confidence } =
+      structure
+    registerConfidence(molstarStructure, !!confidence)
+    registerPlacedValues('color', molstarStructure, placedValues)
+    registerStructureId(molstarStructure, structureId)
+    const cell = structureRootCell(plugin, molstar, molstarStructure)
+    const representations = cell
+      ? structureRepresentations(plugin, molstar, cell)
+      : []
+    const drawn = [
+      ...new Set(
+        representations.flatMap(r => (r.obj ? [r.obj.data.sourceData] : [])),
+      ),
+    ]
+    return { ...structure, representations, drawn }
+  })
+  const drawn = painted.flatMap(p => p.drawn).filter(s => s.elementCount > 0)
   const resolved = resolvedColor(
     setting,
     presets,
-    await fieldValues(field, structures, exons),
+    await fieldValues(
+      field,
+      structures,
+      // a filter that draws nothing leaves the scale its whole structure's
+      drawn.length > 0 ? drawn : structures.map(s => s.molstarStructure),
+      exons,
+    ),
   )
   revision++
   const update = plugin.state.data.build()
@@ -127,31 +152,13 @@ async function recolor({
   for (const {
     molstarStructure,
     entityId,
-    structureId,
     placedValues,
-    confidence = false,
-  } of structures) {
-    registerConfidence(molstarStructure, confidence)
-    registerPlacedValues('color', molstarStructure, placedValues)
-    registerStructureId(molstarStructure, structureId)
-    const cell = structureRootCell(plugin, molstar, molstarStructure)
-    const representations = cell
-      ? structureRepresentations(plugin, molstar, cell)
-      : []
+    representations,
+    drawn,
+  } of painted) {
     if (
       resolved?.kind === 'field' &&
-      drawsNoValue(
-        resolved.field,
-        resolved.paint,
-        [
-          ...new Set(
-            representations.flatMap(r =>
-              r.obj ? [r.obj.data.sourceData] : [],
-            ),
-          ),
-        ],
-        placedValues,
-      )
+      drawsNoValue(resolved.field, resolved.paint, drawn, placedValues)
     ) {
       unvalued.add(molstarStructure)
     }

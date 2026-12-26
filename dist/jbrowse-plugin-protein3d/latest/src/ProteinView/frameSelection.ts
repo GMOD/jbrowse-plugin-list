@@ -27,6 +27,8 @@ export interface FramingPlugin {
 
 export interface SelectionFramerHost extends SuperpositionState {
   readonly molstarPluginContext: FramingPlugin | undefined
+  /** the view's fixed camera, which no seed moves */
+  readonly camera?: unknown
   readonly structures: readonly FramedStructure[]
 }
 
@@ -56,21 +58,24 @@ interface FrameTarget {
 }
 
 /**
- * Moves the camera to the residues. A single residue is also focused, which
- * draws it, its neighbours and their contacts as sticks, as clicking it in 3D
- * does; Mol* focuses one structure at a time, so that is the first target's.
- * `stillCurrent` is asked after Mol* loads, so a plugin replaced meanwhile is
- * left alone.
+ * Moves the camera to the residues, unless `moveCamera` is false. A single
+ * residue is also focused, which draws it, its neighbours and their contacts
+ * as sticks, as clicking it in 3D does; Mol* focuses one structure at a time,
+ * so that is the first target's. `stillCurrent` is asked after Mol* loads, so
+ * a plugin replaced meanwhile is left alone.
  */
 export async function frameResidues(
   plugin: FramingPlugin,
   targets: FrameTarget[],
   stillCurrent = () => true,
+  moveCamera = true,
 ) {
   const molstar = await loadMolstar()
   if (stillCurrent()) {
     const loci = targets.map(t => residueLoci(molstar, t))
-    plugin.managers.camera.focusLoci(loci)
+    if (moveCamera) {
+      plugin.managers.camera.focusLoci(loci)
+    }
     if (loci[0] && targets[0]?.labelSeqIds.length === 1) {
       plugin.managers.structure.focus.setFromLoci(loci[0])
     }
@@ -84,7 +89,7 @@ export async function frameResidues(
  * until they are superposed, because the reset that ends a superposition would
  * undo it; then it frames the seeded residues once per plugin. Only a spec's
  * seed or focusResidues moves the camera: a click is the user's, and the view
- * they chose stays.
+ * they chose stays. Beside a fixed camera a seed moves nothing.
  */
 export function makeSelectionFramer(host: SelectionFramerHost) {
   let framedPlugin: SelectionFramerHost['molstarPluginContext']
@@ -115,6 +120,7 @@ export function makeSelectionFramer(host: SelectionFramerHost) {
       plugin,
       targets,
       () => host.molstarPluginContext === plugin,
+      !host.camera,
     ).catch((e: unknown) => {
       console.error(e)
     })

@@ -104,7 +104,7 @@ const UniProtLookupControls = observer(function UniProtLookupControls({
               error={lookup.taxonIdError}
               helperText={
                 lookup.taxonIdError
-                  ? 'Not a taxon id; searching every species'
+                  ? 'Not a taxon id, so it is not used'
                   : 'Narrows the gene-name search to one species'
               }
               value={lookup.taxonId}

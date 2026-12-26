@@ -20,6 +20,7 @@ import { drawnTests } from './residueFilter'
 import { serialPerPlugin } from './serialPerPlugin'
 import {
   SESSION_HIGHLIGHTS_TAG,
+  SURFACE_TAG,
   drawnUnder,
   structureRepresentations,
   structureRootCell,
@@ -274,6 +275,9 @@ async function drawHighlights({
   structures: readonly {
     molstarStructure: Structure
     marks: readonly ResidueMark[]
+    /** whether its labels are written, true but for an ensemble's models after
+     * the first, whose copies of one label would pile up on each residue */
+    labels: boolean
     /** which of those residues are drawn, when the structure draws part of a
      * chain; a highlight on a residue it leaves out would otherwise draw
      * spheres in empty space */
@@ -297,13 +301,23 @@ async function drawHighlights({
   const existing = plugin.state.data.select(
     StateSelection.Generators.root.subtree().withTag(SESSION_HIGHLIGHTS_TAG),
   )
+  anchors.clear()
   for (const cell of existing) {
-    anchors.delete(cell.transform.ref)
     update.delete(cell.transform.ref)
   }
-  for (const { molstarStructure, marks, filter, residueKeys } of structures) {
+  for (const {
+    molstarStructure,
+    marks,
+    labels,
+    filter,
+    residueKeys,
+  } of structures) {
     const root = structureRootCell(plugin, molstar, molstarStructure)
-    if (!root) {
+    // the root holds the file's coordinates, and a superposition hangs its
+    // transform under it
+    const placed =
+      plugin.helpers.substructureParent.get(molstarStructure)?.transform.ref
+    if (!root || placed === undefined) {
       continue
     }
     const { chainTest, residueTest } = drawnTests(MS, {
@@ -350,17 +364,16 @@ async function drawHighlights({
         )
       if (label) {
         labelled.push(expression)
+      }
+      if (label && labels) {
         const anchor = update.toRoot().apply(
           StateTransforms.Model.MultiStructureSelectionFromExpression,
           {
-            selections: [{ key: 'a', ref: root.transform.ref, expression }],
+            selections: [{ key: 'a', ref: placed, expression }],
             isTransitive: true,
             label,
           },
-          {
-            dependsOn: [root.transform.ref],
-            tags: [SESSION_HIGHLIGHTS_TAG],
-          },
+          { dependsOn: [placed], tags: [SESSION_HIGHLIGHTS_TAG] },
         )
         anchors.set(anchor.ref, {
           label,
@@ -385,11 +398,12 @@ async function drawHighlights({
         ),
         'mol-script',
       )
+      // a surface stays as opaque as its opacity says, whichever drew first
       for (const representation of structureRepresentations(
         plugin,
         molstar,
         root,
-      )) {
+      ).filter(r => !r.transform.tags?.includes(SURFACE_TAG))) {
         update
           .to(representation)
           .apply(
