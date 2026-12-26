@@ -62,14 +62,20 @@ export interface SuperposedLoad {
  * With `superposeOn`, two mapped chains are fit on their pairs inside it
  * instead, when they have enough there to place by.
  *
+ * Ends in a camera reset onto the structures as placed, unless `framed` says
+ * by then that something else places the camera.
+ *
  * Resolves to each load's outcome, the pivot's undefined.
  */
 export function superposeStructures(
   plugin: PluginContext,
   loads: readonly SuperposedLoad[],
   superposeOn?: SuperposeOn,
+  framed = () => false,
 ) {
-  return serialPerPlugin(plugin, () => superpose(plugin, loads, superposeOn))
+  return serialPerPlugin(plugin, () =>
+    superpose(plugin, loads, superposeOn, framed),
+  )
 }
 
 function primaryCopy(
@@ -418,6 +424,7 @@ async function superpose(
   plugin: PluginContext,
   loads: readonly SuperposedLoad[],
   superposeOn: SuperposeOn | undefined,
+  framed: () => boolean,
 ) {
   const molstar = await loadMolstar()
   const { PluginCommands, StateTransforms } = molstar
@@ -481,7 +488,9 @@ async function superpose(
       requestAnimationFrame(res)
       setTimeout(res, 100)
     })
-    await PluginCommands.Camera.Reset(plugin)
+    if (!framed()) {
+      await PluginCommands.Camera.Reset(plugin)
+    }
   }
   return loads.map((_, index) => outcomes.get(index))
 }

@@ -6,6 +6,7 @@ import { superposeOnKey } from './superposeOn'
 import { superposeStructures } from './superposeStructures'
 
 import type { StructureFilter } from './residueFilter'
+import type { SavedCamera } from './savedCamera'
 import type { SuperposeOn } from './superposeOn'
 import type { SuperposedLoad } from './superposeStructures'
 import type { SuperpositionOutcome } from './superpositionOutcome'
@@ -64,6 +65,8 @@ export interface SuperpositionState {
 export type StructureSuperposerHost = IAnyStateTreeNode &
   SuperpositionState & {
     readonly molstarPluginContext: PluginContext | undefined
+    /** the view's fixed camera, which a run does not move */
+    readonly camera: SavedCamera | undefined
     readonly structures: readonly SuperposedStructure[]
     setSuperposedKeys: (keys: readonly SuperpositionKey[]) => void
     setSuperposing: (superposing: boolean) => void
@@ -206,7 +209,12 @@ export function makeStructureSuperposer(host: StructureSuperposerHost) {
     if (plugin && !superposing && mapped && loadedCount >= 2 && changed) {
       superposing = true
       host.setSuperposing(true)
-      superposeStructures(plugin, loads, superposeOn)
+      superposeStructures(
+        plugin,
+        loads,
+        superposeOn,
+        () => !isAlive(host) || host.camera !== undefined,
+      )
         .then(outcomes => {
           if (host.molstarPluginContext === plugin) {
             loaded.forEach((s, i) => {

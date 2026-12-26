@@ -500,6 +500,12 @@ function stateModelFactory() {
       notices: [] as unknown[],
       /**
        * #volatile
+       * counts applyFigure's cameras, so asking again for the one in place
+       * turns the view back to it
+       */
+      cameraRequests: 0,
+      /**
+       * #volatile
        * what the last recolor painted, which the key shows
        */
       paintedColor: noPaintedColor(),
@@ -802,6 +808,7 @@ function stateModelFactory() {
         }
         if (Object.hasOwn(figure, 'camera')) {
           self.camera = figure.camera
+          self.cameraRequests++
         }
         if (Object.hasOwn(figure, 'surface')) {
           self.surface = figure.surface
@@ -1180,6 +1187,9 @@ function stateModelFactory() {
                 },
                 get camera() {
                   return self.camera
+                },
+                get cameraRequests() {
+                  return self.cameraRequests
                 },
                 get settled() {
                   return structuresSettled(self)

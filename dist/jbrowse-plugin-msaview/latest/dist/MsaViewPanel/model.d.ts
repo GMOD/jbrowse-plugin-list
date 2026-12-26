@@ -698,6 +698,7 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     annotationHidden(annotation: import("msa-parsers").Annotation): boolean;
     readonly hostRestoresData: boolean;
     readonly viewInitialized: boolean;
+    readonly settingsDocked: boolean;
     readonly width: number;
 } & {
     readonly resolvedResidues: {

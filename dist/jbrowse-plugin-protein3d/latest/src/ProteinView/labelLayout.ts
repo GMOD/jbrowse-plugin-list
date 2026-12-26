@@ -89,13 +89,22 @@ export function placeLabels(
 /**
  * Of a residue's copies projected to the screen, the one nearest the viewer
  * among those Mol* last saw unoccluded, or the nearest of all when none was.
- * A copy behind the camera or past the far plane (depth outside 0..1) never
- * takes the label.
+ * A copy outside the canvas, behind the camera or past the far plane (depth
+ * outside 0..1) never takes the label: a close-up of one p53 on DNA leaves the
+ * other copies, some nearer the viewer, off its edges.
  */
-export function nearestInFront<T extends { depth: number; visible?: boolean }>(
-  copies: readonly T[],
-) {
-  const front = copies.filter(c => c.depth > 0 && c.depth < 1)
+export function nearestInFront<
+  T extends { x: number; y: number; depth: number; visible?: boolean },
+>(copies: readonly T[], canvas: { width: number; height: number }) {
+  const front = copies.filter(
+    c =>
+      c.depth > 0 &&
+      c.depth < 1 &&
+      c.x >= 0 &&
+      c.x <= canvas.width &&
+      c.y >= 0 &&
+      c.y <= canvas.height,
+  )
   const pool = front.some(c => c.visible) ? front.filter(c => c.visible) : front
   let nearest: T | undefined
   for (const copy of pool) {

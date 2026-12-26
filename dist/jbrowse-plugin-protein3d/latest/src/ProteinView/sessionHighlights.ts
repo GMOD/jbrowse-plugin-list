@@ -30,7 +30,7 @@ import type { StructureFilter } from './residueFilter'
 import type { GenomeNaming } from './util'
 import type { Camera } from 'molstar/lib/mol-canvas3d/camera'
 import type { Vec3 } from 'molstar/lib/mol-math/linear-algebra'
-import type { Structure } from 'molstar/lib/mol-model/structure'
+import type { Structure, Unit } from 'molstar/lib/mol-model/structure'
 import type { PluginContext } from 'molstar/lib/mol-plugin/context'
 import type { StateObject } from 'molstar/lib/mol-state'
 import type { CoordinateMapper } from 'p2s_mapper'
@@ -214,6 +214,14 @@ export function shownLabelAnchors(plugin: PluginContext) {
 }
 
 /**
+ * Which copy of a chain a unit is of. An assembly's symmetry mates share their
+ * chain's group id, so the operator that placed the unit tells them apart
+ */
+function chainCopy({ chainGroupId, conformation }: Unit) {
+  return `${chainGroupId}:${conformation.operator.name}`
+}
+
+/**
  * Each chain's copy of the residues in `loci` and its centre, in the order
  * the structure holds the chains: haemoglobin's four β chains each carry
  * Val6, and the label goes on the copy nearest the viewer
@@ -223,9 +231,9 @@ export function copyCenters(
   loci: Parameters<Molstar['StructureElement']['Loci']['getBoundary']>[0],
 ) {
   const { StructureElement } = molstar
-  const byChain = new Map<number, (typeof loci.elements)[number][]>()
+  const byChain = new Map<string, (typeof loci.elements)[number][]>()
   for (const element of loci.elements) {
-    const chain = element.unit.chainGroupId
+    const chain = chainCopy(element.unit)
     byChain.set(chain, [...(byChain.get(chain) ?? []), element])
   }
   return [...byChain.entries()].map(([chain, elements]) => ({
@@ -243,7 +251,7 @@ export function copyCenters(
 export function pickHitsCopy(
   molstar: Molstar,
   loci: { kind: string } | undefined,
-  chain: number,
+  chain: string,
   labelSeqIds: readonly number[],
 ) {
   const { StructureElement, StructureProperties: SP } = molstar
@@ -252,7 +260,8 @@ export function pickHitsCopy(
   }
   const location = StructureElement.Loci.getFirstLocation(loci)
   return (
-    location?.unit.chainGroupId === chain &&
+    location !== undefined &&
+    chainCopy(location.unit) === chain &&
     labelSeqIds.includes(SP.residue.label_seq_id(location))
   )
 }
