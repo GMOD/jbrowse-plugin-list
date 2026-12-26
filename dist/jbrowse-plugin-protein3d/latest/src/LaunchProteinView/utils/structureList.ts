@@ -307,22 +307,29 @@ function alphaFoldRow({
   uniprotLength: number
 }): StructureRow {
   const isoform = model.accession !== uniProtEntry(uniprotId)
+  const { start = 1, end = model.sequence?.length ?? uniprotLength } = model
+  const part =
+    !isoform && (start > 1 || (model.end ?? Infinity) < uniprotLength)
   return {
     kind: 'alphafold',
     key: 'alphafold',
     model,
     section: 'alone',
     predicted: true,
-    label: `AF-${model.accession}-F1`,
+    label: part
+      ? (model.entity ?? `AF-${model.accession}`)
+      : `AF-${model.accession}-F1`,
     href: alphaFoldEntryUrl(model.accession),
     title: isoform
       ? `AlphaFold model of isoform ${model.accession}`
-      : 'AlphaFold model of the full-length protein',
+      : part
+        ? `AlphaFold model of residues ${start}-${end}`
+        : 'AlphaFold model of the full-length protein',
     partners: [],
     ligands: [],
     notes: [],
-    start: 1,
-    end: Math.min(model.sequence?.length ?? uniprotLength, uniprotLength),
+    start,
+    end: Math.min(end, uniprotLength),
   }
 }
 

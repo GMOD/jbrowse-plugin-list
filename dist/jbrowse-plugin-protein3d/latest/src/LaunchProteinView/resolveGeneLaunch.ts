@@ -39,7 +39,9 @@ interface EntryLookup {
 }
 
 export type LaunchAlphaFoldModel = Pick<AlphaFoldModel, 'accession' | 'url'> &
-  Partial<Pick<AlphaFoldModel, 'sequence' | 'meanPlddt'>>
+  Partial<
+    Pick<AlphaFoldModel, 'entity' | 'sequence' | 'meanPlddt' | 'start' | 'end'>
+  >
 
 /**
  * The AlphaFold file a launch opens, `models` undefined when the API did not
