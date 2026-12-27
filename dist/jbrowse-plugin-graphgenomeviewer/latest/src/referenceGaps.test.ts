@@ -3,62 +3,91 @@ import { getAdapter } from '@jbrowse/core/data_adapters/dataAdapterCache'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 import { readReferenceGaps } from './referenceGaps'
+import { twoBitRunsOfN } from './twoBitRunsOfN'
 
 vi.mock('@jbrowse/core/data_adapters/dataAdapterCache')
+vi.mock('./twoBitRunsOfN')
 
 const pluginManager = new PluginManager([])
-const sequence = { adapterConfig: { type: 'TwoBitAdapter' }, refName: 'chr10' }
+const FASTA = 'BgzipFastaAdapter'
 
-function gapsOf(dataAdapter: object, start = 0, end = 100) {
+function gapsOf(
+  dataAdapter: object,
+  start = 0,
+  end = 100,
+  type = 'TwoBitAdapter',
+) {
   vi.mocked(getAdapter).mockResolvedValue({ dataAdapter } as never)
   return readReferenceGaps(pluginManager, {
     sessionId: 's',
-    sequence,
+    sequence: { adapterConfig: { type }, refName: 'chr10' },
     region: { assemblyName: 'hg38', refName: 'GRCh38#0#chr10', start, end },
   })
 }
 
 beforeEach(() => {
   vi.mocked(getAdapter).mockReset()
+  vi.mocked(twoBitRunsOfN).mockReset()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
-test('a file that lists its runs of N is asked once for a chromosome, by its own name for it', async () => {
-  const getRunsOfN = vi.fn().mockResolvedValue([
-    { start: 5, end: 14 },
-    { start: 47_780_368, end: 47_870_368 },
-  ])
-  const adapter = { getRunsOfN, getSequence: vi.fn() }
+// an adapter of a .2bit whose list is `runs`
+function listing(...runs: Promise<[number, number][]>[]) {
+  for (const read of runs) {
+    vi.mocked(twoBitRunsOfN).mockReturnValueOnce(read)
+  }
+  return {
+    getConf: () => ({ uri: 'https://example.com/hg38.2bit' }),
+    getSequence: vi.fn(),
+  }
+}
+
+test('a .2bit is asked once for the runs of N of a chromosome, by its own name for it, however wide the window', async () => {
+  const adapter = listing(
+    Promise.resolve([
+      [5, 14],
+      [47_780_368, 47_870_368],
+    ]),
+  )
   expect(await gapsOf(adapter)).toEqual([[47_780_368, 47_870_368]])
-  expect(await gapsOf(adapter, 500, 900)).toEqual([[47_780_368, 47_870_368]])
-  expect(getRunsOfN).toHaveBeenCalledTimes(1)
-  expect(getRunsOfN).toHaveBeenCalledWith('chr10', {})
+  expect(await gapsOf(adapter, 0, 90_000_000)).toEqual([
+    [47_780_368, 47_870_368],
+  ])
+  expect(twoBitRunsOfN).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(twoBitRunsOfN).mock.calls[0]?.[1]).toBe('chr10')
   expect(adapter.getSequence).not.toHaveBeenCalled()
 })
 
 test('a list that failed to load is asked for again', async () => {
-  const getRunsOfN = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue([])
-  expect(await gapsOf({ getRunsOfN })).toBe('unread')
-  expect(await gapsOf({ getRunsOfN })).toEqual([])
+  const adapter = listing(
+    Promise.reject(new Error('offline')),
+    Promise.resolve([]),
+  )
+  expect(await gapsOf(adapter)).toBe('unread')
+  expect(await gapsOf(adapter)).toEqual([])
 })
 
 test('a file that lists none is read for the bases of the window, up to 1 Mb', async () => {
   const getSequence = vi
     .fn()
     .mockResolvedValue(`ACGT${'n'.repeat(10)}NNACGNNNA`)
-  expect(await gapsOf({ getSequence }, 1000, 1023)).toEqual([[1004, 1016]])
-  expect(await gapsOf({ getSequence }, 0, 1_000_001)).toBe('unread')
+  expect(await gapsOf({ getSequence }, 1000, 1023, FASTA)).toEqual([
+    [1004, 1016],
+  ])
+  expect(await gapsOf({ getSequence }, 0, 1_000_001, FASTA)).toBe('unread')
   expect(getSequence).toHaveBeenCalledTimes(1)
 })
 
 test('an assembly with no sequence is unread', async () => {
   // a ChromSizesAdapter answers undefined
-  expect(await gapsOf({ getSequence: () => Promise.resolve(undefined) })).toBe(
-    'unread',
-  )
+  expect(
+    await gapsOf(
+      { getSequence: () => Promise.resolve(undefined) },
+      0,
+      100,
+      'ChromSizesAdapter',
+    ),
+  ).toBe('unread')
   expect(
     await readReferenceGaps(pluginManager, {
       sessionId: 's',

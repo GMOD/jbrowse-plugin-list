@@ -240,6 +240,18 @@ function gfaTabixAdapterSchema(name: string) {
       eventsIndex: fileLocationSlot(''),
       /**
        * #slot
+       * the [list of moved
+       * copies](https://github.com/GMOD/gfa-to-tabix/blob/main/docs/moved-copies.md)
+       * made for the walk file, `<prefix>.<sample>.moved-copies.v1.bed.gz`. It
+       * names the haplotypes that have near by, turned round or further on, a
+       * stretch of the reference that the graph has them skip, and no label then
+       * calls that a deletion. Where the list can't be read, or does not fit the
+       * walk file, no skip is called one. Unset means the track has no list, and
+       * none beside the walk file is looked for.
+       */
+      movedCopiesLocation: fileLocationSlot(''),
+      /**
+       * #slot
        * the most haplotype steps a cut keeps; a window whose walks hold more
        * shows a zoom-in notice instead, as does one whose rows hold eight times
        * as many. Counts only the haplotypes the cut is for, so fewer haplotypes
@@ -362,6 +374,8 @@ function gfaTabixAdapterSchema(name: string) {
        * ```json
        * { "type": "GfaTabixAdapter", "walksUri": "chr22.GRCh38", "reads": "reads.gaf.gz" }
        * ```
+       * `movedCopies` names the list of moved copies in the same way, as
+       * `movedCopiesLocation`
        */
       preProcessSnapshot: normalizeSnapshot,
     },

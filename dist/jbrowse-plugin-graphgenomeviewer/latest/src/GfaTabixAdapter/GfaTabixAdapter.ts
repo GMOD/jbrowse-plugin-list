@@ -355,6 +355,16 @@ export default class GfaTabixAdapter extends BaseFeatureDataAdapter<GfaTabixAdap
     return walks.eventRows(refName, opts.level, { signal })
   }
 
+  /**
+   * The lines of the list of moved copies on a region's sequence
+   * (WalkIndex.movedCopies); undefined for a graph with no walk file, or whose
+   * adapter names no list
+   */
+  async getMovedCopies(region: Region, opts: BaseOptions = {}) {
+    const { walks, refNames } = this.fine
+    return walks?.movedCopies(refNames, region, opts)
+  }
+
   // A walk-indexed graph's walks over a region as runs, for a fold to
   // threads (WalkIndex.runs); undefined where the region is to be cut
   async getSubgraphRuns(region: Region, opts: SubgraphAdapterOptions = {}) {

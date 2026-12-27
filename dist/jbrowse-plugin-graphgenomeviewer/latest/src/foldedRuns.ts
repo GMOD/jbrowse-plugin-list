@@ -20,7 +20,10 @@ import type { ThreadRunsOptions } from '@jbrowse/bandage-core/threadFoldRuns'
 export function foldedRuns(
   runs: WalkRunsTables,
   foldBelowBp: number,
-  opts: Pick<ThreadRunsOptions, 'sites' | 'encoding' | 'referenceGaps'> = {},
+  opts: Pick<
+    ThreadRunsOptions,
+    'sites' | 'encoding' | 'referenceGaps' | 'movedCopies'
+  > = {},
 ): SentFold | { refusal: string } {
   const threaded = foldThreadRuns(runs, foldBelowBp, {
     ...opts,

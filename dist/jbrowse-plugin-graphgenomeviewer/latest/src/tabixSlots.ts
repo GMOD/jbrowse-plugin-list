@@ -64,17 +64,20 @@ export function tbiBeside(uri: string, baseUri: unknown, csi: unknown) {
   }
 }
 
-// The `walksUri` shorthand: `<walksUri>.walks.gz` and its directory beside it
+// The `walksUri` shorthand, `<walksUri>.walks.gz` and its directory beside it, and
+// `movedCopies`, the list made for that file
 export function walksLocations(snap: Record<string, unknown>) {
-  const { walksUri, baseUri } = snap
-  if (typeof walksUri !== 'string') {
-    return snap
+  const { walksUri, movedCopies, baseUri } = snap
+  const built: Record<string, unknown> = {}
+  if (typeof walksUri === 'string') {
+    const walks = `${walksUri}${WALKS_SUFFIX}`
+    built.walksLocation = { uri: walks, baseUri }
+    built.walksIndex = { uri: `${walks}.idx`, baseUri }
   }
-  const walks = `${walksUri}${WALKS_SUFFIX}`
-  return besideShorthand(snap, {
-    walksLocation: { uri: walks, baseUri },
-    walksIndex: { uri: `${walks}.idx`, baseUri },
-  })
+  if (typeof movedCopies === 'string') {
+    built.movedCopiesLocation = { uri: movedCopies, baseUri }
+  }
+  return besideShorthand(snap, built)
 }
 
 // The `reads` shorthand: the GAF as `readsLocation`, over any `readsLocation`

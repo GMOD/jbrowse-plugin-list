@@ -11,6 +11,7 @@ import stateModelFactory from './viewModel'
 import type { SubgraphCutOptions } from '../GetSubgraph'
 import type { GraphSpec } from '@jbrowse/bandage-core/grammar/spec'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
+import type { GraphNode } from '@jbrowse/bandage-core/types'
 
 vi.mock('@jbrowse/core/util', async () =>
   (await import('./modelTestMocks')).coreUtilMock(),
@@ -62,6 +63,8 @@ const geneOver = (
 }
 
 let genesIn: (region: Region) => unknown[]
+// what takes the loop, as the fold gives it
+let taken: <T extends { graph: { nodes: GraphNode[] } }>(fold: T) => T
 
 beforeEach(() => {
   vi.mocked(readConfObject).mockImplementation(
@@ -73,6 +76,7 @@ beforeEach(() => {
   ]
   mockSession.assemblyNames = ['hg38', 'HG002.1']
   mockSession.assemblyAliases = { 'HG002#1': 'HG002.1' }
+  taken = fold => fold
   genesIn = region => [
     geneOver(region, 'GSTT1', 0.5, 0.7),
     geneOver(region, 'GSTT4', -0.5, 0.2),
@@ -96,7 +100,8 @@ beforeEach(() => {
           context: WALK_CONTEXT,
           contained: true,
         })
-        return { fold: foldedRuns(runs, args.opts?.foldBelowBp ?? 0), abridged }
+        const fold = foldedRuns(runs, args.opts?.foldBelowBp ?? 0)
+        return { fold: 'graph' in fold ? taken(fold) : fold, abridged }
       }
       if (method === 'GraphComputeLayout') {
         return layoutEngine(args)
@@ -158,13 +163,68 @@ test('a coding gene the loop holds most of is outlined and named on it, and hove
   expect(pins[0]!.exonsByNode[0]!.stretches).toHaveLength(2)
   expect(genesOverNode(pins, site(model).id)).toEqual(['GSTT1 · HG002#1'])
   expect(model.overlayLabels.genes.map(label => label.text)).toEqual([
-    'GSTT1, 1 hap., may not be extra',
+    'GSTT1, 1 hap.',
   ])
+})
+
+// Eight haplotypes on the loop, of which `having` have FCGR3B there
+async function drawnWithEight(having: readonly number[]) {
+  const names = Array.from({ length: 8 }, (_, i) => `HG0${i}`)
+  mockSession.assemblyNames = ['hg38', ...names.map(n => `${n}.1`)]
+  mockSession.assemblyAliases = Object.fromEntries(
+    names.map(n => [`${n}#1`, `${n}.1`]),
+  )
+  mockSession.tracks = [
+    { trackId: 'walks', assemblyNames: [], adapter: ADAPTER },
+    ...names.map(n => ({
+      ...GENES,
+      trackId: `${n}.1_genes`,
+      assemblyNames: [`${n}.1`],
+    })),
+  ]
+  taken = fold => ({
+    ...fold,
+    graph: {
+      ...fold.graph,
+      nodes: fold.graph.nodes.map(node => {
+        const [carrier] = node.carriers ?? []
+        return carrier
+          ? {
+              ...node,
+              carriers: names.map(n => ({ ...carrier, path: `${n}#1#chr1` })),
+            }
+          : node
+      }),
+    },
+  })
+  const read: string[] = []
+  genesIn = region => {
+    read.push(region.assemblyName)
+    return having.some(i => region.assemblyName === `HG0${i}.1`)
+      ? [geneOver(region, 'FCGR3B', 0.1, 0.3)]
+      : []
+  }
+  const model = await drawn()
+  return {
+    labels: model.genePins.map(pin => [pin.gene.name, pin.onSite]),
+    read: new Set(read).size,
+    times: read.length,
+  }
+}
+
+test("a loop whose haplotypes read do not have the same genes has every one's read, and its label says how many have each", async () => {
+  // five of the eight are read at first: 0, 2, 4, 5 and 7
+  const some = await drawnWithEight([0, 1, 4, 6])
+  expect(some.labels).toEqual([['FCGR3B', { haplotypes: 4, of: 8 }]])
+  expect(some).toMatchObject({ read: 8, times: 8 })
+  const all = await drawnWithEight([0, 2, 4, 5, 7])
+  expect(all.labels).toEqual([['FCGR3B', { haplotypes: 1 }]])
+  expect(all).toMatchObject({ read: 5, times: 5 })
 })
 
 test("the SVG export draws a loop's genes", async () => {
   const model = await drawn()
-  expect(model.figure()).toContain('>GSTT1</tspan>, 1 hap., may not')
+  expect(model.figure()).toContain('>GSTT1</tspan>, 1 hap.<')
   genesIn = () => []
   expect((await drawn()).figure()).not.toContain('GSTT1')
 })

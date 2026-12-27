@@ -69,6 +69,13 @@ function gfaWalksSyntenyAdapterSchema(name: string) {
       walksIndex: fileLocationSlot(''),
       /**
        * #slot
+       * the list of moved copies made for the walk file, which the graph
+       * display's labels read, as GfaTabixAdapter's `movedCopiesLocation`.
+       * `movedCopies` names it for short
+       */
+      movedCopiesLocation: fileLocationSlot(''),
+      /**
+       * #slot
        * the most haplotype steps one window keeps; a window whose walks hold
        * more shows a zoom-in notice instead, as does one whose rows hold eight
        * times as many. Counts only the haplotypes asked for. Walk rows draw

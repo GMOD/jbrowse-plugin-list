@@ -120,9 +120,8 @@ export const WALK_GENE_ROWS = 40
 // How many off-reference contigs read their haplotype's genes
 export const OWN_GENE_CONTIGS = 40
 // How many sites off the reference are named for the genes on them, the most
-// carried first, and from how many of its carriers' annotations each: five, so
-// one with a gene missing is outvoted, and names that differ from haplotype to
-// haplotype, as where GRCh38 lacks the gene, are seen to
+// carried first, and how many of its carriers' annotations are read of each before
+// all of them are, which is where these differ
 export const SITE_GENE_SITES = 10
 export const SITE_GENE_CARRIERS = 5
 

@@ -358,6 +358,15 @@ export const withLaunchViews = withGraphViews
           )
         })
     },
+    // The gene reads of every carrier of these sites
+    everySiteGeneRead(nodeIds: ReadonlySet<string>) {
+      const { graph } = self
+      return graph
+        ? graph.nodes
+            .filter(node => nodeIds.has(node.id))
+            .flatMap(node => self.annotatedCarriers(graph, node))
+        : []
+    },
     // The hovered node's own sequence on every loaded assembly but the
     // reference, for linear views of those assemblies to band: an allele off
     // the reference is a few hundred bp "instead of" on GRCh38, and here it

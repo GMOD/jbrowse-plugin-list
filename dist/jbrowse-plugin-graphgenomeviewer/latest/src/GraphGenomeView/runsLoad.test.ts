@@ -11,6 +11,7 @@ import { ggvSpec } from '../graphSpec/hostSpec'
 import stateModelFactory from './viewModel'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
+import type { MovedCopy } from '@gmod/gfa-tabix'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { Graph } from '@jbrowse/bandage-core/types'
 
@@ -58,15 +59,22 @@ const adapter = new Adapter(
 const TRACK = { trackId: 'walks', adapter: { type: 'GfaTabixAdapter' } }
 const region = { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 6000 }
 
-const worker: { adapter: Pick<Adapter, 'getSubgraph' | 'getSubgraphRuns'> } = {
+const worker: {
+  adapter: Pick<Adapter, 'getSubgraph' | 'getSubgraphRuns'> &
+    Partial<Pick<Adapter, 'getMovedCopies'>>
+} = {
   adapter,
 }
 
 // GetSubgraph itself, its answer cloned as postMessage clones it, which drops
 // what a class holds in its prototype. `refuse` stands in for runs graph-fold
-// will not fold
-function answer({ refuse = false } = {}) {
+// will not fold, and `listed` for the lines of a list of moved copies
+function answer({
+  refuse = false,
+  listed,
+}: { refuse?: boolean; listed?: MovedCopy[] } = {}) {
   worker.adapter = {
+    getMovedCopies: () => Promise.resolve(listed),
     getSubgraph: (cut, opts) => adapter.getSubgraph(cut, opts),
     getSubgraphRuns: async (cut, opts) => {
       const read = await adapter.getSubgraphRuns(cut, opts)
@@ -163,6 +171,59 @@ test('the graph a view is sent is the one core folds of the same runs, its visit
   expect(model.graph?.pathVisits?.size).toBeGreaterThan(0)
   expect(model.graph?.name).toBe('chr1:1-6,000')
 })
+
+test('the list of moved copies reaches the fold in the worker and the fold of a cut in the view', async () => {
+  // HG002#1 has 4 kb in place of 1,500-4,000, less than the fold draws
+  const place = { start: 1500, end: 4000 }
+  const listed = [{ ...place, copies: [place], haplotypes: ['HG002#1'] }]
+  const said = async (opts: Parameters<typeof answer>[0]) => {
+    answer(opts)
+    const model = createView()
+    await model.cutSubgraph(TRACK.adapter, region, {}, 3000)
+    return {
+      foldedInView: model.unfoldedGraph !== undefined,
+      label: model.graph?.threadEvents?.at(-1)?.label,
+    }
+  }
+  const label = 'skips 2.5 kb, adds 4 kb, 1 of 2 spanning haplotypes'
+  expect(await said({ listed })).toEqual({ foldedInView: false, label })
+  expect(await said({ listed, refuse: true })).toEqual({
+    foldedInView: true,
+    label,
+  })
+  expect(await said({})).toEqual({
+    foldedInView: false,
+    label: '4 kb in place of 2.5 kb, 1 of 2 spanning haplotypes',
+  })
+})
+
+test.each([
+  ['the worker', false],
+  ['the view', true],
+])(
+  'a cut folded in %s whose list of moved copies did not load is read again when next asked for',
+  async (_, refuse) => {
+    const place = { start: 1500, end: 4000 }
+    const listed = [{ ...place, copies: [place], haplotypes: [] }]
+    answer({ refuse, listed })
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+    vi.spyOn(worker.adapter, 'getMovedCopies').mockRejectedValueOnce(
+      new TypeError('Failed to fetch'),
+    )
+    const model = createView()
+    const look = async () => {
+      await model.cutSubgraph(TRACK.adapter, region, {}, 3000, true)
+      return model.graph?.threadEvents?.at(-1)?.label
+    }
+    const added = '4 kb in place of 2.5 kb, 1 of 2 spanning haplotypes'
+    expect(await look()).toBe(
+      'skips 2.5 kb, adds 4 kb, 1 of 2 spanning haplotypes',
+    )
+    expect(await look()).toBe(added)
+    expect(await look()).toBe(added)
+    expect(asked()).toHaveLength(2)
+  },
+)
 
 test("on a cut folded to threads, a hovered node on a lifted thread says nothing of where it lies on the thread's contig, and one off it says it is not on it", async () => {
   answer()

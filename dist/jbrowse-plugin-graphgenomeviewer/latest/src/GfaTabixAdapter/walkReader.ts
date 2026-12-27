@@ -8,15 +8,22 @@ import { resolvePanSNPrefix } from '@jbrowse/bandage-core/pansn'
 
 import { sentAbridged } from '../hollowWalks.ts'
 import { DEFAULT_LINKS_DRAWN } from '../linksDrawn.ts'
+import { openMovedCopies } from '../panSNTabix.ts'
 import { walkCutFor } from './walkCut.ts'
 
 import type { SubgraphAdapterOptions } from '../GetSubgraph.ts'
-import type { RefNameSource } from '../panSNTabix.ts'
-import type { EventsLevel, WalkEvents, WalkFile } from '@gmod/gfa-tabix'
+import type { PanSNRefNames, RefNameSource } from '../panSNTabix.ts'
+import type {
+  EventsLevel,
+  MovedCopiesFile,
+  WalkEvents,
+  WalkFile,
+} from '@gmod/gfa-tabix'
 import type {
   BaseFeatureDataAdapter,
   BaseOptions,
 } from '@jbrowse/core/data_adapters/BaseAdapter'
+import type { Region } from '@jbrowse/core/util/types'
 
 // How a cut is held to the most nodes the view draws, hollow marks among
 // them: the reader reads fewer walks in full to keep to it, down to none, and
@@ -62,6 +69,8 @@ export class WalkIndex {
       return total
     },
   }
+
+  private moved: MovedCopiesFile | undefined
 
   constructor(
     readonly reader: WalkFile,
@@ -214,6 +223,22 @@ export class WalkIndex {
       }
       return undefined
     }
+  }
+
+  /**
+   * The lines of the list of moved copies on a region's sequence; undefined where
+   * the adapter names no list. Throws where the list can't be read or trusted.
+   */
+  async movedCopies(
+    refNames: PanSNRefNames,
+    region: Region,
+    { signal }: BaseOptions,
+  ) {
+    this.moved ??= openMovedCopies(this.adapter, this.reader)
+    return this.moved?.getMovedCopies(
+      await refNames.resolveForCut(region, { signal }),
+      { signal },
+    )
   }
 
   /**

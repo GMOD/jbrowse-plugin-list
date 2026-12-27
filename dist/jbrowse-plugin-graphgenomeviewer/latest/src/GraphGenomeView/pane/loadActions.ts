@@ -6,6 +6,7 @@ import {
   foldedCut,
   foldsThreads,
 } from '@jbrowse/bandage-core/foldedCut'
+import { siteGenes } from '@jbrowse/bandage-core/genes/siteGenes'
 import { resolveGraphSpec } from '@jbrowse/bandage-core/grammar/resolve'
 import { regionLabel } from '@jbrowse/bandage-core/hoverText'
 import { trimToWindow } from '@jbrowse/bandage-core/layout/trimToWindow'
@@ -81,6 +82,7 @@ import type { TrackGene } from '../genes/geneFeatures'
 import type { PaneLayout } from '../tubeMapPanels'
 import type { MinigraphBubble } from '@jbrowse/bandage-core/bubbles/bubbleLine'
 import type { FoldedCut } from '@jbrowse/bandage-core/foldedCut'
+import type { SiteGeneRead } from '@jbrowse/bandage-core/genes/siteGenes'
 import type { FitSize } from '@jbrowse/bandage-core/layout/fitAssumptions'
 import type {
   EngineRequest,
@@ -658,6 +660,8 @@ export const withLoadActions = withEngineSettings.actions(self => {
         referenceGaps:
           (typeof source === 'string' ? undefined : source.referenceGaps) ??
           'unread',
+        movedCopies:
+          typeof source === 'string' ? undefined : source.movedCopies,
         ...(coarse && self.foldFollowsZoom && foldBelowBp > 0
           ? {
               pick: columnPick(foldBelowBp),
@@ -1091,6 +1095,37 @@ export const withLoadActions = withEngineSettings.actions(self => {
     return genes
   }
 
+  // Carriers' genes on their sites, by the site's node. One whose read failed says
+  // nothing of its genes
+  function* siteReads(
+    reads: readonly (typeof self.siteGeneReads)[number][],
+    signal: AbortSignal,
+  ) {
+    const fetched =
+      reads.length === 0
+        ? []
+        : yield* whileReading<(TrackGene[] | undefined)[]>(
+            Promise.all(
+              reads.map(({ trackId, region }) =>
+                flow(function* () {
+                  return yield* haplotypeGenes(trackId, region, signal)
+                })(),
+              ),
+            ),
+          )
+    const held = new Map<string, SiteGeneRead<TrackGene>[]>()
+    for (const [i, { nodeId, carrier }] of reads.entries()) {
+      const genes = fetched[i]
+      if (genes) {
+        held.set(nodeId, [
+          ...(held.get(nodeId) ?? []),
+          { carrier, genes: genes.map(withCoding) },
+        ])
+      }
+    }
+    return held
+  }
+
   // The annotation tracks read over the cut: genes, which `geneFeatures`
   // makes genes of for the backbone to carry, and tandem repeat arrays, for
   // the walk rows to measure between and tile by
@@ -1419,7 +1454,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
         // A coarse cut draws the walk file's own large changes over the
         // tier, which folded them away when it was built: the events file's
         // rows over the window, read beside the cut
-        const missed = { events: false }
+        const missed = { file: false }
         const eventsOf =
           opts.tier === 'coarse' &&
           eventsBpPerPx !== undefined &&
@@ -1441,7 +1476,7 @@ export const withLoadActions = withEngineSettings.actions(self => {
                     return events
                   })
                   .catch((e: unknown) => {
-                    missed.events = true
+                    missed.file = true
                     if (!signal.aborted) {
                       eventsFailed(e)
                     }
@@ -1509,6 +1544,12 @@ export const withLoadActions = withEngineSettings.actions(self => {
               ...cutOpts,
               ...foldOpts,
             })) as string | WalkCut | FoldCut
+            if (
+              typeof fetched !== 'string' &&
+              fetched.movedCopies === 'unread'
+            ) {
+              missed.file = true
+            }
             const source =
               typeof fetched !== 'string' && 'fold' in fetched
                 ? receivedFold(fetched, regionLabel(region))
@@ -1559,9 +1600,10 @@ export const withLoadActions = withEngineSettings.actions(self => {
         }
         const refused = keep === true && !!cut && overNodeLimit(cut)
         if (cut && !refused) {
-          // a cut without its changes is read again when it is next asked for
+          // a cut without the events file or the list of moved copies is read
+          // again when it is next asked for
           yield* showCut(
-            keep && !readsOf && !missed.events ? keepCut(key, cut) : cut,
+            keep && !readsOf && !missed.file ? keepCut(key, cut) : cut,
             true,
             alongside,
           )
@@ -1688,45 +1730,39 @@ export const withLoadActions = withEngineSettings.actions(self => {
         self.ownGeneFeatures = reads.length ? fetched.flat() : undefined
       }
     }),
-    // Some carriers' genes on each site off the reference
+    // Some carriers' genes on each site off the reference, and every carrier's
+    // where those do not all have the same, so that its label counts the
+    // haplotypes that have each. Such a site has no names until all are read
     loadSiteGenes: flow(function* () {
       const reads = self.siteGeneReads
       const key = JSON.stringify(reads)
       const graph = self.graph
       const signal = restartTrackRead('site')
-      const fetched =
-        reads.length === 0
-          ? []
-          : yield* whileReading<(TrackGene[] | undefined)[]>(
-              Promise.all(
-                reads.map(({ trackId, region }) =>
-                  flow(function* () {
-                    return yield* haplotypeGenes(trackId, region, signal)
-                  })(),
-                ),
-              ),
-            )
-      if (
+      const current = () =>
         !signal.aborted &&
         isAlive(self) &&
         self.graph === graph &&
         JSON.stringify(self.siteGeneReads) === key
-      ) {
-        // a carrier whose read failed says nothing of its genes
-        const held = reads.flatMap(({ nodeId, carrier }, i) => {
-          const genes = fetched[i]
-          return genes
-            ? [{ nodeId, read: { carrier, genes: genes.map(withCoding) } }]
-            : []
-        })
-        self.siteGeneFeatures = held.length
-          ? new Map(
-              [...Map.groupBy(held, h => h.nodeId)].map(([nodeId, rows]) => [
-                nodeId,
-                rows.map(row => row.read),
-              ]),
-            )
-          : undefined
+      const show = (held: Map<string, SiteGeneRead<TrackGene>[]>) => {
+        self.siteGeneFeatures = held.size ? held : undefined
+      }
+      const some = yield* siteReads(reads, signal)
+      if (current()) {
+        const mixed = new Set(
+          [...siteGenes(some)].flatMap(([nodeId, genes]) =>
+            genes.some(gene => gene.partial) ? [nodeId] : [],
+          ),
+        )
+        const alike = new Map(
+          [...some].filter(([nodeId]) => !mixed.has(nodeId)),
+        )
+        show(alike)
+        if (mixed.size > 0) {
+          const every = yield* siteReads(self.everySiteGeneRead(mixed), signal)
+          if (current()) {
+            show(new Map([...alike, ...every]))
+          }
+        }
       }
     }),
     // Open a bubble in place: it keeps its colour, the rest of the drawing

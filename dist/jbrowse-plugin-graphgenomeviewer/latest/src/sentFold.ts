@@ -17,10 +17,12 @@ export interface SentFold {
   cutWalks: PathOrigin[]
 }
 
-// A window's walks folded to threads, and what their read left hollow
+// A window's walks folded to threads, what their read left hollow, and whether the
+// list of moved copies could not be read
 export interface FoldCut {
   fold: SentFold
   abridged: AbridgedCut
+  movedCopies?: 'unread'
 }
 
 // The fold the worker sent, under the name the view gives the window

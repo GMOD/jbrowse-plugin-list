@@ -1,4 +1,9 @@
-import { WalkFile, refNameLookup, resolveRefName } from '@gmod/gfa-tabix'
+import {
+  MovedCopiesFile,
+  WalkFile,
+  refNameLookup,
+  resolveRefName,
+} from '@gmod/gfa-tabix'
 import { TabixIndexedFile } from '@gmod/tabix'
 import {
   panSNContig,
@@ -81,6 +86,23 @@ export function openWalkReader(
     adapter.pluginManager,
     data && { data, index: setOrUndefined(events.index) },
   )
+}
+
+/**
+ * The list of moved copies that the `movedCopiesLocation` slot names, made for
+ * `walks`; undefined where the slot is unset
+ */
+export function openMovedCopies(
+  adapter: BaseFeatureDataAdapter,
+  walks: WalkFile,
+) {
+  const location = adapter.getConf('movedCopiesLocation') as FileLocation
+  return locationIsSet(location)
+    ? new MovedCopiesFile({
+        file: openLocation(location, adapter.pluginManager),
+        walks,
+      })
+    : undefined
 }
 
 // A walk file, with its directory at `index` or at `<data>.idx` beside it,

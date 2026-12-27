@@ -286,6 +286,14 @@ export default class GfaWalksSyntenyAdapter extends ComparativeAdapterBase<GfaWa
     return this.walks.runs(refName, region, opts)
   }
 
+  /**
+   * The lines of the list of moved copies on a region's sequence, as
+   * GfaTabixAdapter reads them
+   */
+  async getMovedCopies(region: Region, opts: BaseOptions = {}) {
+    return this.walks.movedCopies(this.refNames, region, opts)
+  }
+
   // The window's walks for the haplotypes named and the reference, with
   // every departure from the reference over it and no link read; a window
   // past a budget fails as a zoom-in notice for lanes. Where the walk file

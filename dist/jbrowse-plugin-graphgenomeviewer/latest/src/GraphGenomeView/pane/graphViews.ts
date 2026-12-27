@@ -2089,15 +2089,9 @@ export const withGraphViews = paneBase
                   new Set(own),
                   self.outsideView,
                 ),
-                ...siteGenePins(
-                  self.graph.nodes,
-                  onSites,
-                  positions,
-                  self.statedSpec.genes?.data?.names
-                    ? undefined
-                    : self.backboneGenes,
-                ).filter(pin =>
-                  [...pin.nodeIds].every(id => !self.outsideView.has(id)),
+                ...siteGenePins(self.graph.nodes, onSites, positions).filter(
+                  pin =>
+                    [...pin.nodeIds].every(id => !self.outsideView.has(id)),
                 ),
               ],
               self.fullSpec.genes?.copies,

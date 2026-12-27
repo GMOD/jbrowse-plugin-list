@@ -226,6 +226,25 @@ test('the reads shorthand names readsLocation over any given, and a bgzipped one
   })
 })
 
+test('movedCopies names the list of moved copies, beside a walksUri or a walksLocation', () => {
+  const uri = 'chr11.GRCh38.moved-copies.v1.bed.gz'
+  const baseUri = 'https://example.com/config.json'
+  for (const walks of [
+    { walksUri: 'chr11.GRCh38' },
+    { walksLocation: { uri: 'chr11.GRCh38.walks.gz', baseUri } },
+  ]) {
+    const config = configSchema.create({ ...walks, movedCopies: uri, baseUri })
+    expect(readConfObject(config, 'movedCopiesLocation')).toMatchObject({
+      uri,
+      baseUri,
+    })
+    expect(readConfObject(config, 'walksLocation')).toMatchObject({
+      uri: 'chr11.GRCh38.walks.gz',
+      baseUri,
+    })
+  }
+})
+
 // node runs the script with type stripping, which refuses a parameter property
 // or an enum anywhere among the cut's imports
 test('scripts/dump-subgraph.ts writes the cut getSubgraph makes', async () => {

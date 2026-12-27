@@ -3,6 +3,7 @@ import { RpcMethodTypeWithRenameRegion } from '@jbrowse/core/pluggableElementTyp
 import { rpcResultWithArrayBuffers } from '@jbrowse/core/util/librpc'
 
 import { adapterImplementing } from './adapterImplementing'
+import { readMovedCopies } from './movedCopies.ts'
 import { readReferenceGaps } from './referenceGaps.ts'
 
 import type { RunsCut, WalkCut } from './GfaTabixAdapter/walkCut.ts'
@@ -140,10 +141,13 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
     const { region, signal, statusCallback } = args
     const { foldBelowBp, ...opts } = args.opts ?? {}
     // read beside the cut. The coarse tier has no walks to say anything of
-    const referenceGaps =
+    const [referenceGaps, movedCopies] =
       opts.tier === 'coarse'
-        ? undefined
-        : readReferenceGaps(this.pluginManager, args)
+        ? []
+        : [
+            readReferenceGaps(this.pluginManager, args),
+            readMovedCopies(this.pluginManager, args),
+          ]
     const { adapter, name } = await adapterImplementing<SubgraphAdapter>(
       this.pluginManager,
       args,
@@ -168,13 +172,19 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
         signal?.throwIfAborted()
         statusCallback?.('Folding haplotypes')
         const { foldedRuns } = await import('./foldedRuns.ts')
+        const listed = await movedCopies
         const fold = foldedRuns(read.runs, foldBelowBp, {
           sites: opts.sites,
           encoding: opts.site,
           referenceGaps: await referenceGaps,
+          movedCopies: listed,
         })
         if (!('refusal' in fold)) {
-          return { fold, abridged: read.abridged }
+          return {
+            fold,
+            abridged: read.abridged,
+            movedCopies: listed === 'unread' ? listed : undefined,
+          }
         }
       }
     }
@@ -188,7 +198,11 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
       return typeof tables === 'string'
         ? tables
         : rpcResultWithArrayBuffers(
-            { ...tables, referenceGaps: await referenceGaps },
+            {
+              ...tables,
+              referenceGaps: await referenceGaps,
+              movedCopies: await movedCopies,
+            },
             { depth: 3 },
           )
     }
