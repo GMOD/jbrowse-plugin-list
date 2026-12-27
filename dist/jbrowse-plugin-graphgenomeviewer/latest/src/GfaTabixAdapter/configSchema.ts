@@ -43,7 +43,7 @@ import type { Instance } from '@jbrowse/mobx-state-tree'
  * until the user picks others. Where the assemblies are scaffolds, give
  * `gfa-to-tabix` (6.8.0 or later) their runs of N with `--gaps`: a walk then
  * stops at a gap in its assembly, where the reference across it would be drawn
- * as deleted.
+ * as skipped.
  *
  * #example
  * ```js
@@ -244,10 +244,10 @@ function gfaTabixAdapterSchema(name: string) {
        * copies](https://github.com/GMOD/gfa-to-tabix/blob/main/docs/moved-copies.md)
        * made for the walk file, `<prefix>.<sample>.moved-copies.v1.bed.gz`. It
        * names the haplotypes that have near by, turned round or further on, a
-       * stretch of the reference that the graph has them skip, and no label then
-       * calls that a deletion. Where the list can't be read, or does not fit the
-       * walk file, no skip is called one. Unset means the track has no list, and
-       * none beside the walk file is looked for.
+       * stretch of the reference that the graph has them skip, and the label of a
+       * skip then counts them. Where the list can't be read, or does not fit the
+       * walk file, the labels do without it and the console says why. Unset means
+       * the track has no list, and none beside the walk file is looked for.
        */
       movedCopiesLocation: fileLocationSlot(''),
       /**

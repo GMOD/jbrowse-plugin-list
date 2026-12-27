@@ -7,7 +7,7 @@ import type { GraphTables } from '@jbrowse/bandage-core/gfa/graphTables'
 import type { WalkRunsTables } from '@jbrowse/bandage-core/gfa/walkRuns'
 import type { WalkRowRuns } from '@jbrowse/bandage-core/layout/walkRowRuns'
 import type { ReferenceGaps } from '@jbrowse/bandage-core/referenceGaps'
-import type { MovedCopies } from '@jbrowse/bandage-core/skippedReference'
+import type { MovedCopy } from '@jbrowse/bandage-core/skippedReference'
 
 /**
  * A cut: the tables, what the cut left hollow, and for walk rows the rows'
@@ -20,7 +20,7 @@ export type WalkCut = GraphTables & {
   // where the assembly's reference is N, and who has near by what the graph has
   // them skip (GetSubgraph)
   referenceGaps?: ReferenceGaps
-  movedCopies?: MovedCopies
+  movedCopies?: readonly MovedCopy[]
 }
 
 /**

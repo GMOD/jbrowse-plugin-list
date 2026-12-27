@@ -172,19 +172,14 @@ export default class GetSubgraph extends RpcMethodTypeWithRenameRegion<'GetSubgr
         signal?.throwIfAborted()
         statusCallback?.('Folding haplotypes')
         const { foldedRuns } = await import('./foldedRuns.ts')
-        const listed = await movedCopies
         const fold = foldedRuns(read.runs, foldBelowBp, {
           sites: opts.sites,
           encoding: opts.site,
           referenceGaps: await referenceGaps,
-          movedCopies: listed,
+          movedCopies: await movedCopies,
         })
         if (!('refusal' in fold)) {
-          return {
-            fold,
-            abridged: read.abridged,
-            movedCopies: listed === 'unread' ? listed : undefined,
-          }
+          return { fold, abridged: read.abridged }
         }
       }
     }

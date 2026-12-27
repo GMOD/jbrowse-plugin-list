@@ -606,7 +606,7 @@ export function configSchemaFactory() {
        * the session's genes, exons along the nodes that carry them, read
        * from `data.track`, or the assembly's annotation track where unset;
        * `data.names` draws only the genes it lists, `copies: 'reference'`
-       * outlines only the reference's copies, so an insertion's loop is not
+       * outlines only the reference's copies, so a loop off the reference is not
        * outlined, `encoding.color` gives each gene a colour, the gene track's
        * own `encoding.color` where unset, and `encoding.strokeWidth.value` and
        * `encoding.opacity.value` set the outlines' px line and opacity
@@ -1057,7 +1057,7 @@ export function configSchemaFactory() {
       /**
        * #slot
        * what the pointer lights: `nodes` lightens a hovered node, or a skip
-       * a fold to threads keeps for a deletion, and bands its span on the
+       * a fold to threads keeps, and bands its span on the
        * view; `everything` also lights every other edge, and the node at the
        * view's pointer bp
        */

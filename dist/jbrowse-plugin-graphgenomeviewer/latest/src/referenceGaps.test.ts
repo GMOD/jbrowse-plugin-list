@@ -63,7 +63,7 @@ test('a list that failed to load is asked for again', async () => {
     Promise.reject(new Error('offline')),
     Promise.resolve([]),
   )
-  expect(await gapsOf(adapter)).toBe('unread')
+  expect(await gapsOf(adapter)).toBeUndefined()
   expect(await gapsOf(adapter)).toEqual([])
 })
 
@@ -74,11 +74,11 @@ test('a file that lists none is read for the bases of the window, up to 1 Mb', a
   expect(await gapsOf({ getSequence }, 1000, 1023, FASTA)).toEqual([
     [1004, 1016],
   ])
-  expect(await gapsOf({ getSequence }, 0, 1_000_001, FASTA)).toBe('unread')
+  expect(await gapsOf({ getSequence }, 0, 1_000_001, FASTA)).toBeUndefined()
   expect(getSequence).toHaveBeenCalledTimes(1)
 })
 
-test('an assembly with no sequence is unread', async () => {
+test('an assembly with no sequence has no list', async () => {
   // a ChromSizesAdapter answers undefined
   expect(
     await gapsOf(
@@ -87,11 +87,11 @@ test('an assembly with no sequence is unread', async () => {
       100,
       'ChromSizesAdapter',
     ),
-  ).toBe('unread')
+  ).toBeUndefined()
   expect(
     await readReferenceGaps(pluginManager, {
       sessionId: 's',
       region: { assemblyName: 'hg38', refName: 'chr10', start: 0, end: 9 },
     }),
-  ).toBe('unread')
+  ).toBeUndefined()
 })

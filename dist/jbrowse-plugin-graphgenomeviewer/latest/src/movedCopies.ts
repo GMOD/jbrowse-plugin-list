@@ -1,6 +1,6 @@
 import { adapterImplementing } from './adapterImplementing.ts'
 
-import type { MovedCopies } from '@jbrowse/bandage-core/skippedReference'
+import type { MovedCopy } from '@jbrowse/bandage-core/skippedReference'
 import type PluginManager from '@jbrowse/core/PluginManager'
 import type { Region } from '@jbrowse/core/util'
 
@@ -15,19 +15,19 @@ interface MovedCopiesAdapter {
   getMovedCopies(
     region: Region,
     opts: { signal?: AbortSignal },
-  ): Promise<MovedCopies | undefined>
+  ): Promise<MovedCopy[] | undefined>
 }
 
 /**
  * Who has near by what the graph has them skip on a window's sequence, by the list
- * beside the track's walk file. Undefined where the track names no list, and `unread`
- * where the list can't be read or trusted. Never rejects, so a caller can start it and
- * wait for it later.
+ * beside the track's walk file. Undefined where the track names no list, or one that
+ * can't be read or trusted. Never rejects, so a caller can start it and wait for it
+ * later.
  */
 export async function readMovedCopies(
   pluginManager: PluginManager,
   args: CutArgs,
-): Promise<MovedCopies | undefined> {
+) {
   const { region, signal } = args
   try {
     const { adapter } = await adapterImplementing<MovedCopiesAdapter>(
@@ -39,9 +39,9 @@ export async function readMovedCopies(
   } catch (e) {
     if (!signal?.aborted) {
       console.warn(
-        `[GetSubgraph] the list of moved copies could not be read, so no skip is called a deletion: ${String(e)}`,
+        `[GetSubgraph] the list of moved copies could not be read, so no label counts who is on it: ${String(e)}`,
       )
     }
-    return 'unread'
+    return undefined
   }
 }

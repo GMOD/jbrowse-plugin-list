@@ -75,26 +75,23 @@ beforeEach(() => {
   warn.mockClear()
 })
 
-test('a haplotype that the list names is said neither to lack what it skips nor to have gained its copy', async () => {
-  expect(await labels()).toEqual([
-    'deletion 3 kb, 2 haplotypes',
-    '2.9 kb in place of 3 kb, 1 haplotype',
-    'insertion 3 kb, 1 haplotype',
-  ])
+const SAID = [
+  'skips 3 kb, 2 haplotypes',
+  'skips 3 kb, adds 2.9 kb, 1 haplotype',
+  'adds 3 kb, 1 haplotype',
+]
+
+test('a skip says how many of its haplotypes the list names', async () => {
+  expect(await labels()).toEqual(SAID)
   expect(await labels(list('moved.R'))).toEqual([
-    'deletion 3 kb, 1 haplotype; 1 more skips it and has as much of its own beside it',
-    'skips 3 kb, adds 2.9 kb, 1 haplotype',
-    'adds 3 kb, 1 haplotype',
+    `${SAID[0]}; 1 of them may have it near by`,
+    ...SAID.slice(1),
   ])
   expect(warn).not.toHaveBeenCalled()
 })
 
-test('where the list is missing or was made for another graph, nothing is called a deletion or an insertion, and the console says why', async () => {
-  expect(await labels(list('missing.R'))).toEqual([
-    'skips 3 kb, 2 haplotypes',
-    'skips 3 kb, adds 2.9 kb, 1 haplotype',
-    'adds 3 kb, 1 haplotype',
-  ])
+test('where the list is missing or was made for another graph, the labels do without it, and the console says why', async () => {
+  expect(await labels(list('missing.R'))).toEqual(SAID)
   expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('ENOENT'))
   const region = {
     assemblyName: 'GRCh38',
@@ -103,13 +100,9 @@ test('where the list is missing or was made for another graph, nothing is called
     end: 6000,
   }
   const other = { walks: 'rejoin.GRCh38', region }
-  expect(await labels({}, other)).toContain(
-    '4 kb in place of 2.5 kb, 1 of 2 spanning haplotypes',
-  )
+  const without = await labels({}, other)
   expect(warn).toHaveBeenCalledTimes(2)
-  expect(await labels(list('moved.R'), other)).toContain(
-    'skips 2.5 kb, adds 4 kb, 1 of 2 spanning haplotypes',
-  )
+  expect(await labels(list('moved.R'), other)).toEqual(without)
   expect(warn).toHaveBeenLastCalledWith(
     expect.stringContaining(
       'MovedCopiesError: The list of moved copies is for',
@@ -158,12 +151,12 @@ test('a read that its view gave up says nothing', async () => {
       sessionId: 's',
       signal,
     })
-  expect(await read(gone.signal)).toBe('unread')
+  expect(await read(gone.signal)).toBeUndefined()
   expect(getMovedCopies).toHaveBeenCalledWith(MOVED.region, {
     signal: gone.signal,
   })
   expect(warn).not.toHaveBeenCalled()
-  expect(await read()).toBe('unread')
+  expect(await read()).toBeUndefined()
   expect(warn).toHaveBeenCalledTimes(1)
 })
 

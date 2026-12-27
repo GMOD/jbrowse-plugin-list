@@ -23,15 +23,17 @@ const RUN_OF_N = new RegExp(`[nN]{${LEAST_N},}`, 'g')
 // bgzipped FASTA
 const READ_BP = 1_000_000
 
+type Read = Promise<ReferenceGaps | undefined>
+
 // each file's lists, which hold for every window of a chromosome
-const lists = new WeakMap<object, Map<string, Promise<ReferenceGaps>>>()
+const lists = new WeakMap<object, Map<string, Read>>()
 
 async function listed(
   pluginManager: PluginManager,
   adapter: BaseSequenceAdapter,
   refName: string,
 ) {
-  const held = lists.get(adapter) ?? new Map<string, Promise<ReferenceGaps>>()
+  const held = lists.get(adapter) ?? new Map<string, Read>()
   lists.set(adapter, held)
   // read with no signal, as the next window waits for the same list
   const read =
@@ -42,10 +44,7 @@ async function listed(
         pluginManager,
       ),
       refName,
-    ).then(
-      (runs): ReferenceGaps =>
-        runs?.filter(([start, end]) => end - start >= LEAST_N) ?? 'unread',
-    )
+    ).then(runs => runs?.filter(([start, end]) => end - start >= LEAST_N))
   held.set(refName, read)
   try {
     return await read
@@ -57,7 +56,7 @@ async function listed(
 
 /**
  * Where the reference is N: the whole chromosome's runs from a .2bit, which lists
- * them, else those in the bases of the window, or `unread` where the assembly has
+ * them, else those in the bases of the window, or undefined where the assembly has
  * no sequence, it can't be read or the window is too wide to read. Never rejects,
  * so a caller can start it and wait for it later.
  */
@@ -74,9 +73,9 @@ export async function readReferenceGaps(
     region: Region
     signal?: AbortSignal
   },
-): Promise<ReferenceGaps> {
+): Read {
   if (!sequence) {
-    return 'unread'
+    return undefined
   }
   const { adapterConfig, refName } = sequence
   const from = { sessionId, adapterConfig }
@@ -98,11 +97,11 @@ export async function readReferenceGaps(
           ({ index, 0: run }) =>
             [start + index, start + index + run.length] as const,
         )
-      : 'unread'
+      : undefined
   } catch (e) {
     console.warn(
       `[GetSubgraph] the reference's gaps could not be read: ${String(e)}`,
     )
-    return 'unread'
+    return undefined
   }
 }

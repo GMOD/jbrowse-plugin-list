@@ -8,10 +8,10 @@ import GetSubgraph from '../GetSubgraph'
 import Adapter from '../GfaTabixAdapter/GfaTabixAdapter.ts'
 import configSchema from '../GfaTabixAdapter/configSchema.ts'
 import { ggvSpec } from '../graphSpec/hostSpec'
+import { readReferenceGaps } from '../referenceGaps.ts'
 import stateModelFactory from './viewModel'
 
 import type { SubgraphCutOptions } from '../GetSubgraph'
-import type { MovedCopy } from '@gmod/gfa-tabix'
 import type { EngineRequest } from '@jbrowse/bandage-core/pipeline'
 import type { Graph } from '@jbrowse/bandage-core/types'
 
@@ -37,47 +37,47 @@ vi.mock('../adapterImplementing', () => ({
     Promise.resolve({ adapter: worker.adapter, name: 'GfaTabixAdapter' }),
 }))
 
+// the session's assembly has no sequence
+vi.mock('../referenceGaps.ts', () => ({ readReferenceGaps: vi.fn() }))
+
 // Twelve 500 bp reference nodes over chr1:0-6000 in one 10 kb tile:
 //   W GRCh38  0 chr1 >1>2>3>4>5>6>7>8>9>10>11>12
 //   W HG002   1 chr1 >1>2>3>20>21>9>10>11>12   20 and 21, 2 kb each, replace 4-8
 //   W HG002   2 chr1 >1>2>3>4>5>6>7>8>9>10>11>12
 //   W HG003   1 chr1 >1>2>3>22                 the contig ends on 22, 300 bp
-const prefix = require
+const WALKS = require
   .resolve('../GfaTabixAdapter/test_data/walks8/rejoin.GRCh38.walks.gz')
-  .replace(/\.walks\.gz$/, '')
+  .replace('rejoin.GRCh38.walks.gz', '')
 const local = (path: string) => ({
   localPath: path,
   locationType: 'LocalPathLocation',
 })
-const adapter = new Adapter(
-  configSchema.create({
-    walksLocation: local(`${prefix}.walks.gz`),
-    walksIndex: local(`${prefix}.walks.gz.idx`),
-    assemblyNameToPanSN: { hg38: 'GRCh38' },
-  }),
-)
+const adapterOf = (walks: string, slots: object = {}) =>
+  new Adapter(
+    configSchema.create({
+      walksLocation: local(`${WALKS}${walks}.walks.gz`),
+      walksIndex: local(`${WALKS}${walks}.walks.gz.idx`),
+      assemblyNameToPanSN: { hg38: 'GRCh38' },
+      ...slots,
+    }),
+  )
+const adapter = adapterOf('rejoin.GRCh38')
 const TRACK = { trackId: 'walks', adapter: { type: 'GfaTabixAdapter' } }
 const region = { refName: 'chr1', assemblyName: 'hg38', start: 0, end: 6000 }
 
 const worker: {
-  adapter: Pick<Adapter, 'getSubgraph' | 'getSubgraphRuns'> &
-    Partial<Pick<Adapter, 'getMovedCopies'>>
-} = {
-  adapter,
-}
+  adapter: Pick<Adapter, 'getSubgraph' | 'getSubgraphRuns' | 'getMovedCopies'>
+} = { adapter }
 
 // GetSubgraph itself, its answer cloned as postMessage clones it, which drops
 // what a class holds in its prototype. `refuse` stands in for runs graph-fold
-// will not fold, and `listed` for the lines of a list of moved copies
-function answer({
-  refuse = false,
-  listed,
-}: { refuse?: boolean; listed?: MovedCopy[] } = {}) {
+// will not fold
+function answer({ refuse = false, adapter: from = adapter, at = region } = {}) {
   worker.adapter = {
-    getMovedCopies: () => Promise.resolve(listed),
-    getSubgraph: (cut, opts) => adapter.getSubgraph(cut, opts),
+    getMovedCopies: cut => from.getMovedCopies(cut),
+    getSubgraph: (cut, opts) => from.getSubgraph(cut, opts),
     getSubgraphRuns: async (cut, opts) => {
-      const read = await adapter.getSubgraphRuns(cut, opts)
+      const read = await from.getSubgraphRuns(cut, opts)
       return read && refuse
         ? { ...read, runs: { ...read.runs, revisited: Number.NaN } }
         : read
@@ -98,7 +98,7 @@ function answer({
       }
       const sent: unknown = await method.execute({
         adapterConfig: TRACK.adapter,
-        region,
+        region: at,
         sessionId: 'test',
         opts: args.opts,
       })
@@ -158,8 +158,6 @@ test('the graph a view is sent is the one core folds of the same runs, its visit
     name: model.graph?.name,
     encoding: model.chosenSite,
     ownRuns: ownRuns(runs),
-    // the session's assembly has no sequence
-    referenceGaps: 'unread',
   })
   expect(folded.folded).toBe(true)
   // a clone's typed arrays are another realm's, which toEqual tells apart
@@ -172,58 +170,28 @@ test('the graph a view is sent is the one core folds of the same runs, its visit
   expect(model.graph?.name).toBe('chr1:1-6,000')
 })
 
-test('the list of moved copies reaches the fold in the worker and the fold of a cut in the view', async () => {
-  // HG002#1 has 4 kb in place of 1,500-4,000, less than the fold draws
-  const place = { start: 1500, end: 4000 }
-  const listed = [{ ...place, copies: [place], haplotypes: ['HG002#1'] }]
-  const said = async (opts: Parameters<typeof answer>[0]) => {
-    answer(opts)
-    const model = createView()
-    await model.cutSubgraph(TRACK.adapter, region, {}, 3000)
-    return {
-      foldedInView: model.unfoldedGraph !== undefined,
-      label: model.graph?.threadEvents?.at(-1)?.label,
+test('the list of moved copies and the gaps of the reference reach the fold in the worker and the fold of a cut in the view', async () => {
+  // three haplotypes skip 2,000-5,000, one with sequence of its own there, and the list
+  // names one of the other two
+  const adapter = adapterOf('moved.R', {
+    movedCopiesLocation: local(`${WALKS}moved.R.moved-copies.v1.bed.gz`),
+  })
+  const at = { refName: 'c', assemblyName: 'R', start: 1000, end: 11_500 }
+  for (const refuse of [false, true]) {
+    answer({ refuse, adapter, at })
+    const labels = async () => {
+      const model = createView()
+      await model.cutSubgraph(TRACK.adapter, at, {}, 500)
+      expect(model.unfoldedGraph !== undefined).toBe(refuse)
+      return model.graph?.threadEvents?.map(event => event.label)
     }
+    expect(await labels()).toContain(
+      'skips 3 kb, 2 haplotypes; 1 of them may have it near by',
+    )
+    vi.mocked(readReferenceGaps).mockResolvedValueOnce([[2000, 5000]])
+    expect(await labels()).toEqual(['adds 3 kb, 1 haplotype'])
   }
-  const label = 'skips 2.5 kb, adds 4 kb, 1 of 2 spanning haplotypes'
-  expect(await said({ listed })).toEqual({ foldedInView: false, label })
-  expect(await said({ listed, refuse: true })).toEqual({
-    foldedInView: true,
-    label,
-  })
-  expect(await said({})).toEqual({
-    foldedInView: false,
-    label: '4 kb in place of 2.5 kb, 1 of 2 spanning haplotypes',
-  })
 })
-
-test.each([
-  ['the worker', false],
-  ['the view', true],
-])(
-  'a cut folded in %s whose list of moved copies did not load is read again when next asked for',
-  async (_, refuse) => {
-    const place = { start: 1500, end: 4000 }
-    const listed = [{ ...place, copies: [place], haplotypes: [] }]
-    answer({ refuse, listed })
-    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
-    vi.spyOn(worker.adapter, 'getMovedCopies').mockRejectedValueOnce(
-      new TypeError('Failed to fetch'),
-    )
-    const model = createView()
-    const look = async () => {
-      await model.cutSubgraph(TRACK.adapter, region, {}, 3000, true)
-      return model.graph?.threadEvents?.at(-1)?.label
-    }
-    const added = '4 kb in place of 2.5 kb, 1 of 2 spanning haplotypes'
-    expect(await look()).toBe(
-      'skips 2.5 kb, adds 4 kb, 1 of 2 spanning haplotypes',
-    )
-    expect(await look()).toBe(added)
-    expect(await look()).toBe(added)
-    expect(asked()).toHaveLength(2)
-  },
-)
 
 test("on a cut folded to threads, a hovered node on a lifted thread says nothing of where it lies on the thread's contig, and one off it says it is not on it", async () => {
   answer()

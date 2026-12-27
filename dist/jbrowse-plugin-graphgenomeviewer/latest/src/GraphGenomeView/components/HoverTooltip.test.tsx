@@ -68,7 +68,7 @@ test('a node off the reference also says where it sits on the reference', () => 
       hoveredSpan: { start: 1000, end: 2000 },
     }),
   ).toEqual([
-    's7 — 1,200 bpHG002 h1tg01:501-1,700in place of GRCh38 chr6:1,001-2,000',
+    's7 — 1,200 bpHG002 h1tg01:501-1,700between GRCh38 chr6:1,000 and 2,001',
   ])
 })
 
@@ -757,7 +757,7 @@ test('a hover lists at most eight names and counts the rest as haplotypes', () =
   ])
 })
 
-test("a fold's own sequence is hovered by its length, the range of its alleles where it holds several, and the reference it replaces", () => {
+test("a fold's own sequence is hovered by its length, the range of its alleles where it holds several, and where on the reference it lies", () => {
   const node = {
     id: 'open:9:right:74532:900+',
     name: 'open:9:right:74532:900',
@@ -776,7 +776,7 @@ test("a fold's own sequence is hovered by its length, the range of its alleles w
     />,
   )
   expect(tipLines(container)[0]).toBe(
-    '74.5–75.2 kb, in place of GRCh38 chr1:196,892,390-196,911,638',
+    '74.5–75.2 kb, between GRCh38 chr1:196,892,389 and 196,911,639',
   )
   expect(container.textContent).not.toContain('open:')
 })
@@ -856,7 +856,7 @@ const EVENTS_GFA = [
   'W\tHG005\t1\tchr1\t0\t2300\t>a>d>c',
 ].join('\n')
 
-test('a folded node and the skip of a deletion the fold kept are headed by the label the tube maps print for their event', () => {
+test('a folded node and a skip the fold kept are headed by the label of their event', () => {
   const result = foldThreads(
     loadGraph(EVENTS_GFA, 'events', { referencePath: 'GRCh38#0#chr1' }),
     50,
@@ -894,8 +894,8 @@ test('a folded node and the skip of a deletion the fold kept are headed by the l
     />,
   )
   expect(tipLines(container).slice(0, 3)).toEqual([
-    '300 bp, in place of GRCh38 chr1:1,001-1,100',
-    '300 bp in place of 100 bp, 1 haplotype',
+    '300 bp, between GRCh38 chr1:1,000 and 1,101',
+    'skips 100 bp, adds 300 bp, 1 haplotype',
     '1 haplotype',
   ])
   cleanup()
@@ -916,8 +916,10 @@ test('a folded node and the skip of a deletion the fold kept are headed by the l
       chip={undefined}
     />,
   )
-  expect(screen.getByText('deletion 100 bp, 1 haplotype').tagName).toBe(
-    'STRONG',
+  expect(screen.getByText('skips 100 bp, 1 haplotype').tagName).toBe('STRONG')
+  // which says how much, so only where it is follows
+  expect(document.body.textContent).toBe(
+    'skips 100 bp, 1 haplotypeGRCh38#0#chr1:1,001-1,100',
   )
   // the label counts its haplotypes, so no share of those drawn counts them
   // again among another total
@@ -976,10 +978,12 @@ test('a walk-event link says every change drawn on its stroke, each at its own b
   )
   const card = screen.getByTestId('graph-walk-event-tooltip').textContent
   expect(card).toContain(
-    '136 haplotypes with 151,626 to 158,356 bp of their own',
+    'skips 473,992 bp, adds 151,626 to 158,356 bp, 136 haplotypes',
   )
-  expect(card).toContain('chr1:120,456,996-120,930,987')
-  expect(card).toContain('1 haplotype with 151,626 to 158,356 bp of their own')
-  expect(card).toContain('chr1:120,456,996-120,935,572')
+  expect(card).toContain('between chr1:120,456,995 and 120,930,988')
+  expect(card).toContain(
+    'skips 478,577 bp, adds 151,626 to 158,356 bp, 1 haplotype',
+  )
+  expect(card).toContain('between chr1:120,456,995 and 120,935,573')
   expect(card).toContain('from the walk files')
 })
