@@ -131,6 +131,10 @@ const HOST_VERSIONS: Host[] = [
   { label: 'v4.2.0', semver: '4.2.0' },
   { label: 'v4.3.0', semver: '4.3.0' },
   { label: 'latest', semver: await servedVersion('latest') },
+  // Six plugins need JBrowse 5, so until it is `latest` this is the only host
+  // that can fail them. Ranges are written against releases, so it counts as
+  // 5.0.0. Move it to each new rc, and drop it once `latest` is 5.x.
+  { label: 'v5.0.0-rc.2', semver: '5.0.0' },
   { label: 'main', semver: '999.999.999', advisory: true },
 ]
 

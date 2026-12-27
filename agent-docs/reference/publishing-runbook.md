@@ -15,6 +15,10 @@ pnpm canary       # every plugin, as S3 is serving it right now
 `verify` and `verify-all` boot what `pnpm update-plugins` last staged. If
 `pnpm dep` dies at any step, fix the cause and run it again.
 
+The matrix gates on a JBrowse 5 release candidate as well as the released hosts,
+because the plugins with `jbrowseRange: ">=5.0.0"` boot on nothing else that can
+fail them until 5.0.0 is `latest`. Move `HOST_VERSIONS` to each new candidate.
+
 The matrix boots `main` alongside the released hosts, and a break there is
 **advisory**: the row is prefixed `ADVISORY`, repeated in a warning, and the run
 still exits 0, so a regression on unreleased core never blocks the plugin fix
