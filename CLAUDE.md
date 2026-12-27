@@ -5,6 +5,8 @@ procedures are in
 [agent-docs/reference/publishing-runbook.md](agent-docs/reference/publishing-runbook.md);
 why each rule holds is in
 [agent-docs/architectural-decision-records/](agent-docs/architectural-decision-records/).
+Rules for the plugin repos themselves are in
+[agent-docs/plugin-repos/](agent-docs/plugin-repos/README.md).
 
 Breaking any of these is a production incident:
 
