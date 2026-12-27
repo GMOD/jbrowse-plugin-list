@@ -584,8 +584,8 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     mouseRow: number | undefined;
     mouseCol: number | undefined;
     hoveredHighlight: string | undefined;
-    mouseClickRow: number | undefined;
-    mouseClickCol: number | undefined;
+    clickedRowId: string | undefined;
+    clickedGlobalCol: number | undefined;
     hoveredTreeNode: {
         nodeId: string;
         descendantNames: string[];
@@ -638,7 +638,6 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
     setCellsFilledBy(by: import("react-msaview").CellsFilledBy): void;
     setResidueScale(scale: import("react-msaview").ResidueScale): void;
     setLegendShown(show: boolean): void;
-    setMouseClickPos(col?: number, row?: number): void;
     setRowHeight(n: number): void;
     setColWidth(n: number): void;
     setCurrentAlignment(n: number): void;
@@ -1015,6 +1014,11 @@ export default function stateModelFactory(): import("@jbrowse/mobx-state-tree").
         msg: string;
         onCancel?: () => void;
     }): void;
+} & {
+    readonly mouseClickCol: number | undefined;
+    readonly mouseClickRow: number | undefined;
+} & {
+    setMouseClickPos(col?: number, row?: number): void;
 } & {
     cellAt(visibleCol: number, rowIndex?: number): import("react-msaview").Cell;
     readonly hoveredCell: import("react-msaview").Cell | undefined;

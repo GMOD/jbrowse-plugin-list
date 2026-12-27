@@ -109,6 +109,9 @@ const FoldseekResultsTable = observer(function FoldseekResultsTable({
   const { classes } = useStyles()
   const allHits = flattenResults(results)
   const flatHits = allHits.slice(0, MAX_HITS)
+  // The server answers a search by sequence with 0 for every hit, a 99%
+  // identical one too (all 495 for a sea turtle's SOD1, 2026-12-27)
+  const hasProb = allHits.some(hit => !!hit.prob)
 
   if (flatHits.length === 0) {
     return (
@@ -133,11 +136,13 @@ const FoldseekResultsTable = observer(function FoldseekResultsTable({
               <TableCell className={classes.headerCell}>Database</TableCell>
               <TableCell className={classes.headerCell}>Target</TableCell>
               <TableCell className={classes.headerCell}>Organism</TableCell>
-              <TableCell className={classes.headerCell}>
-                <Tooltip title="Foldseek's estimated probability that the hit is a true structural homolog">
-                  <span>Prob</span>
-                </Tooltip>
-              </TableCell>
+              {hasProb ? (
+                <TableCell className={classes.headerCell}>
+                  <Tooltip title="Foldseek's estimated probability that the hit is a true structural homolog">
+                    <span>Prob</span>
+                  </Tooltip>
+                </TableCell>
+              ) : null}
               <TableCell className={classes.headerCell}>
                 <Tooltip title="Percentage of aligned residues whose amino acid is identical; structural hits are often low here">
                   <span>Seq. Id.</span>
@@ -160,9 +165,11 @@ const FoldseekResultsTable = observer(function FoldseekResultsTable({
                   <FoldseekTarget target={hit.target} db={hit.db} />
                 </TableCell>
                 <TableCell>{hit.taxName ?? '-'}</TableCell>
-                <TableCell>
-                  {hit.prob != null ? `${(hit.prob * 100).toFixed(1)}%` : '-'}
-                </TableCell>
+                {hasProb ? (
+                  <TableCell>
+                    {hit.prob != null ? `${(hit.prob * 100).toFixed(1)}%` : '-'}
+                  </TableCell>
+                ) : null}
                 <TableCell>
                   {hit.seqId != null ? `${hit.seqId.toFixed(1)}%` : '-'}
                 </TableCell>

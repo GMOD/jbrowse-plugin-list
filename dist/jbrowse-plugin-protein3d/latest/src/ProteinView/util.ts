@@ -104,6 +104,31 @@ export function genomeHoverToTranscriptPos(
     : undefined
 }
 
+/**
+ * The 0-based transcript residues genome regions name, in order: each whose
+ * codon has a base in one. A ribosome that slips back reads a base in two
+ * codons, and g2p_mapper's `g2p` keeps the later. A region holding all of one
+ * of them names that one alone, since a codon published by another view spans
+ * the other's base too.
+ */
+export function residuesInRegions(
+  { p2gCodon }: { p2gCodon: Record<number, readonly number[]> },
+  regions: readonly { start: number; end: number }[],
+) {
+  const touched = Object.entries(p2gCodon).flatMap(([pos, codon]) => {
+    const bases = codon.filter(b =>
+      regions.some(r => b >= r.start && b < r.end),
+    )
+    return bases.length > 0
+      ? [{ pos: Number(pos), bases, whole: bases.length === codon.length }]
+      : []
+  })
+  const held = new Set(touched.filter(t => t.whole).flatMap(t => t.bases))
+  return touched
+    .filter(t => t.whole || t.bases.some(b => !held.has(b)))
+    .map(t => t.pos)
+}
+
 /** What a thrown value says, for a status line. A plain object stringifies to
  * "[object Object]", which tells the reader nothing, so it is spelled out. */
 export function errorMessage(error: unknown) {

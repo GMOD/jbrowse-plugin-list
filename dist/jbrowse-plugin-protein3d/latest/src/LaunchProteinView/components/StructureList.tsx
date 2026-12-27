@@ -185,6 +185,7 @@ const StructureList = observer(function StructureList({
   checked,
   uniprotLength,
   onToggle,
+  onSearchBySequence,
 }: {
   rows: readonly StructureRow[]
   sections?: Record<StructureSection, SectionStatus>
@@ -196,6 +197,8 @@ const StructureList = observer(function StructureList({
   checked: readonly string[]
   uniprotLength: number
   onToggle: (row: StructureRow) => void
+  /** opens the Foldseek tab, which needs no UniProt entry for the gene */
+  onSearchBySequence: () => void
 }) {
   const { classes } = useStyles()
   return (
@@ -209,8 +212,17 @@ const StructureList = observer(function StructureList({
           {sourceFailed
             ? `No structures found for ${geneName} so far: a source below did not answer.`
             : `No structures listed for ${geneName}.`}{' '}
-          Pick a UniProt entry above, add one by PDB ID, or use the Similar
-          structures (Foldseek) or Your file or URL tab.
+          <Link
+            component="button"
+            variant="body2"
+            data-testid="search-by-sequence"
+            onClick={onSearchBySequence}
+          >
+            Search by its protein sequence
+          </Link>{' '}
+          for a structure of the same protein in a related species, pick a
+          UniProt entry above, add one by PDB ID, or use the Your file or URL
+          tab.
         </Typography>
       ) : null}
       {SECTIONS.map(section => (

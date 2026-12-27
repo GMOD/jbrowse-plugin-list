@@ -137,8 +137,9 @@ export function withGeneModel(
 /**
  * Each structure with the transcript it maps through, its own or the launch's,
  * and that transcript's protein: as written, else translated, else the
- * launch's. One with none of these opens unmapped, and `warnings` says why. An
- * alignment the launch supplies needs no protein.
+ * launch's. One with none of these opens unmapped. `warnings` names each
+ * transcript that could not be translated and what its structure took instead.
+ * An alignment the launch supplies needs no protein.
  */
 export async function withTranscripts(
   structures: readonly LaunchStructure[],
@@ -167,9 +168,11 @@ export async function withTranscripts(
     try {
       return await translate(feature, s.connectedViewId)
     } catch (e) {
-      if (launchSequence === undefined) {
-        warnings.add(`${errorMessage(e)}; its structure opens unmapped`)
-      }
+      warnings.add(
+        launchSequence === undefined
+          ? `${errorMessage(e)}; its structure opens unmapped`
+          : `${errorMessage(e)}; its structure is aligned to the launch's \`userProvidedTranscriptSequence\`, and maps to the wrong codons if that is another transcript's protein`,
+      )
       return launchSequence
     }
   }

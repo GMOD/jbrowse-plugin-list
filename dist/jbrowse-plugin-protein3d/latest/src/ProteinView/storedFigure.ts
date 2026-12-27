@@ -219,7 +219,8 @@ function listOf<T>(
 /**
  * The figure properties a check passed, in the spelling the view stores:
  * each key `figure` holds, one given as undefined included, so a change that
- * clears a property says so.
+ * clears a property says so. The check leaves the shorthands as written:
+ * `occlusion: false` stored as it is would draw, since `partDrawn` reads `show`.
  */
 export function storedFigureOf(figure: Record<string, unknown>): StoredFigure {
   const has = (key: string) => Object.hasOwn(figure, key)

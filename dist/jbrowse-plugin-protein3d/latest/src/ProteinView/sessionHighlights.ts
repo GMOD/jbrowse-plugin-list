@@ -25,6 +25,7 @@ import {
   structureRepresentations,
   structureRootCell,
 } from './structureCells'
+import { residuesInRegions } from './util'
 
 import type { StructureFilter } from './residueFilter'
 import type { GenomeNaming } from './util'
@@ -104,8 +105,8 @@ export interface ResidueMark {
 }
 
 /**
- * Each highlight's residues on the mapped entity: genome base → transcript
- * residue (`g2p`) → structure residue → `label_seq_id`. A highlight on
+ * Each highlight's residues on the mapped entity: genome region → transcript
+ * residue → structure residue → `label_seq_id`. A highlight on
  * another assembly or chromosome, or on residues the structure lacks, marks
  * nothing.
  */
@@ -118,7 +119,7 @@ export function sessionHighlightResidues({
   labels,
 }: {
   highlights: readonly GenomeHighlight[]
-  mapping: { g2p: Record<number, number>; refName: string }
+  mapping: { p2gCodon: Record<number, readonly number[]>; refName: string }
   naming: GenomeNaming
   entity: { entityId: string; seqIds: readonly number[]; seq?: string }
   transcriptToStructure: CoordinateMapper['transcriptToStructure']
@@ -126,9 +127,6 @@ export function sessionHighlightResidues({
   labels: boolean
 }): ResidueMark[] {
   const refName = naming.canonicalRefName(mapping.refName)
-  // walked in place of a highlight's own bases, which can be a chromosome's
-  const codingBases =
-    highlights.length > 0 ? Object.keys(mapping.g2p).map(Number) : []
   return highlights.flatMap(h => {
     if (
       !naming.isAssembly(h.assemblyName) ||
@@ -140,12 +138,8 @@ export function sessionHighlightResidues({
     // the N-terminal residue names the change, whichever strand the bases
     // run on
     let firstPos: number | undefined
-    for (const base of codingBases.filter(b => b >= h.start && b < h.end)) {
-      const residue = mapping.g2p[base]
-      const structurePos =
-        residue === undefined
-          ? undefined
-          : transcriptToStructure(transcriptPos(residue))
+    for (const residue of residuesInRegions(mapping, [h])) {
+      const structurePos = transcriptToStructure(transcriptPos(residue))
       const labelSeqId = labelSeqIdAt(entity, structurePos)
       if (structurePos !== undefined && labelSeqId !== undefined) {
         labelSeqIds.add(labelSeqId)

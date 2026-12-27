@@ -405,6 +405,7 @@ function ProteinColorTheme(
  */
 export function structureFieldValues(
   field:
+    | 'plddt'
     | 'chain'
     | 'residueName'
     | 'residueCitation'

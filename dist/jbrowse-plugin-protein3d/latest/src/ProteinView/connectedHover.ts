@@ -1,4 +1,4 @@
-import { genomeHoverToTranscriptPos } from './util'
+import { genomeHoverToTranscriptPos, residuesInRegions } from './util'
 
 import type { GenomeNaming } from './util'
 import type { Region } from '@jbrowse/core/util/types'
@@ -36,7 +36,13 @@ export function connectedHoverTranscriptPos({
 }: {
   hovered: unknown
   views: MsaViewLike[]
-  mapping: { g2p: Record<number, number>; refName: string } | undefined
+  mapping:
+    | {
+        g2p: Record<number, number>
+        p2gCodon: Record<number, readonly number[]>
+        refName: string
+      }
+    | undefined
   connectedViewId: string | undefined
   genomeViewReady: boolean
   /** the connected genome view's assembly */
@@ -48,21 +54,26 @@ export function connectedHoverTranscriptPos({
   if (fromGenome !== undefined) {
     return { transcriptPos: fromGenome, source: 'genome' }
   }
-  const codon = connectedViewId
+  const regions = connectedViewId
     ? views.find(
         v =>
           v.type === 'MsaView' &&
           v.connectedViewId === connectedViewId &&
           !!v.connectedHoverHighlights?.length,
-      )?.connectedHoverHighlights?.[0]
+      )?.connectedHoverHighlights
     : undefined
   const { canonicalRefName } = naming
+  const codon = mapping
+    ? (regions ?? []).filter(
+        r => canonicalRefName(r.refName) === canonicalRefName(mapping.refName),
+      )
+    : []
+  const residues = mapping ? residuesInRegions(mapping, codon) : []
+  // an alignment on another isoform can read these bases in another frame, so
+  // its codon can touch two residues
+  const atStart = codon[0] && mapping?.g2p[codon[0].start]
   const fromMsa =
-    mapping &&
-    codon &&
-    canonicalRefName(codon.refName) === canonicalRefName(mapping.refName)
-      ? mapping.g2p[codon.start]
-      : undefined
+    atStart !== undefined && residues.includes(atStart) ? atStart : residues[0]
   return fromMsa === undefined
     ? undefined
     : { transcriptPos: fromMsa, source: 'msa' }

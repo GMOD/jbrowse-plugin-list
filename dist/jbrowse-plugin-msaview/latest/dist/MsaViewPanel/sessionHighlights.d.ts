@@ -25,7 +25,7 @@ export interface RowHighlight {
  */
 export type QueryOnGenome = {
     kind: 'transcript';
-    map: Pick<TranscriptMap, 'g2p' | 'refName' | 'codingPositions'>;
+    map: Pick<TranscriptMap, 'g2p' | 'p2gCodon' | 'refName' | 'codingPositions'>;
 } | {
     kind: 'maf';
     refName: string;

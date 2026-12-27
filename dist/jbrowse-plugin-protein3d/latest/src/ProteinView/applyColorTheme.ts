@@ -1,3 +1,4 @@
+import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import { constantPaint } from './color/paint'
 import { resolvedColor } from './color/resolve'
 import { proteinColorThemeOf } from './color/themeNames'
@@ -36,7 +37,8 @@ async function fieldValues(
   exons: readonly string[],
 ): Promise<FieldValues> {
   const values = placedValues(structures)
-  return field === 'chain' ||
+  return field === 'plddt' ||
+    field === 'chain' ||
     field === 'residueName' ||
     field === 'residueCitation' ||
     field === 'bFactor' ||
@@ -87,6 +89,73 @@ export function proteinColorThemeParams(
       ? { field: resolved.field, paint: resolved.paint }
       : { field: '', paint: constantPaint(resolved.color) }),
   }
+}
+
+/**
+ * Deals Mol*'s own chain colors in the view's order, and says where each
+ * structure's start. They run on from one structure to the next by an offset
+ * Mol* gives each model as its file lands, so of files downloaded side by side
+ * the first to land took the first colors. The offset itself is dealt, since
+ * the sticks Mol* draws around a focused residue read it too.
+ */
+function dealChainOffsets(
+  structures: readonly ColoredStructure[],
+  { Model }: Awaited<ReturnType<typeof loadMolstar>>,
+) {
+  let next = { auth: 0, label: 0 }
+  return new Map(
+    structures.map(({ molstarStructure }) => {
+      const start = next.label
+      for (const model of molstarStructure.models) {
+        const { auth, label } = Model.AsymIdCount.get(model)
+        Model.AsymIdOffset.set(model, { value: next }, next)
+        next = { auth: next.auth + auth, label: next.label + label }
+      }
+      return [molstarStructure, start] as const
+    }),
+  )
+}
+
+/**
+ * Theme params that change with `offset` and paint the same. Mol* repaints a
+ * theme only when a param it declares changes, which a model's offset is not;
+ * the position beside each color of a `set` list is one, and only an
+ * `interpolate` list reads it. A ligand's carbons nest the chain colors.
+ */
+function markedWithOffset(params: unknown, offset: number): unknown {
+  if (!isRecord(params)) {
+    return params
+  }
+  const { palette, carbonColor } = params
+  const list =
+    isRecord(palette) && isRecord(palette.params)
+      ? palette.params.list
+      : undefined
+  return isRecord(palette) &&
+    isRecord(list) &&
+    list.kind === 'set' &&
+    Array.isArray(list.colors)
+    ? {
+        ...params,
+        palette: {
+          ...palette,
+          params: {
+            list: {
+              ...list,
+              colors: list.colors.map((color: unknown) => [color, offset]),
+            },
+          },
+        },
+      }
+    : isRecord(carbonColor)
+      ? {
+          ...params,
+          carbonColor: {
+            ...carbonColor,
+            params: markedWithOffset(carbonColor.params, offset),
+          },
+        }
+      : params
 }
 
 let revision = 0
@@ -146,6 +215,7 @@ async function recolor({
     ),
   )
   revision++
+  const offsets = resolved ? undefined : dealChainOffsets(structures, molstar)
   const update = plugin.state.data.build()
   let recolored = 0
   const unvalued = new Set<Structure>()
@@ -164,13 +234,18 @@ async function recolor({
     }
     for (const representation of representations) {
       update.to(representation).update(prev => {
-        prev.colorTheme = createStructureColorThemeParams(
+        const theme = createStructureColorThemeParams(
           plugin,
           molstarStructure,
           prev.type.name,
           resolved ? proteinColorThemeOf(field ?? '') : undefined,
           resolved && proteinColorThemeParams(resolved, { revision, entityId }),
         )
+        const offset = offsets?.get(molstarStructure)
+        prev.colorTheme =
+          offset === undefined
+            ? theme
+            : { ...theme, params: markedWithOffset(theme.params, offset) }
       })
       recolored++
     }

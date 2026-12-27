@@ -20,4 +20,10 @@ export declare function transcriptMapping(feature: unknown): {
         codingPositions: number[];
     };
 };
-export declare function proteinPositionsInRange(map: Pick<TranscriptMap, 'g2p' | 'codingPositions'>, start: number, end: number): Set<number>;
+/**
+ * The transcript residues whose codons have a base in a genome range. A
+ * ribosome that slips back reads a base in two codons, and `g2p` keeps the
+ * later. A range holding all of one of them names that one alone, since the
+ * codon a structure publishes spans the other's base too.
+ */
+export declare function proteinPositionsInRange(map: Pick<TranscriptMap, 'g2p' | 'p2gCodon' | 'codingPositions'>, start: number, end: number): Set<number>;

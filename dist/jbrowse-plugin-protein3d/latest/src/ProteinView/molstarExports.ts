@@ -6,6 +6,7 @@ export { Loci } from 'molstar/lib/mol-model/loci'
 export { Mat4, Vec2, Vec3, Vec4 } from 'molstar/lib/mol-math/linear-algebra'
 export { MinimizeRmsd } from 'molstar/lib/mol-math/linear-algebra/3d/minimize-rmsd'
 export {
+  Model,
   QueryContext,
   StructureElement,
   StructureProperties,

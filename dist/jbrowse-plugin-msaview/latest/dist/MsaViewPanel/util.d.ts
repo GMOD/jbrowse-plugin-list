@@ -68,6 +68,7 @@ export declare function isHoverInView(hovered: unknown, viewId: string): hovered
     hoverPosition: {
         coord: number;
         refName: string;
+        assemblyName?: string;
     };
 };
 /**

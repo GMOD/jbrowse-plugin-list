@@ -93,6 +93,9 @@ const LaunchProteinViewDialog = observer(function LaunchProteinViewDialog({
           geneName={geneName}
           preferredTranscriptId={preferredTranscriptId}
           handleClose={handleClose}
+          onSearchBySequence={() => {
+            setChoice(1)
+          }}
         />
       </TabPanel>
       <TabPanel value={choice} index={1} idPrefix={idPrefix}>

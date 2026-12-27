@@ -150,6 +150,7 @@ const GeneStructures = observer(function GeneStructures({
   session,
   view,
   handleClose,
+  onSearchBySequence,
 }: {
   feature: Feature
   geneName: string
@@ -157,6 +158,7 @@ const GeneStructures = observer(function GeneStructures({
   session: AbstractSessionModel
   view: LaunchingGenomeView
   handleClose: () => void
+  onSearchBySequence: () => void
 }) {
   const { classes } = useStyles()
   const lookup = useUniProtIdLookup({ feature, view, preferredTranscriptId })
@@ -375,6 +377,7 @@ const GeneStructures = observer(function GeneStructures({
         checked={checked}
         uniprotLength={structures.uniprotLength}
         onToggle={toggle}
+        onSearchBySequence={onSearchBySequence}
       />
       <div className={classes.footer}>
         <div className={classes.summary}>

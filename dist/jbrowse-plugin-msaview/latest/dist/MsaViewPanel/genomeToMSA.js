@@ -8,7 +8,7 @@ export function genomeToMSA({ model }) {
         !hasQueryRow(model)) {
         return undefined;
     }
-    const { coord, refName } = hovered.hoverPosition;
+    const { coord, refName, assemblyName } = hovered.hoverPosition;
     // hoverPosition.coord is a 1-based display coordinate (core's pxToBp adds the
     // +1), while g2p and mafRegion are keyed by 0-based genome position
     const genomePos = coord - 1;
@@ -26,6 +26,12 @@ export function genomeToMSA({ model }) {
     // the aliases arrive the raw name is the whole answer, and the hover lights
     // nothing for those frames rather than throwing out of the autorun.
     const assembly = assemblyManager.get(mafRegion?.assemblyName ?? connectedView.assemblyNames[0] ?? '');
+    // a view can show two genomes side by side, and the other one's chr17 is
+    // another chromosome of the same name
+    if (assemblyName !== undefined &&
+        assemblyManager.get(assemblyName) !== assembly) {
+        return undefined;
+    }
     const canonical = (name) => (assembly?.initialized ? assembly.getCanonicalRefName(name) : undefined) ??
         name;
     const hoveredRefName = canonical(refName);

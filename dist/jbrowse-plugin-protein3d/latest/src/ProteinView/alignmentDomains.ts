@@ -12,6 +12,7 @@ import { transcriptPos } from 'p2s_mapper'
 
 import { isRecord } from '../LaunchProteinView/utils/isRecord'
 import { featureFilterLabel, passesPredicate } from './featureFields'
+import { residuesInRegions } from './util'
 import { placeValues } from './variantEffects'
 
 import type { MsaLookup, MsaAggregate } from './color/setting'
@@ -214,25 +215,20 @@ export interface PlacedDomain {
   positions: ReadonlySet<number>
 }
 
-/** Each feature on the transcript through `g2p`, less one off it. */
+/** Each feature on the transcript through its codons, less one off it. */
 export function placeOnTranscript(
   features: readonly ConnectedDomain[],
-  mapping: { g2p: Record<number, number>; refName: string },
+  mapping: { p2gCodon: Record<number, readonly number[]>; refName: string },
   { canonicalRefName }: GenomeNaming,
 ): PlacedDomain[] {
   const refName = canonicalRefName(mapping.refName)
   return features.flatMap(feature => {
-    const positions = new Set<number>()
-    for (const region of feature.regions) {
-      if (canonicalRefName(region.refName) === refName) {
-        for (let base = region.start; base < region.end; base++) {
-          const pos = mapping.g2p[base]
-          if (pos !== undefined) {
-            positions.add(pos)
-          }
-        }
-      }
-    }
+    const positions = new Set(
+      residuesInRegions(
+        mapping,
+        feature.regions.filter(r => canonicalRefName(r.refName) === refName),
+      ),
+    )
     return positions.size === 0 ? [] : [{ feature, positions }]
   })
 }
@@ -319,7 +315,9 @@ export function msaColumnStatus({
 }: {
   views: readonly MsaViewLike[]
   connectedViewId: string | undefined
-  mapping: { g2p: Record<number, number>; refName: string } | undefined
+  mapping:
+    | { p2gCodon: Record<number, readonly number[]>; refName: string }
+    | undefined
   /** the connected genome view's assembly */
   naming: GenomeNaming
   entity: { entityId: string; seqIds: readonly number[] } | undefined
@@ -432,7 +430,7 @@ export function domainRows({
   structureToAlignment,
 }: {
   domains: ConnectedDomains
-  mapping: { g2p: Record<number, number>; refName: string }
+  mapping: { p2gCodon: Record<number, readonly number[]>; refName: string }
   naming: GenomeNaming
   transcriptToStructure: CoordinateMapper['transcriptToStructure']
   structureToAlignment: CoordinateMapper['structureToAlignment']
