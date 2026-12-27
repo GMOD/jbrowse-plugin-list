@@ -116,3 +116,9 @@ the right tool, nobody reached for it.
 - Do not read the jb2hubs working tree to answer "which shape do configs name?"
   — those files lag deployment and gave the wrong answer once already. Fetch the
   deployed `config.json`.
+
+## Amendment, 2026-12-27 — one pin pulls both levers
+
+`latest/` is rebuilt from the newest version `plugins.json` names and uploaded
+on every publish, so a `versions` pin followed by `pnpm dep` moves both
+populations. `dist/` is no longer in git to edit by hand (ADR 0012).

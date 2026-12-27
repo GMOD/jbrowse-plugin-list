@@ -76,9 +76,8 @@ A plugin is described with the following data:
 ## Publishing updates
 
 Once your plugin is in the store you do not need to open another PR for new
-releases. A nightly GitHub Action checks NPM, downloads any new published
-version into a version-pinned, rehosted folder, and opens an "Update plugins" PR
-that a maintainer reviews and deploys. Plugins that pin explicit `versions` are
-only updated when that list changes; all others track the latest NPM release.
+releases. A nightly GitHub Action checks NPM and lists new versions in an issue,
+and a maintainer publishes them. Plugins that pin explicit `versions` are only
+updated when that list changes; all others track the latest NPM release.
 
 See [DEVELOPERS.md](DEVELOPERS.md) for the full pipeline and deploy steps.

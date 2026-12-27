@@ -38,7 +38,7 @@
 //
 // Usage:
 //   node check-plugins.ts                     # working tree dist/, all plugins
-//   node check-plugins.ts --changed           # only plugins whose latest/ moved
+//   node check-plugins.ts --changed           # only what differs from the live store
 //   node check-plugins.ts --only jbrowse-plugin-msaview
 //   node check-plugins.ts --published         # what S3 serves right now (canary)
 //   node check-plugins.ts --versions v4.0.0,latest --json report.json
@@ -47,7 +47,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 
 import { satisfies } from 'compare-versions'
@@ -60,6 +59,11 @@ import {
   type SourceManifest,
   type SourcePlugin,
 } from './manifest-types.ts'
+import {
+  changedPackages,
+  fetchPublished,
+  type V2Manifest,
+} from './published.ts'
 
 // puppeteer-core, not puppeteer: this repo's other scripts are plain fetch+tar
 // and shouldn't grow a ~150MB Chromium download in every install. Point
@@ -180,7 +184,7 @@ const { plugins } = JSON.parse(
 // every build the package publishes, so sidecar chunks come from the same
 // build.
 //
-// `dist/` only keeps the currently-published versions, so to point at an older
+// `dist/` only holds the versions staged for upload, so to point at an older
 // one first run `node fetch-version.ts <packageName> <version>`, which refetches
 // it and verifies it byte-for-byte against what S3 serves.
 const bundleOverrides = new Map(
@@ -194,42 +198,19 @@ const bundleOverrides = new Map(
 )
 
 // The bundles worth checking are the ones this run would publish: a package
-// whose `latest/` or any version dir moved. `latest/` is rebuilt from scratch
-// every download, so git sees a real content change only when the promoted
-// version actually moved; a version dir appears when a pin is added, which can
-// happen without `latest/` moving at all.
-//
-// `-uall` matters: without it git collapses an untracked directory to its top
-// level, so a plugin added to plugins.json for the first time reports as
-// `?? dist/jbrowse-plugin-tview/` — no build segment, no regex match, and the
-// pre-upload gate skips the one bundle with no prior evidence at all. With
-// `-uall` each file is listed, so the new plugin's files match like any other
-// change.
-function changedPackages() {
-  const status = execFileSync(
-    'git',
-    ['status', '--porcelain', '-uall', '--', 'dist'],
-    { cwd: dir, encoding: 'utf8' },
-  )
-  const names = new Set<string>()
-  for (const line of status.split('\n')) {
-    // Paths containing spaces or non-ASCII come back quoted ("dist/a b/..."),
-    // which the regex tolerates: it anchors on `dist/` and the build segment,
-    // both inside the quotes. Lazy on the package so a scoped one
-    // (`@cmdcolin/jbrowse-plugin-hubs`) keeps its slash.
-    const match = /dist\/(.+?)\/(?:latest|\d+\.\d+\.\d+[^/]*)\//.exec(line)
-    if (match) {
-      names.add(match[1])
-    }
-  }
-  return names
+// whose `versions` entries differ from what the store serves now.
+async function unpublishedPackages() {
+  const next = JSON.parse(
+    fs.readFileSync(path.join(dir, 'v2_plugins.json'), 'utf8'),
+  ) as V2Manifest
+  return changedPackages(next, await fetchPublished())
 }
 
 // An explicit filter that selects nothing means "nothing to check" — notably
 // `--changed` on a run that promoted no new version. Falling back to "all" there
 // would turn the pre-upload gate into a 70-boot matrix on every no-op run.
 const selected = values.changed
-  ? changedPackages()
+  ? await unpublishedPackages()
   : values.only.length > 0
     ? new Set(values.only)
     : undefined
@@ -237,6 +218,21 @@ const targets =
   selected === undefined
     ? plugins
     : plugins.filter(p => selected.has(p.packageName))
+
+// A build absent from dist/ would 404 on every host and read as a broken plugin
+if (!values.published) {
+  const unstaged = targets
+    .filter(p => !bundleOverrides.has(p.packageName))
+    .flatMap(p =>
+      buildsOf(p).map(b => path.join(p.packageName, b.pluginVersion)),
+    )
+    .filter(build => !fs.existsSync(path.join(distDir, build)))
+  if (unstaged.length > 0) {
+    throw new Error(
+      `not staged in dist/: ${unstaged.join(', ')}. Run \`pnpm update-plugins\` first.`,
+    )
+  }
+}
 
 // A synthetic config naming exactly one plugin, so a failure names its cause
 // with no ambiguity. It has no assemblies on purpose: plugin load and

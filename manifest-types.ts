@@ -3,8 +3,8 @@ import fs from 'fs'
 
 // Base URL where rehosted, version-pinned plugin artifacts are served from. The
 // path layout mirrors `dist/`, so publishing is a straight copy of the tree (see
-// the `upload` script). It must stay a *copy* and never a sync: `dist/` holds
-// only the currently-published versions, while S3 holds every version ever
+// upload.sh). It must stay a *copy* and never a sync: `dist/` holds
+// only the versions being published, while S3 holds every version ever
 // published, and those older objects are exactly what installed plugins and
 // saved configs point at. A sync would delete them.
 export const REHOST_BASE = 'https://jbrowse.org/plugins/'
@@ -99,18 +99,6 @@ export function builtUrlFields({ url, integrity, esmUrl }: BuiltVersion) {
   return esmUrl !== undefined ? { esmUrl } : { url, integrity }
 }
 
-// Intermediate build output (build-manifest.json) bridging download and generate.
-// `latest` is the version a client without range support / fallback should use.
-export interface BuiltPlugin {
-  packageName: string
-  latest: string
-  versions: BuiltVersion[]
-}
-
-export interface BuildManifest {
-  plugins: BuiltPlugin[]
-}
-
 // Published v2 manifest entry — served at https://jbrowse.org/plugin-store/v2/plugins.json.
 // Top-level `url`/`integrity` are the `latest` fallback; `versions` drives semver
 // range selection by the consumer.
@@ -171,7 +159,7 @@ export function latestRehostedPrefix(packageName: string) {
 
 // Explicit "always latest" url: a stable, version-agnostic path that always
 // serves the newest published version (the build copies the latest version into
-// a `latest/` dir). Must be served no-cache (see the `upload` script) since its
+// a `latest/` dir). Must be served no-cache (see upload.sh) since its
 // target changes on each release. Safe for self-contained bundles; a code-split
 // plugin (e.g. protein3d, which lazy-loads a `molstar-chunk.js` sibling) should
 // be referenced by a pinned `rehostedUrl` instead, so its bundle and sidecar

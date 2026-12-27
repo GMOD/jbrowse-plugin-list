@@ -1,2 +1,0 @@
-var o=JBrowseExports["@jbrowse/core/util/io"],t=e=>o!=null&&e in Object(o)?o[e]:Object.assign(function(){throw new Error("This JBrowse does not provide '"+e+"' from '@jbrowse/core/util/io' to plugins: GraphGenomeView was built for a different JBrowse version, so update the plugin or JBrowse")},{jbrowseHostMissing:e});var n=t("openLocation"),i=t("openTabixIndexFilehandle");var r=o&&o.__esModule?o.default:o;export{n as a,i as b};
-//# sourceMappingURL=chunk-CWS2DAIZ.js.map

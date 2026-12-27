@@ -4,89 +4,65 @@ This repo uploads plugin code to our jbrowse.org s3 bucket
 
 We used to use unpkg.org as a CDN but it was a bit unrelaible at times
 
-A GitHub Action (`.github/workflows/deploy.yml`) runs nightly at midnight (and
-on manual dispatch). It **only regenerates and opens a PR — it does not deploy
-to S3.** It runs `pnpm update-plugins` (see Pipeline below); when a plugin has a
-new published version, it commits the new versioned artifacts (and the deletion
-of the ones they supersede) plus regenerated manifests, and opens an "Update
-plugins" PR for review. When nothing changed it opens nothing.
-
-**Deploying is a separate manual step**, run after the PR is merged. This is
-deliberate: published artifacts are immutable and are never deleted, so a human
-reviews the diff before anything is added.
-
-`dist/` is the staging area for that upload, not an archive of everything ever
-published — it holds each plugin's `latest/` plus the versions the build
-manifest names, and `pnpm download` deletes superseded version dirs itself
-(`--no-prune` opts out). S3 keeps every older version forever (`pnpm upload` is
-`rclone copy`, which never deletes), so pruning git unpublishes nothing. To get
-an old version back locally:
+Publish from an up-to-date `main`:
 
 ```bash
-node fetch-version.ts jbrowse-plugin-msaview 2.7.0
+pnpm dep
 ```
 
-It refetches from npm and then verifies the result byte-for-byte against what S3
-is actually serving, which is what makes it a safe substitute for the git copy.
+It runs `update-plugins` and `verify`, commits and pushes the manifest, then
+uploads and invalidates. Rerunning it is always safe, and repairs a publish that
+died partway. `pnpm upload --dry-run` shows what would go up.
+
+A GitHub Action (`.github/workflows/deploy.yml`) runs nightly. It stages and
+boots whatever npm has that the store does not, and keeps one "Plugin updates
+waiting to be published" issue listing it. It publishes nothing.
+
+Git holds the hand-edited `plugins.json` and a record of what was published:
+`v2_plugins.json`, and `tarball-integrity.json` with npm's hash of each tarball.
+The bundles are only on S3, which keeps every version forever because the upload
+is `rclone copy`, which never deletes. `dist/` is a gitignored staging folder.
+To get an old version back:
+
+```bash
+node fetch-version.ts jbrowse-plugin-msaview 6.4.2
+```
+
+It refetches from npm and compares the bundle with what S3 serves. A version
+from before a plugin went ESM-only needs its `umdPath` in `plugins.json` first.
 See
-[ADR 0005](agent-docs/architectural-decision-records/0005-dist-is-a-staging-area-not-an-archive.md)
-for why `copy` must never become `sync`.
+[ADR 0012](agent-docs/architectural-decision-records/0012-bundles-live-on-s3-not-in-git.md).
 
-```bash
-pnpm verify      # boot every newly promoted bundle on released hosts and main
-pnpm upload      # copy dist/ artifacts (immutable) + the v2 manifest to S3
-pnpm invalidate  # CloudFront invalidation for the manifest and every plugin file
-```
-
-`upload` uploads artifacts before the manifest, so v2 never points at a 404. The
-old v1 `plugin-store/plugins.json` is no longer generated or updated by this
-repo (its previously-published objects stay frozen on S3 for any legacy client).
+The old v1 `plugin-store/plugins.json` is no longer generated or updated by this
+repo; its objects stay frozen on S3 for legacy clients.
 
 ## Pipeline
 
-`pnpm update-plugins` runs two steps:
+`pnpm update-plugins` (`download-plugins-npm-api.ts`):
 
-- **download** (`download-plugins-npm-api.ts`) reads `plugins.json`, downloads
-  the relevant NPM tarballs into version-pinned dirs
-  `dist/<packageName>/<version>/` (an existing version dir is never
-  re-downloaded or overwritten), verifies each declared `umdPath` or `esmPath`
-  exists, computes a UMD bundle's sha384
-  [subresource integrity](https://developer.mozilla.org/docs/Web/Security/Subresource_Integrity)
-  hash, and writes the intermediate `build-manifest.json`.
-- **generate** (`generate-plugins.ts`) reads `plugins.json` +
-  `build-manifest.json`, validates each `jbrowseRange`, and writes
-  `v2_plugins.json` → `plugin-store/v2/plugins.json` — the **v2** manifest with
-  `packageName`, per-version `jbrowseRange`/`url`/`integrity` pointing at
-  immutable, version-pinned artifacts, so version-aware clients can resolve the
-  right build for their JBrowse version.
+- empties `dist/`, then downloads each version `plugins.json` resolves to into
+  `dist/<packageName>/<version>/`, checking the tarball against npm's published
+  hash and against the hash recorded here if that version was published before
+- copies each plugin's newest version to `dist/<packageName>/latest/`
+- writes `v2_plugins.json` → `plugin-store/v2/plugins.json`, with a per-version
+  `jbrowseRange`, `url` and
+  [`integrity`](https://developer.mozilla.org/docs/Web/Security/Subresource_Integrity)
+  so version-aware clients can pick the right build for their JBrowse version
 
-Both steps refuse to publish a store listing with a plugin silently missing,
-because `v2_plugins.json` _is_ the store: an entry that vanishes because npm
-returned a 404 for thirty seconds unpublishes that plugin for everyone, and
-`pnpm verify --changed` cannot catch it (a plugin that failed to download has no
-`dist/` change, so it is not in the changed set).
+It fails if a plugin would go missing from the listing, because
+`v2_plugins.json` is the store:
 
-- Anything a run does not rebuild — a plugin that failed, or one a filtered run
-  never selected — **keeps its previous `build-manifest.json` entry**. Its
-  bundle is still on S3 and still works, so the store keeps offering the last
-  good version.
-- `download` keeps going through every plugin so one run reports all the
-  breakage, then grades the outcome by what publishing would actually lose. A
-  failure that fell back to a previous entry is reported and **exits 0**, so one
-  flaky npm response does not hold back the other sixteen plugins' updates (this
-  is what keeps `deploy.yml`'s nightly PR opening). A failure with nothing to
-  fall back on — typically a brand-new plugin — exits non-zero.
-- `generate` throws if any `plugins.json` entry has no `build-manifest.json`
-  entry — which also catches running it against a stale manifest, or without
-  `download` having run at all.
+- A plugin tracking npm latest that cannot be staged keeps its published
+  version, and the run exits 0. The same goes for one whose npm `latest` is
+  older than the published version; pin `versions` to roll back.
+- A plugin that pins `versions` and cannot be staged stops the run, since
+  keeping the live version would be a failed rollback. So does a new plugin.
+- To retire a package gone from npm, remove it from `plugins.json`.
 
-Use `--allow-failures` (download) / `--allow-missing` (generate) only to retire
-a package that is gone from npm for good; the real fix there is editing
-`plugins.json`.
-
-`PLUGIN_DIST_DIR`, `PLUGIN_BUILD_MANIFEST`, and `PLUGIN_V2_OUT` redirect the
-three outputs, so the whole pipeline can be exercised without touching the
-committed artifacts.
+`upload.sh` refuses staged builds that do not match `v2_plugins.json`, and
+before replacing the manifest checks that S3 serves every url in it.
+`PLUGIN_S3_DEST` and `PLUGIN_STORE_ORIGIN` point the pipeline at a scratch
+directory and an http server over it, to rehearse a publish.
 
 ## Verification
 
@@ -99,14 +75,14 @@ intercepts the whole `latest/` prefix so code-split plugins get their sidecar
 chunks from the same build.
 
 ```bash
-pnpm verify       # only the bundles this run promoted (the pre-upload gate)
+pnpm verify       # only the builds that differ from the live store (the pre-upload gate)
 pnpm verify-all   # every plugin
 pnpm canary       # every plugin, as S3 is serving it right now
 ```
 
-Why it lives here rather than in the plugin repos: `pnpm upload` republishes
-every plugin's `latest/` at once, no-cache, and the jb2hubs configs name those
-urls from permanent locations. The moment of risk is _this repo promoting an npm
+Why it lives here rather than in the plugin repos: `pnpm dep` republishes every
+plugin's `latest/` at once, no-cache, and the jb2hubs configs name those urls
+from permanent locations. The moment of risk is _this repo promoting an npm
 version_, and nothing else runs between npm publish and global rollout. Only two
 of the plugins listed here test against any JBrowse version at all, both against
 `[v3.7.0, nightly]` — the two ends, while the breaks land in the middle.
@@ -116,9 +92,8 @@ of the plugins listed here test against any JBrowse version at all, both against
 a released host gates the upload, because a regression in someone else's
 in-progress branch must not block the plugin fix that answers it.
 
-Two workflows use it: `deploy.yml` runs `pnpm verify` before opening the nightly
-PR (recording the verdict in the PR body rather than blocking it, so one broken
-plugin doesn't hold back the rest), and `plugin-canary.yml` runs `pnpm canary`
+Two workflows use it: `deploy.yml` runs `pnpm verify` nightly and records the
+verdict in the pending-updates issue, and `plugin-canary.yml` runs `pnpm canary`
 every 6h against production, opening a rolling issue.
 
 A plugin that pins several `versions` has each build booted from its own
@@ -134,7 +109,7 @@ needs test data and belongs in the plugin's own repo.
 
 Why the pipeline is shaped this way — the SRI constraint that forces pinning,
 the two url shapes and their rollback levers, why bundles are booted rather than
-trusted, and why `dist/` is pruned — is recorded in
+trusted, and why bundles are kept out of git — is recorded in
 [agent-docs/architectural-decision-records/](agent-docs/architectural-decision-records/).
 
 ## Why version-pinned + immutable

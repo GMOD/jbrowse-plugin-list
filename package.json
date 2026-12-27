@@ -2,16 +2,15 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "download": "node download-plugins-npm-api.ts",
     "format": "pnpm prettier --write .",
-    "generate": "node generate-plugins.ts",
-    "update-plugins": "pnpm download && pnpm generate",
+    "update-plugins": "node download-plugins-npm-api.ts",
+    "test": "node --test published.test.ts",
     "verify": "node check-plugins.ts --changed",
     "verify-all": "node check-plugins.ts",
     "canary": "node check-plugins.ts --published",
     "upload": "./upload.sh",
     "invalidate": "AWS_PAGER=\"\" aws cloudfront create-invalidation --distribution-id E13LGELJOT4GQO --paths \"/plugin-store/v2/*\" \"/plugins/*\"",
-    "dep": "pnpm update-plugins && pnpm verify && git add dist v2_plugins.json && if git diff --cached --quiet; then pnpm upload; else git commit -m 'Updates' && git push && pnpm upload && pnpm invalidate; fi"
+    "dep": "./dep.sh"
   },
   "dependencies": {
     "compare-versions": "^6.1.1",

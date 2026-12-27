@@ -25,7 +25,7 @@ The scan is the weak half:
 - ESM bundles get the whole registry, because their chunks can read keys later.
   That covers MsaView, Protein3d and GraphGenomeView.
 
-This repo already holds every published bundle's bytes in `dist/`, and it
+`pnpm update-plugins` already stages every published bundle in `dist/`, and it
 already computes a per-version fact from them: `integrity`, in
 `download-plugins-npm-api.ts`.
 
@@ -36,9 +36,8 @@ already computes a per-version fact from them: `integrity`, in
   `JBrowseExports` keys with the same rule as `reExportKeysRead`. A bundle that
   reads the registry any other way (a computed key, an alias, `jbrequire`) gets
   no `reads` field, meaning "load everything".
-- **Carry it through** `build-manifest.json` and `generate-plugins.ts` into each
-  `versions[]` entry of `v2_plugins.json`, and into the top-level `url`
-  fallback's fields.
+- **Carry it through** `generate-plugins.ts` into each `versions[]` entry of
+  `v2_plugins.json`, and into the top-level `url` fallback's fields.
 - **Gate it in `pnpm verify`:** fail if a bundle's computed `reads` names a key
   the current host's `ReExports/list` does not serve.
 

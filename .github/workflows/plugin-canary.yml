@@ -4,18 +4,18 @@ name: Plugin canary
 # `latest/` paths are uploaded no-cache and named directly by the jb2hubs configs
 # (jbrowse.org/ucsc/*, jbrowse.org/hubs/genark/*), which sit at permanent urls
 # that published links and old desktop installs keep loading. So a plugin author
-# publishing to npm, plus a nightly `pnpm dep`, can error-page every one of those
+# publishing to npm, plus the next `pnpm dep`, can error-page every one of those
 # without anyone pushing here — and push-triggered CI structurally cannot see it.
 # This watches what S3 is actually serving, on a timer.
 #
 # jb2hubs runs an equivalent canary, but only over the plugins its configs name
-# (MsaView, Hubs). The other fifteen in plugins.json have no watcher anywhere
+# (MsaView, Hubs). The others in plugins.json have no watcher anywhere
 # else.
 
 on:
   schedule:
     # every 6h, matching jb2hubs. GitHub disables scheduled workflows after 60
-    # days of repo inactivity, which the nightly deploy job keeps clear of.
+    # days without a commit to the repo.
     - cron: '0 */6 * * *'
   workflow_dispatch:
 
@@ -94,6 +94,8 @@ jobs:
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body-file body.md
           else
+            # `gh issue create` fails on a label the repo does not have
+            gh label create plugin-canary --force
             gh issue create --title 'Plugin canary: a published bundle is broken' \
               --label plugin-canary --body-file body.md
           fi

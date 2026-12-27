@@ -1,57 +1,78 @@
 #!/usr/bin/env node
+//
+// Resolves plugins.json against npm, stages every build it names in dist/, and
+// writes the manifest that publishes them:
+//
+//   dist/<packageName>/<version>/   what store installs name
+//   dist/<packageName>/latest/      a copy of the newest, what configs name
+//   v2_plugins.json                 the store listing
+//   tarball-integrity.json          npm's hash of each tarball staged
+//
+// dist/ is disposable: it is emptied and refetched on every run, so nothing a
+// failed run or a failed verify left behind can reach an upload.
+//
+// Usage:
+//   node download-plugins-npm-api.ts [packageName...]   # default: all of them
 
 import fs from 'fs'
 import path from 'path'
-import { parseArgs } from 'node:util'
 
 import { compareVersions } from 'compare-versions'
 
-import {
-  downloadVersionAtomic,
-  fetchPackageMetadata,
-  type NpmPackageMetadata,
-} from './npm-fetch.ts'
+import { generateManifest } from './generate-plugins.ts'
 import {
   bundleOf,
   latestRange,
   rehostedUrl,
   subresourceIntegrity,
 } from './manifest-types.ts'
+import {
+  downloadVersion,
+  fetchPackageMetadata,
+  type NpmPackageMetadata,
+} from './npm-fetch.ts'
+import { describeChanges, fetchPublished, newestVersion } from './published.ts'
 import type {
-  BuildManifest,
-  BuiltPlugin,
   BuiltVersion,
   SourceManifest,
   SourcePlugin,
   SourceVersion,
 } from './manifest-types.ts'
 
-// Output dir mirrors the served path layout: dist/<packageName>/<version>/...
-// Overridable so the pipeline can be exercised without touching the committed dist.
-const outputDir = process.env.PLUGIN_DIST_DIR
-  ? path.resolve(process.env.PLUGIN_DIST_DIR)
-  : path.join(import.meta.dirname, 'dist')
+const dir = import.meta.dirname
+const outputDir = path.join(dir, 'dist')
+const v2Path = path.join(dir, 'v2_plugins.json')
+const integrityPath = path.join(dir, 'tarball-integrity.json')
 
-const buildManifestPath = process.env.PLUGIN_BUILD_MANIFEST
-  ? path.resolve(process.env.PLUGIN_BUILD_MANIFEST)
-  : path.join(import.meta.dirname, 'build-manifest.json')
+function readJson<T>(file: string) {
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as T
+}
 
-// Optional positional args restrict the run to specific package names.
-const { values, positionals } = parseArgs({
-  options: {
-    'allow-failures': { type: 'boolean', default: false },
-    'no-prune': { type: 'boolean', default: false },
-  },
-  allowPositionals: true,
-})
-const only = new Set(positionals)
+function writeJson(file: string, value: unknown) {
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
+}
 
-const { plugins } = JSON.parse(
-  fs.readFileSync(path.join(import.meta.dirname, 'plugins.json'), 'utf8'),
-) as SourceManifest
+const { plugins } = readJson<SourceManifest>(path.join(dir, 'plugins.json'))
+const only = new Set(process.argv.slice(2))
+const unknown = [...only].filter(
+  name => !plugins.some(p => p.packageName === name),
+)
+if (unknown.length > 0) {
+  throw new Error(`not in plugins.json: ${unknown.join(', ')}`)
+}
 
-// The set of versions to publish for a plugin: explicit pins when declared,
-// otherwise the single npm `latest`.
+const published = await fetchPublished()
+const publishedVersions = new Map(
+  published.plugins.map(p => [p.packageName, p.versions]),
+)
+const knownIntegrity = readJson<Record<string, string>>(integrityPath)
+const integrity: Record<string, string> = {}
+
+function isPinned(plugin: SourcePlugin) {
+  return plugin.versions !== undefined && plugin.versions.length > 0
+}
+
+// Explicit pins when declared, otherwise the single npm `latest`.
 function resolveTargetVersions(
   plugin: SourcePlugin,
   metadata: NpmPackageMetadata,
@@ -59,60 +80,49 @@ function resolveTargetVersions(
   if (plugin.versions && plugin.versions.length > 0) {
     return plugin.versions
   }
-  return [
-    {
-      pluginVersion: metadata['dist-tags'].latest,
-      jbrowseRange: latestRange(plugin),
-    },
-  ]
+  const pluginVersion = metadata['dist-tags'].latest
+  const live = publishedVersions.get(plugin.packageName)
+  const liveVersion = live && newestVersion(live).pluginVersion
+  if (liveVersion && compareVersions(pluginVersion, liveVersion) < 0) {
+    throw new Error(
+      `npm latest is ${pluginVersion}, older than the published ${liveVersion}; pin \`versions\` to roll back`,
+    )
+  }
+  return [{ pluginVersion, jbrowseRange: latestRange(plugin) }]
 }
 
-// Newest by semver — never by array position, so an author listing `versions`
-// out of order can't desync which build is served as `latest` from the version
-// the consumer resolves (it sorts by semver too).
-function newestVersion(versions: BuiltVersion[]): BuiltVersion {
-  return [...versions].sort((a, b) =>
-    compareVersions(b.pluginVersion, a.pluginVersion),
-  )[0]
-}
-
-// Downloads one version into dist/<packageName>/<version>/ (an existing
-// extraction is reused, never re-downloaded) and returns its served URL + hash.
 async function buildVersion(
   plugin: SourcePlugin,
-  version: SourceVersion,
+  { pluginVersion, jbrowseRange }: SourceVersion,
   metadata: NpmPackageMetadata,
 ): Promise<BuiltVersion> {
   const { packageName } = plugin
   const bundle = bundleOf(plugin)
-  const { pluginVersion } = version
   const versionDir = path.join(outputDir, packageName, pluginVersion)
   const label = `${packageName}@${pluginVersion}`
 
-  if (fs.existsSync(versionDir)) {
-    console.log(`✓ ${label} already present`)
-  } else {
-    const release = metadata.versions[pluginVersion]
-    if (!release) {
-      throw new Error(`${packageName}: version ${pluginVersion} not on npm`)
-    }
-    console.log(`  Downloading ${label}...`)
-    await downloadVersionAtomic(
-      release.dist.tarball,
-      versionDir,
-      bundle.path,
-      label,
-    )
-    console.log(`✓ Downloaded ${label}`)
+  const release = metadata.versions[pluginVersion]
+  if (!release) {
+    throw new Error(`version ${pluginVersion} is not on npm`)
   }
+  const known = knownIntegrity[label]
+  if (known !== undefined && known !== release.dist.integrity) {
+    throw new Error(
+      `${label} was published here as ${known}, npm now serves ${release.dist.integrity}`,
+    )
+  }
+  await downloadVersion(release, versionDir, bundle.path, label)
+  integrity[label] = release.dist.integrity
+  console.log(`✓ ${label}`)
 
+  const url = rehostedUrl(packageName, pluginVersion, bundle.path)
   return {
     pluginVersion,
-    jbrowseRange: version.jbrowseRange,
+    jbrowseRange,
     ...(bundle.kind === 'esm'
-      ? { esmUrl: rehostedUrl(packageName, pluginVersion, bundle.path) }
+      ? { esmUrl: url }
       : {
-          url: rehostedUrl(packageName, pluginVersion, bundle.path),
+          url,
           integrity: subresourceIntegrity(path.join(versionDir, bundle.path)),
         }),
   }
@@ -138,182 +148,97 @@ function assertEsmCarriesNoUmd(plugin: SourcePlugin, version: string) {
   }
 }
 
-// Mirror a plugin's newest version into a stable `latest/` dir so it's served at
-// the version-agnostic `latestRehostedUrl`. Rebuilt from scratch each run so a
-// version with fewer files doesn't leave stale ones behind. Git dedups the
-// copied blobs against the versioned dir (same content, same hash). The upload
-// step compares by content hash (rclone --checksum), so the fresh mtimes here
-// don't trigger needless re-uploads.
-function copyToLatest(packageName: string, version: string) {
-  const versionDir = path.join(outputDir, packageName, version)
-  const latestDir = path.join(outputDir, packageName, 'latest')
-  fs.rmSync(latestDir, { recursive: true, force: true })
-  fs.cpSync(versionDir, latestDir, { recursive: true })
+async function stage(plugin: SourcePlugin) {
+  const { packageName } = plugin
+  const metadata = await fetchPackageMetadata(packageName)
+  const versions: BuiltVersion[] = []
+  for (const target of resolveTargetVersions(plugin, metadata)) {
+    versions.push(await buildVersion(plugin, target, metadata))
+  }
+  const newest = newestVersion(versions).pluginVersion
+  assertEsmCarriesNoUmd(plugin, newest)
+  fs.cpSync(
+    path.join(outputDir, packageName, newest),
+    path.join(outputDir, packageName, 'latest'),
+    { recursive: true },
+  )
+  return versions
 }
 
-// Anything this run did not rebuild keeps its previous manifest entry, which
-// covers two cases that would otherwise silently shrink the published store:
-//
-//   - a filtered run (`… jbrowse-plugin-msaview`) touches one package, so
-//     without this the next `generate` writes a v2 manifest of exactly one
-//     plugin and drops the other sixteen;
-//   - a plugin that failed to download keeps its last good version rather than
-//     vanishing. Its bundle is still on S3 and still works, so carrying it
-//     forward is both safe and the honest result: npm was unreachable for
-//     thirty seconds, which is not a reason to unpublish a plugin.
-//
-// Emitted in plugins.json order so the manifest diff stays readable.
-function mergeWithPrevious(built: BuiltPlugin[]): BuiltPlugin[] {
-  const byName = new Map(built.map(p => [p.packageName, p]))
-  if (fs.existsSync(buildManifestPath)) {
-    const previous = JSON.parse(
-      fs.readFileSync(buildManifestPath, 'utf8'),
-    ) as BuildManifest
-    for (const p of previous.plugins) {
-      if (!byName.has(p.packageName)) {
-        byName.set(p.packageName, p)
-      }
+fs.rmSync(outputDir, { recursive: true, force: true })
+
+const builds = new Map<string, BuiltVersion[]>()
+const fatal: string[] = []
+const kept: string[] = []
+// Serial on purpose, to avoid hammering the registry
+for (const plugin of plugins) {
+  const { packageName } = plugin
+  const live = publishedVersions.get(packageName)
+  if (only.size > 0 && !only.has(packageName)) {
+    if (live) {
+      builds.set(packageName, live)
+    } else {
+      fatal.push(`${packageName}: never published, and not selected`)
     }
+    continue
   }
-  return plugins.flatMap(p => {
-    const found = byName.get(p.packageName)
-    return found ? [found] : []
-  })
-}
-
-// `dist/` is a staging area for the upload, not an archive: S3 keeps every
-// version ever published and the upload never deletes, so a version dir the
-// manifest no longer names is a second copy of an immutable public artifact.
-// Drop it, or the tree grows without bound (protein3d alone is ~23M a release)
-// and the retention rule the docs describe stops being true after one nightly.
-// `fetch-version.ts` brings any of them back, verified against S3.
-//
-// Keeps every version the manifest names — a plugin pinning several `versions`
-// keeps all of them — plus `latest/`. Two things are deliberately never touched:
-// directories that don't look like a version (the legacy v1 flat tree,
-// `dist/`, `src/`, `package.json`), and packages absent from the manifest
-// (retired ones like icgc, whose artifacts are still served), since nothing
-// here knows what those should keep.
-function pruneUnpublished(manifest: BuiltPlugin[]): string[] {
-  const removed: string[] = []
-  for (const plugin of manifest) {
-    const pkgDir = path.join(outputDir, plugin.packageName)
-    if (!fs.existsSync(pkgDir)) {
-      continue
+  try {
+    builds.set(packageName, await stage(plugin))
+  } catch (error) {
+    const message = `${packageName}: ${error instanceof Error ? error.message : String(error)}`
+    console.error(`✗ ${message}`)
+    // Nothing half-staged may be uploaded beside the version being kept
+    fs.rmSync(path.join(outputDir, packageName), {
+      recursive: true,
+      force: true,
+    })
+    // Keeping the live version costs the store nothing when the entry tracks
+    // npm latest (ADR 0004). A pin is someone asking for exactly that version,
+    // most likely to get off the live one, so keeping the live one is a failed
+    // rollback.
+    if (live && !isPinned(plugin)) {
+      builds.set(packageName, live)
+      kept.push(message)
+    } else {
+      fatal.push(message)
     }
-    const keep = new Set([
-      'latest',
-      ...plugin.versions.map(v => v.pluginVersion),
-    ])
-    for (const entry of fs.readdirSync(pkgDir, { withFileTypes: true })) {
-      if (
-        entry.isDirectory() &&
-        !keep.has(entry.name) &&
-        /^\d+\.\d+\.\d+/.test(entry.name)
-      ) {
-        fs.rmSync(path.join(pkgDir, entry.name), {
-          recursive: true,
-          force: true,
-        })
-        removed.push(`${plugin.packageName}/${entry.name}`)
-      }
-    }
-  }
-  return removed
-}
-
-async function downloadPlugins(): Promise<void> {
-  const built: BuiltPlugin[] = []
-  const failures: { packageName: string; message: string }[] = []
-
-  for (const plugin of plugins) {
-    if (only.size > 0 && !only.has(plugin.packageName)) {
-      continue
-    }
-    try {
-      console.log(`Fetching ${plugin.name}...`)
-      const metadata = await fetchPackageMetadata(plugin.packageName)
-      const targets = resolveTargetVersions(plugin, metadata)
-      const versions: BuiltVersion[] = []
-      for (const target of targets) {
-        versions.push(await buildVersion(plugin, target, metadata))
-      }
-      const latest = newestVersion(versions).pluginVersion
-      assertEsmCarriesNoUmd(plugin, latest)
-      copyToLatest(plugin.packageName, latest)
-      built.push({
-        packageName: plugin.packageName,
-        latest,
-        versions,
-      })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      console.error(`✗ Failed ${plugin.name}: ${message}`)
-      failures.push({ packageName: plugin.packageName, message })
-    }
-  }
-
-  const merged = mergeWithPrevious(built)
-  const manifest: BuildManifest = { plugins: merged }
-  fs.writeFileSync(buildManifestPath, JSON.stringify(manifest, null, 2) + '\n')
-  console.log(`\nWrote ${buildManifestPath} (${merged.length} plugins)`)
-
-  // Keep going through every plugin so one run surfaces all the breakage, then
-  // grade the outcome by what publishing would actually lose — not by whether
-  // anything failed.
-  //
-  // A failure whose plugin still has a previous manifest entry costs nothing:
-  // the store keeps offering the last good version, whose bundle is still on
-  // S3. Report it, but let the pipeline continue, so one flaky npm response
-  // does not hold back the other sixteen plugins' updates.
-  //
-  // A failure with no entry to fall back on is different — that plugin would be
-  // absent from v2_plugins.json, and since v2_plugins.json *is* the store
-  // listing, publishing would unpublish it. `pnpm verify --changed` cannot catch
-  // that either (no download means no dist/ change, so it is not in the changed
-  // set), so this is the only place it can be stopped.
-  const publishable = new Set(merged.map(p => p.packageName))
-  const lost = failures.filter(f => !publishable.has(f.packageName))
-
-  // Only on a run that is otherwise good. Deleting is safe regardless (S3 has
-  // every version), but mixing a destructive step into an error path makes a
-  // bad run harder to reason about, and the tree is worth leaving as-is while
-  // someone diagnoses.
-  if (lost.length === 0 && !values['no-prune']) {
-    const removed = pruneUnpublished(merged)
-    if (removed.length > 0) {
-      console.log(
-        `\nPruned ${removed.length} superseded version dir(s) — still on S3, ` +
-          'refetch with `node fetch-version.ts <packageName> <version>`:\n' +
-          removed.map(r => `  ${r}`).join('\n'),
-      )
-    }
-  }
-
-  if (failures.length > 0) {
-    console.error(
-      `\n${failures.length} plugin(s) failed to download:\n` +
-        failures.map(f => `  ${f.packageName}: ${f.message}`).join('\n'),
-    )
-  }
-  if (lost.length > 0 && !values['allow-failures']) {
-    console.error(
-      `\n${lost.length} of those have no previous build-manifest entry to fall back on:\n` +
-        lost.map(f => `  ${f.packageName}`).join('\n') +
-        '\nRefusing to continue: publishing now would drop them from the store.\n' +
-        'Re-run to retry, or pass --allow-failures if the package is gone for good.',
-    )
-    process.exitCode = 1
-  } else if (failures.length > 0) {
-    console.error(
-      lost.length > 0
-        ? 'Dropping them anyway (--allow-failures).'
-        : 'All of them keep their previous version, so the store loses nothing.',
-    )
   }
 }
 
-downloadPlugins().catch(err => {
-  console.error('Error:', err)
+if (fatal.length > 0) {
+  console.error(
+    `\nNothing written. These have no version to fall back on, or pin one that could not be staged:\n${fatal.map(m => `  ${m}`).join('\n')}`,
+  )
   process.exit(1)
-})
+}
+
+// A version kept from the live store was not refetched, so its hash carries over
+for (const [packageName, versions] of builds) {
+  for (const { pluginVersion } of versions) {
+    const label = `${packageName}@${pluginVersion}`
+    if (integrity[label] === undefined && knownIntegrity[label]) {
+      integrity[label] = knownIntegrity[label]
+    }
+  }
+}
+
+const next = generateManifest(plugins, builds)
+writeJson(v2Path, next)
+writeJson(
+  integrityPath,
+  Object.fromEntries(
+    Object.entries(integrity).sort(([a], [b]) => (a < b ? -1 : 1)),
+  ),
+)
+
+if (kept.length > 0) {
+  console.error(
+    `\nKept at the published version:\n${kept.map(m => `  ${m}`).join('\n')}`,
+  )
+}
+const changes = describeChanges(next, published)
+console.log(
+  changes.length > 0
+    ? `\nPublishing would change:\n${changes.map(c => `  ${c}`).join('\n')}`
+    : '\nThe store is up to date.',
+)

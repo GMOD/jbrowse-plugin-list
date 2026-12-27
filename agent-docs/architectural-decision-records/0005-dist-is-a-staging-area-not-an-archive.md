@@ -75,3 +75,8 @@ prints the immutable url to curl.
   behaving correctly, not a mistake.
 - `check-plugins.ts --bundle dist/<pkg>/<old-version>` needs a
   `node fetch-version.ts <pkg> <version>` first.
+
+## Amendment, 2026-12-27 — `dist/` left git
+
+`dist/` is gitignored and emptied on every run, so there is nothing to prune.
+`copy` must still never become `sync`, for the reason above (ADR 0012).

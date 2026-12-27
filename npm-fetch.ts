@@ -1,15 +1,20 @@
-// Shared npm tarball fetching, used by the nightly download pipeline
+// Shared npm tarball fetching, used by the publish pipeline
 // (download-plugins-npm-api.ts) and by the on-demand single-version fetch
 // (fetch-version.ts). Kept in its own module because importing from the
 // pipeline script would run the whole pipeline as a side effect.
 
+import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { extract } from 'tar'
 
+export interface NpmRelease {
+  dist: { tarball: string; integrity: string }
+}
+
 export interface NpmPackageMetadata {
   'dist-tags': { latest: string }
-  versions: Record<string, { dist: { tarball: string } }>
+  versions: Record<string, NpmRelease>
 }
 
 export async function fetchPackageMetadata(
@@ -24,39 +29,35 @@ export async function fetchPackageMetadata(
   return response.json() as Promise<NpmPackageMetadata>
 }
 
-export async function downloadAndExtractTarball(
-  tarballUrl: string,
-  destDir: string,
+// Extracts a release into versionDir, once its bytes match the hash npm
+// published for them. Files land in a `.partial` sibling that is renamed into
+// place only when the bundle is confirmed present, so a versionDir is either
+// absent or a complete package.
+export async function downloadVersion(
+  { dist }: NpmRelease,
+  versionDir: string,
+  bundlePath: string | undefined,
+  label: string,
 ): Promise<void> {
-  const response = await fetch(tarballUrl)
+  const response = await fetch(dist.tarball)
   if (!response.ok) {
     throw new Error(
       `Failed to download tarball: ${response.status} ${response.statusText}`,
     )
   }
-  if (!response.body) {
-    throw new Error('No response body')
+  const tarball = Buffer.from(await response.arrayBuffer())
+  const actual = `sha512-${crypto.createHash('sha512').update(tarball).digest('base64')}`
+  if (actual !== dist.integrity) {
+    throw new Error(
+      `${label}: tarball is ${actual}, npm published ${dist.integrity}`,
+    )
   }
-  fs.mkdirSync(destDir, { recursive: true })
-  // tar auto-detects the gzip; strip:1 drops npm's leading `package/` segment.
-  await extract({ input: response.body, cwd: destDir, strip: 1 })
-}
 
-// Extract a tarball into versionDir atomically: files land in a `.partial`
-// sibling and the dir is renamed into place only once the umd bundle is
-// confirmed present. So a versionDir is either absent or a complete package —
-// the umd and any lazily-loaded sidecar chunks (e.g. protein3d's
-// `molstar-chunk.js`) can never be split across a half-written extraction that
-// an append-only skip would then reuse.
-export async function downloadVersionAtomic(
-  tarballUrl: string,
-  versionDir: string,
-  bundlePath: string | undefined,
-  label: string,
-): Promise<void> {
   const partialDir = `${versionDir}.partial`
   fs.rmSync(partialDir, { recursive: true, force: true })
-  await downloadAndExtractTarball(tarballUrl, partialDir)
+  fs.mkdirSync(partialDir, { recursive: true })
+  // tar auto-detects the gzip; strip:1 drops npm's leading `package/` segment.
+  await extract({ input: tarball, cwd: partialDir, strip: 1 })
   if (
     bundlePath !== undefined &&
     !fs.existsSync(path.join(partialDir, bundlePath))

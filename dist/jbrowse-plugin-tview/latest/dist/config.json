@@ -1,8 +1,0 @@
-{
-  "plugins": [
-    {
-      "name": "TView",
-      "esmUrl": "https://unpkg.com/jbrowse-plugin-tview/dist/jbrowse-plugin-tview.esm.js"
-    }
-  ]
-}

@@ -4,12 +4,11 @@
 //
 // Materialises one already-published plugin version into `dist/` on demand.
 //
-// `dist/` keeps only what an upload needs — each plugin's `latest/` and the one
-// version `v2_plugins.json` currently publishes. Every older version stays
-// permanently on S3 (the upload is `rclone copy`, which never deletes), so git
-// was storing a second copy of artifacts that were already immutable and public.
-// This script is how you get one back when you need it, which is almost always
-// to reproduce a past break:
+// `dist/` is gitignored and holds only what the last `pnpm update-plugins`
+// staged. Every older version stays permanently on S3 (the upload is
+// `rclone copy`, which never deletes). This script gets one back when you need
+// it, which is almost always to reproduce a past break. The next
+// `update-plugins` clears it again:
 //
 //   node fetch-version.ts jbrowse-plugin-msaview 2.7.0
 //   node check-plugins.ts --only jbrowse-plugin-msaview \
@@ -18,9 +17,7 @@
 //
 // The bytes come from npm, the same source the original upload came from, and
 // are then checked against what S3 is actually serving — so a fetched version is
-// verified to be the published artifact, not merely a plausible rebuild. That
-// check is the part git was really providing, and it is stronger here: git could
-// only tell you what was committed, this tells you what users load.
+// verified to be the published artifact, not merely a plausible rebuild.
 //
 // Usage:
 //   node fetch-version.ts <packageName> <version> [--out <dir>] [--no-verify]
@@ -29,7 +26,7 @@ import fs from 'fs'
 import path from 'path'
 import { parseArgs } from 'node:util'
 
-import { downloadVersionAtomic, fetchPackageMetadata } from './npm-fetch.ts'
+import { downloadVersion, fetchPackageMetadata } from './npm-fetch.ts'
 import {
   bundleOf,
   rehostedUrl,
@@ -54,9 +51,7 @@ if (packageName === undefined || version === undefined) {
 }
 
 const dir = import.meta.dirname
-const outputDir = process.env.PLUGIN_DIST_DIR
-  ? path.resolve(process.env.PLUGIN_DIST_DIR)
-  : path.join(dir, 'dist')
+const outputDir = path.join(dir, 'dist')
 
 // The bundle path is only needed to sanity-check the extraction and to locate the file
 // to verify against S3. A package that has since been dropped from plugins.json
@@ -88,7 +83,7 @@ if (!release) {
 }
 
 console.log(`Fetching ${label} from npm...`)
-await downloadVersionAtomic(release.dist.tarball, versionDir, bundlePath, label)
+await downloadVersion(release, versionDir, bundlePath, label)
 console.log(`✓ Extracted to ${versionDir}`)
 
 if (values['no-verify'] || bundlePath === undefined) {

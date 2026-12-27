@@ -1,8 +1,0 @@
-{
-  "plugins": [
-    {
-      "name": "MsaView",
-      "esmUrl": "https://unpkg.com/jbrowse-plugin-msaview/dist/jbrowse-plugin-msaview.esm.js"
-    }
-  ]
-}

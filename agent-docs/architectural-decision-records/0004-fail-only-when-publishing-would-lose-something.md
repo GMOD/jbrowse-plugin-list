@@ -83,3 +83,12 @@ evidence. Fixed with `-uall`, which lists each file:
   `PLUGIN_BUILD_MANIFEST`, `PLUGIN_V2_OUT` — so all of these paths can be
   exercised without touching committed artifacts. Every branch above was tested
   that way.
+
+## Amendment, 2026-12-27 — the fallback is the live manifest, and a pin has none
+
+`build-manifest.json` was gitignored, so in CI there was nothing to carry
+forward and one npm failure ended the nightly. The fallback is now the manifest
+S3 serves, and applies only to plugins tracking npm latest: a failed pin is a
+failed rollback and stops the run. `--allow-failures`, `--allow-missing` and the
+three output overrides are gone; retire a dead package by removing it from
+`plugins.json` (ADR 0012).

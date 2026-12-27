@@ -1,0 +1,17 @@
+{
+  "@apollo-annotation/jbrowse-plugin-apollo@1.3.1": "sha512-7G2i0TulO+7UnjG//84DbOo1NCTlXM0BJ4+QkrRUrf9Si/4H6W73acAS4BV6n6du5jONsIjxexycPNNNJVpfIg==",
+  "@cmdcolin/jbrowse-plugin-hubs@2.0.1": "sha512-QG4iXsSuRbibMWOTFbAtzIrQz0MB3+EX0wfyA7KCU0Xd/EUXiaGmM8gl8xtOL5yVxflb0GtN4m0h9vZab5JGEA==",
+  "jbrowse-plugin-biothings@1.1.1": "sha512-FzEHf5qJ/7GXmTWOzoCQlSyDYPdGzMaS/1FtH10LRqdyS/czi/Vg84I6DeQ0o4dRhNQmI83TTXnbQzlSKiXvPA==",
+  "jbrowse-plugin-blat@1.1.2": "sha512-COuek+1bZ8DEEU7dNDjrbgBMcztdaGR8/rFfyVPKuJisM8jNVNVjC56+tW/1ir6fawgWkcW1m0KRcHyPcWEnZg==",
+  "jbrowse-plugin-civic@1.0.8": "sha512-WWySdmP00w9olFCVDnuLuQdeui07k/6LXSIm6OFoBBkqlMyLNKK0adznkpFRZylmXsvvbQnmNW8NQoelfgrlAQ==",
+  "jbrowse-plugin-graphgenomeviewer@16.0.0": "sha512-izVBb9j4iucZCUh7TrqtFvt7VGzzj7AIyLMlpz5sxF6mgpRJ6taDg3gd5ajxuZWuE75iKEcr2U4lv+pXfM1uJQ==",
+  "jbrowse-plugin-linkout@0.2.2": "sha512-VKJxGwbjlSx/p7J4/8UsoX4ckmyASov14o7JiUXO2ZSYYIturaVeVibGM9OENs482+8uK0cO3/VChVqp5JhoqA==",
+  "jbrowse-plugin-msaview@6.5.0": "sha512-YzQ/dsEGW9oQo7IxV9nrCxQ4TA5H/JU4Pq4z80TfXaWfdYxM9V/thd4cS3OM8Xd3j7OjLT4trddOZeM+y4mwrg==",
+  "jbrowse-plugin-protein3d@5.11.0": "sha512-9BPkQugr/c9gDg73/X325Ekrn7F5yLuMxEOWe/n0hdRN6QtRjwz7f9AAHwg7260LIFJy3hJkWx/ocNaGfBZHQQ==",
+  "jbrowse-plugin-reactome2@2.0.1": "sha512-VVqM3xiHw9kP56YxqAd7KMl4Qg0KE0uI4eVSi6A9i0jsdX8S5T26u6MwRDv537IYo0teTZ4LFEHZz9hfbv3u0w==",
+  "jbrowse-plugin-refget-api@1.1.0": "sha512-c83wbFlSJz22vf8AFr+m7IHBrvS2ig4sHiAqo+8atGazy3Jf3v/D0xxDI8ww44sIfZ/knBDA/Blyea5YEt5F5g==",
+  "jbrowse-plugin-trackhub-registry@2.0.0": "sha512-PUS4pMhhESeftlkw0chLHZyUzjGAXVidVDPAJrolIIHCckgffXIkL8LPsUYO5pi0gYe/6kC3TEcPiGt5nYLQWQ==",
+  "jbrowse-plugin-tview@4.0.1": "sha512-ovwh9ctxXGfB+Al8uw/TGYDGtM34p4qEiPONJfeK5IdDR3bv6woBeulV8bIAQnXCOkxRmRe+pndvGOjy8uMkKA==",
+  "jbrowse-plugin-ucsc@1.0.4": "sha512-kDnDsRgJ/CLdQH7YOnYKVL0SSJHD0mlGbS1Ro+2oUHrr9ZAqg9JLxXYv/EKtIwr3bRe8byDjl7BS8r8WqYsVhw==",
+  "jbrowse-plugin-zarr@0.2.0": "sha512-d2Ms4djT4SOwbSCKBM0TZ2wQaP2nfu0gXnROHC3BKTXAf6E82IGplcp2D7De16OGmVByIk6TmWKuzD3H44sW+Q=="
+}

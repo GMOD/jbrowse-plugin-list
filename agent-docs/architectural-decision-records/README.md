@@ -19,8 +19,7 @@ the pipeline, see [DEVELOPERS.md](../../DEVELOPERS.md).
   — carry-forward on failure, and grading the exit code by what the store would
   lose
 - [architectural-decision-records/0005-dist-is-a-staging-area-not-an-archive.md](0005-dist-is-a-staging-area-not-an-archive.md)
-  — why `dist/` keeps only the current versions, and why `copy` must never
-  become `sync`
+  — why S3 is the archive, and why `copy` must never become `sync`
 - [architectural-decision-records/0006-free-form-tags-over-an-enumerated-scale.md](0006-free-form-tags-over-an-enumerated-scale.md)
   — why plugin classification is free-form tags rather than an enum
 - [architectural-decision-records/0007-retire-a-plugin-by-removal-not-by-range.md](0007-retire-a-plugin-by-removal-not-by-range.md)
@@ -36,6 +35,9 @@ the pipeline, see [DEVELOPERS.md](../../DEVELOPERS.md).
   invalidates
 - [architectural-decision-records/0011-hashed-chunks-are-immutable-under-latest.md](0011-hashed-chunks-are-immutable-under-latest.md)
   — which files under `latest/` a browser keeps, and what that delays
+- [architectural-decision-records/0012-bundles-live-on-s3-not-in-git.md](0012-bundles-live-on-s3-not-in-git.md)
+  — why `dist/` is gitignored, what replaced each job git was doing, and why the
+  push comes before the upload
 
 ## Incidents
 
