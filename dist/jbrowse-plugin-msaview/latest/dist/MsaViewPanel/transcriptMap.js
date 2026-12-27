@@ -65,18 +65,71 @@ function mappableTranscript(feature) {
     };
 }
 /**
+ * What the query row counts. Its letters alone do not say: a short peptide can
+ * spell itself in the nucleotide codes, as MKAS does. A row holding more
+ * letters than the transcript has codons cannot be its protein, so a
+ * nucleotide row that long is its coding sequence.
+ */
+export function rowUnitOf(feature, row) {
+    if (!row.nucleotide) {
+        return 'residue';
+    }
+    const checked = mappableTranscript(feature);
+    if ('reason' in checked) {
+        return 'residue';
+    }
+    const coding = (checked.transcript.subfeatures ?? []).reduce((sum, f) => sum + f.end - f.start, 0);
+    return row.letters > Math.ceil(coding / 3) ? 'base' : 'residue';
+}
+/**
  * The genome mapping of the linked transcript, or why there is none. The
  * reason reaches the view's notices: a transcript that does not map leaves
  * every genome link dead with nothing else to say so.
+ *
+ * `unit` is what the query row counts. With `base` the map's positions are
+ * coding bases and `p2gCodon` holds one genome base per position, so every
+ * reader of the map lights a base.
  */
-export function transcriptMapping(feature) {
+export function transcriptMapping(feature, unit = 'residue') {
     const checked = mappableTranscript(feature);
-    return 'reason' in checked
-        ? checked
-        : { map: withCodingPositions(checked.transcript) };
+    if ('reason' in checked) {
+        return checked;
+    }
+    const codons = genomeToTranscriptSeqMapping(checked.transcript);
+    return {
+        map: withCodingPositions(unit === 'base' ? codingBases(codons) : codons),
+    };
 }
-function withCodingPositions(transcript) {
-    const mapping = genomeToTranscriptSeqMapping(transcript);
+/**
+ * The same mapping counted in coding bases: position `n` is the `n`th base of
+ * the CDS rows joined in transcription order, which is the sequence a CDS
+ * FASTA holds. The codons already list their bases in that order, and a base a
+ * slipped ribosome reads twice is in two of them, so it is two positions here
+ * as it is two letters in the FASTA.
+ */
+function codingBases({ p2gCodon, refName, strand }) {
+    const mapping = {
+        g2p: {},
+        p2g: {},
+        p2gCodon: {},
+        refName,
+        strand,
+    };
+    const codons = Object.keys(p2gCodon)
+        .map(Number)
+        .sort((a, b) => a - b);
+    let pos = 0;
+    for (const codon of codons) {
+        for (const base of p2gCodon[codon]) {
+            mapping.g2p[base] = pos;
+            mapping.p2g[pos] = base;
+            mapping.p2gCodon[pos] = [base];
+            pos++;
+        }
+    }
+    return mapping;
+}
+function withCodingPositions(mapping) {
     return {
         ...mapping,
         codingPositions: Object.keys(mapping.g2p)

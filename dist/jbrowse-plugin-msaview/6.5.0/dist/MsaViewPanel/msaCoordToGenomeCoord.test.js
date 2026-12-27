@@ -2,6 +2,7 @@ import { genomeToTranscriptSeqMapping } from 'g2p_mapper';
 import { MSAModelF } from 'react-msaview';
 import { describe, expect, test } from 'vitest';
 import { msaCoordToGenomeCoord, msaCoordToGenomeRegions, } from './msaCoordToGenomeCoord';
+import { transcriptMapping } from './transcriptMap';
 /**
  * A stand-in for the view model, converting exactly as react-msaview does: a
  * visible column is shifted right past every hidden column before it, and the
@@ -265,6 +266,65 @@ describe('msaCoordToGenomeCoord', () => {
                 start: 103,
                 end: 202,
             });
+        });
+    });
+    // a nucleotide alignment of the coding sequence: transcriptMapping counts
+    // the map in bases, and nothing here knows the difference
+    describe('a coding-sequence row', () => {
+        const split = {
+            refName: 'chr1',
+            start: 100,
+            end: 210,
+            subfeatures: [
+                { type: 'CDS', start: 100, end: 104 },
+                { type: 'CDS', start: 200, end: 202 },
+            ],
+        };
+        function baseModel(strand, rows) {
+            const mapping = transcriptMapping({ ...split, strand }, 'base');
+            if ('reason' in mapping) {
+                throw new Error(mapping.reason);
+            }
+            return coordModel({
+                querySeqName: 'human',
+                transcriptToMsaMap: mapping.map,
+                rows,
+            });
+        }
+        test('a column is one base, on either side of the intron', () => {
+            const model = baseModel(1, [['human', 'ATGAAA']]);
+            expect(msaCoordToGenomeRegions({ model, coord: 3 })).toEqual([
+                { refName: 'chr1', start: 103, end: 104 },
+            ]);
+            expect(msaCoordToGenomeRegions({ model, coord: 4 })).toEqual([
+                { refName: 'chr1', start: 200, end: 201 },
+            ]);
+        });
+        test('a base another row deleted keeps its own coordinate', () => {
+            // the query row carries the base; the gap is the whale's
+            const model = baseModel(1, [
+                ['human', 'ATGAAA'],
+                ['whale', 'ATG-AA'],
+            ]);
+            expect(msaCoordToGenomeRegions({ model, coord: 3 })).toEqual([
+                { refName: 'chr1', start: 103, end: 104 },
+            ]);
+        });
+        test('a column the query row gaps maps to nothing', () => {
+            const model = baseModel(1, [['human', 'ATG-AAA']]);
+            expect(msaCoordToGenomeRegions({ model, coord: 3 })).toEqual([]);
+            expect(msaCoordToGenomeRegions({ model, coord: 4 })).toEqual([
+                { refName: 'chr1', start: 103, end: 104 },
+            ]);
+        });
+        test('on the reverse strand the row reads down the genome', () => {
+            const model = baseModel(-1, [['human', 'ATGAAA']]);
+            expect(msaCoordToGenomeRegions({ model, coord: 0 })).toEqual([
+                { refName: 'chr1', start: 201, end: 202 },
+            ]);
+            expect(msaCoordToGenomeRegions({ model, coord: 2 })).toEqual([
+                { refName: 'chr1', start: 103, end: 104 },
+            ]);
         });
     });
     // MAF region tests
